@@ -67,13 +67,18 @@ function setup(t, { git = true } = {}) {
     return runHook('stop', { session_id, transcript_path, stop_hook_active });
   }
 
+  function edit(path, session_id = 's') {
+    const file_path = write(path);
+    runHook('post-tool-use', { session_id, tool_name: 'Write', tool_input: { file_path } });
+  }
+
   function conversation() {
     const directory = join(root, 'docs/conversations');
     const [file] = readdirSync(directory);
     return readFileSync(join(directory, file), 'utf8');
   }
 
-  return { root, write, runHook, prompt, stop, conversation, transcript };
+  return { root, write, edit, runHook, prompt, stop, conversation, transcript };
 }
 
 test('프롬프트 → 응답이 같은 대화 번호로 기록된다', (t) => {
@@ -131,12 +136,12 @@ function readErrors(root) {
 }
 
 test('before 메타데이터가 없으면 after 명령을 실행하지 않고 한 줄을 기록한다', (t) => {
-  const { root, write, prompt, stop } = setup(t);
+  const { root, write, prompt, stop, edit } = setup(t);
   configureCapture(write, { count: 'echo run >> .claude/state/count' });
   prompt();
   const { captureDir, date, turnId } = loadTurn(root, 's');
   rmSync(join(captureDir, 'before/meta.json'));
-  write('src/A.java');
+  edit('src/A.java');
   write(`docs/devlog/${date}.md`, `## ${turnId}\n`);
   assert.equal(stop().stdout, '');
   assert.equal(readFileSync(join(root, '.claude/state/count'), 'utf8'), 'run\n');
@@ -147,12 +152,12 @@ test('before 메타데이터가 없으면 after 명령을 실행하지 않고 �
 });
 
 test('after 쓰기 실패 시 before만 남은 캡처를 지운다', (t) => {
-  const { root, write, prompt, stop } = setup(t);
+  const { root, write, prompt, stop, edit } = setup(t);
   configureCapture(write, { echo: 'echo 안녕' });
   prompt();
   const { captureDir, date, turnId } = loadTurn(root, 's');
   writeFileSync(join(captureDir, 'after'), 'after 경로에 디렉터리를 만들 수 없음');
-  write('src/A.java');
+  edit('src/A.java');
   write(`docs/devlog/${date}.md`, `## ${turnId}\n`);
   assert.equal(stop().stdout, '');
   assert.equal(existsSync(captureDir), false);
@@ -160,11 +165,11 @@ test('after 쓰기 실패 시 before만 남은 캡처를 지운다', (t) => {
 });
 
 test('변경 있는 대화는 after를 찍고 비교 문서를 만든다', (t) => {
-  const { root, write, prompt, stop } = setup(t);
+  const { root, write, prompt, stop, edit } = setup(t);
   configureCapture(write, { check: 'if [ -f src/A.java ]; then echo exists; else echo missing; fi' });
   prompt('좌석 락 추가');
   const { date, turnId } = loadTurn(root, 's');
-  write('src/A.java');
+  edit('src/A.java');
   write(`docs/devlog/${date}.md`, `## ${turnId}\n`);
   assert.equal(stop().stdout, '');
 
@@ -180,10 +185,10 @@ test('변경 있는 대화는 after를 찍고 비교 문서를 만든다', (t) =
 });
 
 test('막혔다가 다시 Stop될 때 after를 두 번 찍지 않는다', (t) => {
-  const { root, write, prompt, stop } = setup(t);
+  const { root, write, prompt, stop, edit } = setup(t);
   configureCapture(write, { count: 'echo run >> .claude/state/count; echo ok' });
   prompt();
-  write('src/A.java');
+  edit('src/A.java');
   assert.equal(JSON.parse(stop().stdout).decision, 'block');
   assert.equal(loadTurn(root, 's').afterCaptured, true);
   assert.equal(stop('이어서', { stop_hook_active: true }).stdout, '');
@@ -192,16 +197,16 @@ test('막혔다가 다시 Stop될 때 after를 두 번 찍지 않는다', (t) =>
 });
 
 test('차단 후 변경 파일 목록이 달라지면 비교 문서를 그대로 두고 한 줄만 기록한다', (t) => {
-  const { root, write, prompt, stop, runHook, transcript } = setup(t);
+  const { root, write, prompt, stop, runHook, transcript, edit } = setup(t);
   configureCapture(write, { echo: 'echo before and after' });
   prompt();
   const { turnId } = loadTurn(root, 's');
-  write('src/A.java');
+  edit('src/A.java');
   assert.equal(JSON.parse(stop().stdout).decision, 'block');
   const path = join(root, 'docs/changes', `${turnId}.md`);
   const first = readFileSync(path, 'utf8');
 
-  write('src/B.java');
+  edit('src/B.java');
   const input = {
     session_id: 's', stop_hook_active: true,
     transcript_path: transcript([['user', '질문'], ['assistant', 'B2'], ['assistant', '이어서']]),
@@ -229,7 +234,7 @@ for (const hook of ['user-prompt-submit', 'stop']) {
   test(`${hook}은 SIGTERM 때 상태와 부분 메타데이터를 남기고 0으로 끝난다`, {
     skip: process.platform === 'win32', timeout: 8000,
   }, async (t) => {
-    const { root, write, prompt, transcript, conversation } = setup(t);
+    const { root, write, edit, prompt, transcript, conversation } = setup(t);
     configureCapture(write, {
       first: 'echo captured',
       slow: hook === 'stop'
@@ -240,7 +245,7 @@ for (const hook of ['user-prompt-submit', 'stop']) {
     const phase = hook === 'stop' ? 'after' : 'before';
     if (hook === 'stop') {
       prompt();
-      write('src/A.java');
+      edit('src/A.java');
       input.transcript_path = transcript([['user', '질문'], ['assistant', '응답']]);
     }
     const script = fileURLToPath(new URL(`../hooks/${hook}.mjs`, import.meta.url));
@@ -267,6 +272,9 @@ for (const hook of ['user-prompt-submit', 'stop']) {
     if (hook === 'stop') {
       assert.equal(state.finished, true);
       assert.equal(JSON.parse(stdout).decision, 'block');
+      const doc = readFileSync(join(root, 'docs/changes', `${state.turnId}.md`), 'utf8');
+      assert.match(doc, /^## first$/m);
+      assert.doesNotMatch(doc, /^## slow$/m);
       prompt('새 요청');
       assert.match(loadTurn(root, 's').turnId, /-T002$/);
       assert.match(conversation(), /-T002 · [^\n]+\n\n### 사용자\n```text\n새 요청/);
@@ -279,9 +287,9 @@ for (const hook of ['user-prompt-submit', 'stop']) {
 }
 
 test('코드 변경 + 일지 없음 → 한 번 막는다', (t) => {
-  const { root, write, prompt, stop, conversation, runHook, transcript } = setup(t);
+  const { root, edit, prompt, stop, conversation, runHook, transcript } = setup(t);
   prompt();
-  write('src/A.java');
+  edit('src/A.java');
   const out = stop();
   assert.equal(JSON.parse(out.stdout).decision, 'block');
   assert.match(JSON.parse(out.stdout).reason, /src\/A\.java/);
@@ -292,23 +300,65 @@ test('코드 변경 + 일지 없음 → 한 번 막는다', (t) => {
   assert.equal(loadTurn(root, 's')?.finished, true);
 });
 
+for (const phase of ['응답 대기', '스냅숏']) {
+  test(`Stop의 ${phase} 중 SIGTERM이 오면 진행 상태를 닫는다`, {
+    skip: process.platform === 'win32', timeout: 8000,
+  }, async (t) => {
+    const { root, prompt, transcript } = setup(t);
+    prompt();
+    const entries = [['user', '질문']];
+    if (phase === '스냅숏') entries.push(['assistant', '응답']);
+    const transcript_path = transcript(entries);
+    const interrupt = phase === '응답 대기' ? `
+      import fs from 'node:fs';
+      const read = fs.readFileSync;
+      fs.readFileSync = (path, ...args) => {
+        if (path === ${JSON.stringify(transcript_path)}) process.kill(process.pid, 'SIGTERM');
+        return read(path, ...args);
+      };
+    ` : `
+      import childProcess from 'node:child_process';
+      const exec = childProcess.execFileSync;
+      childProcess.execFileSync = (command, args, options) => {
+        if (command === 'git' && args[0] === 'ls-files') process.kill(process.pid, 'SIGTERM');
+        return exec(command, args, options);
+      };
+    `;
+    const preload = `${interrupt}
+      import { syncBuiltinESMExports } from 'node:module';
+      syncBuiltinESMExports();
+    `;
+    const script = fileURLToPath(new URL('../hooks/stop.mjs', import.meta.url));
+    const child = spawn(process.execPath, ['--import', `data:text/javascript,${encodeURIComponent(preload)}`, script], {
+      env: { ...process.env, RECORDS_ROOT: root },
+      stdio: ['pipe', 'ignore', 'inherit'],
+    });
+    t.after(() => child.kill());
+    const closed = once(child, 'close');
+    child.stdin.end(JSON.stringify({ session_id: 's', transcript_path }));
+    assert.deepEqual(await closed, [0, null]);
+    assert.equal(loadTurn(root, 's').finished, true);
+    assert.match(readErrors(root)[0], /Stop: SIGTERM/);
+  });
+}
+
 test('stop_hook_active면 막지 않는다', (t) => {
-  const { root, write, prompt, stop } = setup(t);
+  const { root, edit, prompt, stop } = setup(t);
   prompt();
   assert.ok(loadTurn(root, 's'));
-  write('src/A.java');
+  edit('src/A.java');
   const out = stop('B2', { stop_hook_active: true });
   assert.equal(out.stdout.trim(), '');
   assert.equal(loadTurn(root, 's')?.finished, true);
 });
 
 test('Esc 후 재입력해도 첫 요청의 응답과 변경을 보존한다', (t) => {
-  const { root, write, prompt, runHook, transcript, conversation } = setup(t);
+  const { root, edit, prompt, runHook, transcript, conversation } = setup(t);
   const history = [['user', '앞선 대화'], ['assistant', '이전 응답']];
   transcript(history);
   prompt('첫 요청');
   const first = loadTurn(root, 's');
-  write('src/A.java');
+  edit('src/A.java');
   prompt('추가 메시지');
   const current = loadTurn(root, 's');
   const transcript_path = transcript([
@@ -356,10 +406,10 @@ for (const withHistory of [false, true]) {
 }
 
 test('일지에 항목이 있으면 막지 않는다', (t) => {
-  const { root, write, prompt, stop } = setup(t);
+  const { root, write, prompt, stop, edit } = setup(t);
   prompt();
   const { date, turnId } = loadTurn(root, 's');
-  write('src/A.java');
+  edit('src/A.java');
   write(`docs/devlog/${date}.md`, `## ${turnId}\n`);
   assert.equal(stop().stdout.trim(), '');
 });
@@ -481,14 +531,14 @@ test('만료 캡처 삭제가 실패해도 이유를 기록하고 새 대화를 
 });
 
 test('자정을 넘긴 추가 메시지는 시작 날짜의 대화와 변경 기준을 유지한다', (t) => {
-  const { root, write, runHook, transcript, conversation } = setup(t);
+  const { root, edit, runHook, transcript, conversation } = setup(t);
   const entries = [['user', '첫 요청']];
   const transcript_path = transcript(entries);
   runHook('user-prompt-submit', { session_id: 's', prompt: '첫 요청', transcript_path }, '2026-11-27T14:50:00Z');
+  edit('src/A.java');
   const first = loadTurn(root, 's');
   assert.equal(first.turnId, '2026-11-27-T001');
 
-  write('src/A.java');
   entries.push(['assistant', '자정 전 응답'], { type: 'attachment', attachment: { type: 'queued_command' } });
   transcript(entries);
   runHook('user-prompt-submit', { session_id: 's', prompt: '추가 메시지', transcript_path }, '2026-11-27T15:05:00Z');
@@ -583,9 +633,9 @@ test('transcript가 없으면 원문 문서에 빈 응답을 쓰지 않고 오�
 });
 
 test('transcript 읽기 실패와 별개로 코드 변경을 차단하고 다음 Stop에서 상태를 정리한다', (t) => {
-  const { root, write, prompt, stop, runHook, conversation } = setup(t);
+  const { root, edit, prompt, stop, runHook, conversation } = setup(t);
   prompt();
-  write('src/A.java');
+  edit('src/A.java');
   const out = runHook('stop', {
     session_id: 's',
     transcript_path: join(root, 'missing.jsonl'),

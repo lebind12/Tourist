@@ -15,6 +15,7 @@ function targetOutput(root, path, target, label) {
 
 function escapeTargetName(name) {
   return redact(name)
+    .replace(/[\\[\]*`|<>~]/g, '\\$&')
     .replace(/^[ \t]*#+/gm, (opening) => opening.replaceAll('#', '\\#'))
     .replace(/\s*[\r\n]+\s*/g, ' ')
     .replace(/[ \t]+#+[ \t]*$/, (closing) => closing.replaceAll('#', '\\#'))
@@ -24,8 +25,7 @@ function escapeTargetName(name) {
       const opens = /^\S/u.test(after) && (!before || /[\s\p{P}\p{S}]$/u.test(before));
       const closes = /\S$/u.test(before) && (!after || /^[\s\p{P}\p{S}]/u.test(after));
       return opens || closes ? run.replaceAll('_', '\\_') : run;
-    })
-    .replace(/[[\]*`|<>]/g, '\\$&');
+    });
 }
 
 export function writeChangeDoc(root, { date, turnId, prompt, changedFiles, before, after }) {

@@ -33,6 +33,15 @@ function acquireLock(path) {
   }
 }
 
+export function withRecordsLock(path, update) {
+  acquireLock(path);
+  try {
+    return update();
+  } finally {
+    rmdirSync(path);
+  }
+}
+
 function readConversation(path, date) {
   try {
     return readFileSync(path, 'utf8');
@@ -54,8 +63,7 @@ function updateConversation(root, date, update) {
   const lock = join(stateDir(root), `conversation-${date}.lock`);
   mkdirSync(dirname(path), { recursive: true });
   mkdirSync(dirname(lock), { recursive: true });
-  acquireLock(lock);
-  try {
+  withRecordsLock(lock, () => {
     const contents = readConversation(path, date);
     const updated = update(contents);
     if (updated === contents) return;
@@ -67,15 +75,22 @@ function updateConversation(root, date, update) {
     } finally {
       rmSync(temporary, { force: true });
     }
-  } finally {
-    rmdirSync(lock);
-  }
+  });
 }
 
-export function appendPrompt(root, date, turnId, time, prompt) {
-  const body = fence(redact(prompt), 'text');
+function promptSection(prompt, suffix = '') {
+  const speaker = prompt?.startsWith('──── From:') ? 'Orca 메시지' : '사용자';
+  const body = prompt === null
+    ? '> 프롬프트: Orca 작업 사양(훅에서 받지 못함)'
+    : fence(redact(prompt), 'text');
+  return `### ${speaker}${suffix}\n${body}\n`;
+}
+
+export function appendPrompt(root, date, turnId, time, prompt, { agent, model } = {}) {
+  const label = redact(model ? `${agent}(${model})` : agent ?? '').replace(/[\r\n]+/g, ' ').trim();
+  const heading = `## ${[turnId, time, label].filter(Boolean).join(' · ')}`;
   updateConversation(root, date, (contents) =>
-    `${contents.trimEnd()}\n\n## ${turnId} · ${time}\n\n### 사용자\n${body}\n`);
+    `${contents.trimEnd()}\n\n${heading}\n\n${promptSection(prompt)}`);
 }
 
 export function appendResponse(root, date, turnId, response, note) {
@@ -85,7 +100,7 @@ export function appendResponse(root, date, turnId, response, note) {
 }
 
 export function appendAdditionalPrompt(root, date, turnId, prompt) {
-  appendToTurn(root, date, turnId, `### 사용자 (추가)\n${fence(redact(prompt), 'text')}\n`);
+  appendToTurn(root, date, turnId, promptSection(prompt, ' (추가)'));
 }
 
 export function appendContinuedResponse(root, date, turnId, response) {
@@ -104,7 +119,7 @@ function appendToTurn(root, date, turnId, body, uniqueHeading) {
     let end = lines.length;
     for (const [index, line] of linesOutsideFences(lines)) {
       if (inTurn && line.trimEnd() === uniqueHeading) return contents;
-      if (!/^## \d{4}-\d{2}-\d{2}-T\d+(?: · \d{2}:\d{2})?\s*$/.test(line)) continue;
+      if (!/^## \d{4}-\d{2}-\d{2}-T\d+(?: · \d{2}:\d{2}(?: · .+)?)?\s*$/.test(line)) continue;
       if (inTurn) {
         end = index;
         break;

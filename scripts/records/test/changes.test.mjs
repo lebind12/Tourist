@@ -94,6 +94,7 @@ test('대상 이름은 마크다운 문법 문자만 이스케이프한다', asy
     ['first _ second', 'first _ second'],
     ['# C# | <x>', '\\# C# \\| \\<x\\>'],
     ['release #', 'release \\#'],
+    ['a\\*b~~c~~', 'a\\\\\\*b\\~\\~c\\~\\~'],
   ];
   const targets = headings.map(([name], index) => ({
     name, type: 'page', status: 'ok', file: `page-${index}.png`, definition: {},
