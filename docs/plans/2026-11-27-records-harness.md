@@ -467,7 +467,7 @@ test('--until 이후 프롬프트는 제외한다', () => {});
 
 - [ ] **Step 2: 실패 확인 → 구현 → 통과 확인** — Run: `npm test` / Expected: PASS
 - [ ] **Step 3: 스킬 작성** — 각 SKILL.md는 언제 쓰는지(`docs/guides/records.md` 기준), 경로·이름 규칙, 공통 머리말, 본문 섹션 순서, 현재 대화 번호는 `node scripts/records/record.mjs current`로 얻어 `related`에 넣는다는 것을 담는다. Claude 전용이 아니라 모든 에이전트가 읽을 수 있게 `.agents/skills/`에 두고 `.claude/skills/`에서 심볼릭 링크한다.
-  - `adr`: `docs/adr/`의 다음 4자리 번호, 섹션 순서 배경 / 다섯 살도 이해할 설명 / 선택지 장단점 비교 표(장점·단점·비용·되돌리기 난이도) / 시각화(Mermaid) / 결정 / 결과, 대체 시 기존 ADR `status: superseded`와 "대체됨 → NNNN". 세 요건(쉬운 설명, 비교 표, 시각화)이 빠지면 ADR을 완성으로 보지 않는다는 점을 스킬에 명시.
+  - `adr`: `docs/adr/`의 다음 4자리 번호, 섹션 순서 배경 / 다섯 살도 이해할 설명 / 선택지 장단점 비교 표(장점·단점·비용·되돌리기 난이도) / 시각화(도구는 시각화 도구 결정에 따름, Mermaid 금지) / 결정 / 결과, 대체 시 기존 ADR `status: superseded`와 "대체됨 → NNNN". 세 요건(쉬운 설명, 비교 표, 시각화)이 빠지면 ADR을 완성으로 보지 않는다는 점을 스킬에 명시.
   - `troubleshoot`: 증상/원인/시도(실패 포함)/해결/재발 방지.
   - `experiment`: 목적/조건(환경, 데이터, 명령)/결과 수치/해석, 원시 출력은 `capture`로 남기고 링크.
   - `capture`: `node scripts/capture/capture.mjs docs/assets/captures/<date>/<T###>/<before|after> <name...>`, 대상 추가는 `targets.yaml`, after 뒤 비교 문서는 `docs/changes/`에 직접 작성.
