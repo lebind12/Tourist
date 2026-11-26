@@ -7,6 +7,7 @@ import test from 'node:test';
 import { promisify } from 'node:util';
 import { appendPrompt, appendResponse } from '../lib/conversation.mjs';
 import { beginTurn, currentTurn, finishTurn, touchFiles } from '../lib/flow.mjs';
+import { loadTurn, saveTurn } from '../lib/turn.mjs';
 
 function setup(t) {
   const root = mkdtempSync(join(tmpdir(), 'records-flow-'));
@@ -84,11 +85,37 @@ test('touchFiles는 절대 경로를 레포 상대 경로로 바꾼다', async (
   const options = { root, sessionId: 'a' };
   touchFiles({ ...options, paths: ['src/B.java'] });
   await beginTurn({ ...options, agent: 'claude', prompt: 'x', tracksEdits: true });
+  await beginTurn({ ...options, sessionId: 'peer', agent: 'claude', prompt: 'y', tracksEdits: true });
   write('src/A.java');
   write('src/B.java');
   touchFiles({ ...options, paths: [join(root, 'src/A.java'), './src/A.java', '../src/B.java'] });
   const result = await finishTurn({ ...options, response: 'ok', stopActive: false });
   assert.deepEqual(result.changedFiles, ['src/A.java']);
+});
+
+test('Stop이 상태를 저장할 때 응답 대기 중 추가된 touch도 남긴다', async (t) => {
+  const { root, write } = setup(t);
+  const options = { root, sessionId: 'a' };
+  await beginTurn({ ...options, agent: 'claude', prompt: 'x', tracksEdits: true });
+  await beginTurn({ ...options, sessionId: 'peer', agent: 'claude', prompt: 'y', tracksEdits: true });
+  const result = await finishTurn({ ...options, response: null, stopActive: false }, {
+    async readTranscript() {
+      write('src/A.java');
+      touchFiles({ ...options, paths: ['src/A.java'] });
+      return { text: '응답', lastLine: 2 };
+    },
+  });
+  assert.deepEqual(result.changedFiles, ['src/A.java']);
+  assert.deepEqual(loadTurn(root, 'a').touched, ['src/A.java']);
+});
+
+test('응답 기록 여부와 별개로 미차단 대화의 일지를 확인한다', async (t) => {
+  const { root, write } = setup(t);
+  const options = { root, sessionId: 'a' };
+  await beginTurn({ ...options, agent: 'claude', prompt: 'x', tracksEdits: false });
+  saveTurn(root, 'a', { ...loadTurn(root, 'a'), responseLogged: true });
+  write('src/A.java');
+  assert.equal((await finishTurn({ ...options, response: null, stopActive: false })).block, true);
 });
 
 test('같은 세션의 편집 훅이 겹쳐도 모든 경로를 기록한다', async (t) => {

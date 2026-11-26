@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 
 const timeZone = 'Asia/Seoul';
@@ -16,7 +17,15 @@ const timeFormatter = new Intl.DateTimeFormat('en-GB', {
 });
 
 export function repoRoot() {
-  return process.env.RECORDS_ROOT || process.env.CLAUDE_PROJECT_DIR || process.cwd();
+  const configured = process.env.RECORDS_ROOT || process.env.CLAUDE_PROJECT_DIR;
+  if (configured) return configured;
+  try {
+    return execFileSync('git', ['rev-parse', '--show-toplevel'], {
+      encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
+    }).trimEnd() || process.cwd();
+  } catch {
+    return process.cwd();
+  }
 }
 
 export function localDate(d) {

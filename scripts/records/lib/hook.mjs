@@ -22,8 +22,7 @@ export function removeCaptureDir(root, name, captureDir) {
   }
 }
 
-export async function runHook(name, handle) {
-  const root = repoRoot();
+export async function runHook(name, handle, root = repoRoot()) {
   try {
     const input = JSON.parse(readFileSync(0, 'utf8'));
     if (typeof input.session_id !== 'string' || !input.session_id) {

@@ -1,19 +1,43 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { writeChangeDoc } from './changes.mjs';
 import {
-  appendAbandonedTurn, appendAdditionalPrompt, appendContinuedResponse, appendPrompt, appendResponse, withRecordsLock,
+  appendAbandonedTurn, appendAdditionalPrompt, appendContinuedResponse, appendPrompt, appendResponse,
+  appendUnattributedChanges,
 } from './conversation.mjs';
 import { hasDevlogEntry } from './devlog.mjs';
 import { logHookError, removeCaptureDir } from './hook.mjs';
-import { localDate, localTime, stateDir } from './paths.mjs';
+import { localDate, localTime } from './paths.mjs';
 import { redact } from './redact.mjs';
+import { clearShellSnapshots } from './shell-edits.mjs';
 import { diffSnapshots, snapshot } from './snapshot.mjs';
-import { allocateTurnId, loadTurn, saveTurn } from './turn.mjs';
+import { allocateTurnId, loadTurn, otherTurns, saveTurn, withSessionLock } from './turn.mjs';
 
 const maxOpenTurnAge = 6 * 60 * 60 * 1000;
+
+function expired(state, now) {
+  return now.getTime() - Date.parse(state.startedAt) > maxOpenTurnAge;
+}
+
+function previousEdits(state, now) {
+  const entries = (state?.previousEdits ?? []).filter(({ finishedAt }) =>
+    now.getTime() - Date.parse(finishedAt) <= maxOpenTurnAge);
+  if (state?.touched?.length || state?.shellTouched?.length) {
+    const { touched, shellTouched, finishedAt = now.toISOString() } = state;
+    entries.push({ touched, shellTouched, finishedAt });
+  }
+  return entries;
+}
+
+function cleanShellSnapshots(root, sessionId, turnId, hook) {
+  try {
+    clearShellSnapshots(root, sessionId, turnId);
+  } catch (error) {
+    logHookError(root, hook, error);
+  }
+}
 
 function onSigterm(root, name, recover) {
   const listener = () => {
@@ -34,13 +58,13 @@ export async function beginTurn({
 }, { getStartLine } = {}) {
   const state = loadTurn(root, sessionId);
   if (state && !state.finished) {
-    const expired = now.getTime() - Date.parse(state.startedAt) > maxOpenTurnAge;
-    if (!expired) {
+    if (!expired(state, now)) {
       appendAdditionalPrompt(root, state.date, state.turnId, prompt);
       return { turnId: state.turnId, continued: true };
     }
     appendAbandonedTurn(root, state.date, state.turnId);
     removeCaptureDir(root, 'UserPromptSubmit', state.captureDir);
+    cleanShellSnapshots(root, sessionId, state.turnId, 'UserPromptSubmit');
   }
 
   const startLine = getStartLine?.();
@@ -51,6 +75,8 @@ export async function beginTurn({
     turnId, date, startedAt: now.toISOString(), snapshot: null, captureDir: null,
     startLine, prompt: redact(prompt ?? ''), tracksEdits, touched: [],
   };
+  const earlier = previousEdits(state, now);
+  if (earlier.length) next.previousEdits = earlier;
 
   function saveBaseline() {
     try {
@@ -90,25 +116,89 @@ export function currentTurn({ root, sessionId }) {
   return state && !state.finished ? state.turnId : null;
 }
 
-export function touchFiles({ root, sessionId, paths }) {
+function realPathAllowMissing(path) {
+  try {
+    return realpathSync(path);
+  } catch (error) {
+    const parent = dirname(path);
+    if (!['ENOENT', 'ENOTDIR'].includes(error.code) || parent === path) throw error;
+    return join(realPathAllowMissing(parent), basename(path));
+  }
+}
+
+export function touchFiles({ root, sessionId, paths }, { shellTurnId } = {}) {
+  const turnId = currentTurn({ root, sessionId });
+  if (!turnId || (shellTurnId && shellTurnId !== turnId)) return;
+  const base = shellTurnId ? root : realpathSync(root);
   const normalizedPaths = [];
   for (const path of paths) {
     if (typeof path !== 'string' || !path) continue;
-    const normalized = relative(root, resolve(root, path));
+    const absolute = resolve(base, path);
+    // Bash diffs already use Git paths, including the paths of symlinks themselves.
+    const normalized = relative(base, shellTurnId ? absolute : realPathAllowMissing(absolute));
     if (!normalized || isAbsolute(normalized) || normalized === '..' || normalized.startsWith(`..${sep}`)) continue;
     normalizedPaths.push(normalized.split(sep).join('/'));
   }
-  if (!normalizedPaths.length || !currentTurn({ root, sessionId })) return;
+  if (!normalizedPaths.length) return;
 
-  const lock = join(stateDir(root), `touch-${encodeURIComponent(sessionId)}.lock`);
-  withRecordsLock(lock, () => {
-    const state = loadTurn(root, sessionId);
-    if (!state || state.finished) return;
-    const touched = new Set(state.touched);
-    const previousSize = touched.size;
-    for (const path of normalizedPaths) touched.add(path);
-    if (touched.size !== previousSize) saveTurn(root, sessionId, { ...state, touched: [...touched] });
-  });
+  try {
+    withSessionLock(root, sessionId, () => {
+      const state = loadTurn(root, sessionId);
+      if (state?.turnId !== turnId || state.finished) return;
+      const field = shellTurnId ? 'shellTouched' : 'touched';
+      const touched = new Set(state[field]);
+      const previousSize = touched.size;
+      for (const path of normalizedPaths) touched.add(path);
+      if (touched.size !== previousSize) saveTurn(root, sessionId, { ...state, [field]: [...touched] });
+    });
+  } catch (error) {
+    if (error.code !== 'RECORDS_LOCK_TIMEOUT') throw error;
+    logHookError(root, 'PostToolUse', `${turnId}: touch 누락 ${JSON.stringify(normalizedPaths)} (${error})`);
+  }
+}
+
+function attributeChanges(root, sessionId, state, files, now) {
+  const changed = [];
+  const inferred = [];
+  const unattributed = [];
+  const direct = new Set(state.touched);
+  const shell = new Set(state.shellTouched);
+  const peerDirect = new Set();
+  const peerShell = new Set();
+  const started = Date.parse(state.startedAt);
+  let hasOpenPeer = false;
+  for (const peer of otherTurns(root, sessionId, (error) => {
+    hasOpenPeer = true;
+    logHookError(root, 'Stop', error);
+  })) {
+    const peerOpen = !peer.finished && !expired(peer, now);
+    hasOpenPeer ||= peerOpen;
+    for (const edits of [peer, ...(peer.previousEdits ?? [])]) {
+      const ended = edits.finishedAt ?? edits.startedAt;
+      if ((edits === peer && peerOpen) || Date.parse(ended) >= started) {
+        for (const path of edits.touched ?? []) peerDirect.add(path);
+        for (const path of edits.shellTouched ?? []) peerShell.add(path);
+      }
+    }
+  }
+
+  for (const path of files) {
+    if (direct.has(path)) {
+      changed.push(path);
+    } else if (peerDirect.has(path)) {
+      continue;
+    } else if (peerShell.has(path)) {
+      if (shell.has(path)) unattributed.push(path);
+    } else if (shell.has(path)) {
+      changed.push(path);
+    } else if (hasOpenPeer) {
+      unattributed.push(path);
+    } else {
+      changed.push(path);
+      inferred.push(path);
+    }
+  }
+  return { changed, inferred, unattributed };
 }
 
 export async function finishTurn({
@@ -120,8 +210,24 @@ export async function finishTurn({
   const withoutPrompt = !state || (state.finished && !stopActive);
 
   const next = { ...state };
+  function persistState() {
+    const saved = withSessionLock(root, sessionId, () => {
+      const latest = loadTurn(root, sessionId);
+      if (latest?.turnId !== state.turnId) return false;
+      for (const field of ['touched', 'shellTouched']) {
+        if (latest[field] || next[field]) next[field] = [...new Set([...(next[field] ?? []), ...(latest[field] ?? [])])];
+      }
+      if (next.finished) next.finishedAt ??= now.toISOString();
+      saveTurn(root, sessionId, next);
+      return true;
+    });
+    if (saved && next.finished) cleanShellSnapshots(root, sessionId, next.turnId, 'Stop');
+  }
   let recover = () => {
-    if (state) saveTurn(root, sessionId, { ...next, finished: true });
+    if (state) {
+      next.finished = true;
+      persistState();
+    }
   };
   const removeSignalListener = onSigterm(root, 'Stop', () => recover());
   try {
@@ -132,9 +238,11 @@ export async function finishTurn({
           const date = localDate(now);
           const turnId = allocateTurnId(root, date);
           appendResponse(root, date, turnId, text, '프롬프트 기록 없음');
+          const earlier = previousEdits(state, now);
           saveTurn(root, sessionId, {
             turnId, date, startedAt: now.toISOString(), snapshot: null, captureDir: null,
-            finished: true, responseLine: lastLine,
+            finished: true, finishedAt: now.toISOString(), responseLine: lastLine,
+            ...(earlier.length ? { previousEdits: earlier } : {}),
           });
           logHookError(root, 'Stop', `${turnId}: No baseline snapshot; change detection skipped`);
           return { ...noTurn, turnId };
@@ -153,15 +261,31 @@ export async function finishTurn({
     if (withoutPrompt) return noTurn;
 
     const { date, turnId, snapshot: before, captureDir, blockedChangedFiles } = state;
-    const needsDevlogCheck = !stopActive && !state.blocked && !state.responseLogged;
+    const needsDevlogCheck = !stopActive && !state.blocked;
     const needsCapture = captureDir && !state.finished && !state.afterCaptured;
     let changedFiles = [];
     if (before && (!state.finished || blockedChangedFiles)) {
       const files = diffSnapshots(before, snapshot(root));
-      const touched = new Set(state.touched);
-      changedFiles = state.tracksEdits ? files.filter((path) => touched.has(path)) : files;
       // Give SIGTERM a chance to run after the synchronous Git snapshot.
       await setImmediate();
+      changedFiles = files;
+      if (state.tracksEdits && files.length) {
+        const latest = loadTurn(root, sessionId);
+        const edits = latest?.turnId === turnId ? latest : state;
+        const { changed, inferred, unattributed } = attributeChanges(root, sessionId, edits, files, now);
+        changedFiles = changed;
+        if (inferred.length) next.touched = [...new Set([...(edits.touched ?? []), ...inferred])];
+        if (unattributed.length && !isDeepStrictEqual(unattributed, state.unattributedFiles)) {
+          const sample = unattributed.slice(0, 10);
+          logHookError(root, 'Stop', `${turnId}: 미귀속 변경 ${unattributed.length}개 ${JSON.stringify(sample)}`);
+          try {
+            appendUnattributedChanges(root, date, turnId, unattributed.length, sample);
+            next.unattributedFiles = unattributed;
+          } catch (error) {
+            logHookError(root, 'Stop', error);
+          }
+        }
+      }
     }
 
     if (blockedChangedFiles) {
@@ -189,7 +313,7 @@ export async function finishTurn({
       next.finished = interrupted || !result.block;
       if (interrupted || !state.finished || next.responseLine !== state.responseLine ||
           next.responseLogged !== state.responseLogged || blockedChangedFiles) {
-        saveTurn(root, sessionId, next);
+        persistState();
       }
       return result;
     }
@@ -222,7 +346,7 @@ export async function finishTurn({
         onInterrupted?.(result);
       };
       try {
-        saveTurn(root, sessionId, next);
+        persistState();
         beforeCapture = JSON.parse(readFileSync(join(captureDir, 'before/meta.json'), 'utf8'));
         const { runCapture } = await import('../../capture/capture.mjs');
         const after = await runCapture({

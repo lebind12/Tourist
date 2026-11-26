@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { stateDir } from './paths.mjs';
 
@@ -12,7 +12,7 @@ function readIfPresent(path) {
   }
 }
 
-function writeAtomically(path, value) {
+export function writeAtomically(path, value) {
   const temporary = path + '.' + randomUUID() + '.tmp';
   try {
     writeFileSync(temporary, value);
@@ -43,11 +43,26 @@ function acquireLock(path) {
     } catch (error) {
       if (error.code !== 'EEXIST') throw error;
       const remaining = deadline - performance.now();
-      if (remaining <= 0) throw new Error('Timed out acquiring records lock: ' + path);
+      if (remaining <= 0) {
+        throw Object.assign(new Error(`Timed out acquiring records lock: ${path}`), { code: 'RECORDS_LOCK_TIMEOUT' });
+      }
       if (reclaimStaleLock(path)) continue;
       Atomics.wait(waitBuffer, 0, 0, Math.min(10, remaining));
     }
   }
+}
+
+export function withRecordsLock(path, update) {
+  acquireLock(path);
+  try {
+    return update();
+  } finally {
+    rmdirSync(path);
+  }
+}
+
+export function withSessionLock(root, sessionId, update) {
+  return withRecordsLock(join(stateDir(root), `touch-${encodeURIComponent(sessionId)}.lock`), update);
 }
 
 export function allocateTurnId(root, date) {
@@ -55,8 +70,7 @@ export function allocateTurnId(root, date) {
   const counterPath = join(state, 'counters', date);
   const lockPath = join(state, 'lock');
   mkdirSync(dirname(counterPath), { recursive: true });
-  acquireLock(lockPath);
-  try {
+  return withRecordsLock(lockPath, () => {
     const previous = readIfPresent(counterPath);
     const next = previous === null ? 1 : Number(previous) + 1;
     if (!Number.isSafeInteger(next) || next <= 0) {
@@ -64,9 +78,7 @@ export function allocateTurnId(root, date) {
     }
     writeAtomically(counterPath, String(next));
     return date + '-T' + String(next).padStart(3, '0');
-  } finally {
-    rmdirSync(lockPath);
-  }
+  });
 }
 
 function turnPath(root, sessionId) {
@@ -82,6 +94,21 @@ export function saveTurn(root, sessionId, state) {
 export function loadTurn(root, sessionId) {
   const contents = readIfPresent(turnPath(root, sessionId));
   return contents === null ? null : JSON.parse(contents);
+}
+
+export function* otherTurns(root, sessionId, onError) {
+  const directory = dirname(turnPath(root, sessionId));
+  const ownFile = encodeURIComponent(sessionId) + '.json';
+  const entries = readdirSync(directory, { withFileTypes: true });
+  for (const entry of entries) {
+    if (!entry.isFile() || entry.name === ownFile || !entry.name.endsWith('.json')) continue;
+    try {
+      const contents = readIfPresent(join(directory, entry.name));
+      if (contents !== null) yield JSON.parse(contents);
+    } catch (error) {
+      onError(error);
+    }
+  }
 }
 
 export function clearTurn(root, sessionId) {

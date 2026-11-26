@@ -1,46 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { linesOutsideFences } from './devlog.mjs';
 import { fence, frontmatter } from './markdown.mjs';
 import { stateDir } from './paths.mjs';
 import { redact } from './redact.mjs';
-
-function acquireLock(path) {
-  const deadline = performance.now() + 2000;
-  const waitBuffer = new Int32Array(new SharedArrayBuffer(4));
-  while (true) {
-    try {
-      mkdirSync(path);
-      return;
-    } catch (error) {
-      if (error.code !== 'EEXIST') throw error;
-    }
-
-    try {
-      if (Date.now() - statSync(path).mtimeMs > 10_000) {
-        rmdirSync(path);
-        continue;
-      }
-    } catch (error) {
-      if (error.code === 'ENOENT') continue;
-      throw error;
-    }
-
-    const remaining = deadline - performance.now();
-    if (remaining <= 0) throw new Error(`Timed out acquiring conversation lock: ${path}`);
-    Atomics.wait(waitBuffer, 0, 0, Math.min(10, remaining));
-  }
-}
-
-export function withRecordsLock(path, update) {
-  acquireLock(path);
-  try {
-    return update();
-  } finally {
-    rmdirSync(path);
-  }
-}
+import { withRecordsLock } from './turn.mjs';
 
 function readConversation(path, date) {
   try {
@@ -110,6 +75,11 @@ export function appendContinuedResponse(root, date, turnId, response) {
 export function appendAbandonedTurn(root, date, turnId) {
   const note = '> 대화가 정상 종료되지 않음';
   appendToTurn(root, date, turnId, `${note}\n`, note);
+}
+
+export function appendUnattributedChanges(root, date, turnId, count, files) {
+  const body = fence(redact(JSON.stringify(files, null, 2)), 'text');
+  appendToTurn(root, date, turnId, `> 미귀속 변경 ${count}개\n\n${body}\n`);
 }
 
 function appendToTurn(root, date, turnId, body, uniqueHeading) {

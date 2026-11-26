@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
@@ -95,6 +95,85 @@ test('UserPromptSubmit은 표준 출력이 비어 있다', (t) => {
   const { prompt } = setup(t);
   const out = prompt();
   assert.equal(out.stdout, '');
+});
+
+test('Bash로만 바꾼 파일을 다른 대화가 열려 있어도 차단한다', (t) => {
+  const { root, prompt, runHook, stop } = setup(t);
+  prompt();
+  prompt('다른 요청', 'peer');
+  const command = 'mkdir -p src && echo changed > src/A.java';
+  const input = { session_id: 's', tool_name: 'Bash', tool_use_id: 'one', tool_input: { command } };
+  assert.equal(runHook('pre-tool-use', input).stdout, '');
+  assert.equal(runHook('pre-tool-use', { ...input, tool_use_id: 'two' }).stdout, '');
+  assert.equal(runHook('post-tool-use', { ...input, tool_use_id: 'two' }).stdout, '');
+  execFileSync('bash', ['-c', command], { cwd: root });
+  assert.equal(runHook('post-tool-use', input).stdout, '');
+  assert.match(JSON.parse(stop().stdout).reason, /src\/A\.java/);
+});
+
+test('Bash 실행 중 다른 세션이 Edit한 파일로는 막지 않는다', (t) => {
+  const { prompt, runHook, edit, stop } = setup(t);
+  prompt();
+  prompt('다른 요청', 'peer');
+  const input = { session_id: 's', tool_name: 'Bash', tool_use_id: 'one' };
+  runHook('pre-tool-use', input);
+  edit('src/B.java', 'peer');
+  runHook('post-tool-use', input);
+  assert.equal(stop().stdout, '');
+  assert.match(JSON.parse(stop('B2', { session_id: 'peer' }).stdout).reason, /src\/B\.java/);
+});
+
+test('다른 열린 세션이 없으면 종료한 세션의 편집을 빼고 누락된 변경을 센다', (t) => {
+  const { prompt, write, edit, stop, transcript } = setup(t);
+  prompt();
+  prompt('다른 요청', 'peer');
+  edit('src/B.java', 'peer');
+  stop('B2', { session_id: 'peer', stop_hook_active: true });
+  transcript([], 'peer');
+  prompt('다음 요청', 'peer');
+  stop('B2', { session_id: 'peer', stop_hook_active: true });
+  write('src/A.java');
+  const { decision, reason } = JSON.parse(stop().stdout);
+  assert.equal(decision, 'block');
+  assert.match(reason, /src\/A\.java/);
+  assert.doesNotMatch(reason, /src\/B\.java/);
+});
+
+test('미귀속 변경은 차단 없이 로그와 해당 대화에 알린다', (t) => {
+  const { root, prompt, write, stop, conversation } = setup(t);
+  prompt();
+  const { turnId } = loadTurn(root, 's');
+  prompt('다른 요청', 'peer');
+  write('src/A.java');
+  assert.equal(stop().stdout, '');
+  assert.match(readErrors(root)[0], new RegExp(`${turnId}.*미귀속.*src/A\\.java`));
+  const [first, peer] = conversation().split(/(?=^## \d{4}-\d{2}-\d{2}-T002 · )/m);
+  assert.match(first, /미귀속[\s\S]*src\/A\.java/);
+  assert.doesNotMatch(peer, /미귀속/);
+});
+
+for (const action of ['변경', '삭제']) {
+  test(`링크 경유 Edit로 파일을 ${action}해도 실경로를 기록한다`, { skip: process.platform === 'win32' }, (t) => {
+    const { root, prompt, write, runHook, stop } = setup(t);
+    write('.agents/skills/example/SKILL.md', 'before');
+    mkdirSync(join(root, '.claude/skills'), { recursive: true });
+    symlinkSync('../../.agents/skills/example', join(root, '.claude/skills/example'));
+    prompt();
+    prompt('다른 요청', 'peer');
+    const file_path = join(realpathSync(root), '.claude/skills/example/SKILL.md');
+    if (action === '삭제') rmSync(file_path);
+    else writeFileSync(file_path, 'after');
+    runHook('post-tool-use', { session_id: 's', tool_name: 'Edit', tool_input: { file_path } });
+    assert.match(JSON.parse(stop().stdout).reason, /\.agents\/skills\/example\/SKILL\.md/);
+  });
+}
+
+test('편집 경로 잠금 시간 초과는 touch 누락으로 남긴다', (t) => {
+  const { root, prompt, edit } = setup(t);
+  prompt();
+  mkdirSync(join(root, '.claude/state/records/touch-s.lock'));
+  edit('src/A.java');
+  assert.match(readErrors(root)[0], /touch 누락.*lock/);
 });
 
 function configureCapture(write, commands) {
@@ -261,6 +340,7 @@ for (const hook of ['user-prompt-submit', 'stop']) {
     const started = join(root, 'docs/started');
     for (let attempt = 0; attempt < 100 && !existsSync(started); attempt++) await delay(20);
     assert.ok(existsSync(started));
+    if (hook === 'stop') edit('src/late.java');
     child.kill('SIGTERM');
     assert.deepEqual(await closed, [0, null]);
     const state = loadTurn(root, 's');
@@ -271,6 +351,7 @@ for (const hook of ['user-prompt-submit', 'stop']) {
     assert.equal(meta.targets[0].status, 'ok');
     if (hook === 'stop') {
       assert.equal(state.finished, true);
+      assert.deepEqual(state.touched, ['src/A.java', 'src/late.java']);
       assert.equal(JSON.parse(stdout).decision, 'block');
       const doc = readFileSync(join(root, 'docs/changes', `${state.turnId}.md`), 'utf8');
       assert.match(doc, /^## first$/m);

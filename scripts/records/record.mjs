@@ -1,6 +1,7 @@
 import { readFileSync, writeSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { postToolUseHook } from './hooks/post-tool-use.mjs';
+import { preToolUseHook } from './hooks/pre-tool-use.mjs';
 import { stopHook } from './hooks/stop.mjs';
 import { userPromptSubmitHook } from './hooks/user-prompt-submit.mjs';
 import { beginTurn, currentTurn, finishTurn, touchFiles } from './lib/flow.mjs';
@@ -9,7 +10,9 @@ import { repoRoot } from './lib/paths.mjs';
 
 const claudeHooks = {
   UserPromptSubmit: userPromptSubmitHook,
+  PreToolUse: preToolUseHook,
   PostToolUse: postToolUseHook,
+  PostToolUseFailure: postToolUseHook,
   Stop: stopHook,
 };
 const session = { type: 'string' };
@@ -33,7 +36,7 @@ async function run(root, [command, ...args]) {
     if (args.length !== 2 || agent !== 'claude' || !Object.hasOwn(claudeHooks, event)) {
       throw new Error('Unsupported agent or hook event');
     }
-    await runHook(event, claudeHooks[event]);
+    await runHook(event, claudeHooks[event], root);
     return;
   }
   if (!Object.hasOwn(optionsByCommand, command)) throw new Error('Unknown record command');
