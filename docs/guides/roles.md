@@ -29,7 +29,7 @@ related: [docs/guides/review.md, docs/guides/development.md]
 ## 검토 워커 순서
 
 1. Claude Opus — `--agent claude --model claude-opus-5-5`
-2. GPT Sol 6.2 — `--agent codex --model gpt-6.2-sol`
+2. GPT Astra 6.2 (high) — `--agent codex --model gpt-6.2-astra --effort high`. Opus가 크레딧 한도에 닿으면 진행 중이던 검토를 그대로 인계한다(같은 범위·같은 보고서 형식, 이전 보고서 경로 전달).
 3. Gemini Neon — `--agent antigravity --model gemini-4-neon-high`
 
 ## 다음 순위로 넘기는 기준
