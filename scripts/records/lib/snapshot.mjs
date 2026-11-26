@@ -2,9 +2,10 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, readlinkSync } from 'node:fs';
 import { join } from 'node:path';
+import { codePathspec } from './paths.mjs';
 
 export function snapshot(root) {
-  const files = execFileSync('git', ['ls-files', '-co', '--exclude-standard', '-z'], {
+  const files = execFileSync('git', ['ls-files', '-co', '--exclude-standard', '-z', '--', ...codePathspec], {
     cwd: root,
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -12,7 +13,7 @@ export function snapshot(root) {
   const hashes = new Map();
 
   for (const path of files.split('\0')) {
-    if (!path || path.startsWith('docs/') || path.startsWith('.claude/state/')) continue;
+    if (!path) continue;
 
     try {
       const file = join(root, path);

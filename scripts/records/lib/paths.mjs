@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 
 const timeZone = 'Asia/Seoul';
+export const codePathspec = ['.', ':(top,exclude,glob)docs/**', ':(top,exclude,glob).claude/state/**'];
 const dateFormatter = new Intl.DateTimeFormat('en-CA', {
   timeZone,
   year: 'numeric',
