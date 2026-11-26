@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { repoRoot, stateDir } from './paths.mjs';
 import { redact } from './redact.mjs';
@@ -10,6 +10,15 @@ export function logHookError(root, name, error) {
     appendFileSync(join(directory, 'errors.log'), `${new Date().toISOString()} ${name}: ${redact(String(error))}\n`);
   } catch {
     // The hook must still exit successfully if state storage is unavailable.
+  }
+}
+
+export function removeCaptureDir(root, name, captureDir) {
+  if (!captureDir) return;
+  try {
+    rmSync(captureDir, { recursive: true, force: true });
+  } catch (error) {
+    logHookError(root, name, error);
   }
 }
 

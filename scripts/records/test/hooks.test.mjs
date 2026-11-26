@@ -115,6 +115,50 @@ test('변경 없는 대화는 before 디렉터리를 지운다', (t) => {
   assert.equal(existsSync(path), false);
 });
 
+test('before 명령이 만든 파일은 대화 중 코드 변경으로 잡히지 않는다', (t) => {
+  const { root, write, prompt, stop } = setup(t);
+  configureCapture(write, { build: 'echo generated > out.txt' });
+  prompt();
+  const path = capturePath(root);
+  assert.equal(readFileSync(join(root, 'out.txt'), 'utf8'), 'generated\n');
+  assert.equal(stop().stdout, '');
+  assert.equal(existsSync(path), false);
+  assert.equal(existsSync(join(root, 'docs/changes')), false);
+});
+
+function readErrors(root) {
+  return readFileSync(join(root, '.claude/state/records/errors.log'), 'utf8').trim().split('\n');
+}
+
+test('before 메타데이터가 없으면 after 명령을 실행하지 않고 한 줄을 기록한다', (t) => {
+  const { root, write, prompt, stop } = setup(t);
+  configureCapture(write, { count: 'echo run >> .claude/state/count' });
+  prompt();
+  const { captureDir, date, turnId } = loadTurn(root, 's');
+  rmSync(join(captureDir, 'before/meta.json'));
+  write('src/A.java');
+  write(`docs/devlog/${date}.md`, `## ${turnId}\n`);
+  assert.equal(stop().stdout, '');
+  assert.equal(readFileSync(join(root, '.claude/state/count'), 'utf8'), 'run\n');
+  assert.equal(existsSync(captureDir), false);
+  const errors = readErrors(root);
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /before[\\/]meta\.json/);
+});
+
+test('after 쓰기 실패 시 before만 남은 캡처를 지운다', (t) => {
+  const { root, write, prompt, stop } = setup(t);
+  configureCapture(write, { echo: 'echo 안녕' });
+  prompt();
+  const { captureDir, date, turnId } = loadTurn(root, 's');
+  writeFileSync(join(captureDir, 'after'), 'after 경로에 디렉터리를 만들 수 없음');
+  write('src/A.java');
+  write(`docs/devlog/${date}.md`, `## ${turnId}\n`);
+  assert.equal(stop().stdout, '');
+  assert.equal(existsSync(captureDir), false);
+  assert.match(readErrors(root)[0], /EEXIST/);
+});
+
 test('변경 있는 대화는 after를 찍고 비교 문서를 만든다', (t) => {
   const { root, write, prompt, stop } = setup(t);
   configureCapture(write, { check: 'if [ -f src/A.java ]; then echo exists; else echo missing; fi' });
@@ -144,6 +188,31 @@ test('막혔다가 다시 Stop될 때 after를 두 번 찍지 않는다', (t) =>
   assert.equal(loadTurn(root, 's').afterCaptured, true);
   assert.equal(stop('이어서', { stop_hook_active: true }).stdout, '');
   assert.equal(readFileSync(join(root, '.claude/state/count'), 'utf8'), 'run\nrun\n');
+  assert.equal(existsSync(join(root, '.claude/state/records/errors.log')), false);
+});
+
+test('차단 후 변경 파일 목록이 달라지면 비교 문서를 그대로 두고 한 줄만 기록한다', (t) => {
+  const { root, write, prompt, stop, runHook, transcript } = setup(t);
+  configureCapture(write, { echo: 'echo before and after' });
+  prompt();
+  const { turnId } = loadTurn(root, 's');
+  write('src/A.java');
+  assert.equal(JSON.parse(stop().stdout).decision, 'block');
+  const path = join(root, 'docs/changes', `${turnId}.md`);
+  const first = readFileSync(path, 'utf8');
+
+  write('src/B.java');
+  const input = {
+    session_id: 's', stop_hook_active: true,
+    transcript_path: transcript([['user', '질문'], ['assistant', 'B2'], ['assistant', '이어서']]),
+  };
+  assert.equal(runHook('stop', input).stdout, '');
+  assert.equal(runHook('stop', input).stdout, '');
+  assert.equal(readFileSync(path, 'utf8'), first);
+  const errors = readErrors(root);
+  assert.equal(errors.length, 1);
+  assert.ok(errors[0].includes(turnId));
+  assert.match(errors[0], /src\/B\.java/);
 });
 
 test('수동 대상만 설정하면 before 경로를 만들지 않는다', (t) => {
@@ -160,12 +229,12 @@ for (const hook of ['user-prompt-submit', 'stop']) {
   test(`${hook}은 SIGTERM 때 상태와 부분 메타데이터를 남기고 0으로 끝난다`, {
     skip: process.platform === 'win32', timeout: 8000,
   }, async (t) => {
-    const { root, write, prompt, transcript } = setup(t);
+    const { root, write, prompt, transcript, conversation } = setup(t);
     configureCapture(write, {
       first: 'echo captured',
       slow: hook === 'stop'
-        ? 'if [ -f src/A.java ]; then touch docs/started; sleep 15; fi'
-        : 'touch docs/started; sleep 15',
+        ? 'if [ -f src/A.java ] && [ ! -f docs/started ]; then touch docs/started; sleep 15; fi'
+        : 'echo generated > before.txt; touch docs/started; sleep 15',
     });
     const input = { session_id: 's', prompt: '질문' };
     const phase = hook === 'stop' ? 'after' : 'before';
@@ -177,8 +246,10 @@ for (const hook of ['user-prompt-submit', 'stop']) {
     const script = fileURLToPath(new URL(`../hooks/${hook}.mjs`, import.meta.url));
     const child = spawn(process.execPath, [script], {
       env: { ...process.env, RECORDS_ROOT: root },
-      stdio: ['pipe', 'ignore', 'ignore'],
+      stdio: ['pipe', 'pipe', 'ignore'],
     });
+    let stdout = '';
+    child.stdout.setEncoding('utf8').on('data', (chunk) => { stdout += chunk; });
     t.after(() => child.kill());
     const closed = once(child, 'close');
     child.stdin.end(JSON.stringify(input));
@@ -193,6 +264,17 @@ for (const hook of ['user-prompt-submit', 'stop']) {
     const meta = JSON.parse(readFileSync(join(state.captureDir, phase, 'meta.json'), 'utf8'));
     assert.equal(meta.targets[0].name, 'first');
     assert.equal(meta.targets[0].status, 'ok');
+    if (hook === 'stop') {
+      assert.equal(state.finished, true);
+      assert.equal(JSON.parse(stdout).decision, 'block');
+      prompt('새 요청');
+      assert.match(loadTurn(root, 's').turnId, /-T002$/);
+      assert.match(conversation(), /-T002 · [^\n]+\n\n### 사용자\n```text\n새 요청/);
+      assert.doesNotMatch(conversation(), /### 사용자 \(추가\)/);
+    } else {
+      assert.equal(stdout, '');
+      assert.ok(state.snapshot['before.txt']);
+    }
   });
 }
 
@@ -367,15 +449,35 @@ test('차단된 Stop에 대응 상태가 없으면 대화를 만들지 않는다
 });
 
 test('같은 날이지만 6시간 이상 된 진행 상태를 닫고 새 대화를 시작한다', (t) => {
-  const { root, prompt, conversation } = setup(t);
+  const { root, write, prompt, conversation } = setup(t);
+  configureCapture(write, { echo: 'echo 이전 요청' });
   prompt('옛 요청');
   const state = loadTurn(root, 's');
+  assert.ok(existsSync(join(state.captureDir, 'before/meta.json')));
   saveTurn(root, 's', { ...state, startedAt: new Date(Date.now() - 7 * 60 * 60 * 1000).toISOString() });
   prompt('새 요청');
   const doc = conversation();
   assert.match(doc, /옛 요청\n```\n\n> 대화가 정상 종료되지 않음\n\n## \d{4}-\d{2}-\d{2}-T002 · \d{2}:\d{2}/);
   assert.match(doc, /### 사용자\n```text\n새 요청\n```/);
   assert.doesNotMatch(doc, /### 사용자 \(추가\)/);
+  assert.equal(existsSync(state.captureDir), false);
+});
+
+test('만료 캡처 삭제가 실패해도 이유를 기록하고 새 대화를 시작한다', (t) => {
+  const { root, write, prompt } = setup(t);
+  prompt();
+  const state = loadTurn(root, 's');
+  const file = write('file.txt', '디렉터리가 아닌 파일');
+  saveTurn(root, 's', {
+    ...state,
+    startedAt: new Date(Date.now() - 7 * 60 * 60 * 1000).toISOString(),
+    captureDir: join(file, 'capture'),
+  });
+  assert.equal(prompt('새 요청').stdout, '');
+  assert.match(loadTurn(root, 's').turnId, /-T002$/);
+  const errors = readErrors(root);
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /ENOTDIR/);
 });
 
 test('자정을 넘긴 추가 메시지는 시작 날짜의 대화와 변경 기준을 유지한다', (t) => {

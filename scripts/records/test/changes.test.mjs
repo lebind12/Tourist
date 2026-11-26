@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -46,4 +46,52 @@ test('페이지 전후를 나란히 링크하고 서로 다른 정의와 가려�
   assert.match(doc, /\.\.\/assets\/captures\/2026-11-28\/T001\/before\/[^\s]+\.png/);
   assert.match(doc, /\.\.\/assets\/captures\/2026-11-28\/T001\/after\/[^\s]+\.png/);
   assert.match(doc, /\.\.\/devlog\/2026-11-28\.md#2026-11-28-t001/);
+});
+
+test('정의가 같은 페이지와 명령은 조건 차이 없이 각각 표와 펜스로 비교한다', async (t) => {
+  const root = setup(t);
+  const { writeChangeDoc } = await import('../lib/changes.mjs');
+  const page = { name: '페이지', type: 'page', status: 'ok', file: 'page.png', definition: { url: 'http://localhost' } };
+  const command = { name: '명령', type: 'command', status: 'ok', file: 'check.txt', definition: { run: 'echo ok' } };
+  for (const phase of ['before', 'after']) {
+    const directory = join(root, 'docs/assets/captures', date, 'T001', phase);
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(join(directory, command.file), `체크 ${phase}\n`);
+  }
+  const path = writeChangeDoc(root, {
+    date, turnId, prompt: '요청', changedFiles: [],
+    before: { targets: [page, command] },
+    after: { targets: [{ ...page, definition: { ...page.definition } }, command] },
+  });
+  const doc = readFileSync(path, 'utf8');
+  assert.doesNotMatch(doc, /조건 다름/);
+  assert.match(doc, /## 페이지\n\n\| 전 \| 후 \|/);
+  assert.match(doc, /## 명령\n\n### 전\n\n```text\n체크 before\n```\n\n### 후\n\n```text\n체크 after\n```/);
+});
+
+test('대상 이름의 문법 문자와 줄바꿈은 문서 구조를 바꾸지 않는다', async (t) => {
+  const root = setup(t);
+  const { writeChangeDoc } = await import('../lib/changes.mjs');
+  const target = { name: '[링크]*`\n## 다음', type: 'page', status: 'ok', file: 'page (1)|.png', definition: {} };
+  const path = writeChangeDoc(root, {
+    date, turnId, prompt: '요청', changedFiles: [],
+    before: { targets: [target] }, after: { targets: [target] },
+  });
+  const doc = readFileSync(path, 'utf8');
+  assert.ok(doc.includes('## \\[링크\\]\\*\\` \\#\\# 다음\n'));
+  assert.doesNotMatch(doc, /^## 다음/m);
+  assert.match(doc, /page%20%281%29%7C\.png/);
+});
+
+test('프롬프트의 300번째 글자가 서로게이트 쌍이면 온전히 남긴다', async (t) => {
+  const root = setup(t);
+  const { writeChangeDoc } = await import('../lib/changes.mjs');
+  const target = { name: '페이지', type: 'page', status: 'ok', file: 'page.png', definition: {} };
+  const excerpt = `${'가'.repeat(299)}🧳`;
+  const path = writeChangeDoc(root, {
+    date, turnId, prompt: `${excerpt} 잘림`, changedFiles: [],
+    before: { targets: [target] }, after: { targets: [target] },
+  });
+  const doc = readFileSync(path, 'utf8');
+  assert.equal(doc.match(/## 요청\n\n```text\n([^\n]+)\n```/)?.[1], excerpt);
 });
