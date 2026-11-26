@@ -1,0 +1,16 @@
+targets: []
+
+# 예시
+# targets:
+#   - name: home
+#     type: page
+#     auto: true
+#     url: http://127.0.0.1:3000/
+#     viewport: { width: 1280, height: 720 }
+#     waitFor: main
+#     timeout: 30
+#   - name: tests
+#     type: command
+#     auto: false
+#     run: npm test
+#     timeout: 120
