@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { stringify } from 'yaml';
 import { loadTurn, saveTurn } from '../lib/turn.mjs';
 
 function setup(t, { git = true } = {}) {
@@ -88,6 +91,110 @@ test('UserPromptSubmit은 표준 출력이 비어 있다', (t) => {
   const out = prompt();
   assert.equal(out.stdout, '');
 });
+
+function configureCapture(write, commands) {
+  write('scripts/capture/targets.yaml', stringify({
+    targets: Object.entries(commands).map(([name, run]) => ({
+      name, type: 'command', run, auto: true,
+    })),
+  }));
+}
+
+function capturePath(root) {
+  const state = loadTurn(root, 's');
+  return join(root, 'docs/assets/captures', state.date, 'T001');
+}
+
+test('변경 없는 대화는 before 디렉터리를 지운다', (t) => {
+  const { root, write, prompt, stop } = setup(t);
+  configureCapture(write, { echo: 'echo 안녕' });
+  prompt();
+  const path = capturePath(root);
+  assert.ok(existsSync(join(path, 'before/meta.json')));
+  assert.equal(stop().stdout, '');
+  assert.equal(existsSync(path), false);
+});
+
+test('변경 있는 대화는 after를 찍고 비교 문서를 만든다', (t) => {
+  const { root, write, prompt, stop } = setup(t);
+  configureCapture(write, { check: 'if [ -f src/A.java ]; then echo exists; else echo missing; fi' });
+  prompt('좌석 락 추가');
+  const { date, turnId } = loadTurn(root, 's');
+  write('src/A.java');
+  write(`docs/devlog/${date}.md`, `## ${turnId}\n`);
+  assert.equal(stop().stdout, '');
+
+  const path = capturePath(root);
+  for (const phase of ['before', 'after']) {
+    assert.ok(existsSync(join(path, phase, 'meta.json')));
+  }
+  const doc = readFileSync(join(root, 'docs/changes', `${turnId}.md`), 'utf8');
+  assert.match(doc, /## 바뀐 파일[\s\S]*src\/A\.java/);
+  assert.match(doc, /## 요청[\s\S]*좌석 락 추가/);
+  assert.match(doc, /```text\n\$ [^\n]+\nmissing\nexit 0\n```/);
+  assert.match(doc, /```text\n\$ [^\n]+\nexists\nexit 0\n```/);
+});
+
+test('막혔다가 다시 Stop될 때 after를 두 번 찍지 않는다', (t) => {
+  const { root, write, prompt, stop } = setup(t);
+  configureCapture(write, { count: 'echo run >> .claude/state/count; echo ok' });
+  prompt();
+  write('src/A.java');
+  assert.equal(JSON.parse(stop().stdout).decision, 'block');
+  assert.equal(loadTurn(root, 's').afterCaptured, true);
+  assert.equal(stop('이어서', { stop_hook_active: true }).stdout, '');
+  assert.equal(readFileSync(join(root, '.claude/state/count'), 'utf8'), 'run\nrun\n');
+});
+
+test('수동 대상만 설정하면 before 경로를 만들지 않는다', (t) => {
+  const { root, write, prompt } = setup(t);
+  write('scripts/capture/targets.yaml', stringify({
+    targets: [{ name: 'manual', type: 'command', run: 'echo manual', auto: false }],
+  }));
+  assert.equal(prompt().stdout, '');
+  assert.equal(loadTurn(root, 's').captureDir, null);
+  assert.equal(existsSync(capturePath(root)), false);
+});
+
+for (const hook of ['user-prompt-submit', 'stop']) {
+  test(`${hook}은 SIGTERM 때 상태와 부분 메타데이터를 남기고 0으로 끝난다`, {
+    skip: process.platform === 'win32', timeout: 8000,
+  }, async (t) => {
+    const { root, write, prompt, transcript } = setup(t);
+    configureCapture(write, {
+      first: 'echo captured',
+      slow: hook === 'stop'
+        ? 'if [ -f src/A.java ]; then touch docs/started; sleep 15; fi'
+        : 'touch docs/started; sleep 15',
+    });
+    const input = { session_id: 's', prompt: '질문' };
+    const phase = hook === 'stop' ? 'after' : 'before';
+    if (hook === 'stop') {
+      prompt();
+      write('src/A.java');
+      input.transcript_path = transcript([['user', '질문'], ['assistant', '응답']]);
+    }
+    const script = fileURLToPath(new URL(`../hooks/${hook}.mjs`, import.meta.url));
+    const child = spawn(process.execPath, [script], {
+      env: { ...process.env, RECORDS_ROOT: root },
+      stdio: ['pipe', 'ignore', 'ignore'],
+    });
+    t.after(() => child.kill());
+    const closed = once(child, 'close');
+    child.stdin.end(JSON.stringify(input));
+    const started = join(root, 'docs/started');
+    for (let attempt = 0; attempt < 100 && !existsSync(started); attempt++) await delay(20);
+    assert.ok(existsSync(started));
+    child.kill('SIGTERM');
+    assert.deepEqual(await closed, [0, null]);
+    const state = loadTurn(root, 's');
+    assert.equal(state.captureDir, capturePath(root));
+    if (hook === 'stop') assert.equal(state.responseLine, 1);
+    const meta = JSON.parse(readFileSync(join(state.captureDir, phase, 'meta.json'), 'utf8'));
+    assert.equal(meta.targets[0].name, 'first');
+    assert.equal(meta.targets[0].status, 'ok');
+  });
+}
 
 test('코드 변경 + 일지 없음 → 한 번 막는다', (t) => {
   const { root, write, prompt, stop, conversation, runHook, transcript } = setup(t);

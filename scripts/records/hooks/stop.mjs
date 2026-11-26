@@ -1,8 +1,9 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { hasDevlogEntry } from '../lib/devlog.mjs';
 import { logHookError, runHook } from '../lib/hook.mjs';
-import { localDate } from '../lib/paths.mjs';
+import { localDate, repoRoot } from '../lib/paths.mjs';
 import { diffSnapshots, snapshot } from '../lib/snapshot.mjs';
 import { turnResponse } from '../lib/transcript.mjs';
 import { allocateTurnId, loadTurn, saveTurn } from '../lib/turn.mjs';
@@ -61,6 +62,28 @@ async function recordResponse(root, sessionId, transcriptPath, state, withoutPro
   return lastLine;
 }
 
+process.on('SIGTERM', () => {
+  logHookError(repoRoot(), 'Stop', 'SIGTERM');
+  process.exit(0);
+});
+
+async function captureAfter(root, sessionId, state, changedFiles) {
+  const { captureDir, turnId, date, prompt = '' } = state;
+  const [{ runCapture }, { writeChangeDoc }] = await Promise.all([
+    import('../../capture/capture.mjs'),
+    import('../lib/changes.mjs'),
+  ]);
+  const after = await runCapture({
+    root, targetsPath: join(root, 'scripts/capture/targets.yaml'),
+    outDir: join(captureDir, 'after'), autoOnly: true, deadlineMs: 120_000,
+  });
+  state.afterCaptured = true;
+  saveTurn(root, sessionId, state);
+
+  const before = JSON.parse(readFileSync(join(captureDir, 'before/meta.json'), 'utf8'));
+  writeChangeDoc(root, { date, turnId, prompt, changedFiles, before, after });
+}
+
 await runHook('Stop', async (root, { session_id, transcript_path, stop_hook_active }) => {
   const state = loadTurn(root, session_id);
   if (stop_hook_active && !state) return;
@@ -74,18 +97,35 @@ await runHook('Stop', async (root, { session_id, transcript_path, stop_hook_acti
   }
   if (withoutPrompt) return;
 
-  if (!stop_hook_active && !state.blocked && !state.responseLogged) {
-    const { date, turnId, snapshot: before } = state;
-    const changedFiles = before ? diffSnapshots(before, snapshot(root)) : [];
-    if (changedFiles.length && !hasDevlogEntry(root, date, turnId)) {
-      saveTurn(root, session_id, { ...state, blocked: true, responseLine });
-      const files = changedFiles.slice(0, 10).join(', ');
-      const reason = `이번 대화(${turnId})에서 코드가 바뀌었습니다(${files}). docs/devlog/${date}.md에 '## ${turnId}' 항목으로 요청 요약, 한 일, 결정과 이유, 결과를 쓰고 끝내세요.`;
-      process.stdout.write(`${JSON.stringify({ decision: 'block', reason })}\n`);
-      return;
+  const next = { ...state, responseLine };
+  const { date, turnId, snapshot: before, captureDir } = next;
+  const needsDevlogCheck = !stop_hook_active && !state.blocked && !state.responseLogged;
+  const needsCapture = captureDir && !state.finished && !state.afterCaptured;
+  const changedFiles = before && (needsCapture || needsDevlogCheck)
+    ? diffSnapshots(before, snapshot(root))
+    : [];
+  if (needsCapture) {
+    try {
+      if (changedFiles.length) {
+        // Keep the response cursor if SIGTERM interrupts after capture.
+        saveTurn(root, session_id, next);
+        await captureAfter(root, session_id, next, changedFiles);
+      } else {
+        rmSync(captureDir, { recursive: true, force: true });
+        next.captureDir = null;
+      }
+    } catch (error) {
+      logHookError(root, 'Stop', error);
     }
   }
+  if (needsDevlogCheck && changedFiles.length && !hasDevlogEntry(root, date, turnId)) {
+    saveTurn(root, session_id, { ...next, blocked: true });
+    const files = changedFiles.slice(0, 10).join(', ');
+    const reason = `이번 대화(${turnId})에서 코드가 바뀌었습니다(${files}). docs/devlog/${date}.md에 '## ${turnId}' 항목으로 요청 요약, 한 일, 결정과 이유, 결과를 쓰고 끝내세요.`;
+    process.stdout.write(`${JSON.stringify({ decision: 'block', reason })}\n`);
+    return;
+  }
   if (!state.finished || responseLine !== state.responseLine) {
-    saveTurn(root, session_id, { ...state, finished: true, responseLine });
+    saveTurn(root, session_id, { ...next, finished: true });
   }
 });

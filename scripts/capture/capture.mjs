@@ -121,7 +121,8 @@ export function loadTargets(path) {
 }
 
 const detached = process.platform !== 'win32';
-const activeCommands = new Map();
+const activeCommands = new Set();
+const activeCaptures = new Set();
 
 function killCommand(child) {
   if (detached && child.pid) {
@@ -136,18 +137,18 @@ function killCommand(child) {
 }
 
 function terminateCommands() {
-  for (const [child, onTerminate] of activeCommands) {
-    onTerminate();
+  for (const child of activeCommands) {
     try {
       killCommand(child);
     } catch {
       // A failed kill should not prevent cleanup of other commands.
     }
   }
+  for (const savePartial of activeCaptures) savePartial();
   if (process.listenerCount('SIGTERM') === 1) process.exit(143);
 }
 
-function captureCommand(root, run, timeoutMs, onTerminate) {
+function captureCommand(root, run, timeoutMs) {
   return new Promise((resolve, reject) => {
     const child = spawn(run, {
       cwd: root,
@@ -168,8 +169,7 @@ function captureCommand(root, run, timeoutMs, onTerminate) {
     }
     child.stdout.on('data', (chunk) => collect(stdout, chunk));
     child.stderr.on('data', (chunk) => collect(stderr, chunk));
-    if (!activeCommands.size) process.on('SIGTERM', terminateCommands);
-    activeCommands.set(child, onTerminate);
+    activeCommands.add(child);
 
     const timer = setTimeout(() => {
       timedOut = true;
@@ -184,7 +184,6 @@ function captureCommand(root, run, timeoutMs, onTerminate) {
     child.once('close', (code, signal) => {
       clearTimeout(timer);
       activeCommands.delete(child);
-      if (!activeCommands.size) process.off('SIGTERM', terminateCommands);
       resolve({
         stdout: Buffer.concat(stdout).toString('utf8'),
         stderr: Buffer.concat(stderr).toString('utf8'),
@@ -198,12 +197,12 @@ function outputLine(text) {
   return text && !text.endsWith('\n') ? `${text}\n` : text;
 }
 
-async function recordCommand(root, outDir, target, deadline, onTerminate) {
+async function recordCommand(root, outDir, target, deadline) {
   const { name, run, timeout = 120 } = target;
   const remaining = requireTime(deadline, overallTimeout);
   const timeoutMs = Math.ceil(timeout * 1000);
   const { stdout, stderr, code, signal, timedOut, truncated } =
-    await captureCommand(root, run, Math.min(timeoutMs, remaining), onTerminate);
+    await captureCommand(root, run, Math.min(timeoutMs, remaining));
   const file = `${name}.txt`;
   const exit = code ?? signal;
   const streams = Buffer.from(outputLine(redact(stdout)) + outputLine(redact(stderr)));
@@ -272,12 +271,12 @@ async function recordPage(outDir, target, openBrowser, deadline) {
   }
 }
 
-async function recordTarget(root, outDir, entry, openBrowser, deadline, onTerminate) {
+async function recordTarget(root, outDir, entry, openBrowser, deadline) {
   if (entry.error) return { status: 'failed', reason: entry.error };
   const { target } = entry;
   try {
     return target.type === 'command'
-      ? await recordCommand(root, outDir, target, deadline, onTerminate)
+      ? await recordCommand(root, outDir, target, deadline)
       : await recordPage(outDir, target, openBrowser, deadline);
   } catch (error) {
     return { status: 'failed', reason: redact(error.message) };
@@ -289,8 +288,8 @@ export async function runCapture({ root, targetsPath, outDir, autoOnly, names, d
   const capturedAt = new Date().toISOString();
   const { targets, configError } = loadTargets(targetsPath);
   const requested = new Set(names);
-  const selected = targets.filter(({ name, target }) =>
-    (!requested.size || requested.has(name)) && (!autoOnly || !target || target.auto === true));
+  const selected = targets.filter(({ name, target, error }) =>
+    (!requested.size || requested.has(name)) && (!autoOnly || error || target.auto === true));
   if (!configError && requested.size) {
     const defined = new Set(targets.map(({ name }) => name));
     for (const name of requested) {
@@ -303,25 +302,38 @@ export async function runCapture({ root, targetsPath, outDir, autoOnly, names, d
 
   let browser;
   async function openBrowser(timeout) {
-    if (!browser?.isConnected()) browser = await chromium.launch({ timeout });
+    if (!browser?.isConnected()) browser = await chromium.launch({ timeout, handleSIGTERM: false });
     return browser;
   }
+  const writeMeta = () => writeFileSync(join(outDir, 'meta.json'), `${JSON.stringify(meta, null, 2)}\n`);
   let terminated = false;
-  const onTerminate = () => { terminated = true; };
+  function savePartial() {
+    terminated = true;
+    try {
+      writeMeta();
+    } catch {
+      // The other captures and the hook's exit handler still need to run.
+    }
+  }
+  // Hooks exit in their own listener, so flush meta and kill commands first.
+  if (!activeCaptures.size) process.prependListener('SIGTERM', terminateCommands);
+  activeCaptures.add(savePartial);
   try {
     for (const entry of selected) {
       const { name, type, definition } = entry;
       const skipReason = terminated ? 'SIGTERM' : !remainingMs(deadline) ? overallTimeout : null;
       const result = skipReason
         ? { status: 'skipped', reason: skipReason }
-        : await recordTarget(root, outDir, entry, openBrowser, deadline, onTerminate);
+        : await recordTarget(root, outDir, entry, openBrowser, deadline);
       meta.targets.push({ name, type, definition, ...result });
     }
   } finally {
     await browser?.close().catch(() => {});
+    activeCaptures.delete(savePartial);
+    if (!activeCaptures.size) process.off('SIGTERM', terminateCommands);
   }
 
-  writeFileSync(join(outDir, 'meta.json'), `${JSON.stringify(meta, null, 2)}\n`);
+  writeMeta();
   return meta;
 }
 

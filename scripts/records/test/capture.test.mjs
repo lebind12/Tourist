@@ -42,6 +42,14 @@ test('autoOnly면 auto가 아닌 대상은 건너뛴다', async (t) => {
   assert.equal(m.targets[0].name, 'auto');
 });
 
+test('autoOnly에서도 잘못된 auto 값은 실패 사유를 남긴다', async (t) => {
+  const options = setup(t, [{ name: 'invalid', type: 'command', run: 'echo ignored', auto: 'yes' }]);
+  const meta = await runCapture({ ...options, autoOnly: true });
+  assert.equal(meta.targets[0].status, 'failed');
+  assert.equal(meta.targets[0].reason, 'auto는 불리언이어야 합니다.');
+  assert.equal(existsSync(join(options.outDir, 'invalid.txt')), false);
+});
+
 test('서버가 안 떠 있으면 page는 skipped', async (t) => {
   const options = setup(t, [{ name: 'offline', type: 'page', url: 'http://127.0.0.1:59999/' }]);
   const m = await runCapture(options);
@@ -270,6 +278,10 @@ test('SIGTERM은 실행 중인 명령의 자식이 계속 작업하지 않도록
   skip: process.platform === 'win32', timeout: 8000,
 }, async (t) => {
   const cli = setupCli(t, [{
+    name: 'first',
+    type: 'command',
+    run: 'echo captured',
+  }, {
     name: 'slow',
     type: 'command',
     run: '(touch started; sleep 1; touch leaked) & wait',
@@ -281,7 +293,10 @@ test('SIGTERM은 실행 중인 명령의 자식이 계속 작업하지 않도록
   for (let attempt = 0; attempt < 100 && !existsSync(started); attempt++) await delay(20);
   assert.ok(existsSync(started));
   child.kill('SIGTERM');
-  await closed;
+  assert.deepEqual(await closed, [143, null]);
+  const meta = JSON.parse(readFileSync(join(cli.outDir, 'meta.json'), 'utf8'));
+  assert.equal(meta.targets[0].name, 'first');
+  assert.equal(meta.targets[0].status, 'ok');
   await delay(1100);
   assert.ok(!existsSync(join(cli.root, 'leaked')));
 });
