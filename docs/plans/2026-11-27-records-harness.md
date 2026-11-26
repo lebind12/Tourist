@@ -424,7 +424,7 @@ test('세션 ID가 없으면 종료 코드 0과 errors.log', () => {});
 - Consumes: `record.mjs hook <agent> <event>` (Task 6)
 - Produces: 에이전트별 이벤트 매핑
   - 모든 에이전트에 Task 6의 셸 편집 정책을 적용한다(셸 도구의 Pre/PostToolUse 스냅숏 차이를 touch).
-  - `codex`: `UserPromptSubmit`→start(prompt), `PostToolUse`→touch(편집 도구의 경로, 셸·`apply_patch`는 스냅숏 차이), `Stop`→end(`block-json` 지원 시)
+  - `codex`: `UserPromptSubmit`→start(prompt), `PostToolUse`→touch(편집 도구의 경로, `apply_patch`는 패치 본문의 `*** Add/Update/Delete File:` 경로를 직접 추출하고 셸만 스냅숏 차이 — 2026-11-27 Task 7 검토 반영), `Stop`→end(`block-json` 지원 시)
   - `antigravity`: `PreInvocation`→start(진행 중 대화가 있으면 무시, prompt는 payload에 있으면 사용), `PostToolUse`→touch, `Stop`→end
   - `dsh`: `UserPromptSubmit`→start, `PostToolUse`→touch, `Stop`→end
 
