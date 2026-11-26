@@ -38,12 +38,12 @@ async function readResponse(path, state) {
   return response;
 }
 
-async function recordResponse(root, sessionId, transcriptPath, state) {
+async function recordResponse(root, sessionId, transcriptPath, state, withoutPrompt) {
   const { text, lastLine } = await readResponse(transcriptPath, state);
   if (!text) return;
 
   const { appendResponse, appendContinuedResponse } = await import('../lib/conversation.mjs');
-  if (!state) {
+  if (withoutPrompt) {
     const now = new Date();
     const date = localDate(now);
     const turnId = allocateTurnId(root, date);
@@ -52,6 +52,7 @@ async function recordResponse(root, sessionId, transcriptPath, state) {
       turnId, date, startedAt: now.toISOString(), snapshot: null, captureDir: null,
       finished: true, responseLine: lastLine,
     });
+    logHookError(root, 'Stop', `${turnId}: No baseline snapshot; change detection skipped`);
   } else if (state.responseLine == null) {
     appendResponse(root, state.date, state.turnId, text);
   } else {
@@ -62,15 +63,16 @@ async function recordResponse(root, sessionId, transcriptPath, state) {
 
 await runHook('Stop', async (root, { session_id, transcript_path, stop_hook_active }) => {
   const state = loadTurn(root, session_id);
-  if (stop_hook_active ? !state : state?.finished) return;
+  if (stop_hook_active && !state) return;
+  const withoutPrompt = !state || (state.finished && !stop_hook_active);
 
   let responseLine = state?.responseLine;
   try {
-    responseLine = (await recordResponse(root, session_id, transcript_path, state)) ?? responseLine;
+    responseLine = (await recordResponse(root, session_id, transcript_path, state, withoutPrompt)) ?? responseLine;
   } catch (error) {
     logHookError(root, 'Stop', error);
   }
-  if (!state) return;
+  if (withoutPrompt) return;
 
   if (!stop_hook_active && !state.blocked && !state.responseLogged) {
     const { date, turnId, snapshot: before } = state;

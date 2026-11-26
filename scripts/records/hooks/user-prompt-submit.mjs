@@ -13,7 +13,7 @@ await runHook('UserPromptSubmit', async (root, { session_id, prompt, transcript_
   const date = localDate(now);
   const state = loadTurn(root, session_id);
   if (state && !state.finished) {
-    const expired = state.date !== date || now.getTime() - Date.parse(state.startedAt) > maxOpenTurnAge;
+    const expired = now.getTime() - Date.parse(state.startedAt) > maxOpenTurnAge;
     if (!expired) {
       appendAdditionalPrompt(root, state.date, state.turnId, prompt);
       return;

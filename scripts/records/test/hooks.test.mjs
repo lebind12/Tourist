@@ -19,9 +19,14 @@ function setup(t, { git = true } = {}) {
     return file;
   }
 
-  function runHook(name, input) {
+  function runHook(name, input, now) {
     const script = fileURLToPath(new URL(`../hooks/${name}.mjs`, import.meta.url));
-    const out = spawnSync(process.execPath, [script], {
+    const clock = `globalThis.Date = class extends Date {
+      constructor(...args) { super(...(args.length ? args : [${JSON.stringify(now)}])); }
+      static now() { return Date.parse(${JSON.stringify(now)}); }
+    };`;
+    const args = now ? ['--import', `data:text/javascript,${encodeURIComponent(clock)}`, script] : [script];
+    const out = spawnSync(process.execPath, args, {
       cwd: root,
       env: { ...process.env, RECORDS_ROOT: root },
       input: JSON.stringify(input),
@@ -216,6 +221,38 @@ test('다른 Stop 훅이 반복 차단해도 새 번호 없이 이어진 응답�
   assert.match(conversation(), /## \d{4}-\d{2}-\d{2}-T002 · \d{2}:\d{2}[\s\S]*다음 질문/);
 });
 
+test('종료 뒤 프롬프트 훅 없이 온 Stop은 새 응답만 별도 대화에 기록한다', (t) => {
+  const { root, write, prompt, stop, runHook, transcript, conversation } = setup(t);
+  prompt();
+  assert.equal(stop('첫 응답').stdout, '');
+  const finished = loadTurn(root, 's');
+  assert.equal(finished.finished, true);
+
+  write('src/B.java');
+  const transcript_path = transcript([
+    ['user', '질문'], ['assistant', '첫 응답'],
+    { type: 'system', subtype: 'stop_hook_summary' },
+    { type: 'user', origin: { kind: 'task-notification' }, message: { content: '백그라운드 작업 완료' } },
+    ['assistant', '알림후응답'],
+  ]);
+  const input = { session_id: 's', transcript_path, stop_hook_active: false };
+  assert.equal(runHook('stop', input).stdout, '');
+  assert.equal(runHook('stop', input).stdout, '');
+
+  const next = loadTurn(root, 's');
+  assert.equal(next.turnId, `${next.date}-T002`);
+  assert.equal(next.finished, true);
+  assert.equal(next.snapshot, null);
+  assert.equal(next.responseLine, 4);
+  const doc = conversation();
+  assert.equal(doc.match(/^첫 응답$/gm).length, 1);
+  assert.equal(doc.match(/^알림후응답$/gm).length, 1);
+  assert.match(doc, /-T002\n\n> 프롬프트 기록 없음\n\n### 응답\n```markdown\n알림후응답\n```/);
+  const errors = readFileSync(join(root, '.claude/state/records/errors.log'), 'utf8');
+  assert.equal(errors.trim().split('\n').length, 1);
+  assert.match(errors, new RegExp(`${next.turnId}.*snapshot.*skipped`));
+});
+
 test('차단된 Stop에 대응 상태가 없으면 대화를 만들지 않는다', (t) => {
   const { root, stop } = setup(t);
   assert.equal(stop('응답', { stop_hook_active: true }).stdout, '');
@@ -232,6 +269,31 @@ test('같은 날이지만 6시간 이상 된 진행 상태를 닫고 새 대화�
   assert.match(doc, /옛 요청\n```\n\n> 대화가 정상 종료되지 않음\n\n## \d{4}-\d{2}-\d{2}-T002 · \d{2}:\d{2}/);
   assert.match(doc, /### 사용자\n```text\n새 요청\n```/);
   assert.doesNotMatch(doc, /### 사용자 \(추가\)/);
+});
+
+test('자정을 넘긴 추가 메시지는 시작 날짜의 대화와 변경 기준을 유지한다', (t) => {
+  const { root, write, runHook, transcript, conversation } = setup(t);
+  const entries = [['user', '첫 요청']];
+  const transcript_path = transcript(entries);
+  runHook('user-prompt-submit', { session_id: 's', prompt: '첫 요청', transcript_path }, '2026-11-27T14:50:00Z');
+  const first = loadTurn(root, 's');
+  assert.equal(first.turnId, '2026-11-27-T001');
+
+  write('src/A.java');
+  entries.push(['assistant', '자정 전 응답'], { type: 'attachment', attachment: { type: 'queued_command' } });
+  transcript(entries);
+  runHook('user-prompt-submit', { session_id: 's', prompt: '추가 메시지', transcript_path }, '2026-11-27T15:05:00Z');
+  const current = loadTurn(root, 's');
+  assert.deepEqual(current, first);
+
+  transcript([...entries, ['assistant', '자정 후 응답']]);
+  const out = runHook('stop', { session_id: 's', transcript_path, stop_hook_active: false }, '2026-11-27T15:07:00Z');
+  assert.match(JSON.parse(out.stdout).reason, /src\/A\.java.*docs\/devlog\/2026-11-27\.md/);
+  assert.deepEqual(readdirSync(join(root, 'docs/conversations')), ['2026-11-27.md']);
+  const doc = conversation();
+  assert.match(doc, /### 사용자 \(추가\)\n```text\n추가 메시지\n```/);
+  assert.match(doc, /### 응답\n```markdown\n자정 전 응답\n\n자정 후 응답\n```/);
+  assert.doesNotMatch(doc, /대화가 정상 종료되지 않음/);
 });
 
 test('기존 진행 상태에 시작 위치가 없으면 마지막 사용자 항목부터 기록한다', (t) => {
