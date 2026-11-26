@@ -83,6 +83,29 @@ test('대상 이름의 문법 문자와 줄바꿈은 문서 구조를 바꾸지 
   assert.match(doc, /page%20%281%29%7C\.png/);
 });
 
+test('대상 이름은 마크다운 문법 문자만 이스케이프한다', async (t) => {
+  const root = setup(t);
+  const { writeChangeDoc } = await import('../lib/changes.mjs');
+  const headings = [
+    ['npm-test.v2', 'npm-test.v2'],
+    ['npm_test__v2', 'npm_test__v2'],
+    ['[x]*', '\\[x\\]\\*'],
+    ['_강조_', '\\_강조\\_'],
+    ['first _ second', 'first _ second'],
+    ['# C# | <x>', '\\# C# \\| \\<x\\>'],
+    ['release #', 'release \\#'],
+  ];
+  const targets = headings.map(([name], index) => ({
+    name, type: 'page', status: 'ok', file: `page-${index}.png`, definition: {},
+  }));
+  const path = writeChangeDoc(root, {
+    date, turnId, prompt: '요청', changedFiles: [],
+    before: { targets }, after: { targets },
+  });
+  const doc = readFileSync(path, 'utf8');
+  for (const [, heading] of headings) assert.ok(doc.includes(`## ${heading}\n`), heading);
+});
+
 test('프롬프트의 300번째 글자가 서로게이트 쌍이면 온전히 남긴다', async (t) => {
   const root = setup(t);
   const { writeChangeDoc } = await import('../lib/changes.mjs');

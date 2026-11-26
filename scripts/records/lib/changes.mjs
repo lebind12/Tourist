@@ -13,6 +13,21 @@ function targetOutput(root, path, target, label) {
   return fence(readFileSync(join(root, 'docs', path, target.file), 'utf8'), 'text');
 }
 
+function escapeTargetName(name) {
+  return redact(name)
+    .replace(/^[ \t]*#+/gm, (opening) => opening.replaceAll('#', '\\#'))
+    .replace(/\s*[\r\n]+\s*/g, ' ')
+    .replace(/[ \t]+#+[ \t]*$/, (closing) => closing.replaceAll('#', '\\#'))
+    .replace(/_+/g, (run, index, text) => {
+      const before = text.slice(0, index);
+      const after = text.slice(index + run.length);
+      const opens = /^\S/u.test(after) && (!before || /[\s\p{P}\p{S}]$/u.test(before));
+      const closes = /\S$/u.test(before) && (!after || /^[\s\p{P}\p{S}]/u.test(after));
+      return opens || closes ? run.replaceAll('_', '\\_') : run;
+    })
+    .replace(/[[\]*`|<>]/g, '\\$&');
+}
+
 export function writeChangeDoc(root, { date, turnId, prompt, changedFiles, before, after }) {
   const afterByName = new Map(after.targets.filter(({ status }) => status === 'ok')
     .map((target) => [target.name, target]));
@@ -23,7 +38,7 @@ export function writeChangeDoc(root, { date, turnId, prompt, changedFiles, befor
   const captureDir = `assets/captures/${date}/${turnId.slice(date.length + 1)}`;
   const sections = comparable.map((first) => {
     const last = afterByName.get(first.name);
-    const name = redact(first.name).replace(/\s*[\r\n]+\s*/g, ' ').replace(/[\x21-\x2f\x3a-\x40\x5b-\x60\x7b-\x7e]/g, '\\$&');
+    const name = escapeTargetName(first.name);
     const condition = isDeepStrictEqual(first.definition, last.definition) ? '' : '\n\n조건 다름';
     const previous = targetOutput(root, `${captureDir}/before`, first, '전');
     const current = targetOutput(root, `${captureDir}/after`, last, '후');
