@@ -375,6 +375,7 @@ test('캡처 대상이 없으면 비교 문서를 만들지 않는다', () => { 
   - `current [--session <id>]` → 대화 번호 또는 빈 줄
   - `hook <agent> <event>` → 표준 입력의 훅 JSON을 읽어 해당 에이전트·이벤트에 맞게 위 동작으로 연결(Task 7이 에이전트별 매핑을 채운다; 이 Task에서는 `claude`만)
   - `--session` 생략 시 `ORCA_AGENT_SESSION_ID` 환경변수, 그것도 없으면 오류 기록 후 종료 0
+- **셸 편집 정책(2026-11-27 검토 반영, 설계 '셸로 바꾼 파일' 참고):** PreToolUse(Bash) 스냅숏을 `tool_use_id`별 저장 → PostToolUse(Bash) 차이를 `touchFiles`. Stop에서 열린 다른 세션이 없으면 `diff − 다른 세션 touched`도 이 세션 변경으로 포함. 귀속되지 않은 차이는 errors.log와 대화 원문에 알림(차단 안 함). 경로는 realpath 정규화.
 - Claude 훅: 세 진입점은 `flow.mjs`를 부르는 얇은 래퍼가 된다. `post-tool-use.mjs`는 `tool_name`이 `Edit|Write|MultiEdit|NotebookEdit`일 때 `tool_input.file_path`(NotebookEdit은 `notebook_path`)를 `touchFiles`. Claude는 `tracksEdits: true`.
 - `.claude/settings.json`에 `PostToolUse` 등록: matcher `Edit|Write|MultiEdit|NotebookEdit`, timeout 10.
 
@@ -422,7 +423,8 @@ test('세션 ID가 없으면 종료 코드 0과 errors.log', () => {});
 **Interfaces:**
 - Consumes: `record.mjs hook <agent> <event>` (Task 6)
 - Produces: 에이전트별 이벤트 매핑
-  - `codex`: `UserPromptSubmit`→start(prompt), `PostToolUse`→touch(편집 도구의 경로), `Stop`→end(`block-json` 지원 시)
+  - 모든 에이전트에 Task 6의 셸 편집 정책을 적용한다(셸 도구의 Pre/PostToolUse 스냅숏 차이를 touch).
+  - `codex`: `UserPromptSubmit`→start(prompt), `PostToolUse`→touch(편집 도구의 경로, 셸·`apply_patch`는 스냅숏 차이), `Stop`→end(`block-json` 지원 시)
   - `antigravity`: `PreInvocation`→start(진행 중 대화가 있으면 무시, prompt는 payload에 있으면 사용), `PostToolUse`→touch, `Stop`→end
   - `dsh`: `UserPromptSubmit`→start, `PostToolUse`→touch, `Stop`→end
 
@@ -486,7 +488,7 @@ Expected: 첫 기획 대화부터 하네스가 켜지기 직전까지의 프롬�
 **Files:** 없음(검증만). 발견한 문제는 트러블슈팅 문서로.
 
 - [ ] **Step 1:** 새 Claude Code 세션에서 질문만 하는 프롬프트 1개 → 대화 원문에 프롬프트·응답이 같은 번호로 기록, 차단 없음, 캡처 디렉터리 없음.
-- [ ] **Step 2:** `targets.yaml`에 `{name: tree, type: command, run: "ls scripts", auto: true}` 추가 후, 파일 하나를 만드는 프롬프트 → 차단 1회, 일지 작성 후 종료, `docs/changes/`와 before/after `tree.txt` 차이 확인.
+- [ ] **Step 2:** `targets.yaml`에 `{name: tree, type: command, run: "ls scripts", auto: true}` 추가 후, 파일 하나를 만드는 프롬프트(Edit 도구로 한 번, Bash heredoc으로 한 번) → 차단 1회, 일지 작성 후 종료, `docs/changes/`와 before/after `tree.txt` 차이 확인.
 - [ ] **Step 3:** Codex·Antigravity·DeepSeek 워커에게 각각 파일 하나를 만드는 작은 Task를 주어 대화 원문 제목의 에이전트 표기, 편집 판정, 일지 누락 처리 확인.
 - [ ] **Step 4:** 같은 작업 공간에서 두 세션이 동시에 작업할 때 한쪽 변경으로 다른 쪽이 막히지 않는지 확인.
 - [ ] **Step 5:** 예시 대상 제거, 검증 과정을 일지에 기록.
