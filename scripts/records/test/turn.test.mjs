@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -21,6 +21,24 @@ test('날짜별로 001부터 증가한다', (t) => {
   assert.equal(allocateTurnId(root, '2026-11-28'), '2026-11-28-T001');
   assert.equal(allocateTurnId(root, '2026-11-28'), '2026-11-28-T002');
   assert.equal(allocateTurnId(root, '2026-11-29'), '2026-11-29-T001');
+});
+
+test('낡은 잠금은 회수한다', (t) => {
+  const root = temporaryRoot(t);
+  const lock = join(root, '.claude', 'state', 'records', 'lock');
+  mkdirSync(lock, { recursive: true });
+  const old = new Date(Date.now() - 20_000);
+  utimesSync(lock, old, old);
+
+  assert.equal(allocateTurnId(root, '2026-11-28'), '2026-11-28-T001');
+});
+
+test('새 잠금은 존중한다', (t) => {
+  const root = temporaryRoot(t);
+  const lock = join(root, '.claude', 'state', 'records', 'lock');
+  mkdirSync(lock, { recursive: true });
+
+  assert.throws(() => allocateTurnId(root, '2026-11-28'), /Timed out acquiring records lock/);
 });
 
 test('동시에 20번 발급해도 중복이 없다', async (t) => {

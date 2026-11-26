@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { stateDir } from './paths.mjs';
 
@@ -22,6 +22,17 @@ function writeAtomically(path, value) {
   }
 }
 
+function reclaimStaleLock(path) {
+  try {
+    if (Date.now() - statSync(path).mtimeMs <= 10_000) return false;
+    rmdirSync(path);
+    return true;
+  } catch (error) {
+    if (error.code === 'ENOENT') return true;
+    throw error;
+  }
+}
+
 function acquireLock(path) {
   const waitBuffer = new Int32Array(new SharedArrayBuffer(4));
   const deadline = performance.now() + 2000;
@@ -33,6 +44,7 @@ function acquireLock(path) {
       if (error.code !== 'EEXIST') throw error;
       const remaining = deadline - performance.now();
       if (remaining <= 0) throw new Error('Timed out acquiring records lock: ' + path);
+      if (reclaimStaleLock(path)) continue;
       Atomics.wait(waitBuffer, 0, 0, Math.min(10, remaining));
     }
   }
