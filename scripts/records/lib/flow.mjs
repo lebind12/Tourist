@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
@@ -55,16 +56,33 @@ function onSigterm(root, name, recover) {
 
 export async function beginTurn({
   root, sessionId, agent, model, prompt, tracksEdits, now = new Date(),
-}, { getStartLine } = {}) {
-  const state = loadTurn(root, sessionId);
+}, { getStartLine, deduplicatePrompt = false } = {}) {
+  const orcaSessionId = process.env.ORCA_AGENT_SESSION_ID;
+  const promptHash = deduplicatePrompt && prompt
+    ? createHash('sha256').update(prompt).digest('hex')
+    : undefined;
+  let state = loadTurn(root, sessionId);
   if (state && !state.finished) {
-    if (!expired(state, now)) {
-      appendAdditionalPrompt(root, state.date, state.turnId, prompt);
-      return { turnId: state.turnId, continued: true };
+    state = withSessionLock(root, sessionId, () => {
+      const latest = loadTurn(root, sessionId);
+      if (!latest || latest.finished || expired(latest, now)) return latest;
+      const newPrompt = !deduplicatePrompt || (promptHash !== undefined &&
+        (latest.promptHash ? promptHash !== latest.promptHash : redact(prompt) !== latest.prompt));
+      if (newPrompt) appendAdditionalPrompt(root, latest.date, latest.turnId, prompt);
+      if ((newPrompt && promptHash) || (orcaSessionId && latest.orcaSessionId !== orcaSessionId)) {
+        saveTurn(root, sessionId, {
+          ...latest, orcaSessionId: orcaSessionId || latest.orcaSessionId,
+          promptHash: promptHash ?? latest.promptHash,
+        });
+      }
+      return latest;
+    });
+    if (state && !state.finished) {
+      if (!expired(state, now)) return { turnId: state.turnId, continued: true };
+      appendAbandonedTurn(root, state.date, state.turnId);
+      removeCaptureDir(root, 'UserPromptSubmit', state.captureDir);
+      cleanShellSnapshots(root, sessionId, state.turnId, 'UserPromptSubmit');
     }
-    appendAbandonedTurn(root, state.date, state.turnId);
-    removeCaptureDir(root, 'UserPromptSubmit', state.captureDir);
-    cleanShellSnapshots(root, sessionId, state.turnId, 'UserPromptSubmit');
   }
 
   const startLine = getStartLine?.();
@@ -73,7 +91,7 @@ export async function beginTurn({
   appendPrompt(root, date, turnId, localTime(now), prompt, { agent, model });
   const next = {
     turnId, date, startedAt: now.toISOString(), snapshot: null, captureDir: null,
-    startLine, prompt: redact(prompt ?? ''), tracksEdits, touched: [],
+    startLine, prompt: redact(prompt ?? ''), promptHash, orcaSessionId, tracksEdits, touched: [],
   };
   const earlier = previousEdits(state, now);
   if (earlier.length) next.previousEdits = earlier;
@@ -114,6 +132,22 @@ export async function beginTurn({
 export function currentTurn({ root, sessionId }) {
   const state = loadTurn(root, sessionId);
   return state && !state.finished ? state.turnId : null;
+}
+
+export function activeTurnForCaller({ root, orcaSessionId, now = new Date() }) {
+  let match = null;
+  try {
+    for (const state of otherTurns(root, '', (error) => logHookError(root, 'current', error))) {
+      if (state.finished || expired(state, now)) continue;
+      if (orcaSessionId && state.orcaSessionId !== orcaSessionId) continue;
+      if (match !== null) return null;
+      match = state.turnId;
+    }
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    return undefined;
+  }
+  return match;
 }
 
 function realPathAllowMissing(path) {
@@ -203,7 +237,7 @@ function attributeChanges(root, sessionId, state, files, now) {
 
 export async function finishTurn({
   root, sessionId, response, stopActive, now = new Date(),
-}, { readTranscript, onInterrupted } = {}) {
+}, { readTranscript, onInterrupted, shellStillRunning = false } = {}) {
   const state = loadTurn(root, sessionId);
   const noTurn = { turnId: null, block: false, changedFiles: [] };
   if (!state && stopActive) return noTurn;
@@ -274,7 +308,10 @@ export async function finishTurn({
       if (state.tracksEdits && files.length) {
         const latest = loadTurn(root, sessionId);
         const edits = latest?.turnId === turnId ? latest : state;
-        const { changed, inferred, unattributed } = attributeChanges(root, sessionId, edits, files, now);
+        const backgroundShell = edits.backgroundShell || (shellStillRunning && edits.mayRunInBackground);
+        const { changed, inferred, unattributed } = attributeChanges(
+          root, sessionId, { ...edits, backgroundShell }, files, now,
+        );
         changedFiles = changed;
         inferredFiles = inferred;
         if (unattributed.length && !isDeepStrictEqual(unattributed, state.unattributedFiles)) {

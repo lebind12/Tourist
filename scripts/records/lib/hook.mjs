@@ -38,7 +38,7 @@ export async function runHook(name, handle, root = repoRoot()) {
     if (typeof input.session_id !== 'string' || !input.session_id) {
       throw new Error('Missing session_id');
     }
-    await handle(root, input);
+    return await handle(root, input);
   } catch (error) {
     logHookError(root, name, error);
   }

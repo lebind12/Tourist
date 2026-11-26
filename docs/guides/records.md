@@ -52,7 +52,17 @@ ADR처럼 중요한 결정은 문서로 남길 때와 사용자에게 선택을 
 | Claude Code | 자동 · `.claude/settings.json` | 프로젝트 열 때 작업 폴더 신뢰를 승인한다. 일지가 누락되면 `Stop`이 한 번 더 응답을 이어 간다. |
 | Codex | 자동 · `.codex/hooks.json` | 작업 폴더를 신뢰한 뒤 `/hooks`에서 Tourist 훅을 검토하고 승인한다. 일지가 누락되면 `Stop`이 한 번 더 응답을 이어 간다. |
 | Antigravity CLI | 자동 · `.agents/hooks.json` | 저장소 루트에서 `agy`를 실행하고 시작 화면에서 작업 폴더 신뢰를 승인한다. `Stop`이 일지 누락을 한 번 알린다. 응답 결과는 일지에 쓴다. |
-| DeepSeek (dsh) | 규칙 기반 · `AGENTS.md` | dsh의 Claude Code 훅 브리지는 실행 프로필에서 `configPath`를 받아 로드한다. 아래 명령으로 대화와 편집을 수동으로 기록한다. |
+| DeepSeek (dsh) | 규칙 기반 | [DeepSeek 기록](#deepseek-기록)의 명령으로 대화와 편집을 기록한다. |
+
+### 대화 번호 조회
+
+저장소 루트에서 `node scripts/records/record.mjs current`를 실행한다. Orca에서는 현재 워커에 연결된 대화 번호를 출력한다. Orca 밖에서는 열린 대화가 하나일 때 그 번호를 출력한다. 여러 후보가 있으면 `current --session <에이전트 세션 ID>`로 선택하거나, Stop이 일지 항목을 요청할 때 안내한 번호를 쓴다.
+
+Antigravity의 Stop이 실행 중인 백그라운드 작업을 알리면 단독 세션의 늦은 셸 변경을 추론할 수 있다. 현재 Codex의 Bash 훅 입력에서 백그라운드 실행 표시를 확인할 수 없어, Codex는 도구 실행 전후 스냅숏으로 셸 변경을 기록한다.
+
+### DeepSeek 기록
+
+dsh의 Claude Code 훅 브리지는 실행 프로필에 지정한 `configPath`를 로드한다. `.claude/settings.json`을 연결하면 DeepSeek 작업이 Claude 대화로 기록되며 수동 기록과 겹칠 수 있다.
 
 DeepSeek 작업은 저장소 루트에서 시작한다. Orca 밖에서는 모든 명령에 같은 `--session <세션 ID>`를 붙인다.
 

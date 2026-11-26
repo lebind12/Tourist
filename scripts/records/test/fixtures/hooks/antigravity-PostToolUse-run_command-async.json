@@ -1,0 +1,23 @@
+{
+  "artifactDirectoryPath": "/fixture/antigravity/brain",
+  "conversationId": "antigravity-fixture-session",
+  "cwd": "/fixture/antigravity/workspace",
+  "error": "",
+  "hookEventName": "PostToolUse",
+  "lastUserInput": "Use run_command with CommandLine sleep 2; printf shell-probe > shell-probe.txt; sleep 18 and WaitMsBeforeAsync=50. When the tool first returns, immediately reply done, without polling or waiting on the background process.",
+  "modelName": "gemini-3.8-flash-medium",
+  "stepIdx": 2,
+  "toolCall": {
+    "args": {
+      "CommandLine": "sleep 2; printf shell-probe > shell-probe.txt; sleep 18",
+      "WaitMsBeforeAsync": 50,
+      "toolSummary": "Shell probe background command"
+    },
+    "id": "antigravity-fixture-run_command",
+    "name": "run_command"
+  },
+  "transcriptPath": "/fixture/antigravity/transcript.jsonl",
+  "workspacePaths": [
+    "/fixture/antigravity/workspace"
+  ]
+}

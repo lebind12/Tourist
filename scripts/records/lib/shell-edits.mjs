@@ -13,22 +13,21 @@ function snapshotFile(root, sessionId, turnId, toolUseId) {
   return join(directory(root, sessionId, turnId), `${encodeURIComponent(toolUseId)}.json`);
 }
 
-export function saveShellSnapshot({ root, sessionId, toolUseId, runInBackground }) {
+export function saveShellSnapshot({ root, sessionId, toolUseId, runInBackground, mayRunInBackground }) {
   const state = loadTurn(root, sessionId);
   if (!state || state.finished) return;
   const path = snapshotFile(root, sessionId, state.turnId, toolUseId);
-  if (runInBackground && !state.backgroundShell) {
-    withSessionLock(root, sessionId, () => {
-      const latest = loadTurn(root, sessionId);
-      if (latest?.turnId === state.turnId && !latest.finished && !latest.backgroundShell) {
-        saveTurn(root, sessionId, { ...latest, backgroundShell: true });
-      }
-    });
-  }
   const before = snapshot(root);
   withSessionLock(root, sessionId, () => {
     const latest = loadTurn(root, sessionId);
     if (latest?.turnId !== state.turnId || latest.finished) return;
+    if ((runInBackground && !latest.backgroundShell) || (mayRunInBackground && !latest.mayRunInBackground)) {
+      saveTurn(root, sessionId, {
+        ...latest,
+        backgroundShell: latest.backgroundShell || runInBackground,
+        mayRunInBackground: latest.mayRunInBackground || mayRunInBackground,
+      });
+    }
     mkdirSync(directory(root, sessionId, state.turnId), { recursive: true });
     writeAtomically(path, JSON.stringify(before));
   });
