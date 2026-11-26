@@ -119,13 +119,49 @@ related: [docs/adr/0004-seat-lock.md]
 
 - `adr`, `troubleshoot`, `experiment`: 해당 문서를 쓴다.
 - `capture`: 자동 대상 외의 캡처를 직접 찍고 전후 비교 문서를 쓴다.
-- 일지 항목은 별도 스킬 호출 없이 프로젝트 CLAUDE.md 규칙으로 매 대화 작성한다.
+- 일지 항목은 별도 스킬 호출 없이 `docs/guides/records.md` 규칙으로 매 대화 작성한다. `AGENTS.md`와 `CLAUDE.md`는 목차로서 이 규칙 문서를 가리킨다.
 
 ## 훅 (`.claude/settings.json`)
 
 - `UserPromptSubmit`: 프롬프트 원문 기록, 작업 트리 상태 저장, before 캡처. 출력은 비워 대화 맥락을 오염시키지 않는다.
 - `Stop`: 응답 원문 기록, 변경 판정, after 캡처와 비교 문서, 일지 누락 시 한 번 막기(같은 응답에서 이미 막았으면 통과).
 - 비밀값 가림: API 키·토큰·비밀번호 패턴을 원문 기록 전에 가린다.
+
+## 다중 에이전트 기록 (2026-11-27 추가)
+
+구현·검토는 Orca 워커(Codex, Antigravity, DeepSeek, Claude)가 같은 작업 공간에서 맡는다. 별도 기록 담당 없이 모든 세션이 자기 대화를 기록한다.
+
+### 방식 검토
+
+- **A. 에이전트별 훅 어댑터:** 완전 자동이지만 에이전트마다 transcript 해석기가 필요하고 업데이트에 약하다.
+- **B. 공용 기록 명령 + 규칙:** 에이전트 무관하지만 규칙을 잊으면 빠진다.
+- **C. 공용 기록 명령 + 가벼운 훅 (선택):** 공용 명령이 유일한 기록 경로이고, 각 에이전트 훅은 해석 없이 그 명령만 부른다. 응답 원문 대신 일지 항목이 결과를 남겨 transcript 해석기가 필요 없다.
+
+### 공용 기록 명령 `scripts/records/record.mjs`
+
+- `start --session <id> --agent <이름> [--model <id>] [--prompt-file <경로> | --prompt-stdin]`: 대화 시작. 대화 원문에 `## <대화 번호> · HH:MM · <agent>(<model>)`와 프롬프트를 남기고, 스냅숏·before 캡처를 만든다. 대화 번호를 출력한다.
+- `touch --session <id> <경로...>`: 이 세션이 편집한 파일을 기록한다.
+- `end --session <id> [--response-file <경로>] [--stop-active]`: 대화 종료. 응답이 주어지면 원문에 남기고, 변경 판정·after 캡처·전후 비교 문서·일지 판정을 한다. 일지가 없으면 막아야 함을 알리는 결과를 낸다.
+- `current --session <id>`: 진행 중 대화 번호를 출력한다(일지 제목에 쓴다).
+- Claude Code 훅도 같은 핵심 함수를 쓰도록 정리한다. 기록 형식은 하나다.
+
+### 실제 운용에서 확인된 두 문제와 처리
+
+1. **응답 도중 들어온 메시지:** 같은 세션에 진행 중 대화가 있는데 프롬프트가 다시 들어오면 새 번호를 만들지 않고, 같은 대화에 `### 사용자 (추가)`로 덧붙인다. 진행 중 대화의 응답·변경 판정은 그대로 유지된다.
+2. **같은 작업 공간의 여러 세션:** 작업 트리 전체 비교만으로는 다른 세션의 변경이 섞인다. 변경 판정은 "스냅숏 차이 중 이 세션이 `touch`로 기록한 파일"로 한다. 편집 도구 호출 뒤 훅(PostToolUse)이 `touch`를 부른다. 편집 파일 경로를 알 수 없는 에이전트는 스냅숏 차이 전체로 판정한다.
+
+### 에이전트별 연결
+
+| 에이전트 | 시작 | 편집 기록 | 종료 |
+|---|---|---|---|
+| Claude Code | `UserPromptSubmit` | `PostToolUse` (Edit, Write, MultiEdit, NotebookEdit) | `Stop` (막기 가능) |
+| Codex | `UserPromptSubmit` | `PostToolUse` | `Stop` |
+| Antigravity | `PreInvocation` (진행 중 대화가 있으면 무시) | `PostToolUse` | `Stop` |
+| DeepSeek(dsh) | `UserPromptSubmit` | `PostToolUse` | `Stop` |
+
+- 에이전트별 프로젝트 단위 훅 설정 위치, 입력 필드(세션 ID, 프롬프트, 편집 경로), 막기 방식은 구현 시 각 CLI 문서와 실제 실행으로 확인한다. 막기를 지원하지 않는 에이전트는 종료 시 누락을 알리기만 하고, `AGENTS.md` 규칙으로 일지를 쓰게 한다.
+- 훅으로 프롬프트를 받을 수 없으면 원문에 "프롬프트: Orca 작업 사양(훅에서 받지 못함)"을 남긴다.
+- 기록 명령은 어떤 실패에도 에이전트 작업을 막지 않는다(종료 코드 0, 오류는 `errors.log`).
 
 ## 기존 문서 정리
 
