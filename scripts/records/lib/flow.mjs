@@ -2,7 +2,7 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
-import { writeChangeDoc } from './changes.mjs';
+import { formatChangedFiles, writeChangeDoc } from './changes.mjs';
 import {
   appendAbandonedTurn, appendAdditionalPrompt, appendContinuedResponse, appendPrompt, appendResponse,
   appendUnattributedChanges,
@@ -191,7 +191,7 @@ function attributeChanges(root, sessionId, state, files, now) {
       if (shell.has(path)) unattributed.push(path);
     } else if (shell.has(path)) {
       changed.push(path);
-    } else if (hasOpenPeer) {
+    } else if (hasOpenPeer || !state.backgroundShell) {
       unattributed.push(path);
     } else {
       changed.push(path);
@@ -217,6 +217,7 @@ export async function finishTurn({
       for (const field of ['touched', 'shellTouched']) {
         if (latest[field] || next[field]) next[field] = [...new Set([...(next[field] ?? []), ...(latest[field] ?? [])])];
       }
+      if (latest.backgroundShell) next.backgroundShell = true;
       if (next.finished) next.finishedAt ??= now.toISOString();
       saveTurn(root, sessionId, next);
       return true;
@@ -264,6 +265,7 @@ export async function finishTurn({
     const needsDevlogCheck = !stopActive && !state.blocked;
     const needsCapture = captureDir && !state.finished && !state.afterCaptured;
     let changedFiles = [];
+    let inferredFiles = [];
     if (before && (!state.finished || blockedChangedFiles)) {
       const files = diffSnapshots(before, snapshot(root));
       // Give SIGTERM a chance to run after the synchronous Git snapshot.
@@ -274,7 +276,7 @@ export async function finishTurn({
         const edits = latest?.turnId === turnId ? latest : state;
         const { changed, inferred, unattributed } = attributeChanges(root, sessionId, edits, files, now);
         changedFiles = changed;
-        if (inferred.length) next.touched = [...new Set([...(edits.touched ?? []), ...inferred])];
+        inferredFiles = inferred;
         if (unattributed.length && !isDeepStrictEqual(unattributed, state.unattributedFiles)) {
           const sample = unattributed.slice(0, 10);
           logHookError(root, 'Stop', `${turnId}: 미귀속 변경 ${unattributed.length}개 ${JSON.stringify(sample)}`);
@@ -286,6 +288,7 @@ export async function finishTurn({
           }
         }
       }
+      if (inferredFiles.length || state.inferredTouched) next.inferredTouched = inferredFiles;
     }
 
     if (blockedChangedFiles) {
@@ -300,7 +303,7 @@ export async function finishTurn({
       if (needsDevlogCheck && changedFiles.length) {
         try {
           if (!hasDevlogEntry(root, date, turnId)) {
-            const files = changedFiles.slice(0, 10).join(', ');
+            const files = formatChangedFiles(changedFiles.slice(0, 10), inferredFiles).join(', ');
             result.block = true;
             result.reason = `이번 대화(${turnId})에서 코드가 바뀌었습니다(${files}). docs/devlog/${date}.md에 '## ${turnId}' 항목으로 요청 요약, 한 일, 결정과 이유, 결과를 쓰고 끝내세요.`;
             next.blocked = true;
@@ -324,7 +327,9 @@ export async function finishTurn({
       let beforeCapture;
       function recordComparison(after) {
         next.afterCaptured = true;
-        writeChangeDoc(root, { date, turnId, prompt: state.prompt ?? '', changedFiles, before: beforeCapture, after });
+        writeChangeDoc(root, {
+          date, turnId, prompt: state.prompt ?? '', changedFiles, inferredFiles, before: beforeCapture, after,
+        });
       }
       function removeIncompleteCapture() {
         if (!next.afterCaptured && !existsSync(metaPath)) {

@@ -1,6 +1,5 @@
-import { pathToFileURL } from 'node:url';
 import { touchFiles } from '../lib/flow.mjs';
-import { runHook } from '../lib/hook.mjs';
+import { isHookEntry, runHook } from '../lib/hook.mjs';
 import { shellChanges } from '../lib/shell-edits.mjs';
 
 const editTools = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
@@ -18,6 +17,6 @@ export function postToolUseHook(root, { session_id, tool_name, tool_use_id, tool
   if (typeof path === 'string') touchFiles({ root, sessionId: session_id, paths: [path] });
 }
 
-if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+if (isHookEntry(import.meta.url)) {
   await runHook('PostToolUse', postToolUseHook);
 }

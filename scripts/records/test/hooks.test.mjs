@@ -124,7 +124,8 @@ test('Bash 실행 중 다른 세션이 Edit한 파일로는 막지 않는다', (
 });
 
 test('다른 열린 세션이 없으면 종료한 세션의 편집을 빼고 누락된 변경을 센다', (t) => {
-  const { prompt, write, edit, stop, transcript } = setup(t);
+  const { root, prompt, write, edit, stop, transcript, runHook } = setup(t);
+  configureCapture(write, { echo: 'echo capture' });
   prompt();
   prompt('다른 요청', 'peer');
   edit('src/B.java', 'peer');
@@ -132,18 +133,77 @@ test('다른 열린 세션이 없으면 종료한 세션의 편집을 빼고 누
   transcript([], 'peer');
   prompt('다음 요청', 'peer');
   stop('B2', { session_id: 'peer', stop_hook_active: true });
+  const input = { session_id: 's', tool_name: 'Bash', tool_use_id: 'bg', tool_input: { run_in_background: true } };
+  runHook('pre-tool-use', input);
+  runHook('post-tool-use', input);
   write('src/A.java');
   const { decision, reason } = JSON.parse(stop().stdout);
   assert.equal(decision, 'block');
-  assert.match(reason, /src\/A\.java/);
+  assert.match(reason, /src\/A\.java \(추론\)/);
   assert.doesNotMatch(reason, /src\/B\.java/);
+  const { turnId, touched, inferredTouched } = loadTurn(root, 's');
+  assert.deepEqual(touched, []);
+  assert.deepEqual(inferredTouched, ['src/A.java']);
+  const doc = readFileSync(join(root, 'docs/changes', `${turnId}.md`), 'utf8');
+  assert.match(doc, /^src\/A\.java \(추론\)$/m);
+  assert.doesNotMatch(doc, /src\/B\.java/);
+  stop('이어서', { stop_hook_active: true });
+  assert.equal(existsSync(join(root, '.claude/state/records/shell/session-s')), false);
 });
 
-test('미귀속 변경은 차단 없이 로그와 해당 대화에 알린다', (t) => {
-  const { root, prompt, write, stop, conversation } = setup(t);
+for (const foreground of [false, true]) {
+  test(`훅 없는 워커 편집은 ${foreground ? '포그라운드 Bash 이후에도' : 'Bash 없이'} 미귀속으로 남긴다`, (t) => {
+    const { root, prompt, runHook, write, stop, conversation } = setup(t);
+    prompt();
+    if (foreground) {
+      const input = { session_id: 's', tool_name: 'Bash', tool_use_id: 'fg', tool_input: { run_in_background: false } };
+      runHook('pre-tool-use', input);
+      runHook('post-tool-use', input);
+    }
+    write('src/Codex.java');
+    assert.equal(stop().stdout, '');
+    assert.match(readErrors(root)[0], /미귀속.*src\/Codex\.java/);
+    assert.match(conversation(), /미귀속[\s\S]*src\/Codex\.java/);
+    assert.equal(existsSync(join(root, '.claude/state/records/shell/session-s')), false);
+  });
+}
+
+test('심볼릭 링크로 실행한 훅도 요청을 기록한다', { skip: process.platform === 'win32' }, (t) => {
+  const { root, conversation } = setup(t);
+  const link = join(root, 'prompt-hook.mjs');
+  symlinkSync(fileURLToPath(new URL('../hooks/user-prompt-submit.mjs', import.meta.url)), link);
+  const out = spawnSync(process.execPath, [link], {
+    cwd: root,
+    env: { ...process.env, RECORDS_ROOT: root },
+    input: JSON.stringify({ session_id: 's', prompt: '링크 경유 요청' }),
+    encoding: 'utf8',
+  });
+  assert.equal(out.status, 0, out.stderr);
+  assert.equal(out.stdout, '');
+  assert.match(conversation(), /링크 경유 요청/);
+});
+
+test('종료한 세션의 셸 상태만 정리한다', (t) => {
+  const { root, prompt, runHook, stop } = setup(t);
+  prompt();
+  prompt('다른 요청', 'peer');
+  const input = { tool_name: 'Bash', tool_use_id: 'pending' };
+  runHook('pre-tool-use', { ...input, session_id: 's' });
+  runHook('pre-tool-use', { ...input, session_id: 'peer' });
+  const shell = join(root, '.claude/state/records/shell');
+  assert.equal(existsSync(join(shell, 'session-s')), true);
+  assert.equal(stop().stdout, '');
+  assert.deepEqual(readdirSync(shell), ['session-peer']);
+});
+
+test('다른 세션이 열려 있으면 백그라운드 Bash 이후 미귀속 변경도 차단 없이 알린다', (t) => {
+  const { root, prompt, runHook, write, stop, conversation } = setup(t);
   prompt();
   const { turnId } = loadTurn(root, 's');
   prompt('다른 요청', 'peer');
+  const input = { session_id: 's', tool_name: 'Bash', tool_use_id: 'bg', tool_input: { run_in_background: true } };
+  runHook('pre-tool-use', input);
+  runHook('post-tool-use', input);
   write('src/A.java');
   assert.equal(stop().stdout, '');
   assert.match(readErrors(root)[0], new RegExp(`${turnId}.*미귀속.*src/A\\.java`));

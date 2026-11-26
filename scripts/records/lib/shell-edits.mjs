@@ -1,8 +1,8 @@
-import { mkdirSync, readFileSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdirSync, readFileSync, rmdirSync, rmSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { stateDir } from './paths.mjs';
 import { diffSnapshots, snapshot } from './snapshot.mjs';
-import { loadTurn, withSessionLock, writeAtomically } from './turn.mjs';
+import { loadTurn, saveTurn, withSessionLock, writeAtomically } from './turn.mjs';
 
 function directory(root, sessionId, turnId) {
   return join(stateDir(root), 'shell', `session-${encodeURIComponent(sessionId)}`, `turn-${encodeURIComponent(turnId)}`);
@@ -13,10 +13,18 @@ function snapshotFile(root, sessionId, turnId, toolUseId) {
   return join(directory(root, sessionId, turnId), `${encodeURIComponent(toolUseId)}.json`);
 }
 
-export function saveShellSnapshot({ root, sessionId, toolUseId }) {
+export function saveShellSnapshot({ root, sessionId, toolUseId, runInBackground }) {
   const state = loadTurn(root, sessionId);
   if (!state || state.finished) return;
   const path = snapshotFile(root, sessionId, state.turnId, toolUseId);
+  if (runInBackground && !state.backgroundShell) {
+    withSessionLock(root, sessionId, () => {
+      const latest = loadTurn(root, sessionId);
+      if (latest?.turnId === state.turnId && !latest.finished && !latest.backgroundShell) {
+        saveTurn(root, sessionId, { ...latest, backgroundShell: true });
+      }
+    });
+  }
   const before = snapshot(root);
   withSessionLock(root, sessionId, () => {
     const latest = loadTurn(root, sessionId);
@@ -45,5 +53,13 @@ export function shellChanges({ root, sessionId, toolUseId }) {
 }
 
 export function clearShellSnapshots(root, sessionId, turnId) {
-  rmSync(directory(root, sessionId, turnId), { recursive: true, force: true });
+  const turnDirectory = directory(root, sessionId, turnId);
+  withSessionLock(root, sessionId, () => {
+    rmSync(turnDirectory, { recursive: true, force: true });
+    try {
+      rmdirSync(dirname(turnDirectory));
+    } catch (error) {
+      if (!['ENOENT', 'ENOTEMPTY', 'EEXIST'].includes(error.code)) throw error;
+    }
+  });
 }

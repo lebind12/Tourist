@@ -1,6 +1,5 @@
-import { pathToFileURL } from 'node:url';
 import { beginTurn } from '../lib/flow.mjs';
-import { runHook } from '../lib/hook.mjs';
+import { isHookEntry, runHook } from '../lib/hook.mjs';
 import { transcriptLineCount } from '../lib/transcript.mjs';
 
 export async function userPromptSubmitHook(root, { session_id, prompt, model, transcript_path }) {
@@ -11,6 +10,6 @@ export async function userPromptSubmitHook(root, { session_id, prompt, model, tr
   }, { getStartLine: () => transcriptLineCount(transcript_path) });
 }
 
-if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+if (isHookEntry(import.meta.url)) {
   await runHook('UserPromptSubmit', userPromptSubmitHook);
 }

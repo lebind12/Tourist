@@ -28,7 +28,12 @@ function escapeTargetName(name) {
     });
 }
 
-export function writeChangeDoc(root, { date, turnId, prompt, changedFiles, before, after }) {
+export function formatChangedFiles(files, inferredFiles = []) {
+  const inferred = new Set(inferredFiles);
+  return files.map((path) => inferred.has(path) ? `${path} (추론)` : path);
+}
+
+export function writeChangeDoc(root, { date, turnId, prompt, changedFiles, inferredFiles, before, after }) {
   const afterByName = new Map(after.targets.filter(({ status }) => status === 'ok')
     .map((target) => [target.name, target]));
   const comparable = before.targets.filter(({ name, status }) => status === 'ok' && afterByName.has(name));
@@ -57,7 +62,7 @@ export function writeChangeDoc(root, { date, turnId, prompt, changedFiles, befor
     related: [`docs/conversations/${date}.md`, `docs/${devlog}`],
   });
   const request = fence(Array.from(redact(prompt)).slice(0, 300).join(''), 'text');
-  const files = fence(changedFiles.join('\n'), 'text');
+  const files = fence(formatChangedFiles(changedFiles, inferredFiles).join('\n'), 'text');
   const reason = `[개발 일지](../${devlog}#${turnId.toLowerCase()})`;
   const doc = [header.trimEnd(), `## 요청\n\n${request}`, `## 바뀐 파일\n\n${files}`,
     ...sections, `## 이유\n\n${reason}`].join('\n\n');

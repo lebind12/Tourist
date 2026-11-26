@@ -1,8 +1,7 @@
 import { readFileSync, writeSync } from 'node:fs';
 import { setTimeout } from 'node:timers/promises';
-import { pathToFileURL } from 'node:url';
 import { finishTurn } from '../lib/flow.mjs';
-import { runHook } from '../lib/hook.mjs';
+import { isHookEntry, runHook } from '../lib/hook.mjs';
 import { turnResponse } from '../lib/transcript.mjs';
 
 function endsWithAssistantText(path) {
@@ -50,6 +49,6 @@ export async function stopHook(root, { session_id, transcript_path, stop_hook_ac
   writeDecision(result);
 }
 
-if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+if (isHookEntry(import.meta.url)) {
   await runHook('Stop', stopHook);
 }
