@@ -1,0 +1,7 @@
+{
+  "session_id": "dsh-fixture-session",
+  "transcript_path": "",
+  "hook_event_name": "UserPromptSubmit",
+  "prompt": "Use one shell command to write shell-probe into shell-probe.txt, then reply probe done.",
+  "cwd": "/fixture/dsh/workspace"
+}

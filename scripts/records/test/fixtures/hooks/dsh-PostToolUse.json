@@ -1,0 +1,13 @@
+{
+  "session_id": "dsh-fixture-session",
+  "transcript_path": "",
+  "hook_event_name": "PostToolUse",
+  "tool_name": "bash",
+  "tool_input": {
+    "command": "printf shell-probe > shell-probe.txt",
+    "description": "Write probe file"
+  },
+  "tool_use_id": "call_1",
+  "tool_response": "(no output)",
+  "cwd": "/fixture/dsh/workspace"
+}

@@ -1,0 +1,15 @@
+{
+  "session_id": "codex-fixture-session",
+  "turn_id": "codex-fixture-turn",
+  "transcript_path": "/fixture/codex/rollout.jsonl",
+  "cwd": "/fixture/codex/workspace",
+  "hook_event_name": "PostToolUse",
+  "model": "gpt-6.2-sol",
+  "permission_mode": "bypassPermissions",
+  "tool_name": "apply_patch",
+  "tool_input": {
+    "command": "*** Begin Patch\n*** Add File: patch-probe.txt\n+patch-probe\n*** End Patch"
+  },
+  "tool_response": "Exit code: 0\nWall time: 0.1 seconds\nOutput:\nSuccess. Updated the following files:\nA patch-probe.txt\n",
+  "tool_use_id": "codex-fixture-apply_patch"
+}

@@ -1,0 +1,15 @@
+{
+  "session_id": "codex-fixture-session",
+  "turn_id": "codex-fixture-turn",
+  "transcript_path": "/fixture/codex/rollout.jsonl",
+  "cwd": "/fixture/codex/workspace",
+  "hook_event_name": "PostToolUse",
+  "model": "gpt-6.2-sol",
+  "permission_mode": "bypassPermissions",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "printf shell-probe > shell-probe.txt"
+  },
+  "tool_response": "",
+  "tool_use_id": "codex-fixture-Bash"
+}

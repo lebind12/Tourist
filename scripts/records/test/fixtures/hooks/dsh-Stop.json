@@ -1,0 +1,7 @@
+{
+  "session_id": "dsh-fixture-session",
+  "transcript_path": "",
+  "hook_event_name": "Stop",
+  "stop_hook_active": false,
+  "cwd": "/fixture/dsh/workspace"
+}

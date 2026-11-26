@@ -1,0 +1,42 @@
+{
+  "tourist-records": {
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "repo=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0; node \"$repo/scripts/records/record.mjs\" hook antigravity PreInvocation",
+        "timeout": 60
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "repo=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0; node \"$repo/scripts/records/record.mjs\" hook antigravity PreToolUse",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "run_command|write_file|edit_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "repo=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0; node \"$repo/scripts/records/record.mjs\" hook antigravity PostToolUse",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "repo=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0; node \"$repo/scripts/records/record.mjs\" hook antigravity Stop",
+        "timeout": 180
+      }
+    ]
+  }
+}

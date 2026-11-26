@@ -43,6 +43,19 @@ ADR처럼 중요한 결정은 문서로 남길 때와 사용자에게 선택을 
 - 결정 주체 표기([직접 결정], [제안] 등)를 넣지 않는다.
 - 화면이 아닌 결과(테스트, API 응답, 로그)는 이미지가 아니라 텍스트로 남긴다.
 
-## 아직 구현 중
+## 에이전트별 기록 연결
 
-- Codex·Antigravity·DeepSeek 세션의 자동 기록(공용 기록 명령과 에이전트별 훅)은 구현 예정이다. 그 전까지 구현 워커는 일지 항목을 직접 쓴다.
+처음 실행하기 전에 저장소 루트에서 `npm ci`로 기록 명령의 의존성을 설치한다.
+
+| 에이전트 | 연결 | 시작과 종료 |
+|---|---|---|
+| Claude Code | 자동 · `.claude/settings.json` | 프로젝트 열 때 작업 폴더 신뢰를 승인한다. 일지가 누락되면 `Stop`이 한 번 더 응답을 이어 간다. |
+| Codex | 자동 · `.codex/hooks.json` | 작업 폴더를 신뢰한 뒤 `/hooks`에서 Tourist 훅을 검토하고 승인한다. 일지가 누락되면 `Stop`이 한 번 더 응답을 이어 간다. |
+| Antigravity CLI | 자동 · `.agents/hooks.json` | 저장소 루트에서 `agy`를 실행하고 시작 화면에서 작업 폴더 신뢰를 승인한다. `Stop`이 일지 누락을 한 번 알린다. 응답 결과는 일지에 쓴다. |
+| DeepSeek (dsh) | 규칙 기반 · `AGENTS.md` | dsh의 Claude Code 훅 브리지는 실행 프로필에서 `configPath`를 받아 로드한다. 아래 명령으로 대화와 편집을 수동으로 기록한다. |
+
+DeepSeek 작업은 저장소 루트에서 시작한다. Orca 밖에서는 모든 명령에 같은 `--session <세션 ID>`를 붙인다.
+
+1. `node scripts/records/record.mjs start --agent dsh --tracks-edits`를 실행한다. 프롬프트 원문을 보관할 수 있으면 `--prompt-file <경로>`를 붙인다.
+2. 편집한 경로를 `node scripts/records/record.mjs touch <경로...>`로 기록한다. 셸에서 바꾼 파일도 포함한다.
+3. 출력된 대화 번호로 일지 항목을 쓴 뒤 `node scripts/records/record.mjs end`로 닫는다. 종료 명령이 누락 이유를 출력하면 일지 항목을 쓴 뒤 다시 실행한다.
