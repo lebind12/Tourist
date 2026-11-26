@@ -275,9 +275,9 @@ test('비밀값이 원문에서 가려진다', () => { /* prompt에 sk-... 포�
 
 **Interfaces:**
 - Produces:
-  - `runCapture({ root, targetsPath, outDir, autoOnly: boolean, names?: string[] }): Promise<CaptureMeta>`
+  - `runCapture({ root, targetsPath, outDir, autoOnly: boolean, names?: string[], deadlineMs?: number }): Promise<CaptureMeta>` — `deadlineMs`가 지나면 남은 대상은 `skipped`("전체 시간 초과")
   - CLI: `node scripts/capture/capture.mjs <outDir> [--auto] [name...]`
-  - `CaptureMeta = { capturedAt, commit: string|null, dirty: boolean, targets: [{ name, type, status: "ok"|"skipped"|"failed", file?, reason? }] }` — `outDir/meta.json`에도 저장
+  - `CaptureMeta = { capturedAt, commit: string|null, dirty: boolean|null, targets: [{ name, type, status: "ok"|"skipped"|"failed", file?, reason?, httpStatus?: number, definition: object }] }` — `outDir/meta.json`에도 저장. `dirty`는 `docs/`·`.claude/state/`를 뺀 작업 트리 변경 여부이고 git을 쓸 수 없으면 null. `definition`은 그 대상의 원래 정의(전후 조건 비교용). 명령 출력은 `redact()`를 거쳐 저장(2026-11-27 Task 4 검토 반영).
   - 대상 스키마: `{ name, type: "page"|"command", auto?: boolean, url?, viewport?: {width,height}, waitFor?: string(CSS 선택자), run?: string, timeout?: number(초, 기본 page 30 / command 120) }`
   - 출력 파일: page → `<name>.png`(전체 페이지), command → `<name>.txt`(`$ <run>` / stdout / stderr / `exit <code>`)
 - `targets.yaml` 초기값: `targets: []`와 page·command 예시를 주석으로.
@@ -342,7 +342,7 @@ test('캡처 대상이 없으면 비교 문서를 만들지 않는다', () => { 
 
 - [ ] **Step 2: 실패 확인** — Run: `npm test` / Expected: FAIL
 
-- [ ] **Step 3: 구현** — UserPromptSubmit: `targets.yaml`에 auto 대상이 있을 때만 `before` 캡처, `captureDir` 저장. Stop: 변경 있으면 일지 판정 전에 `after` 캡처(상태에 `afterCaptured: true`), 비교 문서 생성. 변경 없으면 `captureDir` 삭제.
+- [ ] **Step 3: 구현** — 훅에서 부를 때 `runCapture`에 `deadlineMs`를 넘기고, 그 값은 훅 timeout(UserPromptSubmit 60초, Stop 180초)보다 충분히 작게(각 40초, 120초) 잡는다. 전후 `definition`이 다르면 비교 문서에 "조건 다름"을 표시한다. UserPromptSubmit: `targets.yaml`에 auto 대상이 있을 때만 `before` 캡처, `captureDir` 저장. Stop: 변경 있으면 일지 판정 전에 `after` 캡처(상태에 `afterCaptured: true`), 비교 문서 생성. 변경 없으면 `captureDir` 삭제.
 
 - [ ] **Step 4: 통과 확인** — Run: `npm test` / Expected: PASS
 
