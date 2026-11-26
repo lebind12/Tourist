@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { loadTurn } from '../lib/turn.mjs';
+import { loadTurn, saveTurn } from '../lib/turn.mjs';
 
 function setup(t, { git = true } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'records-hooks-'));
@@ -32,20 +32,30 @@ function setup(t, { git = true } = {}) {
     return out;
   }
 
-  function prompt(value = '좌석 락 넣어줘', session_id = 's') {
-    return runHook('user-prompt-submit', { session_id, prompt: value });
+  function transcriptFile(sessionId) {
+    return `.claude/state/${sessionId}.jsonl`;
   }
 
-  function transcript(entries) {
-    return write('.claude/state/session.jsonl', entries.map(([type, text, promptId]) => JSON.stringify({
-      type,
-      promptId,
-      message: { content: type === 'user' && !promptId ? text : [{ type: 'text', text }] },
-    })).join('\n') + '\n');
+  function prompt(value = '좌석 락 넣어줘', session_id = 's') {
+    const transcript_path = join(root, transcriptFile(session_id));
+    return runHook('user-prompt-submit', { session_id, prompt: value, transcript_path });
+  }
+
+  function transcript(entries, sessionId = 's') {
+    const lines = entries.map((entry) => {
+      if (!Array.isArray(entry)) return JSON.stringify(entry);
+      const [type, text, promptId] = entry;
+      return JSON.stringify({
+        type,
+        promptId,
+        message: { content: type === 'user' && !promptId ? text : [{ type: 'text', text }] },
+      });
+    });
+    return write(transcriptFile(sessionId), lines.length ? lines.join('\n') + '\n' : '');
   }
 
   function stop(response = 'B2', { session_id = 's', stop_hook_active = false } = {}) {
-    const transcript_path = transcript([['user', '질문'], ['assistant', response]]);
+    const transcript_path = transcript([['user', '질문'], ['assistant', response]], session_id);
     return runHook('stop', { session_id, transcript_path, stop_hook_active });
   }
 
@@ -85,7 +95,7 @@ test('코드 변경 + 일지 없음 → 한 번 막는다', (t) => {
   const next = runHook('stop', { session_id: 's', transcript_path, stop_hook_active: false });
   assert.equal(next.stdout.trim(), '');
   assert.match(conversation(), /### 응답\n```markdown\nB2\n```\n\n### 응답 \(이어서\)\n```markdown\n다음 응답\n```/);
-  assert.equal(loadTurn(root, 's'), null);
+  assert.equal(loadTurn(root, 's')?.finished, true);
 });
 
 test('stop_hook_active면 막지 않는다', (t) => {
@@ -95,18 +105,20 @@ test('stop_hook_active면 막지 않는다', (t) => {
   write('src/A.java');
   const out = stop('B2', { stop_hook_active: true });
   assert.equal(out.stdout.trim(), '');
-  assert.equal(loadTurn(root, 's'), null);
+  assert.equal(loadTurn(root, 's')?.finished, true);
 });
 
-test('진행 중 추가 프롬프트 이후에도 첫 요청의 응답과 변경을 보존한다', (t) => {
+test('Esc 후 재입력해도 첫 요청의 응답과 변경을 보존한다', (t) => {
   const { root, write, prompt, runHook, transcript, conversation } = setup(t);
+  const history = [['user', '앞선 대화'], ['assistant', '이전 응답']];
+  transcript(history);
   prompt('첫 요청');
   const first = loadTurn(root, 's');
   write('src/A.java');
   prompt('추가 메시지');
   const current = loadTurn(root, 's');
   const transcript_path = transcript([
-    ['user', '앞선 대화'], ['assistant', '이전 응답'],
+    ...history,
     ['user', '첫 요청', 'first'], ['assistant', '앞부분'],
     ['user', '[Request interrupted by user]', 'first'],
     ['user', '추가 메시지', 'second'], ['assistant', '뒷부분'],
@@ -124,6 +136,30 @@ test('진행 중 추가 프롬프트 이후에도 첫 요청의 응답과 변경
   assert.equal(JSON.parse(out.stdout).decision, 'block');
   assert.match(JSON.parse(out.stdout).reason, /src\/A\.java/);
 });
+
+for (const withHistory of [false, true]) {
+  test(`대기열 첨부로 들어온 추가 메시지를 같은 대화에 기록한다 (${withHistory ? '이전 대화 있음' : '첫 대화'})`, (t) => {
+    const { root, prompt, runHook, transcript, conversation } = setup(t);
+    const history = withHistory ? [['user', '이전 질문'], ['assistant', '이전 응답']] : [];
+    const beforePrompt = [...history, ['user', '첫 요청']];
+    transcript(beforePrompt);
+    prompt('첫 요청');
+    const queued = { type: 'attachment', attachment: { type: 'queued_command', prompt: '추가 메시지' } };
+    const entries = [...beforePrompt, ['assistant', '앞부분'], queued];
+    transcript(entries);
+    prompt('추가 메시지');
+    const transcript_path = transcript([...entries, ['assistant', '뒷부분']]);
+    const out = runHook('stop', { session_id: 's', transcript_path, stop_hook_active: false });
+
+    assert.equal(out.stdout, '');
+    const doc = conversation();
+    assert.equal(doc.match(/^## \d{4}-\d{2}-\d{2}-T\d+ · /gm).length, 1);
+    assert.match(doc, /### 사용자 \(추가\)\n```text\n추가 메시지\n```/);
+    assert.match(doc, /### 응답\n```markdown\n앞부분\n\n뒷부분\n```/);
+    assert.doesNotMatch(doc, /이전 응답/);
+    assert.equal(loadTurn(root, 's')?.finished, true);
+  });
+}
 
 test('일지에 항목이 있으면 막지 않는다', (t) => {
   const { root, write, prompt, stop } = setup(t);
@@ -146,12 +182,79 @@ test('응답 본문 펜스 안의 "## <turnId>"는 일지 항목으로 치지 �
   assert.equal(hasDevlogEntry(root, date, id), false);
 });
 
-test('코드 변경 없으면 막지 않고 상태를 지운다', (t) => {
+test('코드 변경 없으면 막지 않고 상태를 종료로 표시한다', (t) => {
   const { root, prompt, stop } = setup(t);
   prompt();
   assert.ok(loadTurn(root, 's'));
   assert.equal(stop().stdout.trim(), '');
-  assert.equal(loadTurn(root, 's'), null);
+  assert.equal(loadTurn(root, 's')?.finished, true);
+});
+
+test('다른 Stop 훅이 반복 차단해도 새 번호 없이 이어진 응답만 기록한다', (t) => {
+  const { root, prompt, runHook, transcript, conversation } = setup(t);
+  prompt();
+  const entries = [['user', '첫 질문'], ['assistant', '첫 응답']];
+  const stop = (messages, stop_hook_active) => runHook('stop', {
+    session_id: 's', transcript_path: transcript(messages), stop_hook_active,
+  });
+  assert.equal(stop(entries, false).stdout, '');
+  assert.equal(loadTurn(root, 's')?.finished, true);
+  entries.push(['assistant', '이어서 한 답']);
+  assert.equal(stop(entries, true).stdout, '');
+  assert.equal(stop(entries, true).stdout, '');
+  entries.push(['assistant', '마지막 답']);
+  assert.equal(stop(entries, true).stdout, '');
+
+  const doc = conversation();
+  assert.equal(doc.match(/^## \d{4}-\d{2}-\d{2}-T\d+/gm).length, 1);
+  assert.doesNotMatch(doc, /프롬프트 기록 없음/);
+  assert.equal(doc.match(/^첫 응답$/gm).length, 1);
+  assert.equal(doc.match(/^이어서 한 답$/gm).length, 1);
+  assert.match(doc, /### 응답 \(이어서\)\n```markdown\n마지막 답\n```/);
+
+  prompt('다음 질문');
+  assert.match(conversation(), /## \d{4}-\d{2}-\d{2}-T002 · \d{2}:\d{2}[\s\S]*다음 질문/);
+});
+
+test('차단된 Stop에 대응 상태가 없으면 대화를 만들지 않는다', (t) => {
+  const { root, stop } = setup(t);
+  assert.equal(stop('응답', { stop_hook_active: true }).stdout, '');
+  assert.equal(existsSync(join(root, 'docs/conversations')), false);
+});
+
+test('같은 날이지만 6시간 이상 된 진행 상태를 닫고 새 대화를 시작한다', (t) => {
+  const { root, prompt, conversation } = setup(t);
+  prompt('옛 요청');
+  const state = loadTurn(root, 's');
+  saveTurn(root, 's', { ...state, startedAt: new Date(Date.now() - 7 * 60 * 60 * 1000).toISOString() });
+  prompt('새 요청');
+  const doc = conversation();
+  assert.match(doc, /옛 요청\n```\n\n> 대화가 정상 종료되지 않음\n\n## \d{4}-\d{2}-\d{2}-T002 · \d{2}:\d{2}/);
+  assert.match(doc, /### 사용자\n```text\n새 요청\n```/);
+  assert.doesNotMatch(doc, /### 사용자 \(추가\)/);
+});
+
+test('기존 진행 상태에 시작 위치가 없으면 마지막 사용자 항목부터 기록한다', (t) => {
+  const { root, prompt, runHook, transcript, conversation } = setup(t);
+  prompt();
+  const { startLine, ...legacy } = loadTurn(root, 's');
+  saveTurn(root, 's', legacy);
+  const transcript_path = transcript([
+    ['user', '이전 질문'], ['assistant', '이전 응답'],
+    ['user', '현재 질문'], ['assistant', '현재 응답'],
+  ]);
+  assert.equal(runHook('stop', { session_id: 's', transcript_path, stop_hook_active: false }).stdout, '');
+  assert.match(conversation(), /### 응답\n```markdown\n현재 응답\n```/);
+  assert.doesNotMatch(conversation(), /이전 응답/);
+});
+
+test('Orca 세션 상태 파일 변경은 일지 차단을 일으키지 않는다', (t) => {
+  const { root, write, prompt, stop } = setup(t);
+  write('.gitignore', readFileSync(new URL('../../../.gitignore', import.meta.url), 'utf8'));
+  prompt();
+  write('.claude/sessions/.last_inbox_check');
+  assert.equal(stop().stdout, '');
+  assert.equal(loadTurn(root, 's')?.finished, true);
 });
 
 test('상태 없이 Stop만 오면 새 번호로 응답만 기록한다', (t) => {
@@ -205,7 +308,7 @@ test('transcript가 없으면 원문 문서에 빈 응답을 쓰지 않고 오�
   assert.equal(out.stderr, '');
   assert.doesNotMatch(conversation(), /^### 응답$/m);
   assert.ok(existsSync(join(root, '.claude/state/records/errors.log')));
-  assert.equal(loadTurn(root, 's'), null);
+  assert.equal(loadTurn(root, 's')?.finished, true);
 });
 
 test('transcript 읽기 실패와 별개로 코드 변경을 차단하고 다음 Stop에서 상태를 정리한다', (t) => {
@@ -223,5 +326,5 @@ test('transcript 읽기 실패와 별개로 코드 변경을 차단하고 다음
   assert.ok(loadTurn(root, 's'));
   assert.equal(stop('복구된 응답', { stop_hook_active: true }).stdout, '');
   assert.match(conversation(), /### 응답\n```markdown\n복구된 응답\n```/);
-  assert.equal(loadTurn(root, 's'), null);
+  assert.equal(loadTurn(root, 's')?.finished, true);
 });

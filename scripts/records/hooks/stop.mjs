@@ -5,7 +5,7 @@ import { logHookError, runHook } from '../lib/hook.mjs';
 import { localDate } from '../lib/paths.mjs';
 import { diffSnapshots, snapshot } from '../lib/snapshot.mjs';
 import { turnResponse } from '../lib/transcript.mjs';
-import { allocateTurnId, clearTurn, loadTurn, saveTurn } from '../lib/turn.mjs';
+import { allocateTurnId, loadTurn, saveTurn } from '../lib/turn.mjs';
 
 function endsWithAssistantText(path) {
   const source = readFileSync(path, 'utf8').trimEnd();
@@ -31,22 +31,28 @@ async function readResponse(path, state) {
     if (retries < 3) await setTimeout(200);
   }
 
-  const afterLine = state?.responseLine;
-  const response = turnResponse(path, { promptCount: state?.promptCount, afterLine });
-  if (!response.text && afterLine === undefined) throw new Error('No assistant text found in transcript');
+  // startLine counts prior rows; responseLine is the index of the last recorded row.
+  const startLine = state?.responseLine == null ? state?.startLine : state.responseLine + 1;
+  const response = turnResponse(path, startLine);
+  if (!response.text && state?.responseLine == null) throw new Error('No assistant text found in transcript');
   return response;
 }
 
-async function recordResponse(root, transcriptPath, state) {
+async function recordResponse(root, sessionId, transcriptPath, state) {
   const { text, lastLine } = await readResponse(transcriptPath, state);
   if (!text) return;
 
   const { appendResponse, appendContinuedResponse } = await import('../lib/conversation.mjs');
   if (!state) {
-    const date = localDate(new Date());
+    const now = new Date();
+    const date = localDate(now);
     const turnId = allocateTurnId(root, date);
     appendResponse(root, date, turnId, text, '프롬프트 기록 없음');
-  } else if (state.responseLine === undefined) {
+    saveTurn(root, sessionId, {
+      turnId, date, startedAt: now.toISOString(), snapshot: null, captureDir: null,
+      finished: true, responseLine: lastLine,
+    });
+  } else if (state.responseLine == null) {
     appendResponse(root, state.date, state.turnId, text);
   } else {
     appendContinuedResponse(root, state.date, state.turnId, text);
@@ -56,26 +62,28 @@ async function recordResponse(root, transcriptPath, state) {
 
 await runHook('Stop', async (root, { session_id, transcript_path, stop_hook_active }) => {
   const state = loadTurn(root, session_id);
-  let responseLine;
+  if (stop_hook_active ? !state : state?.finished) return;
+
+  let responseLine = state?.responseLine;
   try {
-    responseLine = await recordResponse(root, transcript_path, state);
+    responseLine = (await recordResponse(root, session_id, transcript_path, state)) ?? responseLine;
   } catch (error) {
     logHookError(root, 'Stop', error);
   }
   if (!state) return;
-  if (stop_hook_active || state.blocked || state.responseLogged) {
-    clearTurn(root, session_id);
-    return;
-  }
 
-  const { date, turnId, snapshot: before } = state;
-  const changedFiles = before ? diffSnapshots(before, snapshot(root)) : [];
-  if (changedFiles.length && !hasDevlogEntry(root, date, turnId)) {
-    saveTurn(root, session_id, { ...state, blocked: true, responseLine });
-    const files = changedFiles.slice(0, 10).join(', ');
-    const reason = `이번 대화(${turnId})에서 코드가 바뀌었습니다(${files}). docs/devlog/${date}.md에 '## ${turnId}' 항목으로 요청 요약, 한 일, 결정과 이유, 결과를 쓰고 끝내세요.`;
-    process.stdout.write(`${JSON.stringify({ decision: 'block', reason })}\n`);
-    return;
+  if (!stop_hook_active && !state.blocked && !state.responseLogged) {
+    const { date, turnId, snapshot: before } = state;
+    const changedFiles = before ? diffSnapshots(before, snapshot(root)) : [];
+    if (changedFiles.length && !hasDevlogEntry(root, date, turnId)) {
+      saveTurn(root, session_id, { ...state, blocked: true, responseLine });
+      const files = changedFiles.slice(0, 10).join(', ');
+      const reason = `이번 대화(${turnId})에서 코드가 바뀌었습니다(${files}). docs/devlog/${date}.md에 '## ${turnId}' 항목으로 요청 요약, 한 일, 결정과 이유, 결과를 쓰고 끝내세요.`;
+      process.stdout.write(`${JSON.stringify({ decision: 'block', reason })}\n`);
+      return;
+    }
   }
-  clearTurn(root, session_id);
+  if (!state.finished || responseLine !== state.responseLine) {
+    saveTurn(root, session_id, { ...state, finished: true, responseLine });
+  }
 });

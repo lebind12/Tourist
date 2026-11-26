@@ -1,25 +1,31 @@
 import { readFileSync } from 'node:fs';
 
 export function lastTurnResponse(transcriptPath) {
-  return turnResponse(transcriptPath, { includeRepeatedPromptIds: true }).text;
+  return turnResponse(transcriptPath).text;
 }
 
-export function turnResponse(transcriptPath, { promptCount = 1, afterLine, includeRepeatedPromptIds = false } = {}) {
-  let source;
+function readTranscript(path) {
   try {
-    source = readFileSync(transcriptPath, 'utf8');
+    return readFileSync(path, 'utf8');
   } catch (error) {
-    if (error.code === 'ENOENT') return { text: '', lastLine: null };
+    if (error.code === 'ENOENT') return '';
     throw error;
   }
+}
 
-  const lines = source.trimEnd().split('\n');
-  const prompts = [];
-  const promptIds = new Set();
-  const responses = [];
+export function transcriptLineCount(path) {
+  if (typeof path !== 'string' || !path) return undefined;
+  const source = readTranscript(path);
+  return source.split('\n').length - Number(!source || source.endsWith('\n'));
+}
 
-  for (const [index, line] of lines.entries()) {
-    if (afterLine !== undefined && index <= afterLine) continue;
+export function turnResponse(transcriptPath, startLine) {
+  const lines = readTranscript(transcriptPath).trimEnd().split('\n');
+  let response = startLine === undefined ? null : [];
+  let lastLine = null;
+
+  for (let index = startLine ?? 0; index < lines.length; index += 1) {
+    const line = lines[index];
     if (!line.trim()) continue;
 
     let entry;
@@ -33,25 +39,20 @@ export function turnResponse(transcriptPath, { promptCount = 1, afterLine, inclu
     if (entry?.isSidechain) continue;
 
     const content = entry?.message?.content;
-    if (entry?.type === 'user' && !entry.isMeta && isPromptContent(content)) {
-      // Claude can record an interruption under the preceding prompt's ID.
-      if (!includeRepeatedPromptIds && entry.promptId) {
-        if (promptIds.has(entry.promptId)) continue;
-        promptIds.add(entry.promptId);
-      }
-      prompts.push(index);
-    } else if (entry?.type === 'assistant' && Array.isArray(content)) {
+    if (startLine === undefined && entry?.type === 'user' && !entry.isMeta && isPromptContent(content)) {
+      response = [];
+      lastLine = null;
+    } else if (response && entry?.type === 'assistant' && Array.isArray(content)) {
       for (const block of content) {
         if (block?.type === 'text' && typeof block.text === 'string') {
-          responses.push({ index, text: block.text });
+          response.push(block.text);
+          lastLine = index;
         }
       }
     }
   }
 
-  const start = afterLine ?? prompts.at(-promptCount) ?? Infinity;
-  const blocks = responses.filter(({ index }) => index > start);
-  return { text: blocks.map(({ text }) => text).join('\n\n'), lastLine: blocks.at(-1)?.index ?? null };
+  return { text: response?.join('\n\n') ?? '', lastLine };
 }
 
 function isPromptContent(content) {

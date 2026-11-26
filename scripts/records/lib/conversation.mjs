@@ -89,8 +89,12 @@ export function appendAdditionalPrompt(root, date, turnId, prompt) {
 }
 
 export function appendContinuedResponse(root, date, turnId, response) {
-  const heading = '### 응답 (이어서)';
-  appendToTurn(root, date, turnId, `${heading}\n${fence(redact(response), 'markdown')}\n`, heading);
+  appendToTurn(root, date, turnId, `### 응답 (이어서)\n${fence(redact(response), 'markdown')}\n`);
+}
+
+export function appendAbandonedTurn(root, date, turnId) {
+  const note = '> 대화가 정상 종료되지 않음';
+  appendToTurn(root, date, turnId, `${note}\n`, note);
 }
 
 function appendToTurn(root, date, turnId, body, uniqueHeading) {
