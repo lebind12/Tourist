@@ -79,13 +79,27 @@ export function appendPrompt(root, date, turnId, time, prompt) {
 }
 
 export function appendResponse(root, date, turnId, response, note) {
-  const body = `${note ? `> ${note}\n\n` : ''}### 응답\n${fence(redact(response), 'markdown')}\n`;
+  const heading = '### 응답';
+  const body = `${note ? `> ${note}\n\n` : ''}${heading}\n${fence(redact(response), 'markdown')}\n`;
+  appendToTurn(root, date, turnId, body, heading);
+}
+
+export function appendAdditionalPrompt(root, date, turnId, prompt) {
+  appendToTurn(root, date, turnId, `### 사용자 (추가)\n${fence(redact(prompt), 'text')}\n`);
+}
+
+export function appendContinuedResponse(root, date, turnId, response) {
+  const heading = '### 응답 (이어서)';
+  appendToTurn(root, date, turnId, `${heading}\n${fence(redact(response), 'markdown')}\n`, heading);
+}
+
+function appendToTurn(root, date, turnId, body, uniqueHeading) {
   updateConversation(root, date, (contents) => {
     const lines = contents.split('\n');
     let inTurn = false;
     let end = lines.length;
     for (const [index, line] of linesOutsideFences(lines)) {
-      if (inTurn && line.trimEnd() === '### 응답') return contents;
+      if (inTurn && line.trimEnd() === uniqueHeading) return contents;
       if (!/^## \d{4}-\d{2}-\d{2}-T\d+(?: · \d{2}:\d{2})?\s*$/.test(line)) continue;
       if (inTurn) {
         end = index;

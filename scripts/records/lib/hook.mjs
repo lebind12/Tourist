@@ -1,0 +1,27 @@
+import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { repoRoot, stateDir } from './paths.mjs';
+import { redact } from './redact.mjs';
+
+export function logHookError(root, name, error) {
+  try {
+    const directory = stateDir(root);
+    mkdirSync(directory, { recursive: true });
+    appendFileSync(join(directory, 'errors.log'), `${new Date().toISOString()} ${name}: ${redact(String(error))}\n`);
+  } catch {
+    // The hook must still exit successfully if state storage is unavailable.
+  }
+}
+
+export async function runHook(name, handle) {
+  const root = repoRoot();
+  try {
+    const input = JSON.parse(readFileSync(0, 'utf8'));
+    if (typeof input.session_id !== 'string' || !input.session_id) {
+      throw new Error('Missing session_id');
+    }
+    await handle(root, input);
+  } catch (error) {
+    logHookError(root, name, error);
+  }
+}
