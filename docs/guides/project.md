@@ -22,11 +22,12 @@ related: [docs/planning/2026-11-27-service-planning.md]
 
 | 위치 | 내용 |
 |---|---|
-| `docs/guides/` | 작업 규칙: [역할](roles.md), [개발](development.md), [검토](review.md), [기록](records.md) |
+| `docs/guides/` | 작업 규칙: [역할](roles.md), [개발](development.md), [검토](review.md), [기록](records.md), [그림](diagrams.md) |
 | `docs/planning/` | 서비스 기획 |
 | `docs/specs/` | 기능별 설계 문서 |
 | `docs/plans/` | 구현 계획 |
 | `docs/adr/` | 아키텍처 결정 기록 |
+| `docs/diagrams/` | 그림 원본(D2), 테마, 글꼴 |
 | `docs/devlog/` | 대화별 개발 일지 |
 | `docs/conversations/` | 대화 원문 (자동) |
 | `docs/troubleshooting/` | 문제 해결 기록 |

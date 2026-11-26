@@ -1,0 +1,24 @@
+# ADR 0001 시각화: 글로 쓴 그림(D2)과 손으로 놓는 그림(Excalidraw)의 차이
+...@theme
+(** -> **)[*].style: {italic: false; font-size: 20; font-color: "#1e1e1e"}
+direction: right
+
+d2: D2 {
+  class: area
+  src: 글로 쓴 원본 {class: note}
+  auto: 자동 배치 {class: module}
+  out: 손그림 그림 {class: ui}
+  src -> auto -> out
+}
+
+excal: Excalidraw {
+  class: area-warm
+  src: 좌표 숫자 JSON {class: note}
+  hand: 사람이 직접 배치 {class: module}
+  out: 손그림 그림 {class: ui}
+  src -> hand -> out
+}
+
+bot: RAG 챗봇 {class: person}
+bot -> d2.src: 내용을 바로 읽음
+bot -> excal.src: 숫자뿐이라 못 읽음

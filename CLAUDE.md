@@ -7,6 +7,7 @@
 3. [개발 규칙](docs/guides/development.md)
 4. [독립 검토 절차](docs/guides/review.md) — `requesting-code-review` 템플릿으로 Orca 검토 워커를 띄운다
 5. [기록 규칙](docs/guides/records.md)
+6. [그림 작성 규칙](docs/guides/diagrams.md)
 
 ## 반드시 지킬 것
 

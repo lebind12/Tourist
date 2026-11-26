@@ -1,0 +1,35 @@
+# 시안: 기술 스택 결정 전의 전체 구조 예시 (ADR 0001 시각화용)
+...@../theme
+(** -> **)[*].style: {italic: false; font-size: 20; font-color: "#1e1e1e"}
+direction: right
+user: 여행자 {class: person}
+viewer: 면접관 {class: person}
+web: 웹 화면 {class: ui}
+admin: 관리 페이지 {class: ui}
+queue: 대기열 진입 서버 {class: hot}
+api: API 서버 {
+  class: server
+  place: 관광지 {class: module}
+  trip: 여행 {class: module}
+  stock: 재고 {class: module}
+  book: 예약 {class: module}
+  pay: 결제 {class: module}
+  chat: 상담 {class: module}
+}
+db: PostgreSQL {class: store}
+redis: Redis {class: store}
+toss: Toss 결제 {class: external}
+tour: TourAPI {class: external}
+llm: LLM {class: external}
+user -> web
+viewer -> admin
+web -> queue: 특별 예매
+queue -> redis: 순번·입장권
+queue -> api: 입장권 보유자만
+web -> api
+admin -> api: 관제
+api -> db
+api -> redis
+api.pay -> toss
+tour -> api.place: 매일 배치
+api.chat -> llm
