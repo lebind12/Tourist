@@ -24,7 +24,7 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 
 | 계획 | 상세 계획 | 브랜치 | 상태 | 시작 | 목업 승인 | 직접 사용 승인 |
 |---|---|---|---|---|---|---|
-| T01 기반 구축 | [t01-foundation](2026-11-27-t01-foundation.md) | `feat/t01-foundation` | 승인 대기 | – | – | – |
+| T01 기반 구축 | [t01-foundation](2026-11-27-t01-foundation.md) | `feat/t01-foundation` | 승인 | – | 해당 없음 | 2026-11-27 (T203) |
 | T02 디자인·전체 목업 | 작성 예정 | – | 대기 | – | – | – |
 | T03 인증 | 작성 예정 | – | 대기 | – | – | – |
 | T04 데이터 적재 | 작성 예정 | – | 대기 | – | – | – |
@@ -182,4 +182,4 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 - 시연 방법: [README의 로컬 실행 순서](../../README.md#로컬-실행)대로 Compose → 예약 앱 → 상담 서버 → 프론트엔드를 실행한다. 목업 확인은 백엔드를 내린 상태에서 `cd frontend && VITE_USE_MOCK=true npm run dev`로 시작한다. 실제 연결 확인은 목업 개발 서버를 종료한 뒤 Compose와 예약 앱을 먼저 시작하고 `cd frontend && npm run dev`를 실행한다.
 - 확인 시나리오: `localhost:5173`의 `Tourist`, `/holiday/x`의 `명절 예매`, `/admin/x`의 `Tourist 관리`와 `localhost:8080/actuator/health`의 `UP`을 확인한다. 목업과 실제 연결 모드 각각에서 `/`를 열어 `booking: ok`가 표시되는지 확인한다.
 - 전후 캡처: [목업·실제 연결 캡처 비교](../changes/2026-11-27-T021-system-ping.md)
-- 사용자 승인:
+- 사용자 승인: 2026-11-27 22:28 승인 (대화 2026-11-27-T203), 시나리오 1~5 확인
