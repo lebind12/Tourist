@@ -196,7 +196,7 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 | 4 | ES256 서명과 공개 키 목록 | Codex gpt-6.2-sol | Claude Sonnet 5.5 | 검토 통과 | `72bb175b7cd2e7820c32ce0bea609658ecee6598` | Orca dispatch ctx_358653378ea9 (With fixes, 반영 커밋 `e64609c6ae1191aa4105456c1fe4e8b64f08de2b`) | 2026-11-28-T010, 2026-11-28-T012 |
 | 5 | 공통 접근 토큰 검증기 | Codex gpt-6.2-sol | Claude Sonnet 5.5 | 검토 통과 | `3bf59a62f499303bd5dfb3ae44d532ad6fd74903` | Orca dispatch ctx_b599afb7ca33 (With fixes, 반영 커밋 `cb42b2f07d6ff4f4d0ebc0f50ae23c115107a608`), 재검토 ctx_1df0863987c6 Yes, Important 3은 rejectsNonEs256BeforeKeyLookup으로 대체 | 2026-11-28-T012, 2026-11-28-T015 |
 | 6 | 로그인·재발급 회전·로그아웃·내 정보 | Codex gpt-6.2-sol | Claude Sonnet 5.5 | 검토 통과 | `b732653626e592965ebdbdca0ab9ffeb95f6a658` | Orca dispatch ctx_cec04dd3366e (Yes, Minor 반영 커밋 `7cf023b3194d5a64c3144f832303fd3875689e6b`) | 2026-11-28-T018, 2026-11-28-T020 |
-| 7 | 연결과 직접 사용 준비 | Codex gpt-6.2-sol | – | 사용 승인 대기 | `f9b52383f09ea045cbd56762d3a68d88ff4803eb` | – | 2026-11-28-T020 |
+| 7 | 연결과 직접 사용 준비 | Codex gpt-6.2-sol | Claude Sonnet 5.5 | 검토 통과 | `f9b52383f09ea045cbd56762d3a68d88ff4803eb` | Orca dispatch ctx_ab81ac4cae3a (With fixes, 반영 커밋 `9e18d5329f21cf936450d5f970233d7e607de41d`) | 2026-11-28-T020, 2026-11-28-T023 |
 
 ### 구현 메모
 
@@ -291,6 +291,12 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 - 한 일: 실제 PostgreSQL·예약 앱·Vite 연결을 확인하고 사용자 실행 절차를 정리했다. Vite의 `/api` 경로 재작성과 Set-Cookie 속성 보존을 백엔드 직접 응답과 비교했다.
 - 테스트 결과: 실제 연결에서 가입, 로그인과 로그아웃, 단일·두 탭 새로고침, 두 탭 로그아웃, 체험 계정, 홈, 사용된 쿠키 차단, 접근 토큰 만료 후 자동 재시도, 백엔드 중단 화면을 확인했다. 프런트 시험 47개, 타입 검사·빌드, 백엔드 시험 88개가 통과했다. [시나리오별 결과와 화면 캡처](../changes/2026-11-28-T020-auth-connected.md)
 - 막힌 점·다음 Task에 넘길 것: 사용자 직접 사용 승인 대기다. 검증 포트의 서버와 검증용 Tourist 프로젝트는 종료했다.
+
+#### 브랜치 검토 반영 · 2026-11-28 · Codex gpt-6.2-sol
+
+- 한 일: CI와 동일한 Gitleaks 8.30.1이 감지한 `AuthFlowTest.java`의 쿠키 수명 값과 시연 계정 SHA-256 해시를 각 경로·값으로 제한해 허용했다. 실제 연결과 목업 실행 명령을 분리했고, 브라우저 시계 조정이 목업에서만 만료를 재현함을 기록했다.
+- 테스트 결과: 브랜치 이력과 CI와 같은 `--all` 이력 스캔에서 0건을 확인했다. 임시 복사본에서 두 파일의 다른 위치에 추가한 합성 키는 각각 탐지됐다.
+- 막힌 점·다음 Task에 넘길 것: 500 응답이 스택과 원인을 노출하지 않는 시험을 후속으로 남긴다. T03은 사용자 직접 사용 승인 대기다.
 
 ### 계획 단위 마감
 
