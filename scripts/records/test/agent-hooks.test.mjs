@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
@@ -264,10 +264,59 @@ test('current는 Orca 워커별 대화를 찾고 여러 워커의 번호를 혼�
   assert.equal(repo.run(['current']), '\n');
 });
 
+function configuredAntigravity(event) {
+  const config = JSON.parse(readFileSync(new URL('../../../.agents/hooks.json', import.meta.url), 'utf8'));
+  const [entry] = config['tourist-records'][event];
+  return (entry.hooks?.[0] ?? entry).command;
+}
+
+for (const mode of ['direct argv', 'shell']) {
+  test(`antigravity: 프로젝트 훅 네 개를 ${mode}로 실행한다`, (t) => {
+    const repo = setup(t);
+    cpSync(new URL('../', import.meta.url), join(repo.root, 'scripts/records'), { recursive: true });
+    symlinkSync(fileURLToPath(new URL('../../../node_modules', import.meta.url)), join(repo.root, 'node_modules'), 'junction');
+    const env = { ...process.env, PATH: [dirname(process.execPath), process.env.PATH].join(delimiter) };
+    delete env.RECORDS_ROOT;
+    delete env.CLAUDE_PROJECT_DIR;
+    const session = agents.antigravity.session;
+
+    function run(event, suffix = '') {
+      const command = configuredAntigravity(event);
+      // Decode the plain and quoted arguments used by the config, without shell expansion.
+      const args = command.match(/(?:[^\s'"]+|'[^']*'|"[^"]*")+/g)
+        .map((argument) => argument.replace(/'([^']*)'|"([^"]*)"/g, (_quoted, single, double) => single ?? double));
+      const [file, ...argv] = mode === 'shell' ? ['/bin/sh', '-c', command] : args;
+      const result = spawnSync(file, argv, {
+        cwd: repo.root,
+        env,
+        input: JSON.stringify({ ...fixture('antigravity', event, suffix), cwd: repo.root }),
+        encoding: 'utf8',
+      });
+      assert.ifError(result.error);
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(result.stderr, '');
+      return result.stdout;
+    }
+
+    assert.equal(run('PreInvocation'), '{}\n');
+    const id = repo.run(['current', '--session', session]).trim();
+    assert.match(id, /^\d{4}-\d{2}-\d{2}-T001$/);
+    assert.equal(run('PreToolUse', '-run_command'), '');
+    repo.write('shell-probe.txt', 'edited by the tool');
+    assert.equal(run('PostToolUse', '-run_command'), '{}\n');
+    const stop = JSON.parse(run('Stop'));
+    assert.equal(stop.decision, 'continue');
+    assert.match(stop.reason, /shell-probe\.txt/);
+    repo.devlog(id);
+    assert.equal(run('Stop'), agents.antigravity.done);
+    assert.equal(repo.run(['current', '--session', session]), '\n');
+  });
+}
+
 function configuredStart(agent) {
-  const file = { antigravity: '.agents/hooks.json', codex: '.codex/hooks.json', claude: '.claude/settings.json' }[agent];
+  if (agent === 'antigravity') return configuredAntigravity('PreInvocation');
+  const file = { codex: '.codex/hooks.json', claude: '.claude/settings.json' }[agent];
   const config = JSON.parse(readFileSync(new URL(`../../../${file}`, import.meta.url), 'utf8'));
-  if (agent === 'antigravity') return config['tourist-records'].PreInvocation[0].command;
   return config.hooks.UserPromptSubmit[0].hooks[0].command;
 }
 
