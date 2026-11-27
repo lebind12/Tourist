@@ -192,8 +192,8 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 |---|---|---|---|---|---|---|---|
 | 1 | 인증 계약과 목업 핸들러 | Codex gpt-6.2-sol | Claude Opus 5.5 | 검토 통과 | `53ffeaea56b9a39f6b8ccd7fb6d5c2f995b4d532` | Orca dispatch ctx_623b491c854d (With fixes, 반영 커밋 `65f6e0834546cdc26403ea8629137e1a4e4fa7e2`) | 2026-11-27-T007, 2026-11-28-T001 |
 | 2 | 프론트엔드 인증 세션과 최소 화면(목업 승인) | Codex gpt-6.2-sol | Claude Opus 5.5 | 검토 통과 | `5d8eaebd102e165248c193ee2b00705b02e13aa0` | Orca dispatch ctx_75eb5595ad0f (With fixes, 반영 커밋 `11b35148dfa7f25a206465cf9b12cf0ddffada64`), 재검토 ctx_7d6bd91acd6f (No → 반영 커밋 `870120af26cc381133197aa29a49bf2741a6e33c`), 최종 재검토 ctx_445cda08679a (Yes) | 2026-11-28-T001, 2026-11-28-T003, 2026-11-28-T005, 2026-11-28-T007 |
-| 3 | 계정 저장과 가입·체험 계정 | Codex gpt-6.2-sol | – | 검토 중 | `67b62262beb1c6d5235908a75be23c0df7d636d9` | – | 2026-11-28-T008 |
-| 4 | ES256 서명과 공개 키 목록 | – | – | 대기 | – | – | – |
+| 3 | 계정 저장과 가입·체험 계정 | Codex gpt-6.2-sol | Claude Opus 5.5 | 검토 통과 | `67b62262beb1c6d5235908a75be23c0df7d636d9` | Orca dispatch ctx_9f3dbe3d97c2 (Yes, Minor 반영 커밋 `0cd1839f2f13f89a1ced73b6e0088f3d1bb0c4ac`) | 2026-11-28-T008, 2026-11-28-T010 |
+| 4 | ES256 서명과 공개 키 목록 | Codex gpt-6.2-sol | – | 검토 중 | `72bb175b7cd2e7820c32ce0bea609658ecee6598` | – | 2026-11-28-T010 |
 | 5 | 공통 접근 토큰 검증기 | – | – | 대기 | – | – | – |
 | 6 | 로그인·재발급 회전·로그아웃·내 정보 | – | – | 대기 | – | – | – |
 | 7 | 연결과 직접 사용 준비 | – | – | 대기 | – | – | – |
@@ -236,6 +236,19 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 - 계획과 달라진 점과 이유: `booking.auth`의 새 테스트가 상속할 수 있도록 기존 Postgres 통합 시험 기반 클래스의 가시성을 공개로 바꿨다. 홈 환경의 기본 Java 17 대신 Gradle이 요구하는 Java 21 경로를 명령 환경에 지정했다.
 - 테스트 결과: Step 2의 `:booking-app:compileTestJava`에서 `AccountService`, `MemberDirectory`, 가입·로그인 예외 타입을 찾지 못했다. Step 4 `./gradlew test`는 백엔드 28개가 통과했다. 계정 통합 시험 12개와 모듈 경계 시험 4개가 포함된다.
 - 막힌 점·다음 Task에 넘길 것: Task 3 독립 검토가 남았다.
+
+#### Task 3 검토 반영 · 2026-11-28 · Codex gpt-6.2-sol
+
+- 한 일: 이메일 유일 인덱스 위반만 원인 예외 없는 `EmailTakenException`으로 변환한다. 표시 이름 원문의 제어 문자와 양방향 제어·서식 문자를 거부하도록 서버·계약·목업을 맞췄다. Clock 빈을 `TimeConfig`로 옮겼다.
+- 테스트 결과: 백엔드 31개, 프런트엔드 47개, 계약 lint와 타입 생성·검사가 통과했다. 계정 시험에 잘못된 kind 직접 삽입 거부와 주입 Clock의 저장 시각 검증을 추가했다.
+- 막힌 점·다음 Task에 넘길 것: Task 6은 `EmailTakenException`, `InvalidCredentialsException`, `ValidationFailedException`을 로그 없이 계약 응답으로만 변환한다.
+
+#### Task 4 · 2026-11-28 · Codex gpt-6.2-sol
+
+- 한 일: PKCS#8 P-256 키로 ES256 접근 토큰을 서명하고, 현재와 퇴역 공개 키를 JWKS로 제공한다. 로컬 키 생성 스크립트와 실행 안내를 작성했다.
+- 계획과 달라진 점과 이유: 개인 키 파일만으로 공개 키를 계산하기 위해 카탈로그에 Bouncy Castle을 추가했다. Spring 통합 시험에는 각 JVM에서 생성한 임시 개인 키를 주입한다.
+- 테스트 결과: Step 2의 `:booking-app:compileTestJava`에서 Nimbus와 서명 타입을 찾지 못했다. Step 4 백엔드 36개가 통과했다. JWKS 계약, 공개 좌표, 개인 키 값 비공개, 서명·클레임 시험을 포함한다. OpenSSL이 생성한 `review-1.pem`과 `review-1.pub.pem` 모두 `-rw-------`(600)이고 OpenSSL 키 검사를 통과했다. 시험 키는 확인 후 삭제했다.
+- 막힌 점·다음 Task에 넘길 것: Task 4 독립 검토가 남았다.
 
 ### 계획 단위 마감
 
