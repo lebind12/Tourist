@@ -149,3 +149,22 @@ test('Markdown의 여러 백틱이 대입값의 단일 백틱과 짝을 이루�
     for (const format of formats) assert.equal(redact(format(input)), format(expected));
   }
 });
+
+test('펜스 시작 줄의 제목에 가림을 적용하고 CRLF와 본문을 보존한다', () => {
+  const input = '```sh title="https://example.test/?token=SYNTHETIC_INFO"\r\nprintf ok\r\n```\r\nafter';
+  const expected = '```sh title="https://example.test/?token=[REDACTED]"\r\nprintf ok\r\n```\r\nafter';
+  assert.equal(redact(input), expected);
+});
+
+test('빈 JS 템플릿은 즉시 닫히고 이중 백틱으로 감싼 실제 값은 전부 가린다', () => {
+  const cases = [
+    ['const token = ``;\nconst initialized = true;', 'const token = `[REDACTED]`;\nconst initialized = true;'],
+    ['const token = `` // empty\nnext()', 'const token = `[REDACTED]` // empty\nnext()'],
+    ['const token = ``\nconst ready = true;', 'const token = `[REDACTED]`\nconst ready = true;'],
+    ['const token = ``;\nlet passwd = ``;\nnext()', 'const token = `[REDACTED]`;\nlet passwd = `[REDACTED]`;\nnext()'],
+    ['token=``SYNTHETIC WITH SPACES`` after', 'token=``[REDACTED]`` after'],
+    ['token=``;SYNTHETIC`` after', 'token=``[REDACTED]`` after'],
+    ['password: `` SYNTHETIC WITH SPACES `` after', 'password: ``[REDACTED]`` after'],
+  ];
+  for (const [input, expected] of cases) assert.equal(redact(input), expected);
+});

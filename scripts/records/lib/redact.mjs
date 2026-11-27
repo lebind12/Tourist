@@ -18,6 +18,8 @@ const logKey = /[A-Za-z_][\w.-]*[ \t]*[:=]/.source;
 const fieldBoundary = new RegExp(String.raw`[,;][ \t]*(?:${assignment}|${logKey}|${bearer}\s+|${knownKey})`, 'y');
 const quote = /["'\x60]/;
 const emptyValue = /[,;)\]}>]+(?=[\s\x60]|$)/y;
+const emptyTemplateTail = /[ \t]*(?:[;,\])}]|\/\/|\/\*|[\r\n]|$)/y;
+const declarationValue = /(?<=\b(?:const|let|var)[ \t]+[\w$]+[ \t]*=[ \t]*)\x60/y;
 
 function matchesAt(pattern, text, start) {
   pattern.lastIndex = start;
@@ -48,8 +50,10 @@ function fencedCodeAt(text, start, delimiter) {
   const lineStart = text.lastIndexOf('\n', start - 1) + 1;
   if (!/^ {0,3}$/.test(text.slice(lineStart, start))) return;
   const openLineEnd = text.indexOf('\n', start);
-  if (openLineEnd === -1 || text.slice(start + delimiter.length, openLineEnd).includes('\x60')) return;
+  const infoStart = start + delimiter.length;
+  if (openLineEnd === -1 || text.slice(infoStart, openLineEnd).includes('\x60')) return;
 
+  const infoEnd = openLineEnd - (text[openLineEnd - 1] === '\r' ? 1 : 0);
   const bodyStart = openLineEnd + 1;
   const closingFence = /^ {0,3}(\x60{3,})[ \t]*(?=\r?$)/gm;
   closingFence.lastIndex = bodyStart;
@@ -65,7 +69,8 @@ function fencedCodeAt(text, start, delimiter) {
   }
   return {
     end,
-    replacement: text.slice(start, bodyStart) + redact(text.slice(bodyStart, bodyEnd)) + text.slice(bodyEnd, end),
+    replacement: delimiter + redact(text.slice(infoStart, infoEnd)) + text.slice(infoEnd, bodyStart) +
+      redact(text.slice(bodyStart, bodyEnd)) + text.slice(bodyEnd, end),
   };
 }
 
@@ -83,7 +88,10 @@ function valueAt(text, start, isBearer = false) {
   if (start === text.length) return;
   if (quote.test(text[start])) {
     const delimiter = text[start] === '\x60' ? text.slice(start, backtickEnd(text, start)) : text[start];
+    const emptyTemplate = !isBearer && delimiter === '``' && matchesAt(emptyTemplateTail, text, start + 2);
+    if (emptyTemplate && matchesAt(declarationValue, text, start)) return emptyTemplateValue(start);
     const close = closingQuote(text, start, delimiter);
+    if (emptyTemplate && close === text.length) return emptyTemplateValue(start);
     return close === text.length
       ? { end: close, replacement: delimiter + masked }
       : { end: close + delimiter.length, replacement: delimiter + masked + delimiter };
@@ -91,6 +99,10 @@ function valueAt(text, start, isBearer = false) {
   if (isBearer ? matchesAt(assignmentAt, text, start) : matchesAt(emptyValue, text, start)) return;
   const end = bareEnd(text, start, isBearer);
   if (end > start) return { end, replacement: masked };
+}
+
+function emptyTemplateValue(start) {
+  return { end: start + 2, replacement: '`' + masked + '`' };
 }
 
 function redactQuoted(text, start, close, delimiter) {

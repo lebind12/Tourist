@@ -133,3 +133,42 @@ test('백필 CLI는 양쪽 발화에서 같은 대입을 평문과 Markdown 펜�
   assert.deepEqual([blocks[1][3], blocks[2][3]], [fenced(masked), fenced(masked)]);
   assert.doesNotMatch(contents, /SYNTHETIC_CHARLIE/);
 });
+
+test('백필 CLI는 양쪽 발화의 펜스 시작 줄과 본문을 함께 가린다', (t) => {
+  const input = [
+    'before heading',
+    '```sh title="https://example.test/file?token=SYNTHETIC_INFO"',
+    'printf ok',
+    'password="SYNTHETIC_BODY"',
+    '```',
+    'after heading',
+  ].join('\n');
+  const expected = [
+    'before heading',
+    '```sh title="https://example.test/file?token=[REDACTED]"',
+    'printf ok',
+    'password="[REDACTED]"',
+    '```',
+    'after heading',
+  ].join('\n');
+  const contents = backfill(t, [message('user', input), message('assistant', text(input))]);
+  const blocks = [...contents.matchAll(/^(`{3,})(text|markdown)\n([\s\S]*?)\n\1$/gm)];
+  assert.deepEqual(blocks.map(([, , type, body]) => [type, body]), [
+    ['text', expected], ['markdown', expected],
+  ]);
+  assert.doesNotMatch(contents, /SYNTHETIC_INFO|SYNTHETIC_BODY/);
+});
+
+test('백필 CLI는 양쪽 발화의 빈 템플릿 뒤 코드와 문장을 보존한다', (t) => {
+  const code = 'const token = ``;\nconst initialized = true;';
+  const expected = 'const token = `[REDACTED]`;\nconst initialized = true;';
+  const contents = backfill(t, [
+    message('user', `${code}\nuser follow-up`),
+    message('assistant', text(`${code}\nassistant follow-up`)),
+  ]);
+  const blocks = [...contents.matchAll(/^(`{3,})(text|markdown)\n([\s\S]*?)\n\1$/gm)];
+  assert.deepEqual(blocks.map(([, , type, body]) => [type, body]), [
+    ['text', `${expected}\nuser follow-up`],
+    ['markdown', `${expected}\nassistant follow-up`],
+  ]);
+});
