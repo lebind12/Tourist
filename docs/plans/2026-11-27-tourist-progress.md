@@ -24,7 +24,7 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 
 | 계획 | 상세 계획 | 브랜치 | 상태 | 시작 | 목업 승인 | 직접 사용 승인 |
 |---|---|---|---|---|---|---|
-| T01 기반 구축 | [t01-foundation](2026-11-27-t01-foundation.md) | `feat/t01-foundation` | 대기 | – | – | – |
+| T01 기반 구축 | [t01-foundation](2026-11-27-t01-foundation.md) | `feat/t01-foundation` | 승인 대기 | – | – | – |
 | T02 디자인·전체 목업 | 작성 예정 | – | 대기 | – | – | – |
 | T03 인증 | 작성 예정 | – | 대기 | – | – | – |
 | T04 데이터 적재 | 작성 예정 | – | 대기 | – | – | – |
@@ -67,7 +67,7 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 | 6 | Python 프로젝트 뼈대 | Codex | Claude Opus 5.5 | 검토 통과 | `df5227e4134e6530d25f08cb119cdfca3843cd7b` | Orca dispatch `ctx_ef9c78a25761` (Yes, Minor 반영 커밋 `dede3372400bbcd62dac5c181dd0699eb03b6db7`) | 2026-11-27-T017 |
 | 7 | 프론트엔드 뼈대 | Codex | Claude Opus 5.5 | 검토 통과 | `d9590f05a1fcbc86ab4019976059eecfbd9fa75e` | Orca dispatch `ctx_86267a5f8422` (Yes, Minor 반영 커밋 `2ae64aeb69e27f00df42f172a0d5e45d69a3f37e`) | 2026-11-27-T019 |
 | 8 | 계약·목업 기반 | Codex | Claude Opus 5.5 | 검토 통과 | `4b47ab1b5bd984e75da43c797c9dcd1ccc49f9aa` | Orca dispatch `ctx_79a193b41c6f` (With fixes, 반영 커밋 `083ed7c26e6a1cdf1d58e53e2f307e4b9cf5ae34`) | 2026-11-27-T021 |
-| 9 | CI | Codex | – | 검토 중 | `25f752863bb0dd75b1b468cfc80010d8f720174a` | – | 2026-11-27-T023 |
+| 9 | CI | Codex | Claude Opus 5.5 | 검토 통과 | `25f752863bb0dd75b1b468cfc80010d8f720174a` | Orca dispatch `ctx_5dd10fa1b0b4` (Yes, 반영 커밋 `4baf1b29ed5b58d1e6af145caf59620086a59192`) | 2026-11-27-T023, 2026-11-27-T025 |
 
 ### 구현 메모
 
@@ -174,7 +174,8 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 - 한 일: `backend`, `python`, `frontend`, `secrets` 워크플로를 추가했다. 변경 경로에 따라 시험을 실행하고 비밀 값 검사는 전체 Git 이력을 대상으로 한다. 백엔드 워크플로가 `backend/`에서 호출하는 Gradle 계약 시험은 저장소의 `../contracts`를 읽는다. 액션은 커밋 SHA로 고정했다.
 - 계획과 달라진 점과 이유: 발견된 AWS 키 형식 2건은 기록 하네스의 동일한 마스킹 테스트 값과 계획 문서에 복사된 예제였다. 해당 규칙, 원래 커밋 두 개, 파일 경로와 정확한 테스트 값이 함께 일치할 때만 예외로 처리했다. actionlint 1.7.12는 공식 릴리스를 임시 디렉터리에 내려받아 사용했고 Gitleaks 8.30.1은 기존 로컬 설치를 사용했다. CI에서 설치할 Linux 아카이브는 공식 SHA-256과 일치함을 확인했다.
 - 테스트 결과: 구현 전 actionlint는 워크플로가 없어 파일 없음 오류를 반환했다. 구현 후 actionlint 오류 0, Gitleaks `no leaks found`를 확인했다. 별도의 임시 파일에 넣은 가짜 AWS 형식 값은 `aws-access-token` 1건과 종료 코드 1을 반환했고 확인 후 임시 파일을 삭제했다. 프론트와 Python 워크플로의 명령도 로컬에서 실행해 통과했다.
-- 막힌 점·다음 Task에 넘길 것: Task 9 독립 검토가 남았다. GitHub 실행은 브랜치를 푸시하고 PR을 열 때 확인한다.
+- 검토 반영: 백엔드 워크플로는 초기화 SQL 변경에도 실행한다. 경로 필터가 있는 워크플로는 각자 설정 파일의 변경을 감지한다. 백엔드는 체크아웃 직후 Gradle 래퍼를 검증한다. actionlint 오류 0과 Gitleaks `no leaks found`를 확인했다.
+- 막힌 점·다음 Task에 넘길 것: Review Focus 셋째 줄의 `down -v` 재생성은 CI에서 Testcontainers로만 간접 보장한다. Compose `check.sh`는 수동으로 확인한다. GitHub 실행은 브랜치를 푸시하고 PR을 열 때 확인한다.
 
 ### 계획 단위 마감
 
