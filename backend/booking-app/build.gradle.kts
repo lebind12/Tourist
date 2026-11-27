@@ -14,5 +14,6 @@ dependencies {
     implementation(libs.spring.boot.webmvc)
 
     testImplementation(libs.spring.boot.test)
+    testImplementation("com.tngtech.archunit:archunit-junit6:1.5.1")
     testRuntimeOnly(libs.junit.platform.launcher)
 }
