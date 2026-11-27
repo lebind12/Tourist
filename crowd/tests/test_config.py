@@ -32,3 +32,17 @@ def test_load_rejects_non_positive(monkeypatch: pytest.MonkeyPatch) -> None:
 
     with pytest.raises(ValueError):
         load()
+
+
+def test_load_rejects_non_integer(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CROWD_MAX_WAITING", "abc")
+
+    with pytest.raises(ValueError, match="CROWD_MAX_WAITING"):
+        load()
+
+
+def test_load_rejects_empty_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CROWD_QUEUE_INTERNAL_URL", "")
+
+    with pytest.raises(ValueError, match="CROWD_QUEUE_INTERNAL_URL"):
+        load()
