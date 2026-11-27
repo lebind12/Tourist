@@ -170,3 +170,26 @@ test('빈 JS 템플릿은 즉시 닫히고 이중 백틱으로 감싼 실제 값
   ];
   for (const [input, expected] of cases) assert.equal(redact(input), expected);
 });
+
+test('JS 펜스에서 주석 표식을 포함한 코드와 실제 주석을 구분한다', () => {
+  const code = [
+    'const url = "https://example.test";',
+    'const pattern = /[/*]/;',
+    'settings.token = ``;',
+    'audit();',
+    '/** Example password=``//SYNTHETIC`VALUE`` */',
+    'settings.password = ``;',
+  ];
+  const expected = [
+    'const url = "https://example.test";',
+    'const pattern = /[/*]/;',
+    'settings.token = `[REDACTED]`;',
+    'audit();',
+    '/** Example password=``[REDACTED]`` */',
+    'settings.password = `[REDACTED]`;',
+  ];
+  for (const [open, close] of [['```', '````'], ['~~~', '~~~~']]) {
+    assert.equal(redact([open + 'javascript', ...code, close].join('\r\n')),
+      [open + 'javascript', ...expected, close].join('\r\n'));
+  }
+});

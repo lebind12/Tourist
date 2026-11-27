@@ -202,3 +202,32 @@ test('백필 CLI는 양쪽 화자에서 JS 빈 값과 모호한 Markdown 값을 
   ]));
   assert.doesNotMatch(contents, /SYNTHETIC_PAIRED/);
 });
+
+test('양쪽 화자의 두 JS 펜스에서 주석 비밀값을 가리고 빈 대입 사이 코드를 보존한다', (t) => {
+  const input = [
+    '/** Sample password=``//SYNTHETIC`VALUE`` */',
+    'settings.token = ``;',
+    'audit();',
+    '// Example password=``/*SYNTHETIC_LINE*/`` end comment',
+    'settings.password = ``;',
+    'done();',
+  ].join('\n');
+  const expected = [
+    '/** Sample password=``[REDACTED]`` */',
+    'settings.token = `[REDACTED]`;',
+    'audit();',
+    '// Example password=``[REDACTED]`` end comment',
+    'settings.password = `[REDACTED]`;',
+    'done();',
+  ].join('\n');
+  const wrap = (fence, code) => ['before fence', fence + 'js', code, fence, 'after fence'].join('\n');
+  const fences = ['```', '~~~'];
+  const contents = backfill(t, fences.flatMap((fence) => [
+    message('user', wrap(fence, input)), message('assistant', text(wrap(fence, input))),
+  ]));
+  const blocks = [...contents.matchAll(/^(`{3,})(text|markdown)\n([\s\S]*?)\n\1$/gm)];
+  assert.deepEqual(blocks.map(([, , type, body]) => [type, body]), fences.flatMap((fence) => [
+    ['text', wrap(fence, expected)], ['markdown', wrap(fence, expected)],
+  ]));
+  assert.doesNotMatch(contents, /SYNTHETIC|VALUE/);
+});
