@@ -1,0 +1,22 @@
+{
+  "capturedAt": "2026-11-27T15:01:20.954Z",
+  "source": "Orca browser",
+  "commit": "65f6e0834546cdc26403ea8629137e1a4e4fa7e2",
+  "dirty": false,
+  "targets": [
+    {
+      "name": "login",
+      "type": "page",
+      "definition": {
+        "url": "http://localhost:5173/login",
+        "waitFor": "booking: ok",
+        "viewport": {
+          "width": 1457,
+          "height": 1029
+        }
+      },
+      "file": "login.png",
+      "status": "ok"
+    }
+  ]
+}

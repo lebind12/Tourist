@@ -1,0 +1,121 @@
+{
+  "capturedAt": "2026-11-27T15:05:59.592Z",
+  "source": "Orca browser",
+  "commit": "65f6e0834546cdc26403ea8629137e1a4e4fa7e2",
+  "dirty": true,
+  "verifiedCommit": "5d8eaebd102e165248c193ee2b00705b02e13aa0",
+  "targets": [
+    {
+      "name": "login",
+      "type": "page",
+      "definition": {
+        "url": "http://localhost:5173/login",
+        "waitFor": "체험 계정으로 시작",
+        "viewport": {
+          "width": 1457,
+          "height": 1029
+        }
+      },
+      "file": "login.png",
+      "status": "ok"
+    },
+    {
+      "name": "me-restored",
+      "type": "page",
+      "definition": {
+        "url": "http://localhost:5173/me",
+        "waitFor": "시연 회원",
+        "viewport": {
+          "width": 1457,
+          "height": 1029
+        }
+      },
+      "file": "me-restored.png",
+      "status": "ok"
+    },
+    {
+      "name": "parallel-tab-1",
+      "type": "page",
+      "definition": {
+        "url": "http://localhost:5173/me",
+        "waitFor": "시연 회원",
+        "viewport": {
+          "width": 1457,
+          "height": 1029
+        }
+      },
+      "file": "parallel-tab-1.png",
+      "status": "ok"
+    },
+    {
+      "name": "parallel-tab-2",
+      "type": "page",
+      "definition": {
+        "url": "http://localhost:5173/me",
+        "waitFor": "시연 회원",
+        "viewport": {
+          "width": 1457,
+          "height": 1029
+        }
+      },
+      "file": "parallel-tab-2.png",
+      "status": "ok"
+    },
+    {
+      "name": "logged-out",
+      "type": "page",
+      "definition": {
+        "url": "http://localhost:5173/login",
+        "waitFor": "체험 계정으로 시작",
+        "viewport": {
+          "width": 1457,
+          "height": 1029
+        }
+      },
+      "file": "logged-out.png",
+      "status": "ok"
+    },
+    {
+      "name": "signup-form",
+      "type": "page",
+      "definition": {
+        "url": "http://localhost:5173/signup",
+        "waitFor": "회원가입",
+        "viewport": {
+          "width": 1457,
+          "height": 1029
+        }
+      },
+      "file": "signup-form.png",
+      "status": "ok"
+    },
+    {
+      "name": "signup-result",
+      "type": "page",
+      "definition": {
+        "url": "http://localhost:5173/me",
+        "waitFor": "여행자",
+        "viewport": {
+          "width": 1457,
+          "height": 1029
+        }
+      },
+      "file": "signup-result.png",
+      "status": "ok"
+    },
+    {
+      "name": "trial",
+      "type": "page",
+      "definition": {
+        "url": "http://localhost:5173/me",
+        "waitFor": "체험 사용자",
+        "viewport": {
+          "width": 1457,
+          "height": 1029
+        }
+      },
+      "file": "trial.png",
+      "status": "ok"
+    }
+  ]
+}
