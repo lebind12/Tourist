@@ -268,7 +268,7 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 - 한 일: JWKS 갱신을 단일 비행으로 실행하고 동시에 들어온 요청은 마지막 스냅샷으로 답한다. 본문 64KiB, 연결부터 본문 처리까지 5초로 제한했다. 공개 EC P-256와 `use`·`alg`를 검사하고 미래 `nbf`를 `NOT_YET_VALID`로 구분한다. 발급자·대상 서버 상수를 공유한다.
 - 테스트 결과: 수정 전 갱신 지연·본문 정체·크기 제한, 키 선택과 `nbf` 시험이 실패했다. 수정 후 `./gradlew test --rerun-tasks`에서 70개가 통과했다. 이번 실행에서 3초 지연 갱신 중 보관 키 조회는 0.006ms, 본문 정체 시 기존 키 반환은 5.012초였다.
 - 새 시험: `knownKeyDoesNotWaitForThreeSecondRefresh`, `fiftyConcurrentUnknownKidsCauseOneAdditionalRequest`, `incompleteBodyTimesOutAndKeepsPreviousKeys`, `responseOver64KiBDoesNotReplaceCachedKeys`, `rejectsEncryptionUseAsUnknownKey`, `rejectsMismatchedJwkAlgorithmAsUnknownKey`, `rejectsRsaAsUnknownKey`, `embeddedJwkDoesNotChangeInvalidSignatureResult`, `rejectsUnknownCriticalHeader`, `acceptsSingleStringAudience`, `rejectsMissingExpiration`, `rejectsWrongEs256SignatureLength`.
-- 시험 범위: HS256 거부는 독립 시험 키 한 경우로 확인했다. 기존 `jku` 시험에 등록된 kid와 외부 요청 0건 단언을 추가했다.
+- 시험 범위: Important 3은 `rejectsNonEs256BeforeKeyLookup`으로 대체했다. 비 ES256 알고리즘 여섯 종류 모두 `ALGORITHM`으로 거부되고 키 조회는 0회다. 공개 키 재료로 HMAC 토큰을 만드는 시험은 작성하지 않았으며, 기존 독립 시험 키로 HS256 거부를 확인하는 시험은 유지했다. 기존 `jku` 시험에 등록된 kid와 외부 요청 0건 단언을 추가했다.
 - 막힌 점·다음 Task에 넘길 것: Task 5 재검토 대기다. 같은 키로 다른 종류 JWT를 발급하게 되면 `typ` 검사를 추가한다.
 
 ### 계획 단위 마감
