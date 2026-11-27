@@ -5,11 +5,13 @@ on:
     paths:
       - 'frontend/**'
       - 'contracts/**'
+      - '.github/workflows/frontend.yml'
   push:
     branches: [main]
     paths:
       - 'frontend/**'
       - 'contracts/**'
+      - '.github/workflows/frontend.yml'
 
 permissions:
   contents: read
