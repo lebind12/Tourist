@@ -62,8 +62,8 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 | 1 | 모노레포 구조와 개발 안내 | Codex | Claude Opus 5.5 | 검토 통과 | `cbfa29bc11f1695d9e3436bf5b37ad28a86787f3` | Orca dispatch `ctx_c7479d721cd9` (With fixes, 반영 커밋 `d2a062be66f498edbf50c8184ca61a2c4cb95bee`) | 2026-11-27-T001 |
 | 2 | Gradle 멀티 모듈 백엔드 | Codex | Claude Opus 5.5 | 검토 통과 | `f27fc0e20e0a47a5e04bc91a39fcea05bb7eed57` | Orca dispatch `ctx_13dff2c767d6` (With fixes, 반영 커밋 `e2c734f2454d5951e2008008d69e4c7a3f674358`) | 2026-11-27-T003 |
 | 3 | 모듈 경계 검사 | Codex | Claude Opus 5.5 | 검토 통과 | `d3e28e8e906cc594efd81428e95d296728697708` | Orca dispatch `ctx_025c164368ac` (With fixes, 반영 커밋 `457d4d87e0525ab94e19b3f117c9db749ec850d5`) | 2026-11-27-T006 |
-| 4 | 로컬 의존 서비스(Compose) | Codex | – | 검토 중 | `467fc76580cf4e870e03f34f89b36e8ccc57a908`, `e60112a9ad2c76df75ae14c3f5c7a2ce40637840` | – | 2026-11-27-T012, 2026-11-27-T013 |
-| 5 | 스키마별 마이그레이션과 DB 계정 | – | – | 대기 | – | – | – |
+| 4 | 로컬 의존 서비스(Compose) | Codex | – | 검토 통과 | `467fc76580cf4e870e03f34f89b36e8ccc57a908`, `e60112a9ad2c76df75ae14c3f5c7a2ce40637840` | Orca dispatch `ctx_21f2d7030a06` (Yes, Minor 반영 커밋 `93d0ad5a686865c1cfc1d4de900ac017814e6636`) | 2026-11-27-T012, 2026-11-27-T013 |
+| 5 | 스키마별 마이그레이션과 DB 계정 | Codex | – | 검토 중 | `a271fa889f76da329923e23383e112e0615c0d3e` | – | 2026-11-27-T015 |
 | 6 | Python 프로젝트 뼈대 | – | – | 대기 | – | – | – |
 | 7 | 프론트엔드 뼈대 | – | – | 대기 | – | – | – |
 | 8 | 계약·목업 기반 | – | – | 대기 | – | – | – |
@@ -118,7 +118,16 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 - 한 일: PostgreSQL 17과 pgvector, Redis 8, 단일 노드 Kafka KRaft를 로컬 Compose로 구성했다. PostgreSQL 초기화 SQL에서 마이그레이션 계정이 네 스키마를 소유하고 각 앱 계정이 자기 스키마에만 접근하도록 했다. `check.sh`는 DB·Redis·Kafka 도구를 각 컨테이너에서 실행한다.
 - 계획과 달라진 점과 이유: `apache/kafka:4.1` 매니페스트가 없어 동일 계열의 공식 `apache/kafka:4.1.2`를 사용했다. 5432와 9092를 ChannelX가 사용해 사용자 결정으로 Tourist 호스트 포트를 `TOURIST_PG_PORT`·`TOURIST_REDIS_PORT`·`TOURIST_KAFKA_PORT`로 설정할 수 있게 했다. Kafka는 컨테이너용 내부 리스너와 호스트용 외부 리스너를 분리했다. [Apache Kafka 릴리스 목록](https://kafka.apache.org/community/downloads/)
 - 테스트 결과: 구현 전 `bash deploy/local/check.sh`는 `compose.yaml`이 없어 종료 코드 1이었다. 미커밋 `.env`에서 호스트 포트를 15432/16379/19092로 지정하고 첫 기동과 `down -v` 후 재기동에서 모두 종료 코드 0을 확인했다. 두 번 모두 세 서비스가 healthy였고 PostgreSQL 스키마 4개·계정 5개·`vector` 확장, Redis `appendonly=yes`, Kafka 토픽 목록 조회가 성공했다. 스키마 소유권·기본 DML 및 시퀀스 권한·다른 스키마 접근 제한·`public` 생성 권한 회수, Redis `appendfsync=everysec`, 호스트 Kafka 브로커 주소 `localhost:19092`와 토픽 목록 조회도 두 번 확인했다. 포트 변수화 이후 ChannelX 컨테이너의 시작 시각은 바뀌지 않았다.
-- 막힌 점·다음 Task에 넘길 것: Task 4 독립 검토가 남았다. Tourist 컨테이너를 내렸고 PostgreSQL 볼륨은 남겨 두었다.
+- 검토 반영: `pgvector/pgvector:0.8.7-pg17`과 `redis:8.12.0`을 내려받아 고정했다. `check.sh`는 Compose의 텍스트 출력으로 상태를 확인한다. 새 Compose 구성에서 `check.sh` 종료 코드 0을 확인했다. 비밀번호 변수를 하나씩 빼서 각 가드가 해당 변수 이름만 출력하고 처리를 중단하는 것도 확인했다.
+- 막힌 점·다음 Task에 넘길 것: 비밀번호나 초기화 SQL이 바뀌면 Tourist 볼륨을 재생성한 뒤 기동한다.
+
+#### Task 5 · 2026-11-27 · Codex
+
+- 한 일: `tourist_migrator`로 member·lodging·transport에 각각 Flyway V1을 적용하고 `booking_app`을 예약 앱의 자동 설정 DataSource 계정으로 사용한다. `booking_app`은 세 모듈 계정을 상속한다. Testcontainers는 Compose와 같은 초기화 SQL을 재사용하고 테스트용 환경 변수를 주입한다.
+- 계획과 달라진 점과 이유: Testcontainers도 Task 4 검토에서 고정한 `pgvector/pgvector:0.8.7-pg17`을 사용했다. 예약 앱의 health 테스트와 격리 테스트가 같은 PostgreSQL 테스트 구성을 쓰도록 했다.
+- 테스트 결과: 구현 전 `./gradlew :booking-app:test --tests '*SchemaIsolationTest*'`는 `lodging.ping`, 스키마별 Flyway 이력, `DataSource`가 없어 4개 중 3개가 실패했다. 구현 후 `./gradlew test`와 `./gradlew test --rerun-tasks`가 `BUILD SUCCESSFUL`이었다. `SchemaIsolationTest` 4개를 포함한 전체 14개가 통과했다. Flyway 실행자가 `tourist_migrator`이고, 숙소 계정의 회원 스키마 조회 시 SQLState `42501`, 자기 스키마 쓰기 성공, `booking_app`의 세 스키마 조회 성공과 support 접근 제한을 확인했다.
+- 실행 확인: Tourist 볼륨을 `down -v`로 삭제한 뒤 다시 띄웠다. 예약 앱 실행 환경에 `TOURIST_PG_PORT=15432`, `BOOKING_APP_PASSWORD`, `TOURIST_MIGRATOR_PASSWORD`를 전달했다. `curl -s localhost:8080/actuator/health`는 `{"groups":["liveness","readiness"],"status":"UP"}`를 반환했고 앱과 Tourist 컨테이너를 종료했다. ChannelX 컨테이너의 시작 시각은 작업 전후 동일했다.
+- 막힌 점·다음 Task에 넘길 것: Task 5 독립 검토가 남았다.
 
 ### 계획 단위 마감
 
