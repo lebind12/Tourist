@@ -64,8 +64,8 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 | 3 | 모듈 경계 검사 | Codex | Claude Opus 5.5 | 검토 통과 | `d3e28e8e906cc594efd81428e95d296728697708` | Orca dispatch `ctx_025c164368ac` (With fixes, 반영 커밋 `457d4d87e0525ab94e19b3f117c9db749ec850d5`) | 2026-11-27-T006 |
 | 4 | 로컬 의존 서비스(Compose) | Codex | Claude Opus 5.5 | 검토 통과 | `467fc76580cf4e870e03f34f89b36e8ccc57a908`, `e60112a9ad2c76df75ae14c3f5c7a2ce40637840` | Orca dispatch `ctx_21f2d7030a06` (Yes, Minor 반영 커밋 `93d0ad5a686865c1cfc1d4de900ac017814e6636`) | 2026-11-27-T012, 2026-11-27-T013 |
 | 5 | 스키마별 마이그레이션과 DB 계정 | Codex | Claude Opus 5.5 | 검토 통과 | `a271fa889f76da329923e23383e112e0615c0d3e` | Orca dispatch `ctx_6eedd9d2be52` (With fixes, 반영 커밋 `033764f8ed5f0e69072ec9cc7669470cd536cc7b`) | 2026-11-27-T015 |
-| 6 | Python 프로젝트 뼈대 | Codex | – | 검토 중 | `df5227e4134e6530d25f08cb119cdfca3843cd7b` | – | 2026-11-27-T017 |
-| 7 | 프론트엔드 뼈대 | – | – | 대기 | – | – | – |
+| 6 | Python 프로젝트 뼈대 | Codex | Claude Opus 5.5 | 검토 통과 | `df5227e4134e6530d25f08cb119cdfca3843cd7b` | Orca dispatch `ctx_ef9c78a25761` (Yes, Minor 반영 커밋 `dede3372400bbcd62dac5c181dd0699eb03b6db7`) | 2026-11-27-T017 |
+| 7 | 프론트엔드 뼈대 | Codex | – | 검토 중 | `d9590f05a1fcbc86ab4019976059eecfbd9fa75e` | – | 2026-11-27-T019 |
 | 8 | 계약·목업 기반 | – | – | 대기 | – | – | – |
 | 9 | CI | – | – | 대기 | – | – | – |
 
@@ -139,7 +139,25 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 - 계획과 달라진 점과 이유: 구현은 계획을 따랐다. 작업 환경에는 uv가 없어 임시 디렉터리에 uv 0.13.10과 Python 3.12.16을 설치해 검증했다.
 - 테스트 결과: 구현 전 `uv run pytest -q`는 두 프로젝트에서 모듈 부재로 `ModuleNotFoundError`와 종료 코드 2였다. 구현 후 상담 서버 1개, 트래픽 생성기 3개 테스트가 통과했고 두 프로젝트에서 `uv run ruff check .`와 `uv lock --check`가 통과했다. FastAPI `TestClient`가 사용하는 `httpx`에 대해 Starlette 사용 중단 예정 경고가 1건 있었다.
 - 실행 확인: `cd support && uv run uvicorn tourist_support.app:app --port 8090`으로 띄운 뒤 `curl -fsS localhost:8090/health`가 `{"status":"ok"}`를 반환하는 것을 확인하고 종료했다.
-- 막힌 점·다음 Task에 넘길 것: Task 6 독립 검토가 남았다.
+- 검토 반영: `CrowdConfig` 로드에서 숫자 형식 오류와 빈 URL에 변수 이름을 표시한다. Starlette의 `httpx` 사용 중단 예정 경고 하나만 필터링했다. 상담 서버 테스트 1개와 트래픽 생성기 테스트 5개, 두 프로젝트의 Ruff 및 잠금 파일 검사에 통과했다.
+- 막힌 점·다음 Task에 넘길 것: T10에서 Starlette·FastAPI를 올릴 때 개발 의존성을 `httpx`에서 `httpx2`로 바꾼다.
+
+#### Task 7 · 2026-11-27 · Codex
+
+- 한 일: Node 22에서 React 19, TypeScript, Vite 7.3.8, Vitest 4.1.12로 세 진입점을 구성했다. Vercel rewrites와 `apiUrl`을 추가하고 `frontend/package-lock.json`을 커밋했다.
+- 계획과 달라진 점과 이유: 운영에서는 Vercel rewrites를 쓴다. 개발에서는 Vite 미들웨어가 `/holiday/*`와 `/admin/*`의 HTML 요청을 각 진입점으로 보낸다. `/api` 프록시 기본 대상은 `http://localhost:8080`이며 `VITE_API_PROXY_TARGET`으로 바꿀 수 있다.
+- 테스트 결과: 구현 전 `npm ci`는 통과했고 `npx vitest run`은 `../src/common/api`와 `index.html`이 없어 실패했다. 구현 후 Vitest 테스트 4개가 통과했고 `npx tsc --noEmit`과 `npm run build`는 종료 코드 0이었다. 빌드에서 `dist/index.html`, `dist/holiday.html`, `dist/admin.html`을 확인했다.
+- 실행 확인: `cd frontend && npm run dev`로 5173 포트를 열었다. `curl -fsS`로 HTML의 진입 스크립트 경로를 확인하고, Orca 브라우저에서 같은 URL을 열어 렌더링된 `main h1`을 확인했다.
+
+  | 경로 | 제목 | HTML 진입 스크립트 |
+  |---|---|---|
+  | `/` | Tourist | `/src/service/main.tsx` |
+  | `/holiday/x` | 명절 예매 | `/src/holiday/main.tsx` |
+  | `/admin/x` | Tourist 관리 | `/src/admin/main.tsx` |
+
+  임시 HTTP 서버를 `VITE_API_PROXY_TARGET`으로 지정하고 `/api/ping?x=1` 요청이 `/ping?x=1`로 도착하는 것도 확인했다. 개발 서버와 확인용 탭을 닫았다.
+
+- 막힌 점·다음 Task에 넘길 것: Task 7 독립 검토가 남았다.
 
 ### 계획 단위 마감
 
