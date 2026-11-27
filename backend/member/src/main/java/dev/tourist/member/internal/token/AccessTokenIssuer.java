@@ -35,5 +35,9 @@ public class AccessTokenIssuer {
     }
 
     public record IssuedAccessToken(String token, long expiresIn) {
+        @Override
+        public String toString() {
+            return "IssuedAccessToken[expiresIn=" + expiresIn + "]";
+        }
     }
 }

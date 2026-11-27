@@ -13,6 +13,7 @@ import dev.tourist.member.internal.session.SessionService;
 import dev.tourist.member.internal.session.SessionService.IssuedSession;
 import dev.tourist.member.internal.token.AccessTokenIssuer.IssuedAccessToken;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
@@ -67,7 +68,7 @@ public class AuthController {
     @PostMapping("/refresh")
     public ResponseEntity<AuthSession> refresh(@CookieValue(name = RefreshCookies.NAME, required = false) String token) {
         var result = sessions.refresh(token);
-        var response = ResponseEntity.ok();
+        var response = ResponseEntity.ok().cacheControl(CacheControl.noStore());
         result.rotated().ifPresent(rotated -> response.header(HttpHeaders.SET_COOKIE, cookies.issue(rotated)));
         return response.body(session(result.accountId(), result.access()));
     }
@@ -75,11 +76,13 @@ public class AuthController {
     @PostMapping("/logout")
     public ResponseEntity<Void> logout(@CookieValue(name = RefreshCookies.NAME, required = false) String token) {
         sessions.logOut(token);
-        return ResponseEntity.noContent().header(HttpHeaders.SET_COOKIE, cookies.clear()).build();
+        return ResponseEntity.noContent().cacheControl(CacheControl.noStore())
+                .header(HttpHeaders.SET_COOKIE, cookies.clear()).build();
     }
 
     private ResponseEntity<AuthSession> issued(IssuedSession issued, HttpStatus status) {
         return ResponseEntity.status(status)
+                .cacheControl(CacheControl.noStore())
                 .header(HttpHeaders.SET_COOKIE, cookies.issue(issued.refresh()))
                 .body(session(issued.accountId(), issued.access()));
     }

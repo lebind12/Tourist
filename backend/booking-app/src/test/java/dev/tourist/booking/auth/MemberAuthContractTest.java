@@ -22,6 +22,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
 import static dev.tourist.booking.auth.AuthFlowTest.*;
+import static com.atlassian.oai.validator.mockmvc.OpenApiValidationMatchers.openApi;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 
@@ -30,9 +31,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 class MemberAuthContractTest extends PostgresIntegrationTest {
 
     private static final String AUTH = "/member/auth";
-    private static final OpenApiInteractionValidator CONTRACT = OpenApiInteractionValidator.createForSpecificationUrl(
-            Path.of(System.getProperty("tourist.contracts.dir", "../contracts"), "member-auth.yaml").toUri().toString())
-            .build();
+    private static final String CONTRACT_URL = Path.of(System.getProperty("tourist.contracts.dir", "../contracts"),
+            "member-auth.yaml").toUri().toString();
+    private static final OpenApiInteractionValidator CONTRACT =
+            OpenApiInteractionValidator.createForSpecificationUrl(CONTRACT_URL).build();
 
     @Autowired private WebApplicationContext context;
     @Autowired private SessionServiceTest.AdjustableClock clock;
@@ -51,7 +53,7 @@ class MemberAuthContractTest extends PostgresIntegrationTest {
         var signedUp = check(post(AUTH + "/signup").contentType("application/json").content(body), 201);
         assertThat(signedUp.getResponse().getHeader("Set-Cookie")).contains("Secure");
         check(post(AUTH + "/signup").contentType("application/json").content(body), 409);
-        check(post(AUTH + "/signup").contentType("application/json").content("{}"), 400);
+        check(post(AUTH + "/signup").contentType("application/json").content(signupBody("invalid-email")), 400);
         check(post(AUTH + "/trial"), 201);
         var login = check(post(AUTH + "/login").contentType("application/json").content("""
                 {"email":"%s","password":"tourist-test-password"}
@@ -86,6 +88,15 @@ class MemberAuthContractTest extends PostgresIntegrationTest {
         var result = mvc.perform(request).andReturn();
         var response = result.getResponse();
         assertThat(response.getStatus()).isEqualTo(status);
+        var actualRequest = result.getRequest();
+        boolean intentionallyMissingBearer = status == 401 && actualRequest.getRequestURI().equals("/member/me")
+                && actualRequest.getHeader("Authorization") == null;
+        if (!intentionallyMissingBearer) {
+            openApi().isValid(CONTRACT_URL).match(result);
+            return result;
+        }
+
+        // This request intentionally fails Bearer security, so only its response is validated.
         var model = SimpleResponse.Builder.status(status);
         for (String name : response.getHeaderNames()) {
             model.withHeader(name, List.copyOf(response.getHeaders(name)));
@@ -93,7 +104,6 @@ class MemberAuthContractTest extends PostgresIntegrationTest {
         if (response.getContentAsByteArray().length > 0) {
             model.withBody(response.getContentAsByteArray());
         }
-        // The missing-Bearer case deliberately fails request security. Validate the documented response only.
         var report = CONTRACT.validateResponse(result.getRequest().getRequestURI(),
                 Request.Method.valueOf(result.getRequest().getMethod()), model.build());
         assertThat(report.hasErrors()).as("%s: %s", result.getRequest().getRequestURI(), report.getMessages()).isFalse();

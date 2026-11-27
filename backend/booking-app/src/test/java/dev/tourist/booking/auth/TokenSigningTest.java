@@ -87,6 +87,7 @@ class TokenSigningTest {
             assertThat(claims.getExpirationTime().toInstant()).isEqualTo(NOW.plusSeconds(900));
             assertThat(UUID.fromString(claims.getJWTID())).isNotNull();
             assertThat(issued.expiresIn()).isEqualTo(900L);
+            assertThat(issued.toString()).doesNotContain(issued.token());
         });
     }
 
