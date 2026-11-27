@@ -1,0 +1,341 @@
+openapi: 3.0.3
+info:
+  title: Tourist Member Auth API
+  version: 0.1.0
+servers:
+  - url: /
+security: []
+paths:
+  /member/auth/signup:
+    post:
+      operationId: signUp
+      summary: Create a regular member and start a session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MemberSignUpRequest'
+      responses:
+        '201':
+          description: The regular member was registered and signed in.
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/MemberRefreshCookie'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberAuthSession'
+              example: &regular-session
+                accessToken: example-access-token
+                tokenType: Bearer
+                expiresIn: 900
+                member:
+                  id: 56b9f799-9dc2-4084-a8f0-0c41b5de1d0b
+                  displayName: Traveler
+                  kind: regular
+                  email: traveler@example.com
+        '400':
+          description: The signup fields failed validation.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MemberProblem'
+              example:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                code: VALIDATION_FAILED
+        '409':
+          description: The normalized email is already registered.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MemberProblem'
+              example:
+                type: about:blank
+                title: Conflict
+                status: 409
+                code: EMAIL_TAKEN
+  /member/auth/trial:
+    post:
+      operationId: startTrial
+      summary: Create a trial member and start a session
+      responses:
+        '201':
+          description: The trial member was created and signed in.
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/MemberRefreshCookie'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberAuthSession'
+              example:
+                accessToken: example-trial-access-token
+                tokenType: Bearer
+                expiresIn: 900
+                member:
+                  id: 9066f7e0-806d-4f8d-9a7b-bbd8dda00288
+                  displayName: 체험 회원
+                  kind: trial
+                  email: null
+  /member/auth/login:
+    post:
+      operationId: logIn
+      summary: Start a session for a regular member
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MemberLogInRequest'
+      responses:
+        '200':
+          description: The member signed in.
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/MemberRefreshCookie'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberAuthSession'
+              example: *regular-session
+        '401':
+          description: The email or password is incorrect.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MemberProblem'
+              example:
+                type: about:blank
+                title: Unauthorized
+                status: 401
+                code: INVALID_CREDENTIALS
+  /member/auth/refresh:
+    post:
+      operationId: refreshSession
+      summary: Refresh a member's session
+      parameters:
+        - $ref: '#/components/parameters/MemberRefreshToken'
+      responses:
+        '200':
+          description: A new access token was issued. The refresh cookie is set only when the token rotates.
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/MemberRefreshCookie'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberAuthSession'
+              example: *regular-session
+        '401':
+          description: >
+            INVALID_REFRESH indicates a missing, unknown, expired, or revoked token.
+            REFRESH_REUSED indicates a token reused outside the 10-second grace period.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MemberProblem'
+              example:
+                type: about:blank
+                title: Unauthorized
+                status: 401
+                code: INVALID_REFRESH
+  /member/auth/logout:
+    post:
+      operationId: logOut
+      summary: End the member's refresh session
+      parameters:
+        - $ref: '#/components/parameters/MemberRefreshToken'
+      responses:
+        '204':
+          description: The refresh cookie was cleared, even if it was missing or invalid.
+          headers:
+            Set-Cookie:
+              description: Clears the refresh cookie. Secure follows tourist.auth.cookie-secure (default true).
+              schema:
+                type: string
+              example: tourist_rt=; Path=/api/member/auth; Max-Age=0; HttpOnly; Secure; SameSite=Strict
+  /member/me:
+    get:
+      operationId: getMe
+      summary: Read the authenticated member's profile
+      security:
+        - MemberBearer: []
+      responses:
+        '200':
+          description: The authenticated member's profile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberProfile'
+              example:
+                id: 56b9f799-9dc2-4084-a8f0-0c41b5de1d0b
+                displayName: Traveler
+                kind: regular
+                email: traveler@example.com
+        '401':
+          description: The access token is missing or invalid.
+          headers:
+            WWW-Authenticate:
+              schema:
+                type: string
+                enum: ['Bearer error="invalid_token"']
+              example: 'Bearer error="invalid_token"'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MemberProblem'
+              example:
+                type: about:blank
+                title: Unauthorized
+                status: 401
+                code: INVALID_TOKEN
+  /member/.well-known/jwks.json:
+    get:
+      operationId: getJwks
+      summary: Read the member service's public signing keys
+      responses:
+        '200':
+          description: The public keys for verifying access tokens.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberJwks'
+              example:
+                keys:
+                  - kty: EC
+                    crv: P-256
+                    kid: tourist-mock
+                    use: sig
+                    alg: ES256
+                    x: K3o4NBhzyEnojeUcBlEcyeii6asSCBnxkZ5saB75o_w
+                    y: 0yvbeUTs_pWi8kr3FUV3xqBnRF4F3U3Jkh9q5gmpFfQ
+components:
+  securitySchemes:
+    MemberBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    MemberRefreshToken:
+      name: tourist_rt
+      in: cookie
+      required: false
+      description: The browser sends the refresh cookie when present.
+      schema:
+        type: string
+  headers:
+    MemberRefreshCookie:
+      description: >
+        The refresh token cookie uses HttpOnly, SameSite=Strict and Path=/api/member/auth.
+        Max-Age is the remaining lifetime in seconds.
+        Secure follows tourist.auth.cookie-secure (default true).
+      schema:
+        type: string
+      example: tourist_rt=example-refresh-token; Path=/api/member/auth; Max-Age=1209600; HttpOnly; Secure; SameSite=Strict
+  schemas:
+    MemberSignUpRequest:
+      type: object
+      required: [email, password, displayName]
+      properties:
+        email:
+          type: string
+          description: Leading and trailing whitespace are removed before the email is validated and lowercased.
+        password:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 64
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 20
+    MemberLogInRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          description: Leading and trailing whitespace are removed and the email is lowercased.
+        password:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 64
+    MemberAuthSession:
+      type: object
+      required: [accessToken, tokenType, expiresIn, member]
+      properties:
+        accessToken:
+          type: string
+          description: An ES256 JWT in the member service.
+        tokenType:
+          type: string
+          enum: [Bearer]
+        expiresIn:
+          type: integer
+          enum: [900]
+        member:
+          $ref: '#/components/schemas/MemberProfile'
+    MemberProfile:
+      type: object
+      required: [id, displayName, kind, email]
+      properties:
+        id:
+          type: string
+          format: uuid
+        displayName:
+          type: string
+        kind:
+          type: string
+          enum: [regular, trial]
+        email:
+          type: string
+          nullable: true
+    MemberJwks:
+      type: object
+      required: [keys]
+      properties:
+        keys:
+          type: array
+          items:
+            $ref: '#/components/schemas/MemberJwk'
+    MemberJwk:
+      type: object
+      required: [kty, crv, kid, use, alg, x, y]
+      properties:
+        kty:
+          type: string
+          enum: [EC]
+        crv:
+          type: string
+          enum: [P-256]
+        kid:
+          type: string
+        use:
+          type: string
+          enum: [sig]
+        alg:
+          type: string
+          enum: [ES256]
+        x:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{43}$'
+        y:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{43}$'
+    MemberProblem:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        code:
+          type: string
+          enum: [VALIDATION_FAILED, EMAIL_TAKEN, INVALID_CREDENTIALS, INVALID_REFRESH, REFRESH_REUSED, INVALID_TOKEN]

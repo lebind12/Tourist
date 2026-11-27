@@ -1,7 +1,13 @@
 import SwaggerParser from "@apidevtools/swagger-parser";
 import Ajv from "ajv";
 
-export async function responseValidator(contractFile: string, path: string, method: string, status: string) {
+export async function responseValidator(
+  contractFile: string,
+  path: string,
+  method: string,
+  status: string,
+  mediaType = "application/json",
+) {
   const contract = await SwaggerParser.dereference(contractFile);
   const operations: Record<string, unknown> = contract.paths?.[path] ?? {};
   const operation = operations[method.toLowerCase()];
@@ -9,15 +15,18 @@ export async function responseValidator(contractFile: string, path: string, meth
     ? operation.responses[status]
     : undefined;
   const media = isObject(response) && isObject(response.content)
-    ? response.content["application/json"]
+    ? response.content[mediaType]
     : undefined;
   const schema = isObject(media) ? media.schema : undefined;
   if (!isObject(schema)) {
-    throw new Error(`Missing schema for ${method.toUpperCase()} ${path} ${status} application/json in ${contractFile}`);
+    throw new Error(`Missing schema for ${method.toUpperCase()} ${path} ${status} ${mediaType} in ${contractFile}`);
   }
 
   closeObjects(schema, new WeakSet());
-  return new Ajv().addKeyword("example").compile(schema);
+  return new Ajv()
+    .addKeyword("example")
+    .addFormat("uuid", /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i)
+    .compile(schema);
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
