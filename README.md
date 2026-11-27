@@ -41,7 +41,21 @@ T01 기반 구축이 끝나면 저장소 루트에서 아래 순서로 실행한
 
    예약 앱에는 `BOOKING_APP_PASSWORD`, `TOURIST_MIGRATOR_PASSWORD`, 서명 키 파일과 키 ID가 필요하다. PostgreSQL 호스트 포트를 바꿨다면 `TOURIST_PG_PORT`도 사용한다.
 
-   처음 한 번 저장소 루트에서 `bash deploy/local/gen-jwt-key.sh local-1`을 실행한다. 이 명령은 `deploy/local/keys/`에 개인 키와 공개 키를 생성한다. 다른 키를 사용하려면 `.env`의 `TOURIST_JWT_PRIVATE_KEY_PATH`와 `TOURIST_JWT_KID`를 함께 설정한다.
+   저장소 루트에서 아래 명령으로 개인 키와 공개 키를 생성한다. 이미 `local-1` 키를 만들었다면 이 단계는 건너뛴다.
+
+   ```sh
+   bash deploy/local/gen-jwt-key.sh local-1
+   ```
+
+   `deploy/local/.env`에 다음 값을 설정한다. 로컬 HTTP에서 재발급 쿠키를 사용하기 위해 `TOURIST_AUTH_COOKIE_SECURE=false`를 지정한다.
+
+   ```dotenv
+   TOURIST_JWT_PRIVATE_KEY_PATH=deploy/local/keys/local-1.pem
+   TOURIST_JWT_KID=local-1
+   TOURIST_AUTH_COOKIE_SECURE=false
+   ```
+
+   저장소 루트에서 환경을 읽고 개인 키 경로를 절대 경로로 바꾼다. Gradle `bootRun`은 실제 앱을 `backend/booking-app/`에서 시작한다.
 
    ```sh
    set -a
@@ -58,14 +72,14 @@ T01 기반 구축이 끝나면 저장소 루트에서 아래 순서로 실행한
 
    키 교체 후 이전 공개 키가 필요하면 `tourist.auth.signing.retired-public-keys[0].key-id`와 `tourist.auth.signing.retired-public-keys[0].public-key-path`에 이전 키 ID와 공개 PEM 경로를 설정한다.
 
-3. 상담 서버를 시작한다. 상태 확인 주소는 `http://localhost:8090/health`다.
+3. 상담 기능도 사용할 경우 상담 서버를 시작한다. 상태 확인 주소는 `http://localhost:8090/health`다.
 
    ```sh
    cd support
    uv run uvicorn tourist_support.app:app --port 8090
    ```
 
-4. 프론트엔드 의존성을 설치하고 개발 서버를 시작한다. 브라우저에서 `http://localhost:5173`을 연다.
+4. 프론트엔드 의존성을 설치하고 개발 서버를 시작한다. 실제 인증 확인은 `http://localhost:5173/login`에서 새 계정을 만든 뒤 진행한다.
 
    API 프록시 대상은 `VITE_API_PROXY_TARGET`으로 바꿀 수 있다(기본 `http://localhost:8080`). 프론트엔드 검증 명령은 `npm test && npm run typecheck && npm run build`다.
 
@@ -74,7 +88,7 @@ T01 기반 구축이 끝나면 저장소 루트에서 아래 순서로 실행한
    ```sh
    cd frontend
    npm ci
-   npm run dev
+   VITE_USE_MOCK=false npm run dev -- --host localhost
    ```
 
 ## 설계 기록

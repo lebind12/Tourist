@@ -1,0 +1,162 @@
+{
+  "source": "Orca browser",
+  "mode": "connected",
+  "commit": "7cf023b3194d5a64c3144f832303fd3875689e6b",
+  "beforeReference": "docs/assets/captures/2026-11-28/T001/manual/auth-mock/after/login.png",
+  "targets": [
+    {
+      "name": "expired-token-retry",
+      "type": "page",
+      "definition": {
+        "url": "http://localhost:5317/me",
+        "viewport": {
+          "width": 2217,
+          "height": 1309
+        }
+      },
+      "file": "expired-token-retry.png",
+      "capturedAt": "2026-11-27T18:39:33.852Z",
+      "status": "ok"
+    },
+    {
+      "name": "home",
+      "type": "page",
+      "definition": {
+        "url": "http://localhost:5317/",
+        "viewport": {
+          "width": 2217,
+          "height": 1309
+        }
+      },
+      "file": "home.png",
+      "capturedAt": "2026-11-27T18:37:49.943Z",
+      "status": "ok"
+    },
+    {
+      "name": "logged-out",
+      "type": "page",
+      "definition": {
+        "url": "http://localhost:5317/login",
+        "viewport": {
+          "width": 2217,
+          "height": 1309
+        }
+      },
+      "file": "logged-out.png",
+      "capturedAt": "2026-11-27T18:37:46.397Z",
+      "status": "ok"
+    },
+    {
+      "name": "login",
+      "type": "page",
+      "definition": {
+        "url": "http://localhost:5317/login",
+        "viewport": {
+          "width": 2217,
+          "height": 1309
+        }
+      },
+      "file": "login.png",
+      "capturedAt": "2026-11-27T18:36:39.921Z",
+      "status": "ok"
+    },
+    {
+      "name": "me-restored",
+      "type": "page",
+      "definition": {
+        "url": "http://localhost:5317/me",
+        "viewport": {
+          "width": 2217,
+          "height": 1309
+        }
+      },
+      "file": "me-restored.png",
+      "capturedAt": "2026-11-27T18:36:50.140Z",
+      "status": "ok"
+    },
+    {
+      "name": "parallel-tab-1",
+      "type": "page",
+      "definition": {
+        "url": "http://localhost:5317/me",
+        "viewport": {
+          "width": 2217,
+          "height": 1309
+        }
+      },
+      "file": "parallel-tab-1.png",
+      "capturedAt": "2026-11-27T18:37:05.175Z",
+      "status": "ok"
+    },
+    {
+      "name": "parallel-tab-2",
+      "type": "page",
+      "definition": {
+        "url": "http://localhost:5317/me",
+        "viewport": {
+          "width": 2217,
+          "height": 1309
+        }
+      },
+      "file": "parallel-tab-2.png",
+      "capturedAt": "2026-11-27T18:37:06.029Z",
+      "status": "ok"
+    },
+    {
+      "name": "reuse-logged-out",
+      "type": "page",
+      "definition": {
+        "url": "http://localhost:5317/login",
+        "viewport": {
+          "width": 2217,
+          "height": 1309
+        }
+      },
+      "file": "reuse-logged-out.png",
+      "capturedAt": "2026-11-27T18:39:03.288Z",
+      "status": "ok"
+    },
+    {
+      "name": "server-unreachable",
+      "type": "page",
+      "definition": {
+        "url": "http://localhost:5317/me",
+        "viewport": {
+          "width": 2217,
+          "height": 1309
+        }
+      },
+      "file": "server-unreachable.png",
+      "capturedAt": "2026-11-27T18:39:46.822Z",
+      "status": "ok"
+    },
+    {
+      "name": "signed-up",
+      "type": "page",
+      "definition": {
+        "url": "http://localhost:5317/me",
+        "viewport": {
+          "width": 2217,
+          "height": 1309
+        }
+      },
+      "file": "signed-up.png",
+      "capturedAt": "2026-11-27T18:36:44.844Z",
+      "status": "ok"
+    },
+    {
+      "name": "trial",
+      "type": "page",
+      "definition": {
+        "url": "http://localhost:5317/me",
+        "viewport": {
+          "width": 2217,
+          "height": 1309
+        }
+      },
+      "file": "trial.png",
+      "capturedAt": "2026-11-27T18:37:48.186Z",
+      "status": "ok"
+    }
+  ]
+}
