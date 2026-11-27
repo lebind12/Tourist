@@ -26,7 +26,7 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 |---|---|---|---|---|---|---|
 | T01 기반 구축 | [t01-foundation](2026-11-27-t01-foundation.md) | `feat/t01-foundation` | 승인 | – | 해당 없음 | 2026-11-27 (T203) |
 | T02 디자인·전체 목업 | 작성 예정 | – | 대기 | – | – | – |
-| T03 인증 | [t03-auth](2026-11-27-t03-auth.md) | `feat/t03-auth` | 구현 중 | 2026-11-27 | 2026-11-28 (T007) | – |
+| T03 인증 | [t03-auth](2026-11-27-t03-auth.md) | `feat/t03-auth` | 사용 승인 대기 | 2026-11-27 | 2026-11-28 (T007) | – |
 | T04 데이터 적재 | 작성 예정 | – | 대기 | – | – | – |
 | T05 숙소 예약·결제 | 작성 예정 | – | 대기 | – | – | – |
 | T06 교통 일반 예매 | 작성 예정 | – | 대기 | – | – | – |
@@ -195,8 +195,8 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 | 3 | 계정 저장과 가입·체험 계정 | Codex gpt-6.2-sol | Claude Opus 5.5 | 검토 통과 | `67b62262beb1c6d5235908a75be23c0df7d636d9` | Orca dispatch ctx_9f3dbe3d97c2 (Yes, Minor 반영 커밋 `0cd1839f2f13f89a1ced73b6e0088f3d1bb0c4ac`) | 2026-11-28-T008, 2026-11-28-T010 |
 | 4 | ES256 서명과 공개 키 목록 | Codex gpt-6.2-sol | Claude Sonnet 5.5 | 검토 통과 | `72bb175b7cd2e7820c32ce0bea609658ecee6598` | Orca dispatch ctx_358653378ea9 (With fixes, 반영 커밋 `e64609c6ae1191aa4105456c1fe4e8b64f08de2b`) | 2026-11-28-T010, 2026-11-28-T012 |
 | 5 | 공통 접근 토큰 검증기 | Codex gpt-6.2-sol | Claude Sonnet 5.5 | 검토 통과 | `3bf59a62f499303bd5dfb3ae44d532ad6fd74903` | Orca dispatch ctx_b599afb7ca33 (With fixes, 반영 커밋 `cb42b2f07d6ff4f4d0ebc0f50ae23c115107a608`), 재검토 ctx_1df0863987c6 Yes, Important 3은 rejectsNonEs256BeforeKeyLookup으로 대체 | 2026-11-28-T012, 2026-11-28-T015 |
-| 6 | 로그인·재발급 회전·로그아웃·내 정보 | Codex gpt-6.2-sol | – | 검토 중 | `b732653626e592965ebdbdca0ab9ffeb95f6a658` | – | 2026-11-28-T018 |
-| 7 | 연결과 직접 사용 준비 | – | – | 대기 | – | – | – |
+| 6 | 로그인·재발급 회전·로그아웃·내 정보 | Codex gpt-6.2-sol | Claude Sonnet 5.5 | 검토 통과 | `b732653626e592965ebdbdca0ab9ffeb95f6a658` | Orca dispatch ctx_cec04dd3366e (Yes, Minor 반영 커밋 `7cf023b3194d5a64c3144f832303fd3875689e6b`) | 2026-11-28-T018, 2026-11-28-T020 |
+| 7 | 연결과 직접 사용 준비 | Codex gpt-6.2-sol | – | 사용 승인 대기 | `f9b52383f09ea045cbd56762d3a68d88ff4803eb` | – | 2026-11-28-T020 |
 
 ### 구현 메모
 
@@ -280,10 +280,22 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 - 테스트 결과: Step 2는 세션 관련 타입이 없어 `:booking-app:compileTestJava`가 실패했다. Step 4에서 전체 85개, 새 세션·HTTP·계약 시험 12개가 통과했다. 응답 본문과 로그의 재발급 토큰 원문 비노출도 확인했다.
 - 막힌 점·다음 Task에 넘길 것: Task 6 독립 검토가 남았다.
 
+#### Task 6 검토 반영 · 2026-11-28 · Codex gpt-6.2-sol
+
+- 한 일: 인증 요청·응답 계약 시험, Bearer 변형과 만료·변조 거부, 가입부터 재발급까지의 로그 비노출 시험을 보강했다. 인증 응답에 `Cache-Control: no-store`를 추가하고 예약 앱의 전역 토큰 오류 처리에서 문제 응답을 만든다.
+- 테스트 결과: 검토 반영 후 백엔드 시험 88개가 통과했다. Bearer 없는 `/member/me`만 의도적으로 요청 검증을 제외한다.
+- 막힌 점·다음 Task에 넘길 것: Content-Type 415 응답과 만료·폐기된 재발급 토큰 행의 정리 작업은 후속에서 다룬다.
+
+#### Task 7 · 2026-11-28 · Codex gpt-6.2-sol
+
+- 한 일: 실제 PostgreSQL·예약 앱·Vite 연결을 확인하고 사용자 실행 절차를 정리했다. Vite의 `/api` 경로 재작성과 Set-Cookie 속성 보존을 백엔드 직접 응답과 비교했다.
+- 테스트 결과: 실제 연결에서 가입, 로그인과 로그아웃, 단일·두 탭 새로고침, 두 탭 로그아웃, 체험 계정, 홈, 사용된 쿠키 차단, 접근 토큰 만료 후 자동 재시도, 백엔드 중단 화면을 확인했다. 프런트 시험 47개, 타입 검사·빌드, 백엔드 시험 88개가 통과했다. [시나리오별 결과와 화면 캡처](../changes/2026-11-28-T020-auth-connected.md)
+- 막힌 점·다음 Task에 넘길 것: 사용자 직접 사용 승인 대기다. 검증 포트의 서버와 검증용 Tourist 프로젝트는 종료했다.
+
 ### 계획 단위 마감
 
 - 목업 승인: 2026-11-28 02:38 승인, 대화 2026-11-28-T007, 시나리오 10개.
-- 시연 방법: `cd frontend && npm ci && VITE_USE_MOCK=true npm run dev -- --host localhost`를 실행하고 Orca에서 `http://localhost:5173/login`을 연다. 시연 계정은 `demo@tourist.dev` / `tourist-demo`다.
-- 확인 시나리오: 시연 계정 로그인 → `/me`의 시연 회원 확인 → 새로고침 → 두 번째 탭에서 `/me`를 열고 두 탭을 함께 새로고침 → 한 탭에서 로그아웃한 뒤 양쪽 로그인 화면과 `/me` 직접 접근 시 이동 확인 → 새 이메일과 8자 이상 테스트 비밀번호로 가입 → 로그아웃 → 체험 계정 시작 → 홈의 `booking: ok` 확인.
-- 전후 캡처: [Orca 브라우저 확인 결과](../changes/2026-11-28-T001-auth-mock.md).
+- 시연 방법: [README 로컬 실행 순서](../../README.md#로컬-실행)대로 Compose와 예약 앱을 시작한다. 프런트는 `cd frontend && npm ci && VITE_USE_MOCK=false npm run dev -- --host localhost`로 실행한다. Orca에서 `http://localhost:5173/login`을 연다.
+- 확인 시나리오: 새 계정 가입, 로그아웃과 로그인, `/me` 새로고침, 두 탭 동시 새로고침, 두 탭 로그아웃, 체험 계정, 홈의 `booking: ok`, 만료 후 자동 재시도, 연결 실패. [직접 확인 절차](../changes/2026-11-28-T020-auth-connected.md#사용자-직접-확인)
+- 전후 캡처: [목업](../changes/2026-11-28-T001-auth-mock.md) · [실제 연결](../changes/2026-11-28-T020-auth-connected.md).
 - 사용자 승인: 대기 중.
