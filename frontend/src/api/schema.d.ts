@@ -152,7 +152,7 @@ export interface components {
              * @description Length is measured in Unicode code points. The UTF-8 representation must be at most 72 bytes.
              */
             password: string;
-            /** @description After trimming leading and trailing whitespace, this must be 1 to 20 Unicode code points long. */
+            /** @description The raw name must contain no control characters (Unicode Cc) or bidirectional marks or formatting characters U+200E, U+200F, U+202A–U+202E, or U+2066–U+2069. After trimming leading and trailing whitespace, the name must be 1 to 20 Unicode code points long. Invalid names return 400 VALIDATION_FAILED. */
             displayName: string;
         };
         MemberLogInRequest: {

@@ -9,6 +9,7 @@ import java.util.regex.Pattern;
 
 import dev.tourist.member.api.MemberDirectory;
 import dev.tourist.member.api.MemberProfileView;
+import org.postgresql.util.PSQLException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -20,6 +21,8 @@ public class AccountService implements MemberDirectory {
             "[a-z0-9.!#$%&'*+/=?^_{}|~-]+@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*");
     private static final String WHITESPACE = "[\\s\\p{Zs}\\u2028\\u2029\\uFEFF]";
     private static final Pattern EDGE_WHITESPACE = Pattern.compile("^" + WHITESPACE + "+|" + WHITESPACE + "+$");
+    private static final Pattern DISPLAY_NAME_CONTROLS =
+            Pattern.compile("[\\p{Cc}\\u200E\\u200F\\u202A-\\u202E\\u2066-\\u2069]");
     private static final String DUMMY_PASSWORD = "tourist-bcrypt-placeholder";
 
     private final AccountRepository accounts;
@@ -39,7 +42,7 @@ public class AccountService implements MemberDirectory {
         }
         String name = trim(displayName);
         int nameLength = name.codePointCount(0, name.length());
-        if (nameLength < 1 || nameLength > 20 || name.indexOf('\0') >= 0) {
+        if (nameLength < 1 || nameLength > 20 || DISPLAY_NAME_CONTROLS.matcher(displayName).find()) {
             throw new ValidationFailedException("Invalid display name");
         }
         PasswordPolicy.validate(password);
@@ -49,7 +52,12 @@ public class AccountService implements MemberDirectory {
         try {
             accounts.insert(account);
         } catch (DuplicateKeyException error) {
-            throw new EmailTakenException(error);
+            if (error.getMostSpecificCause() instanceof PSQLException postgres
+                    && postgres.getServerErrorMessage() != null
+                    && "account_lower_email_unique".equals(postgres.getServerErrorMessage().getConstraint())) {
+                throw new EmailTakenException();
+            }
+            throw error;
         }
         return account;
     }

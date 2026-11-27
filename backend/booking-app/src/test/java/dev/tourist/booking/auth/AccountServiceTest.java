@@ -1,5 +1,8 @@
 package dev.tourist.booking.auth;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
@@ -16,6 +19,11 @@ import dev.tourist.member.internal.account.ValidationFailedException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -26,9 +34,20 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.boot.test.context.SpringBootTest.WebEnvironment.RANDOM_PORT;
 
 @SpringBootTest(classes = BookingApplication.class, webEnvironment = RANDOM_PORT)
+@Import(AccountServiceTest.FixedTime.class)
 class AccountServiceTest extends PostgresIntegrationTest {
 
     private static final String PASSWORD = "tourist-test-password";
+    private static final Instant NOW = Instant.parse("2026-11-28T00:00:00Z");
+
+    @TestConfiguration(proxyBeanMethods = false)
+    static class FixedTime {
+        @Bean
+        @Primary
+        Clock fixedClock() {
+            return Clock.fixed(NOW, ZoneOffset.UTC);
+        }
+    }
 
     @Autowired
     private AccountService accounts;
@@ -52,8 +71,9 @@ class AccountServiceTest extends PostgresIntegrationTest {
     void duplicateEmailIgnoringCaseIsRejected() {
         accounts.signUp("duplicate@tourist.dev", PASSWORD, "Original");
 
-        assertThrows(EmailTakenException.class,
+        var error = assertThrows(EmailTakenException.class,
                 () -> accounts.signUp("DUPLICATE@TOURIST.DEV", PASSWORD, "Duplicate"));
+        assertNull(error.getCause());
     }
 
     @Test
@@ -150,6 +170,32 @@ class AccountServiceTest extends PostgresIntegrationTest {
         assertEquals(name, account.displayName());
         assertThrows(ValidationFailedException.class,
                 () -> accounts.signUp("long-name@tourist.dev", PASSWORD, name + "😀"));
+    }
+
+    @Test
+    void displayNameRejectsControls() {
+        for (var name : new String[] {"Alice\tBob", "\tAlice", "Alice\u200E", "Alice\u202E", "Alice\u2069"}) {
+            assertThrows(ValidationFailedException.class,
+                    () -> accounts.signUp("control@tourist.dev", PASSWORD, name));
+        }
+    }
+
+    @Test
+    void createdAtUsesInjectedClock() {
+        var account = accounts.startTrial();
+
+        assertEquals(NOW, account.createdAt());
+        assertEquals(NOW, jdbc.sql("select created_at from member.account where id = :id")
+                .param("id", account.id())
+                .query((row, number) -> row.getObject(1, java.time.OffsetDateTime.class).toInstant()).single());
+    }
+
+    @Test
+    void databaseRejectsInvalidKind() {
+        assertThrows(DataIntegrityViolationException.class, () -> jdbc.sql("""
+                insert into member.account (id, display_name, kind, created_at)
+                values (:id, 'Traveler', 'unknown', now())
+                """).param("id", UUID.randomUUID()).update());
     }
 
     @Test

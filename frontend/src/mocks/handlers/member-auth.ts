@@ -77,7 +77,7 @@ function signupFields(body: Record<string, unknown> | null): MemberSignUpRequest
   const passwordLength = [...login.password].length;
   const nameLength = [...displayName].length;
   if (passwordLength < 8 || passwordLength > 64 || new TextEncoder().encode(login.password).length > 72
-    || nameLength < 1 || nameLength > 20) {
+    || nameLength < 1 || nameLength > 20 || /[\p{Cc}\u200E\u200F\u202A-\u202E\u2066-\u2069]/u.test(body.displayName)) {
     return null;
   }
   return { ...login, displayName };

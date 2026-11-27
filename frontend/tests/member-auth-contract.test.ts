@@ -106,6 +106,8 @@ it("rejects an incorrect password", async () => {
 it.each([
   { email: "not-an-email" },
   { displayName: "    " },
+  { displayName: "\tTraveler" },
+  { displayName: "Traveler\u202E" },
   { password: "😀".repeat(19) },
   { unexpected: true },
 ])("rejects invalid signup fields (%j)", async (fields) => {
