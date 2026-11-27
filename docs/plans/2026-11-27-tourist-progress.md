@@ -194,7 +194,7 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 | 2 | 프론트엔드 인증 세션과 최소 화면(목업 승인) | Codex gpt-6.2-sol | Claude Opus 5.5 | 검토 통과 | `5d8eaebd102e165248c193ee2b00705b02e13aa0` | Orca dispatch ctx_75eb5595ad0f (With fixes, 반영 커밋 `11b35148dfa7f25a206465cf9b12cf0ddffada64`), 재검토 ctx_7d6bd91acd6f (No → 반영 커밋 `870120af26cc381133197aa29a49bf2741a6e33c`), 최종 재검토 ctx_445cda08679a (Yes) | 2026-11-28-T001, 2026-11-28-T003, 2026-11-28-T005, 2026-11-28-T007 |
 | 3 | 계정 저장과 가입·체험 계정 | Codex gpt-6.2-sol | Claude Opus 5.5 | 검토 통과 | `67b62262beb1c6d5235908a75be23c0df7d636d9` | Orca dispatch ctx_9f3dbe3d97c2 (Yes, Minor 반영 커밋 `0cd1839f2f13f89a1ced73b6e0088f3d1bb0c4ac`) | 2026-11-28-T008, 2026-11-28-T010 |
 | 4 | ES256 서명과 공개 키 목록 | Codex gpt-6.2-sol | Claude Sonnet 5.5 | 검토 통과 | `72bb175b7cd2e7820c32ce0bea609658ecee6598` | Orca dispatch ctx_358653378ea9 (With fixes, 반영 커밋 `e64609c6ae1191aa4105456c1fe4e8b64f08de2b`) | 2026-11-28-T010, 2026-11-28-T012 |
-| 5 | 공통 접근 토큰 검증기 | Codex gpt-6.2-sol | Claude Sonnet 5.5 | 검토 중 | `3bf59a62f499303bd5dfb3ae44d532ad6fd74903` | Orca dispatch ctx_b599afb7ca33 (With fixes, 반영 커밋 `cb42b2f07d6ff4f4d0ebc0f50ae23c115107a608`) | 2026-11-28-T012, 2026-11-28-T015 |
+| 5 | 공통 접근 토큰 검증기 | Codex gpt-6.2-sol | Claude Sonnet 5.5 | 검토 통과 | `3bf59a62f499303bd5dfb3ae44d532ad6fd74903` | Orca dispatch ctx_b599afb7ca33 (With fixes, 반영 커밋 `cb42b2f07d6ff4f4d0ebc0f50ae23c115107a608`), 재검토 ctx_1df0863987c6 Yes, Important 3은 rejectsNonEs256BeforeKeyLookup으로 대체 | 2026-11-28-T012, 2026-11-28-T015 |
 | 6 | 로그인·재발급 회전·로그아웃·내 정보 | – | – | 대기 | – | – | – |
 | 7 | 연결과 직접 사용 준비 | – | – | 대기 | – | – | – |
 
@@ -270,6 +270,8 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 - 새 시험: `knownKeyDoesNotWaitForThreeSecondRefresh`, `fiftyConcurrentUnknownKidsCauseOneAdditionalRequest`, `incompleteBodyTimesOutAndKeepsPreviousKeys`, `responseOver64KiBDoesNotReplaceCachedKeys`, `rejectsEncryptionUseAsUnknownKey`, `rejectsMismatchedJwkAlgorithmAsUnknownKey`, `rejectsRsaAsUnknownKey`, `embeddedJwkDoesNotChangeInvalidSignatureResult`, `rejectsUnknownCriticalHeader`, `acceptsSingleStringAudience`, `rejectsMissingExpiration`, `rejectsWrongEs256SignatureLength`.
 - 시험 범위: Important 3은 `rejectsNonEs256BeforeKeyLookup`으로 대체했다. 비 ES256 알고리즘 여섯 종류 모두 `ALGORITHM`으로 거부되고 키 조회는 0회다. 공개 키 재료로 HMAC 토큰을 만드는 시험은 작성하지 않았으며, 기존 독립 시험 키로 HS256 거부를 확인하는 시험은 유지했다. 기존 `jku` 시험에 등록된 kid와 외부 요청 0건 단언을 추가했다.
 - 막힌 점·다음 Task에 넘길 것: Task 5 재검토 대기다. 같은 키로 다른 종류 JWT를 발급하게 되면 `typ` 검사를 추가한다.
+
+- 재검토 반영: 65536바이트 JWKS 수용과 65537바이트 거부를 시험한다. 크기 검사를 잠시 제거했을 때 초과 응답 시험이 실패했다. ES256 철자 변형을 거부하고 기본 검증기 설정의 대상을 Tourist 대상 서버로 제한했다.
 
 ### 계획 단위 마감
 

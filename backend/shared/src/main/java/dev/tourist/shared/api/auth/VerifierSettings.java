@@ -7,6 +7,9 @@ public record VerifierSettings(String issuer, String audience, Duration clockSke
 
     public VerifierSettings(String audience) {
         this(AccessTokenClaims.ISSUER, audience);
+        if (!AccessTokenClaims.AUDIENCES.contains(audience)) {
+            throw new IllegalArgumentException("Unsupported Tourist audience");
+        }
     }
 
     public VerifierSettings(String issuer, String audience) {

@@ -96,13 +96,18 @@ class AccessTokenVerifierTest {
         var payload = Base64URL.encode(claims().build().toString());
         var placeholder = Base64URL.encode(new byte[] {1, 2, 3});
 
-        for (String algorithm : List.of("none", "HS256", "HS384", "RS256", "ES384", "PS256")) {
+        for (String algorithm : List.of("none", "HS256", "HS384", "RS256", "ES384", "PS256", "es256", "ES256 ")) {
             var header = Base64URL.encode("{\"alg\":\"" + algorithm + "\",\"kid\":\"active\"}");
             String token = header + "." + payload + "." + placeholder;
             var failure = assertThrows(InvalidAccessTokenException.class, () -> guardedVerifier.verify(token), algorithm);
             assertEquals(ALGORITHM, failure.reason(), algorithm);
         }
         assertEquals(0, lookups.get());
+    }
+
+    @Test
+    void rejectsAnUnconfiguredTouristAudience() {
+        assertThrows(IllegalArgumentException.class, () -> new VerifierSettings("unknown"));
     }
 
     @Test

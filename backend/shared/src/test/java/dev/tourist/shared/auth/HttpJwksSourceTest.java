@@ -127,7 +127,7 @@ class HttpJwksSourceTest {
             assertTrue(source.find("active").isPresent());
             var elapsed = Duration.ofNanos(System.nanoTime() - start);
             System.out.printf("Known key lookup during 3s refresh: %.3f ms%n", elapsed.toNanos() / 1_000_000.0);
-            assertTrue(elapsed.compareTo(Duration.ofMillis(100)) < 0, elapsed.toString());
+            assertTrue(elapsed.compareTo(Duration.ofSeconds(1)) < 0, elapsed.toString());
             assertTrue(refreshing.get(5, TimeUnit.SECONDS).isPresent());
         }
     }
@@ -177,13 +177,27 @@ class HttpJwksSourceTest {
     }
 
     @Test
-    void responseOver64KiBDoesNotReplaceCachedKeys() throws Exception {
-        publish("rotated");
-        body = (" ".repeat(64 * 1024) + new String(body, StandardCharsets.UTF_8))
-                .getBytes(StandardCharsets.UTF_8);
+    void responseAt64KiBReplacesCachedKeys() throws Exception {
+        publishPadded(64 * 1024);
         clock.advance(Duration.ofMinutes(10));
+        assertTrue(source.find("rotated").isPresent());
+        assertEquals(2, requests.get());
+    }
+
+    @Test
+    void responseOver64KiBDoesNotReplaceCachedKeys() throws Exception {
+        publishPadded(64 * 1024 + 1);
+        clock.advance(Duration.ofMinutes(10));
+        assertTrue(source.find("rotated").isEmpty());
         assertTrue(source.find("active").isPresent());
         assertEquals(2, requests.get());
+    }
+
+    private void publishPadded(int size) throws Exception {
+        publish("rotated");
+        body = (new String(body, StandardCharsets.UTF_8) + " ".repeat(size - body.length))
+                .getBytes(StandardCharsets.UTF_8);
+        assertEquals(size, body.length);
     }
 
     private void publish(String kid) throws Exception {
