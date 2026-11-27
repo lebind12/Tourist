@@ -172,3 +172,33 @@ test('백필 CLI는 양쪽 발화의 빈 템플릿 뒤 코드와 문장을 보�
     ['markdown', `${expected}\nassistant follow-up`],
   ]);
 });
+
+test('백필 CLI는 양쪽 화자에서 JS 빈 값과 모호한 Markdown 값을 구분한다', (t) => {
+  const fence = (lang, code) => '\x60\x60\x60' + lang + '\n' + code + '\n\x60\x60\x60';
+  const paired = 'const token = ``;SYNTHETIC_PAIRED`` (example)';
+  const properties = 'settings.token = ``;\naudit();\nsettings.password = ``;\ndone();';
+  const maskedProperties = 'settings.token = `[REDACTED]`;\naudit();\nsettings.password = `[REDACTED]`;\ndone();';
+  const object = 'const settings = {\n  token: ``,\n  enabled: true,\n  password: ``,\n};\naudit();';
+  const maskedObject = 'const settings = {\n  token: `[REDACTED]`,\n  enabled: true,\n  password: `[REDACTED]`,\n};\naudit();';
+  const declaration = 'const token = ``;\nconst initialized = true;';
+  const maskedDeclaration = 'const token = `[REDACTED]`;\nconst initialized = true;';
+  const cases = [
+    [paired, 'const token = ``[REDACTED]`` (example)'],
+    [fence('js', properties), fence('js', maskedProperties)],
+    [fence('javascript', object), fence('javascript', maskedObject)],
+    [declaration, maskedDeclaration],
+    [properties, 'settings.token = ``[REDACTED]``;\ndone();'],
+    [fence('', properties), fence('', 'settings.token = ``[REDACTED]``;\ndone();')],
+    [fence('js', 'const token = ``SYNTHETIC_PAIRED``;'),
+      fence('js', 'const token = ``[REDACTED]``;')],
+  ];
+  const wrap = (body) => 'before\n' + body + '\nafter';
+  const contents = backfill(t, cases.flatMap(([input]) => [
+    message('user', wrap(input)), message('assistant', text(wrap(input))),
+  ]));
+  const blocks = [...contents.matchAll(/^(`{3,})(text|markdown)\n([\s\S]*?)\n\1$/gm)];
+  assert.deepEqual(blocks.map(([, , type, body]) => [type, body]), cases.flatMap(([, expected]) => [
+    ['text', wrap(expected)], ['markdown', wrap(expected)],
+  ]));
+  assert.doesNotMatch(contents, /SYNTHETIC_PAIRED/);
+});

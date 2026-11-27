@@ -19,7 +19,7 @@ const fieldBoundary = new RegExp(String.raw`[,;][ \t]*(?:${assignment}|${logKey}
 const quote = /["'\x60]/;
 const emptyValue = /[,;)\]}>]+(?=[\s\x60]|$)/y;
 const emptyTemplateTail = /[ \t]*(?:[;,\])}]|\/\/|\/\*|[\r\n]|$)/y;
-const declarationValue = /(?<=\b(?:const|let|var)[ \t]+[\w$]+[ \t]*=[ \t]*)\x60/y;
+const javascriptFence = /^[ \t]*(?:js|javascript|mjs|cjs)(?=[ \t]|$)/i;
 
 function matchesAt(pattern, text, start) {
   pattern.lastIndex = start;
@@ -54,6 +54,7 @@ function fencedCodeAt(text, start, delimiter) {
   if (openLineEnd === -1 || text.slice(infoStart, openLineEnd).includes('\x60')) return;
 
   const infoEnd = openLineEnd - (text[openLineEnd - 1] === '\r' ? 1 : 0);
+  const info = text.slice(infoStart, infoEnd);
   const bodyStart = openLineEnd + 1;
   const closingFence = /^ {0,3}(\x60{3,})[ \t]*(?=\r?$)/gm;
   closingFence.lastIndex = bodyStart;
@@ -69,8 +70,8 @@ function fencedCodeAt(text, start, delimiter) {
   }
   return {
     end,
-    replacement: delimiter + redact(text.slice(infoStart, infoEnd)) + text.slice(infoEnd, bodyStart) +
-      redact(text.slice(bodyStart, bodyEnd)) + text.slice(bodyEnd, end),
+    replacement: delimiter + redact(info) + text.slice(infoEnd, bodyStart) +
+      redactText(text.slice(bodyStart, bodyEnd), javascriptFence.test(info)) + text.slice(bodyEnd, end),
   };
 }
 
@@ -84,13 +85,14 @@ function bareEnd(text, start, isBearer) {
   return end;
 }
 
-function valueAt(text, start, isBearer = false) {
+function valueAt(text, start, isBearer, javascript = false) {
   if (start === text.length) return;
   if (quote.test(text[start])) {
     const delimiter = text[start] === '\x60' ? text.slice(start, backtickEnd(text, start)) : text[start];
     const emptyTemplate = !isBearer && delimiter === '``' && matchesAt(emptyTemplateTail, text, start + 2);
-    if (emptyTemplate && matchesAt(declarationValue, text, start)) return emptyTemplateValue(start);
+    if (emptyTemplate && javascript) return emptyTemplateValue(start);
     const close = closingQuote(text, start, delimiter);
+    // Outside a labeled JavaScript block, a matching span can contain a secret.
     if (emptyTemplate && close === text.length) return emptyTemplateValue(start);
     return close === text.length
       ? { end: close, replacement: delimiter + masked }
@@ -124,7 +126,7 @@ function redactQuoted(text, start, close, delimiter) {
   return delimiter + redact(contents) + delimiter;
 }
 
-export function redact(text) {
+function redactText(text, javascript = false) {
   const candidates = new RegExp(starts, 'g');
   const output = [];
   let offset = 0;
@@ -147,7 +149,7 @@ export function redact(text) {
       if (assignment && matchesAt(inlineBearer, text, start)) {
         value = valueAt(text, inlineBearer.lastIndex, true);
       }
-      value ??= valueAt(text, start, Boolean(bearer));
+      value ??= valueAt(text, start, Boolean(bearer), javascript);
     }
     if (!value) continue;
 
@@ -156,4 +158,8 @@ export function redact(text) {
   }
   output.push(text.slice(offset));
   return output.join('');
+}
+
+export function redact(text) {
+  return redactText(text);
 }
