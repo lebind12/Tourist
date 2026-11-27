@@ -15,13 +15,8 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.boot.test.context.SpringBootTest.WebEnvironment.RANDOM_PORT;
 
-@SpringBootTest(
-        classes = BookingApplication.class,
-        webEnvironment = RANDOM_PORT,
-        properties = "spring.autoconfigure.exclude="
-                + "org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration,"
-                + "org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration")
-class BookingApplicationTest {
+@SpringBootTest(classes = BookingApplication.class, webEnvironment = RANDOM_PORT)
+class BookingApplicationTest extends PostgresIntegrationTest {
 
     @LocalServerPort
     private int port;

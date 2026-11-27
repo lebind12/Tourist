@@ -29,6 +29,13 @@
     \quit
 \endif
 
+\getenv booking_password BOOKING_APP_PASSWORD
+\if :{?booking_password}
+\else
+    \echo 'BOOKING_APP_PASSWORD is required'
+    \quit
+\endif
+
 BEGIN;
 
 CREATE ROLE tourist_migrator LOGIN PASSWORD :'migrator_password';
@@ -36,6 +43,7 @@ CREATE ROLE member_app LOGIN PASSWORD :'member_password';
 CREATE ROLE lodging_app LOGIN PASSWORD :'lodging_password';
 CREATE ROLE transport_app LOGIN PASSWORD :'transport_password';
 CREATE ROLE support_app LOGIN PASSWORD :'support_password';
+CREATE ROLE booking_app LOGIN PASSWORD :'booking_password' IN ROLE member_app, lodging_app, transport_app;
 
 CREATE SCHEMA member AUTHORIZATION tourist_migrator;
 CREATE SCHEMA lodging AUTHORIZATION tourist_migrator;

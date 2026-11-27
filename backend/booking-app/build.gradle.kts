@@ -12,8 +12,18 @@ dependencies {
     implementation(platform(libs.spring.boot.bom))
     implementation(libs.spring.boot.actuator)
     implementation(libs.spring.boot.webmvc)
+    implementation(libs.spring.boot.flyway)
+    implementation(libs.flyway.postgresql)
+    runtimeOnly(libs.postgresql.jdbc)
 
     testImplementation(libs.spring.boot.test)
     testImplementation(libs.archunit.junit)
+    testImplementation(libs.testcontainers.postgresql)
     testRuntimeOnly(libs.junit.platform.launcher)
+}
+
+tasks.processTestResources {
+    from(rootProject.layout.projectDirectory.file("../deploy/local/initdb/01-roles.sql")) {
+        into("postgres-init")
+    }
 }
