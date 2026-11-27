@@ -1,3 +1,12 @@
+---
+title: Tourist 서비스 기획
+date: 2026-11-27
+type: planning
+area: [service]
+status: accepted
+related: [docs/specs/2026-11-27-records-harness-design.md]
+---
+
 # Tourist 서비스 기획
 
 - 작성일: 2026-11-27

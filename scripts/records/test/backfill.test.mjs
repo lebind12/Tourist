@@ -1,0 +1,83 @@
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const script = fileURLToPath(new URL('../backfill.mjs', import.meta.url));
+const date = '2026-11-27';
+
+function message(type, content, fields = {}) {
+  return { type, message: { content }, ...fields };
+}
+
+function text(value) {
+  return [{ type: 'text', text: value }];
+}
+
+function backfill(t, entries, options = []) {
+  const root = mkdtempSync(join(tmpdir(), 'records-backfill-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  execFileSync('git', ['init', '--quiet'], { cwd: root });
+  const livePath = `docs/conversations/${date}.md`;
+  const outPath = `docs/conversations/${date}-before-harness.md`;
+  const liveText = '기존 대화 원문\n';
+  mkdirSync(join(root, 'docs/conversations'), { recursive: true });
+  writeFileSync(join(root, livePath), liveText);
+  writeFileSync(join(root, 'session.jsonl'), entries.map((entry) => JSON.stringify(entry)).join('\n'));
+
+  const result = spawnSync(process.execPath, [script, 'session.jsonl', date, outPath, ...options], {
+    cwd: root, env: { ...process.env, RECORDS_ROOT: root }, encoding: 'utf8',
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(readFileSync(join(root, livePath), 'utf8'), liveText);
+  assert.equal(existsSync(join(root, '.claude/state/records/counters', date)), false);
+  return readFileSync(join(root, outPath), 'utf8');
+}
+
+test('프롬프트 3개짜리 transcript는 B001~B003으로 기록된다', (t) => {
+  const contents = backfill(t, [
+    message('assistant', text('고아 응답')),
+    message('user', '첫 질문\n```'),
+    message('assistant', [
+      ...text('첫 응답'),
+      { type: 'thinking', thinking: '내부 생각' },
+      { type: 'tool_use', name: '내부 호출' },
+    ]),
+    message('user', [{ type: 'tool_result', content: '도구 결과' }]),
+    message('user', text('메타 입력'), { isMeta: true }),
+    message('user', text('사이드체인 입력'), { isSidechain: true }),
+    message('assistant', text('사이드체인 응답'), { isSidechain: true }),
+    message('assistant', text('첫 응답 계속')),
+    message('user', text('둘째 질문 token=sample-token')),
+    message('assistant', text('둘째 응답 password=sample-password')),
+    message('user', '셋째 질문'),
+    message('assistant', text('셋째 응답')),
+  ]);
+
+  assert.deepEqual(contents.match(/^## \d{4}-\d{2}-\d{2}-B\d+/gm), [
+    `## ${date}-B001`, `## ${date}-B002`, `## ${date}-B003`,
+  ]);
+  assert.match(contents, /^---\n[\s\S]*\ntype: conversation\n/);
+  assert.match(contents, /B001[^\n]*\n\n### 사용자\n````text\n첫 질문\n```\n````\n\n### 응답\n```markdown\n첫 응답\n\n첫 응답 계속\n```/);
+  assert.match(contents, /B002[^\n]*\n\n### 사용자\n```text\n둘째 질문 token=\[REDACTED\]\n```\n\n### 응답\n```markdown\n둘째 응답 password=\[REDACTED\]\n```/);
+  assert.match(contents, /B003[^\n]*\n\n### 사용자\n```text\n셋째 질문\n```\n\n### 응답\n```markdown\n셋째 응답\n```/);
+  assert.doesNotMatch(contents, /고아 응답|내부 생각|내부 호출|도구 결과|메타 입력|사이드체인/);
+});
+
+test('--until 이후 프롬프트는 제외한다', (t) => {
+  const contents = backfill(t, [
+    message('user', '이전 질문', { timestamp: '2026-11-27T06:57:59+09:00' }),
+    message('assistant', text('이전 응답')),
+    message('user', '경계 질문', { timestamp: '2026-11-27T06:58:00+09:00' }),
+    message('assistant', text('경계 응답')),
+    message('user', '이후 질문', { timestamp: '2026-11-27T06:58:01+09:00' }),
+    message('assistant', text('이후 응답')),
+  ], ['--until', '2026-11-26T21:58:00Z']);
+
+  assert.match(contents, /B001 · 06:57[\s\S]*이전 질문[\s\S]*이전 응답/);
+  assert.doesNotMatch(contents, /B002|경계|이후/);
+});
