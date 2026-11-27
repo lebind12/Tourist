@@ -62,7 +62,7 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 | 1 | 모노레포 구조와 개발 안내 | Codex | Claude Opus 5.5 | 검토 통과 | `cbfa29bc11f1695d9e3436bf5b37ad28a86787f3` | Orca dispatch `ctx_c7479d721cd9` (With fixes, 반영 커밋 `d2a062be66f498edbf50c8184ca61a2c4cb95bee`) | 2026-11-27-T001 |
 | 2 | Gradle 멀티 모듈 백엔드 | Codex | Claude Opus 5.5 | 검토 통과 | `f27fc0e20e0a47a5e04bc91a39fcea05bb7eed57` | Orca dispatch `ctx_13dff2c767d6` (With fixes, 반영 커밋 `e2c734f2454d5951e2008008d69e4c7a3f674358`) | 2026-11-27-T003 |
 | 3 | 모듈 경계 검사 | Codex | – | 검토 통과 | `d3e28e8e906cc594efd81428e95d296728697708` | Orca dispatch `ctx_025c164368ac` (With fixes, 반영 커밋 `457d4d87e0525ab94e19b3f117c9db749ec850d5`) | 2026-11-27-T006 |
-| 4 | 로컬 의존 서비스(Compose) | Codex | – | 검토 중 | `467fc76580cf4e870e03f34f89b36e8ccc57a908` | – | 2026-11-27-T012 |
+| 4 | 로컬 의존 서비스(Compose) | Codex | – | 검토 중 | `467fc76580cf4e870e03f34f89b36e8ccc57a908`, `e60112a9ad2c76df75ae14c3f5c7a2ce40637840` | – | 2026-11-27-T012, 2026-11-27-T013 |
 | 5 | 스키마별 마이그레이션과 DB 계정 | – | – | 대기 | – | – | – |
 | 6 | Python 프로젝트 뼈대 | – | – | 대기 | – | – | – |
 | 7 | 프론트엔드 뼈대 | – | – | 대기 | – | – | – |
@@ -116,8 +116,8 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 #### Task 4 · 2026-11-27 · Codex
 
 - 한 일: PostgreSQL 17과 pgvector, Redis 8, 단일 노드 Kafka KRaft를 로컬 Compose로 구성했다. PostgreSQL 초기화 SQL에서 마이그레이션 계정이 네 스키마를 소유하고 각 앱 계정이 자기 스키마에만 접근하도록 했다. `check.sh`는 DB·Redis·Kafka 도구를 각 컨테이너에서 실행한다.
-- 계획과 달라진 점과 이유: `apache/kafka:4.1` 매니페스트가 없어 동일 계열의 공식 `apache/kafka:4.1.2`를 사용했다. 5432와 9092를 점유한 ChannelX 컨테이너 두 개는 검증 동안 중지했다가 Tourist Compose를 내린 뒤 다시 시작했다. [Apache Kafka 릴리스 목록](https://kafka.apache.org/community/downloads/)
-- 테스트 결과: 구현 전 `bash deploy/local/check.sh`는 `compose.yaml`이 없어 종료 코드 1이었다. 첫 기동과 `down -v` 후 재기동에서 모두 종료 코드 0이었다. 세 서비스가 healthy였고 PostgreSQL 스키마 4개·계정 5개·`vector` 확장, Redis `appendonly=yes`, Kafka 토픽 목록 조회 성공을 확인했다. 두 기동 모두 스키마 소유권·자기 스키마 기본 DML 및 시퀀스 권한·다른 스키마 접근 제한·`public`의 생성 권한 회수와 `appendfsync=everysec`도 확인했다.
+- 계획과 달라진 점과 이유: `apache/kafka:4.1` 매니페스트가 없어 동일 계열의 공식 `apache/kafka:4.1.2`를 사용했다. 5432와 9092를 ChannelX가 사용해 사용자 결정으로 Tourist 호스트 포트를 `TOURIST_PG_PORT`·`TOURIST_REDIS_PORT`·`TOURIST_KAFKA_PORT`로 설정할 수 있게 했다. Kafka는 컨테이너용 내부 리스너와 호스트용 외부 리스너를 분리했다. [Apache Kafka 릴리스 목록](https://kafka.apache.org/community/downloads/)
+- 테스트 결과: 구현 전 `bash deploy/local/check.sh`는 `compose.yaml`이 없어 종료 코드 1이었다. 미커밋 `.env`에서 호스트 포트를 15432/16379/19092로 지정하고 첫 기동과 `down -v` 후 재기동에서 모두 종료 코드 0을 확인했다. 두 번 모두 세 서비스가 healthy였고 PostgreSQL 스키마 4개·계정 5개·`vector` 확장, Redis `appendonly=yes`, Kafka 토픽 목록 조회가 성공했다. 스키마 소유권·기본 DML 및 시퀀스 권한·다른 스키마 접근 제한·`public` 생성 권한 회수, Redis `appendfsync=everysec`, 호스트 Kafka 브로커 주소 `localhost:19092`와 토픽 목록 조회도 두 번 확인했다. 포트 변수화 이후 ChannelX 컨테이너의 시작 시각은 바뀌지 않았다.
 - 막힌 점·다음 Task에 넘길 것: Task 4 독립 검토가 남았다. Tourist 컨테이너를 내렸고 PostgreSQL 볼륨은 남겨 두었다.
 
 ### 계획 단위 마감
