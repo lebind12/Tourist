@@ -472,7 +472,7 @@ test('--until 이후 프롬프트는 제외한다', () => {});
   - `adr`: `docs/adr/`의 다음 4자리 번호, 섹션 순서 배경 / 다섯 살도 이해할 설명 / 선택지 장단점 비교 표(장점·단점·비용·되돌리기 난이도) / 시각화(`docs/guides/diagrams.md` 규칙의 D2 그림, Mermaid 금지) / 결정 / 결과, 대체 시 기존 ADR `status: superseded`와 "대체됨 → NNNN". 세 요건(쉬운 설명, 비교 표, 시각화)이 빠지면 ADR을 완성으로 보지 않는다는 점을 스킬에 명시.
   - `troubleshoot`: 증상/원인/시도(실패 포함)/해결/재발 방지.
   - `experiment`: 목적/조건(환경, 데이터, 명령)/결과 수치/해석, 원시 출력은 `capture`로 남기고 링크.
-  - `capture`: `node scripts/capture/capture.mjs docs/assets/captures/<date>/<T###>/<before|after> <name...>`, 대상 추가는 `targets.yaml`, after 뒤 비교 문서는 `docs/changes/`에 직접 작성.
+  - `capture`: `node scripts/capture/capture.mjs "docs/assets/captures/<date>/<T###>/manual/<이름>/<before|after>" "<이름>"`. 대상 이름을 검사한 뒤 실행하고, 양쪽 캡처에 before의 대화 번호를 쓴다. 대상 추가는 `targets.yaml`에서 하고, after 뒤 대상별 비교 문서는 `docs/changes/<date>-<T###>-<이름>.md`에 직접 쓴다.
 - [ ] **Step 4: 서비스 기획 문서 머리말 추가** — `title: Tourist 서비스 기획`, `date: 2026-11-27`, `type: planning`, `area: [service]`, `status: accepted`, `related: [docs/specs/2026-11-27-records-harness-design.md]`. 기존 본문 상단 줄은 유지.
 - [ ] **Step 5: 하네스 이전 대화 백필**
 

@@ -41,3 +41,23 @@ test('키와 값 사이에서 줄바꿈을 넘지 않는다', () => {
   const lines = 'token:\t\n다음 줄\nTOSS_SECRET_KEY: \r\n다음 줄';
   assert.equal(redact(lines), lines);
 });
+
+test('구두점 뒤에 값이 붙어 있으면 함께 가린다', () => {
+  for (const delimiter of '),;]}>') {
+    assert.equal(redact(`password=${delimiter}demo123 다음`), 'password=[REDACTED] 다음');
+  }
+  assert.equal(redact('`token=)` 뒤'), '`token=)` 뒤');
+});
+
+test('줄바꿈이 있어도 닫는 따옴표까지 값을 가린다', () => {
+  assert.equal(redact('password="one\ntwo" 다음'), 'password="[REDACTED]" 다음');
+  assert.equal(redact("secret='one\r\ntwo' 다음"), "secret='[REDACTED]' 다음");
+  assert.equal(redact('TOSS_SECRET_KEY=`one\\\ntwo` 다음'), 'TOSS_SECRET_KEY=`[REDACTED]` 다음');
+});
+
+test('연속 대입에서 키와 구분자를 보존하고 비밀값만 가린다', () => {
+  assert.equal(redact('token=a;password="one two"'), 'token=[REDACTED];password="[REDACTED]"');
+  assert.equal(redact('token=a; MODE=demo;TOSS_SECRET_KEY="one two";Password=b'),
+    'token=[REDACTED]; MODE=demo;TOSS_SECRET_KEY="[REDACTED]";Password=[REDACTED]');
+  assert.equal(redact('token=;password="one two"'), 'token=;password="[REDACTED]"');
+});

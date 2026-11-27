@@ -274,6 +274,23 @@ test('CLI는 성공하면 0, 정의되지 않은 이름을 지정하면 1을 반
   assert.equal(targets[0].reason, '정의 없음');
 });
 
+test('CLI는 특수 경로 요소를 대상 이름으로 받으면 출력 경로에 쓰기 전에 거부한다', (t) => {
+  const cli = setupCli(t, ['.', '..'].map((name) => ({ name, type: 'command', run: 'echo demo' })));
+  const automatic = join(cli.outDir, 'before');
+  const manual = join(cli.outDir, 'manual');
+  mkdirSync(automatic, { recursive: true });
+  writeFileSync(join(automatic, 'meta.json'), 'automatic meta\n');
+
+  const results = ['.', '..'].map((name) =>
+    spawnSync(process.execPath, [cli.args[0], `${manual}/${name}/before`, name],
+      { env: cli.env, encoding: 'utf8' }));
+  assert.deepEqual(results.map(({ status }) => status), [1, 1]);
+  for (const { stderr } of results) assert.match(stderr, /캡처 대상 이름/);
+  assert.equal(existsSync(manual), false);
+  assert.deepEqual(readdirSync(automatic), ['meta.json']);
+  assert.equal(readFileSync(join(automatic, 'meta.json'), 'utf8'), 'automatic meta\n');
+});
+
 test('SIGTERM은 실행 중인 명령의 자식이 계속 작업하지 않도록 정리한다', {
   skip: process.platform === 'win32', timeout: 8000,
 }, async (t) => {

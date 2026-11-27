@@ -69,11 +69,15 @@ function isText(value) {
   return typeof value === 'string' && value.trim() !== '';
 }
 
+const invalidTargetName = '캡처 대상 이름은 하나의 일반 경로 요소여야 합니다.';
+
+function isTargetName(name) {
+  return isText(name) && name !== '.' && name !== '..' && !/[/\\\x00]/.test(name);
+}
+
 function targetError(target, seen) {
   const { name, type, timeout, auto, viewport, waitFor } = target;
-  if (!isText(name) || /[/\\\x00]/.test(name)) {
-    return '캡처 대상 이름은 파일 이름으로 사용할 수 있어야 합니다.';
-  }
+  if (!isTargetName(name)) return invalidTargetName;
   if (seen.has(name)) return '이름 중복';
   seen.add(name);
   if (timeout !== undefined && (!Number.isFinite(timeout) || timeout <= 0 || timeout * 1000 > maxTimerMs)) {
@@ -284,10 +288,13 @@ async function recordTarget(root, outDir, entry, openBrowser, deadline) {
 }
 
 export async function runCapture({ root, targetsPath, outDir, autoOnly, names, deadlineMs }) {
+  const requested = new Set(names);
+  for (const name of requested) {
+    if (!isTargetName(name)) throw new Error(invalidTargetName);
+  }
   const deadline = performance.now() + (deadlineMs ?? Infinity);
   const capturedAt = new Date().toISOString();
   const { targets, configError } = loadTargets(targetsPath);
-  const requested = new Set(names);
   const selected = targets.filter(({ name, target, error }) =>
     (!requested.size || requested.has(name)) && (!autoOnly || error || target.auto === true));
   if (!configError && requested.size) {
