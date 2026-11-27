@@ -77,7 +77,7 @@ paths:
                 expiresIn: 900
                 member:
                   id: 9066f7e0-806d-4f8d-9a7b-bbd8dda00288
-                  displayName: 체험 회원
+                  displayName: 체험 사용자 4812
                   kind: trial
                   email: null
   /member/auth/login:
@@ -133,6 +133,9 @@ paths:
           description: >
             INVALID_REFRESH indicates a missing, unknown, expired, or revoked token.
             REFRESH_REUSED indicates a token reused outside the 10-second grace period.
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/MemberClearedRefreshCookie'
           content:
             application/problem+json:
               schema:
@@ -153,10 +156,7 @@ paths:
           description: The refresh cookie was cleared, even if it was missing or invalid.
           headers:
             Set-Cookie:
-              description: Clears the refresh cookie. Secure follows tourist.auth.cookie-secure (default true).
-              schema:
-                type: string
-              example: tourist_rt=; Path=/api/member/auth; Max-Age=0; HttpOnly; Secure; SameSite=Strict
+              $ref: '#/components/headers/MemberClearedRefreshCookie'
   /member/me:
     get:
       operationId: getMe
@@ -227,6 +227,11 @@ components:
       schema:
         type: string
   headers:
+    MemberClearedRefreshCookie:
+      description: Clears the refresh cookie. Secure follows tourist.auth.cookie-secure (default true).
+      schema:
+        type: string
+      example: tourist_rt=; Path=/api/member/auth; Max-Age=0; HttpOnly; Secure; SameSite=Strict
     MemberRefreshCookie:
       description: >
         The refresh token cookie uses HttpOnly, SameSite=Strict and Path=/api/member/auth.
@@ -238,22 +243,28 @@ components:
   schemas:
     MemberSignUpRequest:
       type: object
+      additionalProperties: false
       required: [email, password, displayName]
       properties:
         email:
           type: string
-          description: Leading and trailing whitespace are removed before the email is validated and lowercased.
+          format: email
+          maxLength: 254
+          description: Format and length apply after trimming and lowercasing.
         password:
           type: string
           format: password
           minLength: 8
           maxLength: 64
+          description: Length is measured in Unicode code points. The UTF-8 representation must be at most 72 bytes.
         displayName:
           type: string
           minLength: 1
           maxLength: 20
+          description: Length is measured in Unicode code points after trimming leading and trailing whitespace.
     MemberLogInRequest:
       type: object
+      additionalProperties: false
       required: [email, password]
       properties:
         email:
@@ -262,10 +273,11 @@ components:
         password:
           type: string
           format: password
-          minLength: 8
-          maxLength: 64
+          maxLength: 1024
+          description: Authentication failures return 401 INVALID_CREDENTIALS regardless of password format.
     MemberAuthSession:
       type: object
+      additionalProperties: false
       required: [accessToken, tokenType, expiresIn, member]
       properties:
         accessToken:
@@ -281,6 +293,7 @@ components:
           $ref: '#/components/schemas/MemberProfile'
     MemberProfile:
       type: object
+      additionalProperties: false
       required: [id, displayName, kind, email]
       properties:
         id:
@@ -296,6 +309,7 @@ components:
           nullable: true
     MemberJwks:
       type: object
+      additionalProperties: false
       required: [keys]
       properties:
         keys:
@@ -304,6 +318,7 @@ components:
             $ref: '#/components/schemas/MemberJwk'
     MemberJwk:
       type: object
+      additionalProperties: false
       required: [kty, crv, kid, use, alg, x, y]
       properties:
         kty:
@@ -328,6 +343,7 @@ components:
           pattern: '^[A-Za-z0-9_-]{43}$'
     MemberProblem:
       type: object
+      additionalProperties: false
       required: [type, title, status, code]
       properties:
         type:
@@ -339,3 +355,7 @@ components:
         code:
           type: string
           enum: [VALIDATION_FAILED, EMAIL_TAKEN, INVALID_CREDENTIALS, INVALID_REFRESH, REFRESH_REUSED, INVALID_TOKEN]
+        detail:
+          type: string
+        instance:
+          type: string

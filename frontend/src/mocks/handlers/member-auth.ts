@@ -20,19 +20,29 @@ const refreshCookieName = "tourist_rt";
 const accessLifetime = 900;
 const day = 86_400_000;
 
-const accounts = new Map<string, { member: MemberProfile; password: string }>([
-  ["demo@tourist.dev", {
-    member: {
-      id: "e7d1e2a5-bc83-4558-848e-d4aa256bb266",
-      email: "demo@tourist.dev",
-      displayName: "시연 회원",
-      kind: "regular",
-    },
-    password: "tourist-demo",
-  }],
-]);
+const demoEmail = "demo@tourist.dev";
+const demoAccount = {
+  member: {
+    id: "e7d1e2a5-bc83-4558-848e-d4aa256bb266",
+    email: demoEmail,
+    displayName: "시연 회원",
+    kind: "regular",
+  } satisfies MemberProfile,
+  password: "tourist-demo",
+};
+const accounts = new Map<string, { member: MemberProfile; password: string }>([[demoEmail, demoAccount]]);
 const accessTokens = new Map<string, { member: MemberProfile; expiresAt: number }>();
 const refreshTokens = new Map<string, { session: RefreshSession; usedAt: number | null }>();
+
+export async function resetMemberAuthMock(origin = "https://localhost") {
+  accounts.clear();
+  accounts.set(demoEmail, demoAccount);
+  accessTokens.clear();
+  refreshTokens.clear();
+  // Expire the cookie through MSW's public response handling for this origin.
+  const response = await fetch(new URL("/api/member/auth/logout", origin), { method: "POST" });
+  if (response.status !== 204) throw new Error("Could not clear the mock refresh cookie");
+}
 
 const jwks = {
   keys: [{
@@ -80,13 +90,16 @@ function credentials(body: Record<string, unknown> | null): MemberLogInRequest |
 
 function signupFields(body: Record<string, unknown> | null): MemberSignUpRequest | null {
   const login = credentials(body);
-  const displayName = body?.displayName;
-  if (!login || typeof displayName !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(login.email)) {
+  if (!body || !login || typeof body.displayName !== "string"
+    || Object.keys(body).length !== 3 || [...login.email].length > 254
+    || !/^[a-z0-9.!#$%&'*+/=?^_{}|~-]+@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*$/i.test(login.email)) {
     return null;
   }
+  const displayName = body.displayName.trim();
   const passwordLength = [...login.password].length;
   const nameLength = [...displayName].length;
-  if (passwordLength < 8 || passwordLength > 64 || nameLength < 1 || nameLength > 20) {
+  if (passwordLength < 8 || passwordLength > 64 || new TextEncoder().encode(login.password).length > 72
+    || nameLength < 1 || nameLength > 20) {
     return null;
   }
   return { ...login, displayName };
@@ -94,6 +107,10 @@ function signupFields(body: Record<string, unknown> | null): MemberSignUpRequest
 
 function cookie(value: string, maxAge: number) {
   return `${refreshCookieName}=${value}; Path=/api/member/auth; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Strict`;
+}
+
+function refreshProblem(code: "INVALID_REFRESH" | "REFRESH_REUSED") {
+  return problem(code, new Headers({ "Set-Cookie": cookie("", 0) }));
 }
 
 function accessSession(member: MemberProfile, now: number): MemberAuthSession {
@@ -134,15 +151,18 @@ export const memberAuthHandlers = [
     const member: MemberProfile = {
       id: crypto.randomUUID(),
       email: null,
-      displayName: "체험 회원",
+      displayName: "체험 사용자 " + Math.floor(1000 + Math.random() * 9000),
       kind: "trial",
     };
     return startSession(member, 201);
   }),
 
   http.post(`${authPath}/login`, async ({ request }) => {
-    const login = credentials(await readObject(request));
-    if (!login) return problem("INVALID_CREDENTIALS");
+    const body = await readObject(request);
+    const login = credentials(body);
+    if (!body || !login || Object.keys(body).length !== 2 || [...login.password].length > 1024) {
+      return problem("INVALID_CREDENTIALS");
+    }
     const account = accounts.get(login.email);
     if (!account || account.password !== login.password) return problem("INVALID_CREDENTIALS");
     return startSession(account.member, 200);
@@ -152,7 +172,7 @@ export const memberAuthHandlers = [
     const token = refreshTokens.get(cookies[refreshCookieName]);
     const now = Date.now();
     if (!token || token.session.revoked || now >= token.session.expiresAt) {
-      return problem("INVALID_REFRESH");
+      return refreshProblem("INVALID_REFRESH");
     }
     if (token.usedAt === null) {
       token.usedAt = now;
@@ -162,7 +182,7 @@ export const memberAuthHandlers = [
       return HttpResponse.json(accessSession(token.session.member, now));
     }
     token.session.revoked = true;
-    return problem("REFRESH_REUSED");
+    return refreshProblem("REFRESH_REUSED");
   }),
 
   http.post(`${authPath}/logout`, ({ cookies }) => {

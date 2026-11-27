@@ -1,8 +1,8 @@
 import { fileURLToPath } from "node:url";
 import { setupServer } from "msw/node";
-import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 
-import { memberAuthHandlers } from "../src/mocks/handlers/member-auth";
+import { memberAuthHandlers, resetMemberAuthMock } from "../src/mocks/handlers/member-auth";
 import { responseValidator } from "./contract";
 
 const contract = fileURLToPath(new URL("../../contracts/member-auth.yaml", import.meta.url));
@@ -11,6 +11,7 @@ const server = setupServer(...memberAuthHandlers);
 const demo = { email: "demo@tourist.dev", password: "tourist-demo" };
 
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
+beforeEach(() => resetMemberAuthMock());
 afterAll(() => server.close());
 
 async function request(path: string, method: "get" | "post", options: Omit<RequestInit, "method"> = {}) {
@@ -71,6 +72,7 @@ it("logs in, reads the profile, refreshes and logs out the demo account", async 
 
   for (const headers of [undefined, { Cookie: rotatedCookie }]) {
     const invalidRefresh = await request(`${auth}/refresh`, "post", { headers });
+    expectRefreshCookie(invalidRefresh, 0);
     await expectBody(invalidRefresh, `${auth}/refresh`, "post", 401, "INVALID_REFRESH");
   }
 });
@@ -99,11 +101,32 @@ it("rejects an incorrect password", async () => {
   await expectBody(login, `${auth}/login`, "post", 401, "INVALID_CREDENTIALS");
 });
 
+it.each([
+  { email: "not-an-email" },
+  { displayName: "    " },
+  { password: "😀".repeat(19) },
+  { unexpected: true },
+])("rejects invalid signup fields (%j)", async (fields) => {
+  const signup = await postJson(`${auth}/signup`, {
+    email: "valid@example.com", password: "test-password", displayName: "Traveler", ...fields,
+  });
+  await expectBody(signup, `${auth}/signup`, "post", 400, "VALIDATION_FAILED");
+});
+
+it("trims displayName and validates Unicode code points", async () => {
+  const name = "😀".repeat(20);
+  const signup = await postJson(`${auth}/signup`, {
+    email: "unicode@example.com", password: "😀".repeat(18), displayName: `  ${name}  `,
+  });
+  expect(await expectBody(signup, `${auth}/signup`, "post", 201))
+    .toMatchObject({ member: { displayName: name } });
+});
+
 it("starts a trial session for a member without an email", async () => {
   const trial = await request(`${auth}/trial`, "post");
   expectRefreshCookie(trial);
   expect(await expectBody(trial, `${auth}/trial`, "post", 201))
-    .toMatchObject({ member: { email: null, kind: "trial" } });
+    .toMatchObject({ member: { email: null, kind: "trial", displayName: expect.stringMatching(/^체험 사용자 \d{4}$/) } });
 });
 
 it("issues only a new access token during refresh grace and revokes the session on later reuse", async () => {
@@ -123,10 +146,32 @@ it("issues only a new access token during refresh grace and revokes the session 
 
     clock.mockReturnValue(now + 10_001);
     const reused = await request(`${auth}/refresh`, "post", { headers: { Cookie: originalCookie } });
+    expectRefreshCookie(reused, 0);
     await expectBody(reused, `${auth}/refresh`, "post", 401, "REFRESH_REUSED");
 
     const revoked = await request(`${auth}/refresh`, "post", { headers: { Cookie: currentCookie } });
     await expectBody(revoked, `${auth}/refresh`, "post", 401, "INVALID_REFRESH");
+  } finally {
+    clock.mockRestore();
+  }
+});
+
+it("caps rotations at 30 days from login", async () => {
+  const now = Date.now();
+  const day = 86_400_000;
+  const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+  try {
+    let token = expectRefreshCookie(await postJson(`${auth}/login`, demo));
+    for (const [days, maxAge] of [[13, 14], [26, 4]]) {
+      clock.mockReturnValue(now + days * day);
+      const refresh = await request(`${auth}/refresh`, "post", { headers: { Cookie: token } });
+      expect(refresh.status).toBe(200);
+      token = expectRefreshCookie(refresh, maxAge * 86_400);
+    }
+    clock.mockReturnValue(now + 30 * day);
+    const expired = await request(`${auth}/refresh`, "post", { headers: { Cookie: token } });
+    await expectBody(expired, `${auth}/refresh`, "post", 401, "INVALID_REFRESH");
+    expectRefreshCookie(expired, 0);
   } finally {
     clock.mockRestore();
   }

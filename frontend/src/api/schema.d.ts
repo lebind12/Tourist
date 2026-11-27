@@ -145,16 +145,26 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         MemberSignUpRequest: {
-            /** @description Leading and trailing whitespace are removed before the email is validated and lowercased. */
+            /**
+             * Format: email
+             * @description Format and length apply after trimming and lowercasing.
+             */
             email: string;
-            /** Format: password */
+            /**
+             * Format: password
+             * @description Length is measured in Unicode code points. The UTF-8 representation must be at most 72 bytes.
+             */
             password: string;
+            /** @description Length is measured in Unicode code points after trimming leading and trailing whitespace. */
             displayName: string;
         };
         MemberLogInRequest: {
             /** @description Leading and trailing whitespace are removed and the email is lowercased. */
             email: string;
-            /** Format: password */
+            /**
+             * Format: password
+             * @description Authentication failures return 401 INVALID_CREDENTIALS regardless of password format.
+             */
             password: string;
         };
         MemberAuthSession: {
@@ -196,6 +206,8 @@ export interface components {
             status: number;
             /** @enum {string} */
             code: "VALIDATION_FAILED" | "EMAIL_TAKEN" | "INVALID_CREDENTIALS" | "INVALID_REFRESH" | "REFRESH_REUSED" | "INVALID_TOKEN";
+            detail?: string;
+            instance?: string;
         };
         SystemPing: {
             /** @enum {string} */
@@ -210,6 +222,11 @@ export interface components {
     };
     requestBodies: never;
     headers: {
+        /**
+         * @description Clears the refresh cookie. Secure follows tourist.auth.cookie-secure (default true).
+         * @example tourist_rt=; Path=/api/member/auth; Max-Age=0; HttpOnly; Secure; SameSite=Strict
+         */
+        MemberClearedRefreshCookie: string;
         /**
          * @description The refresh token cookie uses HttpOnly, SameSite=Strict and Path=/api/member/auth. Max-Age is the remaining lifetime in seconds. Secure follows tourist.auth.cookie-secure (default true).
          * @example tourist_rt=example-refresh-token; Path=/api/member/auth; Max-Age=1209600; HttpOnly; Secure; SameSite=Strict
@@ -315,7 +332,7 @@ export interface operations {
                      *       "expiresIn": 900,
                      *       "member": {
                      *         "id": "9066f7e0-806d-4f8d-9a7b-bbd8dda00288",
-                     *         "displayName": "체험 회원",
+                     *         "displayName": "체험 사용자 4812",
                      *         "kind": "trial",
                      *         "email": null
                      *       }
@@ -419,6 +436,7 @@ export interface operations {
             /** @description INVALID_REFRESH indicates a missing, unknown, expired, or revoked token. REFRESH_REUSED indicates a token reused outside the 10-second grace period. */
             401: {
                 headers: {
+                    "Set-Cookie": components["headers"]["MemberClearedRefreshCookie"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -450,11 +468,7 @@ export interface operations {
             /** @description The refresh cookie was cleared, even if it was missing or invalid. */
             204: {
                 headers: {
-                    /**
-                     * @description Clears the refresh cookie. Secure follows tourist.auth.cookie-secure (default true).
-                     * @example tourist_rt=; Path=/api/member/auth; Max-Age=0; HttpOnly; Secure; SameSite=Strict
-                     */
-                    "Set-Cookie"?: string;
+                    "Set-Cookie": components["headers"]["MemberClearedRefreshCookie"];
                     [name: string]: unknown;
                 };
                 content?: never;
