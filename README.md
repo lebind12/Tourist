@@ -56,6 +56,8 @@ T01 기반 구축이 끝나면 저장소 루트에서 아래 순서로 실행한
 
    API 프록시 대상은 `VITE_API_PROXY_TARGET`으로 바꿀 수 있다(기본 `http://localhost:8080`). 프론트엔드 검증 명령은 `npm test && npm run typecheck && npm run build`다.
 
+   `VITE_USE_MOCK=true`로 인증 목업을 실행한다. 복원 실패를 확인할 때는 별도 포트의 목업 서버에 `VITE_MOCK_REFRESH_503=true`를 추가하고 `/me`를 연다.
+
    ```sh
    cd frontend
    npm ci
