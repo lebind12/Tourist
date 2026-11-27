@@ -39,6 +39,13 @@ class BookingApplicationTest extends PostgresIntegrationTest {
         assertEquals(200, get("/actuator/health/readiness").statusCode());
     }
 
+    @Test
+    void jwksIsAvailableOnTheBookingServer() throws Exception {
+        var response = get("/member/.well-known/jwks.json");
+        assertEquals(200, response.statusCode());
+        assertEquals("max-age=300, public", response.headers().firstValue("Cache-Control").orElseThrow());
+    }
+
     private HttpResponse<String> get(String path) throws Exception {
         var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
                 .timeout(Duration.ofSeconds(5))

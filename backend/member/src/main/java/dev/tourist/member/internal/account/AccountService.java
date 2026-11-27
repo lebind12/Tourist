@@ -9,8 +9,6 @@ import java.util.regex.Pattern;
 
 import dev.tourist.member.api.MemberDirectory;
 import dev.tourist.member.api.MemberProfileView;
-import org.postgresql.util.PSQLException;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 
@@ -49,16 +47,7 @@ public class AccountService implements MemberDirectory {
 
         var account = new Account(UUID.randomUUID(), normalizedEmail, bcrypt.encode(password), name,
                 Account.Kind.REGULAR, clock.instant());
-        try {
-            accounts.insert(account);
-        } catch (DuplicateKeyException error) {
-            if (error.getMostSpecificCause() instanceof PSQLException postgres
-                    && postgres.getServerErrorMessage() != null
-                    && "account_lower_email_unique".equals(postgres.getServerErrorMessage().getConstraint())) {
-                throw new EmailTakenException();
-            }
-            throw error;
-        }
+        accounts.insert(account);
         return account;
     }
 

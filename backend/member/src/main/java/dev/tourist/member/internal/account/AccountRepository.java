@@ -7,7 +7,9 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.postgresql.util.PSQLException;
 import org.springframework.context.annotation.DependsOn;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -31,17 +33,26 @@ class AccountRepository {
     }
 
     void insert(Account account) {
-        jdbc.sql("""
-                INSERT INTO member.account (id, email, password_hash, display_name, kind, created_at)
-                VALUES (:id, :email, :passwordHash, :displayName, :kind, :createdAt)
-                """)
-                .param("id", account.id())
-                .param("email", account.email(), Types.VARCHAR)
-                .param("passwordHash", account.passwordHash(), Types.VARCHAR)
-                .param("displayName", account.displayName())
-                .param("kind", account.kind().value())
-                .param("createdAt", account.createdAt().atOffset(ZoneOffset.UTC))
-                .update();
+        try {
+            jdbc.sql("""
+                    INSERT INTO member.account (id, email, password_hash, display_name, kind, created_at)
+                    VALUES (:id, :email, :passwordHash, :displayName, :kind, :createdAt)
+                    """)
+                    .param("id", account.id())
+                    .param("email", account.email(), Types.VARCHAR)
+                    .param("passwordHash", account.passwordHash(), Types.VARCHAR)
+                    .param("displayName", account.displayName())
+                    .param("kind", account.kind().value())
+                    .param("createdAt", account.createdAt().atOffset(ZoneOffset.UTC))
+                    .update();
+        } catch (DuplicateKeyException error) {
+            if (error.getMostSpecificCause() instanceof PSQLException postgres
+                    && postgres.getServerErrorMessage() != null
+                    && "account_lower_email_unique".equals(postgres.getServerErrorMessage().getConstraint())) {
+                throw new EmailTakenException();
+            }
+            throw error;
+        }
     }
 
     Optional<Account> findById(UUID id) {

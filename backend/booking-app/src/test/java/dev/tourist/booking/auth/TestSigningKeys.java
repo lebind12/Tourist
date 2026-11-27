@@ -39,7 +39,7 @@ public final class TestSigningKeys {
         writePem(file, "PUBLIC KEY", pair.getPublic().getEncoded());
     }
 
-    private static void writePem(Path file, String label, byte[] bytes) throws IOException {
+    static void writePem(Path file, String label, byte[] bytes) throws IOException {
         String encoded = Base64.getMimeEncoder(64, new byte[] {'\n'}).encodeToString(bytes);
         Files.writeString(file, "-----BEGIN " + label + "-----\n" + encoded + "\n-----END " + label + "-----\n");
     }

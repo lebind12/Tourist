@@ -24,12 +24,12 @@ public class SigningKeys {
 
     private final JWKSet jwks;
 
-    public SigningKeys(LocalEcKeySigner current, Environment environment) {
+    public SigningKeys(TokenSigner current, Environment environment) {
         var retired = Binder.get(environment)
                 .bind("tourist.auth.signing.retired-public-keys", Bindable.listOf(RetiredKey.class))
                 .orElse(List.of());
         var keys = new ArrayList<JWK>();
-        keys.add(current.currentPublicKey());
+        keys.add(current.currentPublicJwk().toPublicJWK());
         var ids = new HashSet<String>();
         ids.add(current.currentKeyId());
 
@@ -54,11 +54,11 @@ public class SigningKeys {
         var path = Path.of(entry.publicKeyPath());
         try {
             var key = (ECPublicKey) KeyFactory.getInstance("EC").generatePublic(
-                    new X509EncodedKeySpec(LocalEcKeySigner.readPem(path, "PUBLIC KEY")));
+                    new X509EncodedKeySpec(PemKeys.read(path, "PUBLIC KEY")));
             if (!Curve.P_256.equals(Curve.forECParameterSpec(key.getParams()))) {
                 throw new GeneralSecurityException();
             }
-            return LocalEcKeySigner.publicJwk(key, entry.keyId());
+            return PemKeys.publicJwk(key, entry.keyId());
         } catch (IOException | GeneralSecurityException | IllegalArgumentException error) {
             throw new IllegalStateException("Could not load retired P-256 public key at " + path);
         }

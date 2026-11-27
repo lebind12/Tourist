@@ -2,7 +2,9 @@ package dev.tourist.booking.auth;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.KeyPairGenerator;
 import java.security.interfaces.ECPublicKey;
+import java.security.spec.ECGenParameterSpec;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -20,6 +22,9 @@ import dev.tourist.member.internal.token.LocalEcKeySigner;
 import dev.tourist.member.internal.token.SigningKeys;
 import dev.tourist.member.internal.token.TokenSigner;
 import dev.tourist.member.internal.web.JwksController;
+import org.bouncycastle.asn1.pkcs.PrivateKeyInfo;
+import org.bouncycastle.asn1.x509.AlgorithmIdentifier;
+import org.bouncycastle.crypto.ec.CustomNamedCurves;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
@@ -32,6 +37,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import static com.atlassian.oai.validator.mockmvc.OpenApiValidationMatchers.openApi;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -73,6 +79,7 @@ class TokenSigningTest {
             assertThat(jwt.getHeader().getAlgorithm()).isEqualTo(JWSAlgorithm.ES256);
             assertThat(jwt.getHeader().getKeyID()).isEqualTo("active");
             assertThat(jwt.getHeader().getType()).isEqualTo(JOSEObjectType.JWT);
+            assertThat(jwt.getSignature().decode()).hasSize(64);
             assertThat(claims.getIssuer()).isEqualTo("tourist-member");
             assertThat(claims.getAudience()).isEqualTo(List.of("member", "lodging", "transport"));
             assertThat(claims.getSubject()).isEqualTo(accountId.toString());
@@ -95,6 +102,7 @@ class TokenSigningTest {
             MockMvcBuilders.standaloneSetup(context.getBean(JwksController.class)).build()
                     .perform(get(JWKS))
                     .andExpect(status().isOk())
+                    .andExpect(header().string("Cache-Control", "max-age=300, public"))
                     .andExpect(jsonPath("$..d").isEmpty())
                     .andExpect(jsonPath("$.keys[0].kid").value("active"))
                     .andExpect(jsonPath("$.keys[0].x").value(expected.getX().toString()))
@@ -147,5 +155,80 @@ class TokenSigningTest {
             assertThat(NestedExceptionUtils.getMostSpecificCause(context.getStartupFailure())).hasNoCause();
         });
         assertThat(output.getAll()).doesNotContain("malformed-test-fixture");
+    }
+
+    @Test
+    void rejectsP384Key() throws Exception {
+        var generator = KeyPairGenerator.getInstance("EC");
+        generator.initialize(new ECGenParameterSpec("secp384r1"));
+        var file = keys.resolve("p384.pem");
+        TestSigningKeys.writePrivateKey(file, generator.generateKeyPair());
+        assertPrivateKeyRejected(file);
+    }
+
+    @Test
+    void rejectsRsaKey() throws Exception {
+        var generator = KeyPairGenerator.getInstance("RSA");
+        generator.initialize(2048);
+        var file = keys.resolve("rsa.pem");
+        TestSigningKeys.writePrivateKey(file, generator.generateKeyPair());
+        assertPrivateKeyRejected(file);
+    }
+
+    @Test
+    void rejectsExplicitCurveParameters() throws Exception {
+        var named = PrivateKeyInfo.getInstance(TestSigningKeys.generate().getPrivate().getEncoded());
+        var explicit = new AlgorithmIdentifier(named.getPrivateKeyAlgorithm().getAlgorithm(),
+                CustomNamedCurves.getByName("secp256r1"));
+        var file = keys.resolve("explicit.pem");
+        var key = new PrivateKeyInfo(explicit, named.parsePrivateKey());
+        TestSigningKeys.writePem(file, "PRIVATE KEY", key.getEncoded());
+        assertPrivateKeyRejected(file);
+    }
+
+    @Test
+    void rejectsRetiredPrivatePem() throws Exception {
+        var file = keys.resolve("active.pem");
+        TestSigningKeys.writePrivateKey(file, TestSigningKeys.generate());
+        context(file).withPropertyValues(PREFIX + "retired-public-keys[0].key-id=retired",
+                PREFIX + "retired-public-keys[0].public-key-path=" + file)
+                .run(context -> {
+                    assertThat(context).hasFailed();
+                    assertThat(NestedExceptionUtils.getMostSpecificCause(context.getStartupFailure()))
+                            .hasMessageContaining("Could not load retired P-256 public key").hasNoCause();
+                });
+    }
+
+    @Test
+    void rejectsDuplicateKid() throws Exception {
+        var file = keys.resolve("active.pem");
+        TestSigningKeys.writePrivateKey(file, TestSigningKeys.generate());
+        context(file).withPropertyValues(PREFIX + "retired-public-keys[0].key-id=active",
+                PREFIX + "retired-public-keys[0].public-key-path=" + file)
+                .run(context -> {
+                    assertThat(context).hasFailed();
+                    assertThat(NestedExceptionUtils.getMostSpecificCause(context.getStartupFailure()))
+                            .hasMessage("Duplicate signing key id: active");
+                });
+    }
+
+    @Test
+    void rejectsBlankSigningConfiguration() {
+        for (var name : List.of("private-key-path", "key-id")) {
+            context(keys.resolve("unused.pem")).withPropertyValues(PREFIX + name + "=").run(context -> {
+                assertThat(context).hasFailed();
+                assertThat(NestedExceptionUtils.getMostSpecificCause(context.getStartupFailure()))
+                        .hasMessageContaining("Both signing private-key-path and key-id are required");
+            });
+        }
+    }
+
+    private void assertPrivateKeyRejected(Path file) {
+        context(file).run(context -> {
+            assertThat(context).hasFailed();
+            assertThat(NestedExceptionUtils.getMostSpecificCause(context.getStartupFailure()))
+                    .hasMessageContaining(file.toString())
+                    .hasMessageContaining("PKCS#8 PEM, named P-256 curve required").hasNoCause();
+        });
     }
 }

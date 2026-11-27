@@ -19,6 +19,7 @@ dependencies {
 
     testImplementation(libs.spring.boot.test)
     testImplementation(libs.nimbus.jose.jwt)
+    testImplementation(libs.bouncycastle.provider)
     testImplementation(libs.archunit.junit)
     testImplementation(libs.testcontainers.postgresql)
     testImplementation(libs.swagger.validator.mockmvc)

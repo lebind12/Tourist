@@ -1,8 +1,11 @@
 package dev.tourist.member.internal.web;
 
+import java.time.Duration;
 import java.util.Map;
 
 import dev.tourist.member.internal.token.SigningKeys;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -16,7 +19,9 @@ public class JwksController {
     }
 
     @GetMapping("/member/.well-known/jwks.json")
-    public Map<String, Object> jwks() {
-        return keys.publicJwkSet().toJSONObject();
+    public ResponseEntity<Map<String, Object>> jwks() {
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.maxAge(Duration.ofMinutes(5)).cachePublic())
+                .body(keys.publicJwkSet().toJSONObject());
     }
 }
