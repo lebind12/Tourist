@@ -291,6 +291,23 @@ test('CLI는 특수 경로 요소를 대상 이름으로 받으면 출력 경로
   assert.equal(readFileSync(join(automatic, 'meta.json'), 'utf8'), 'automatic meta\n');
 });
 
+test('CLI는 --auto를 옵션으로 유지하며 같은 이름의 대상 정의는 실패로 기록한다', (t) => {
+  const cli = setupCli(t, [
+    { name: '--auto', type: 'command', run: 'echo reserved', auto: true },
+    { name: 'automatic', type: 'command', run: 'echo automatic', auto: true },
+    { name: 'manual', type: 'command', run: 'echo manual', auto: false },
+  ]);
+  const { status } = spawnSync(process.execPath, [...cli.args, '--auto'], { env: cli.env });
+  assert.equal(status, 1);
+  const { targets } = JSON.parse(readFileSync(join(cli.outDir, 'meta.json'), 'utf8'));
+  assert.deepEqual(targets.map(({ name, status }) => [name, status]), [
+    ['--auto', 'failed'],
+    ['automatic', 'ok'],
+  ]);
+  assert.match(targets[0].reason, /예약/);
+  assert.deepEqual(readdirSync(cli.outDir).sort(), ['automatic.txt', 'meta.json']);
+});
+
 test('SIGTERM은 실행 중인 명령의 자식이 계속 작업하지 않도록 정리한다', {
   skip: process.platform === 'win32', timeout: 8000,
 }, async (t) => {

@@ -61,3 +61,40 @@ test('연속 대입에서 키와 구분자를 보존하고 비밀값만 가린�
     'token=[REDACTED]; MODE=demo;TOSS_SECRET_KEY="[REDACTED]";Password=[REDACTED]');
   assert.equal(redact('token=;password="one two"'), 'token=;password="[REDACTED]"');
 });
+
+const overlappingRules = [
+  ['따옴표 안 Bearer 뒤에 새 대입과 산문',
+    'token="Bearer dummy"\npassword="review sample"\nnext line',
+    'token="[REDACTED]"\npassword="[REDACTED]"\nnext line'],
+  ['따옴표 안 Bearer 뒤에 산문',
+    "token='Bearer dummy'\nordinary prose",
+    "token='[REDACTED]'\nordinary prose"],
+  ['독립 Bearer 뒤에 하이픈 키 대입',
+    'Authorization: Bearer dummy;api-key="demo value" 이후',
+    'Authorization: Bearer [REDACTED];api-key="[REDACTED]" 이후'],
+  ['독립 Bearer에 따옴표로 감싼 값',
+    'Authorization: Bearer "dummy sample"\nordinary prose',
+    'Authorization: Bearer "[REDACTED]"\nordinary prose'],
+  ['따옴표 없는 대입값에 Bearer 접두어',
+    'token=Bearer dummy 문장',
+    'token=[REDACTED] 문장'],
+  ['대입값의 Bearer 접두어 뒤에 따옴표',
+    'token=Bearer "dummy sample" 문장',
+    'token="[REDACTED]" 문장'],
+  ['세미콜론 뒤 하이픈 키',
+    'token=a;api-key="demo value"',
+    'token=[REDACTED];api-key="[REDACTED]"'],
+  ['세미콜론 뒤 접두어가 있는 키',
+    'token=a;client-secret="demo value";db.password : "one two"',
+    'token=[REDACTED];client-secret="[REDACTED]";db.password : "[REDACTED]"'],
+  ['콜론·탭·공백 및 두 종류의 키',
+    'token=a; PaSSword :\t"one two";TOSS_SECRET_KEY \t= "three four" 문장',
+    'token=[REDACTED]; PaSSword :\t"[REDACTED]";TOSS_SECRET_KEY \t= "[REDACTED]" 문장'],
+  ['빈 값 다음 대입. 콜론 및 공백 포함',
+    'token=; api-key : "demo value"',
+    'token=; api-key : "[REDACTED]"'],
+];
+
+for (const [name, input, expected] of overlappingRules) {
+  test(name, () => assert.equal(redact(input), expected));
+}

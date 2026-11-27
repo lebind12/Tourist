@@ -11,6 +11,7 @@ const maxOutputBytes = 1024 * 1024;
 const maxTimerMs = 2 ** 31 - 1;
 const overallTimeout = '전체 시간 초과';
 const defaultViewport = { width: 1280, height: 720 };
+const autoOption = '--auto';
 
 function remainingMs(deadline) {
   return Math.min(maxTimerMs, Math.max(0, Math.ceil(deadline - performance.now())));
@@ -69,15 +70,17 @@ function isText(value) {
   return typeof value === 'string' && value.trim() !== '';
 }
 
-const invalidTargetName = '캡처 대상 이름은 하나의 일반 경로 요소여야 합니다.';
-
-function isTargetName(name) {
-  return isText(name) && name !== '.' && name !== '..' && !/[/\\\x00]/.test(name);
+function targetNameError(name) {
+  if (name === autoOption) return '캡처 대상 이름 --auto는 CLI 예약어입니다.';
+  if (!isText(name) || name === '.' || name === '..' || /[/\\\x00]/.test(name)) {
+    return '캡처 대상 이름은 하나의 일반 경로 요소여야 합니다.';
+  }
 }
 
 function targetError(target, seen) {
   const { name, type, timeout, auto, viewport, waitFor } = target;
-  if (!isTargetName(name)) return invalidTargetName;
+  const nameError = targetNameError(name);
+  if (nameError) return nameError;
   if (seen.has(name)) return '이름 중복';
   seen.add(name);
   if (timeout !== undefined && (!Number.isFinite(timeout) || timeout <= 0 || timeout * 1000 > maxTimerMs)) {
@@ -290,7 +293,8 @@ async function recordTarget(root, outDir, entry, openBrowser, deadline) {
 export async function runCapture({ root, targetsPath, outDir, autoOnly, names, deadlineMs }) {
   const requested = new Set(names);
   for (const name of requested) {
-    if (!isTargetName(name)) throw new Error(invalidTargetName);
+    const nameError = targetNameError(name);
+    if (nameError) throw new Error(nameError);
   }
   const deadline = performance.now() + (deadlineMs ?? Infinity);
   const capturedAt = new Date().toISOString();
@@ -356,8 +360,8 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
         root,
         targetsPath: join(root, 'scripts/capture/targets.yaml'),
         outDir: resolve(outDir),
-        autoOnly: args.includes('--auto'),
-        names: args.filter((arg) => arg !== '--auto'),
+        autoOnly: args.includes(autoOption),
+        names: args.filter((arg) => arg !== autoOption),
       });
       if (meta.configError || meta.targets.some(({ status }) => status === 'failed')) process.exitCode = 1;
     } catch (error) {

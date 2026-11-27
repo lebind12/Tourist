@@ -81,3 +81,14 @@ test('--until 이후 프롬프트는 제외한다', (t) => {
   assert.match(contents, /B001 · 06:57[\s\S]*이전 질문[\s\S]*이전 응답/);
   assert.doesNotMatch(contents, /B002|경계|이후/);
 });
+
+test('백필 CLI는 가림 규칙이 겹쳐도 양쪽 발화의 키와 산문을 보존한다', (t) => {
+  const contents = backfill(t, [
+    message('user', 'token="Bearer dummy"\npassword="review sample"\nnext line'),
+    message('assistant', text('token=a;api-key : "demo value"\nreply continues')),
+  ]);
+
+  assert.match(contents, /token="\[REDACTED\]"\npassword="\[REDACTED\]"\nnext line\n/);
+  assert.match(contents, /token=\[REDACTED\];api-key : "\[REDACTED\]"\nreply continues\n/);
+  assert.doesNotMatch(contents, /dummy|review sample|demo value/);
+});
