@@ -49,29 +49,42 @@ function closingQuote(text, start, delimiter) {
   return text.length;
 }
 
+function templateEnds(program) {
+  const ends = new Map();
+  const pending = [program];
+  while (pending.length) {
+    const node = pending.pop();
+    if (node.type === 'TemplateLiteral') ends.set(node.start, node.end);
+    for (const field of Object.values(node)) {
+      if (Array.isArray(field)) {
+        for (const child of field) {
+          if (child?.type) pending.push(child);
+        }
+      } else if (field?.type) {
+        pending.push(field);
+      }
+    }
+  }
+  return ends;
+}
+
 function javascriptSyntax(text) {
-  const emptyTemplates = new Set();
   const comments = new Map();
   try {
-    const { parse, tokTypes } = require('acorn');
-    parse(text, {
+    const { parse } = require('acorn');
+    const program = parse(text, {
       ecmaVersion: 'latest',
       sourceType: 'module',
       allowReturnOutsideFunction: true,
-      onToken({ type, start, end }) {
-        if (type === tokTypes.template && start === end && text[start - 1] === '\x60') {
-          emptyTemplates.add(start - 1);
-        }
-      },
       onComment(block, _value, start, end) {
         comments.set(start, { end, bodyEnd: block ? end - 2 : end });
       },
     });
+    return { templates: templateEnds(program), comments };
   } catch {
     // Incomplete or unsupported code uses the same conservative rules as unlabeled text.
     return;
   }
-  return { emptyTemplates, comments };
 }
 
 function fencedCodeAt(text, start, delimiter) {
@@ -116,10 +129,13 @@ function bareEnd(text, start, isBearer, syntax) {
 
 function valueAt(text, start, isBearer, syntax) {
   if (start === text.length) return;
+  const templateEnd = syntax?.templates.get(start);
+  if (templateEnd !== undefined) {
+    return { end: templateEnd, replacement: '\x60' + masked + '\x60' };
+  }
   if (quote.test(text[start])) {
     const delimiter = text[start] === '\x60' ? text.slice(start, backtickEnd(text, start)) : text[start];
     const emptyTemplate = !isBearer && delimiter === '``' && matchesAt(emptyTemplateTail, text, start + 2);
-    if (!isBearer && syntax?.emptyTemplates.has(start)) return emptyTemplateValue(start);
     const close = closingQuote(text, start, delimiter);
     // Without a parsed empty template, a matching span can contain a secret.
     if (emptyTemplate && close === text.length) return emptyTemplateValue(start);

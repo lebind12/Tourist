@@ -231,3 +231,34 @@ test('양쪽 화자의 두 JS 펜스에서 주석 비밀값을 가리고 빈 대
   ]));
   assert.doesNotMatch(contents, /SYNTHETIC|VALUE/);
 });
+
+test('두 JS 펜스와 양쪽 화자에서 보간 템플릿 전체를 가리고 후속 코드를 보존한다', (t) => {
+  const input = [
+    'const token = `${tenant}-SYNTHETIC_SUFFIX`;',
+    'const password = `${SYNTHETIC_FIRST}${SYNTHETIC_SECOND}`;',
+    'const secret = `prefix-${`SYNTHETIC_INNER-${tenant}`}-SYNTHETIC_TAIL`;',
+    'settings.token = ``;',
+    'audit();',
+    'settings.password = ``;',
+    'done();',
+  ].join('\n');
+  const expected = [
+    'const token = `[REDACTED]`;',
+    'const password = `[REDACTED]`;',
+    'const secret = `[REDACTED]`;',
+    'settings.token = `[REDACTED]`;',
+    'audit();',
+    'settings.password = `[REDACTED]`;',
+    'done();',
+  ].join('\n');
+  const wrap = (fence, code) => ['before fence', fence + 'js', code, fence, 'after fence'].join('\n');
+  const fences = ['```', '~~~'];
+  const contents = backfill(t, fences.flatMap((fence) => [
+    message('user', wrap(fence, input)), message('assistant', text(wrap(fence, input))),
+  ]));
+  const blocks = [...contents.matchAll(/^(`{3,})(text|markdown)\n([\s\S]*?)\n\1$/gm)];
+  assert.deepEqual(blocks.map(([, , type, body]) => [type, body]), fences.flatMap((fence) => [
+    ['text', wrap(fence, expected)], ['markdown', wrap(fence, expected)],
+  ]));
+  assert.doesNotMatch(contents, /SYNTHETIC|\$\{/);
+});
