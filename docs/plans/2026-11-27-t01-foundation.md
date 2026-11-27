@@ -28,7 +28,7 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 - Java 패키지 루트: `dev.tourist`. 모듈 패키지: `dev.tourist.lodging`, `dev.tourist.transport`, `dev.tourist.member`, `dev.tourist.queue`, `dev.tourist.shared`, 앱 `dev.tourist.booking`.
 - 모듈의 공개 인터페이스는 `dev.tourist.<모듈>.api` 패키지에만 둔다. 다른 모듈의 `api` 밖 패키지 참조는 금지.
 - DB 스키마: `member`, `lodging`, `transport`, `support`. 실행 계정: `member_app`, `lodging_app`, `transport_app`, `support_app`(자기 스키마에만 USAGE·DML). 마이그레이션 계정: `tourist_migrator`.
-- 로컬 이미지: `pgvector/pgvector:pg17`, `redis:8`(AOF `appendfsync everysec`), `apache/kafka:4.1`(KRaft 단일 노드). 포트: 5432, 6379, 9092.
+- 로컬 이미지: `pgvector/pgvector:pg17`, `redis:8`(AOF `appendfsync everysec`), `apache/kafka:4.1.2`(KRaft 단일 노드). 호스트 포트는 `deploy/local/.env`의 `TOURIST_PG_PORT`·`TOURIST_REDIS_PORT`·`TOURIST_KAFKA_PORT`(기본 5432/6379/9092)로 바꿀 수 있다. 로컬 앱이 이 서비스에 접속할 때도 같은 변수 또는 같은 값을 받는 Spring 속성을 쓴다.
 - 프론트엔드 진입점: `index.html`(서비스), `holiday.html`(명절, `/holiday/*`), `admin.html`(관리, `/admin/*`).
 - `vercel.json` rewrites 순서: `/api/:path*` → `https://TOURIST_API_HOST/:path*`, `/holiday/:path*` → `/holiday.html`, `/admin/:path*` → `/admin.html`, `/:path*` → `/index.html`. Azure 주소는 T12에서 넣으므로 자리표시자 `TOURIST_API_HOST`를 그대로 둔다.
 - 비밀 값은 어떤 파일에도 넣지 않는다. 로컬 비밀번호는 `deploy/local/.env`(gitignore)에 두고 `deploy/local/.env.example`만 커밋한다.
@@ -214,7 +214,7 @@ git commit -m "test(t01): 모듈 경계 ArchUnit 검사"
 - Test: `deploy/local/check.sh`
 
 **Interfaces:**
-- Produces: 서비스 이름 `postgres`(DB `tourist`), `redis`, `kafka`. 접속 정보 `localhost:5432/tourist`, `localhost:6379`, `localhost:9092`.
+- Produces: 서비스 이름 `postgres`(DB `tourist`), `redis`, `kafka`. 호스트에서 각각 `localhost:<TOURIST_PG_PORT>/tourist`, `localhost:<TOURIST_REDIS_PORT>`, `localhost:<TOURIST_KAFKA_PORT>`로 접속한다(기본 5432/6379/9092). Kafka는 내부 리스너 `kafka:9092`와 외부 리스너를 따로 두며 외부 리스너의 advertised 주소에 호스트 포트를 사용한다. `check.sh`는 컨테이너 안에서 고정된 내부 포트로 확인한다.
 - Produces: `01-roles.sql`이 Global Constraints의 스키마 4개와 계정 5개를 만든다. 비밀번호는 `.env`의 값을 쓴다(psql 변수 또는 init 스크립트에서 환경 변수 치환). `tourist_migrator`는 네 스키마의 소유자다. 각 `*_app` 계정은 자기 스키마에 `USAGE`와, `ALTER DEFAULT PRIVILEGES FOR ROLE tourist_migrator IN SCHEMA <스키마> GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES`, 시퀀스 `USAGE, SELECT`만 받는다. `PUBLIC`의 `public` 스키마 생성 권한은 회수한다. `CREATE EXTENSION IF NOT EXISTS vector` 포함.
 
 - [ ] **Step 1: 실패하는 확인 스크립트 작성** — `check.sh`가 순서대로 확인하고 하나라도 실패하면 종료 코드 1:
@@ -277,7 +277,7 @@ Expected: FAIL
 Run: `cd backend && ./gradlew test`
 Expected: BUILD SUCCESSFUL (Task 2·3·5 테스트 모두 PASS)
 
-- [ ] **Step 5: 로컬 확인** — Task 4 Compose를 띄운 상태에서 `./gradlew :booking-app:bootRun`을 실행한다. `curl -s -w '\n%{http_code}\n' localhost:8080/actuator/health`로 HTTP 200과 본문 `status` 필드 `UP`을 확인한다. T12 쿠버네티스용 liveness·readiness 프로브를 켜 둔다.
+- [ ] **Step 5: 로컬 확인** — Task 4 Compose를 띄운 상태에서 `./gradlew :booking-app:bootRun`을 실행한다. 로컬 PostgreSQL 접속 URL의 포트는 Compose의 `TOURIST_PG_PORT`(기본 5432)와 일치해야 한다. 이 변수를 예약 앱 실행 환경에 전달하거나 `tourist.migration.*`·`spring.datasource.*`의 대응 속성에 같은 포트를 지정한다. `curl -s -w '\n%{http_code}\n' localhost:8080/actuator/health`로 HTTP 200과 본문 `status` 필드 `UP`을 확인한다. T12 쿠버네티스용 liveness·readiness 프로브를 켜 둔다.
 
 - [ ] **Step 6: Commit**
 
@@ -337,7 +337,7 @@ git commit -m "feat(t01): 상담 서버와 트래픽 생성기 Python 뼈대"
 **Interfaces:**
 - Produces: 진입점 3개와 각 루트 컴포넌트가 화면 제목을 그린다: 서비스 "Tourist", 명절 "명절 예매", 관리 "Tourist 관리".
 - Produces: `frontend/src/common/api.ts`의 `apiUrl(path: string): string` → `"/api" + path` (path는 `/`로 시작해야 하며 아니면 `Error`). 이후 계획의 모든 API 호출은 이 함수를 거친다.
-- Produces: 개발 서버 `npm run dev`(포트 5173)에서 `/api`를 `http://localhost:8080`으로 프록시(`/api` 접두어 제거).
+- Produces: 개발 서버 `npm run dev`(포트 5173)에서 `/api`를 예약 앱 HTTP 주소 `http://localhost:8080`으로 프록시(`/api` 접두어 제거). 예약 앱 등 로컬 백엔드가 PostgreSQL·Redis·Kafka에 접속할 때는 Task 4의 호스트 포트 변수 또는 같은 값을 받는 Spring 속성을 사용한다.
 
 - [ ] **Step 1: 실패 테스트 작성**
   - `vercel-rewrites.test.ts`: `vercel.json`을 읽어 `rewrites`의 `source` 순서가 정확히 `["/api/:path*", "/holiday/:path*", "/admin/:path*", "/:path*"]`이고, 대상이 각각 `https://TOURIST_API_HOST/:path*`, `/holiday.html`, `/admin.html`, `/index.html`인지 단언

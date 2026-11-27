@@ -28,6 +28,8 @@ T01 기반 구축이 끝나면 저장소 루트에서 아래 순서로 실행한
 
 1. Compose로 PostgreSQL, Redis, Kafka를 시작한다. 처음 실행할 때 `.env.example`을 `.env`로 복사한다.
 
+   호스트 포트는 `deploy/local/.env`의 `TOURIST_PG_PORT`, `TOURIST_REDIS_PORT`, `TOURIST_KAFKA_PORT`로 바꿀 수 있다(기본 5432, 6379, 9092). 바꾼 값은 로컬 백엔드 실행 환경에도 전달한다.
+
    ```sh
    [ -f deploy/local/.env ] || cp deploy/local/.env.example deploy/local/.env
    docker compose -f deploy/local/compose.yaml --env-file deploy/local/.env up -d --wait
