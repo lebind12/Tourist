@@ -61,7 +61,7 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 |---|---|---|---|---|---|---|---|
 | 1 | 모노레포 구조와 개발 안내 | Codex | Claude Opus 5.5 | 검토 통과 | `cbfa29bc11f1695d9e3436bf5b37ad28a86787f3` | Orca dispatch `ctx_c7479d721cd9` (With fixes, 반영 커밋 `d2a062be66f498edbf50c8184ca61a2c4cb95bee`) | 2026-11-27-T001 |
 | 2 | Gradle 멀티 모듈 백엔드 | Codex | Claude Opus 5.5 | 검토 통과 | `f27fc0e20e0a47a5e04bc91a39fcea05bb7eed57` | Orca dispatch `ctx_13dff2c767d6` (With fixes, 반영 커밋 `e2c734f2454d5951e2008008d69e4c7a3f674358`) | 2026-11-27-T003 |
-| 3 | 모듈 경계 검사 | Codex | – | 검토 통과 | `d3e28e8e906cc594efd81428e95d296728697708` | Orca dispatch `ctx_025c164368ac` (With fixes, 반영 커밋 `457d4d87e0525ab94e19b3f117c9db749ec850d5`) | 2026-11-27-T006 |
+| 3 | 모듈 경계 검사 | Codex | Claude Opus 5.5 | 검토 통과 | `d3e28e8e906cc594efd81428e95d296728697708` | Orca dispatch `ctx_025c164368ac` (With fixes, 반영 커밋 `457d4d87e0525ab94e19b3f117c9db749ec850d5`) | 2026-11-27-T006 |
 | 4 | 로컬 의존 서비스(Compose) | Codex | – | 검토 중 | `467fc76580cf4e870e03f34f89b36e8ccc57a908`, `e60112a9ad2c76df75ae14c3f5c7a2ce40637840` | – | 2026-11-27-T012, 2026-11-27-T013 |
 | 5 | 스키마별 마이그레이션과 DB 계정 | – | – | 대기 | – | – | – |
 | 6 | Python 프로젝트 뼈대 | – | – | 대기 | – | – | – |

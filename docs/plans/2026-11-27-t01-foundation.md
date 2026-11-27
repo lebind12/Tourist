@@ -28,7 +28,7 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 - Java 패키지 루트: `dev.tourist`. 모듈 패키지: `dev.tourist.lodging`, `dev.tourist.transport`, `dev.tourist.member`, `dev.tourist.queue`, `dev.tourist.shared`, 앱 `dev.tourist.booking`.
 - 모듈의 공개 인터페이스는 `dev.tourist.<모듈>.api` 패키지에만 둔다. 다른 모듈의 `api` 밖 패키지 참조는 금지.
 - DB 스키마: `member`, `lodging`, `transport`, `support`. 실행 계정: `member_app`, `lodging_app`, `transport_app`, `support_app`(자기 스키마에만 USAGE·DML). 마이그레이션 계정: `tourist_migrator`.
-- 로컬 이미지: `pgvector/pgvector:pg17`, `redis:8`(AOF `appendfsync everysec`), `apache/kafka:4.1.2`(KRaft 단일 노드). 호스트 포트는 `deploy/local/.env`의 `TOURIST_PG_PORT`·`TOURIST_REDIS_PORT`·`TOURIST_KAFKA_PORT`(기본 5432/6379/9092)로 바꿀 수 있다. 로컬 앱이 이 서비스에 접속할 때도 같은 변수 또는 같은 값을 받는 Spring 속성을 쓴다.
+- 로컬 이미지: `pgvector/pgvector:0.8.7-pg17`, `redis:8.12.0`(AOF `appendfsync everysec`), `apache/kafka:4.1.2`(KRaft 단일 노드). 호스트 포트는 `deploy/local/.env`의 `TOURIST_PG_PORT`·`TOURIST_REDIS_PORT`·`TOURIST_KAFKA_PORT`(기본 5432/6379/9092)로 바꿀 수 있다. 로컬 앱이 이 서비스에 접속할 때도 같은 변수 또는 같은 값을 받는 Spring 속성을 쓴다.
 - 프론트엔드 진입점: `index.html`(서비스), `holiday.html`(명절, `/holiday/*`), `admin.html`(관리, `/admin/*`).
 - `vercel.json` rewrites 순서: `/api/:path*` → `https://TOURIST_API_HOST/:path*`, `/holiday/:path*` → `/holiday.html`, `/admin/:path*` → `/admin.html`, `/:path*` → `/index.html`. Azure 주소는 T12에서 넣으므로 자리표시자 `TOURIST_API_HOST`를 그대로 둔다.
 - 비밀 값은 어떤 파일에도 넣지 않는다. 로컬 비밀번호는 `deploy/local/.env`(gitignore)에 두고 `deploy/local/.env.example`만 커밋한다.
@@ -218,7 +218,7 @@ git commit -m "test(t01): 모듈 경계 ArchUnit 검사"
 - Produces: `01-roles.sql`이 Global Constraints의 스키마 4개와 계정 5개를 만든다. 비밀번호는 `.env`의 값을 쓴다(psql 변수 또는 init 스크립트에서 환경 변수 치환). `tourist_migrator`는 네 스키마의 소유자다. 각 `*_app` 계정은 자기 스키마에 `USAGE`와, `ALTER DEFAULT PRIVILEGES FOR ROLE tourist_migrator IN SCHEMA <스키마> GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES`, 시퀀스 `USAGE, SELECT`만 받는다. `PUBLIC`의 `public` 스키마 생성 권한은 회수한다. `CREATE EXTENSION IF NOT EXISTS vector` 포함.
 
 - [ ] **Step 1: 실패하는 확인 스크립트 작성** — `check.sh`가 순서대로 확인하고 하나라도 실패하면 종료 코드 1:
-  1. `docker compose -f deploy/local/compose.yaml ps --format json`에서 세 서비스가 `healthy`
+  1. `docker compose -f deploy/local/compose.yaml ps --format '{{.Service}} {{.Health}}'`에서 세 서비스가 `healthy`
   2. `psql`로 `select count(*) from pg_namespace where nspname in ('member','lodging','transport','support')` = 4
   3. `select count(*) from pg_roles where rolname in ('tourist_migrator','member_app','lodging_app','transport_app','support_app')` = 5
   4. `select extname from pg_extension where extname='vector'` 한 줄

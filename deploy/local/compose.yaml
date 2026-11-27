@@ -2,7 +2,7 @@ name: tourist-local
 
 services:
   postgres:
-    image: pgvector/pgvector:pg17
+    image: pgvector/pgvector:0.8.7-pg17
     env_file: .env
     environment:
       POSTGRES_DB: tourist
@@ -18,7 +18,7 @@ services:
       retries: 15
 
   redis:
-    image: redis:8
+    image: redis:8.12.0
     command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec"]
     ports:
       - "127.0.0.1:${TOURIST_REDIS_PORT:-6379}:6379"

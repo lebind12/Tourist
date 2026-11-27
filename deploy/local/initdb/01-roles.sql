@@ -1,8 +1,33 @@
 \getenv migrator_password TOURIST_MIGRATOR_PASSWORD
+\if :{?migrator_password}
+\else
+    \echo 'TOURIST_MIGRATOR_PASSWORD is required'
+    \quit
+\endif
 \getenv member_password MEMBER_APP_PASSWORD
+\if :{?member_password}
+\else
+    \echo 'MEMBER_APP_PASSWORD is required'
+    \quit
+\endif
 \getenv lodging_password LODGING_APP_PASSWORD
+\if :{?lodging_password}
+\else
+    \echo 'LODGING_APP_PASSWORD is required'
+    \quit
+\endif
 \getenv transport_password TRANSPORT_APP_PASSWORD
+\if :{?transport_password}
+\else
+    \echo 'TRANSPORT_APP_PASSWORD is required'
+    \quit
+\endif
 \getenv support_password SUPPORT_APP_PASSWORD
+\if :{?support_password}
+\else
+    \echo 'SUPPORT_APP_PASSWORD is required'
+    \quit
+\endif
 
 BEGIN;
 

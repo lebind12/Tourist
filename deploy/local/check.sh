@@ -25,18 +25,10 @@ redis_appendonly() {
     "${compose[@]}" exec -T redis redis-cli --raw CONFIG GET appendonly | awk 'NR == 2'
 }
 
-services=$("${compose[@]}" ps --format json) || fail 'could not read Compose service status'
-if ! printf '%s\n' "$services" | node -e '
-    const raw = require("node:fs").readFileSync(0, "utf8").trim();
-    const services = raw.startsWith("[")
-        ? JSON.parse(raw)
-        : raw.split("\n").filter(Boolean).map(line => JSON.parse(line));
-    const healthy = services.filter(service => service.Health === "healthy");
-    process.exitCode = ["postgres", "redis", "kafka"]
-        .every(name => healthy.some(service => service.Service === name)) ? 0 : 1;
-'; then
-    fail 'postgres, redis, and kafka must all be healthy'
-fi
+services=$("${compose[@]}" ps --format '{{.Service}} {{.Health}}') || fail 'could not read Compose service status'
+for service in postgres redis kafka; do
+    printf '%s\n' "$services" | grep -Fx -- "$service healthy" >/dev/null || fail "$service must be healthy"
+done
 printf '%s\n' 'postgres, redis, kafka: healthy'
 
 expect 'PostgreSQL schemas' 4 psql_query \

@@ -35,6 +35,8 @@ T01 기반 구축이 끝나면 저장소 루트에서 아래 순서로 실행한
    docker compose -f deploy/local/compose.yaml --env-file deploy/local/.env up -d --wait
    ```
 
+   PostgreSQL 초기화 스크립트는 볼륨이 비어 있을 때 한 번만 실행된다. 비밀번호나 계정 SQL을 바꾼 뒤 `docker compose -f deploy/local/compose.yaml down -v`로 로컬 DB 볼륨을 삭제하고 다시 띄운다.
+
 2. 예약 백엔드를 시작한다. 상태 확인 주소는 `http://localhost:8080/actuator/health`다.
 
    ```sh
