@@ -136,10 +136,10 @@ git commit -m "chore(t01): 모노레포 폴더 구조와 개발 안내"
 
 **Interfaces:**
 - Produces: Gradle 프로젝트 경로 `:shared`, `:lodging`, `:transport`, `:member`, `:booking-app`, `:queue-app`. 의존 규칙: `lodging`·`transport`·`member` → `shared`만. `booking-app` → `lodging`, `transport`, `member`, `shared`. `queue-app` → `shared`만.
-- Produces: 실행 명령 `./gradlew :booking-app:bootRun`(포트 8080), `./gradlew :queue-app:bootRun`(포트 8081). 상태 확인 `GET /actuator/health` → `{"status":"UP"}`.
+- Produces: 실행 명령 `./gradlew :booking-app:bootRun`(포트 8080), `./gradlew :queue-app:bootRun`(포트 8081). `GET /actuator/health`는 200을 반환하고 본문의 `status` 필드는 `UP`이다. T12 쿠버네티스 프로브용 `/actuator/health/liveness`와 `/actuator/health/readiness`를 켜 둔다.
 - `queue-app`은 Spring WebFlux, `booking-app`은 Spring MVC + `spring.threads.virtual.enabled=true`.
 
-- [ ] **Step 1: 실패 테스트 작성** — 두 앱 각각 `@SpringBootTest(webEnvironment = RANDOM_PORT)`로 `/actuator/health`를 호출해 상태 200과 본문의 `"status":"UP"`를 단언. 이 Task의 테스트에서는 DB 자동 설정을 끈다(`spring.autoconfigure.exclude`에 DataSource·Flyway 자동 설정, Task 5에서 되돌림).
+- [ ] **Step 1: 실패 테스트 작성** — 두 앱 각각 `@SpringBootTest(webEnvironment = RANDOM_PORT)`로 `/actuator/health`가 200과 본문 `status` 필드 `UP`을 반환하고 `/actuator/health/liveness`가 200을 반환하는지 단언한다. 예약 앱 테스트에서는 DB 자동 설정을 끈다(`spring.autoconfigure.exclude`에 DataSource·Flyway 자동 설정, Task 5에서 제거).
 
 - [ ] **Step 2: 실패 확인**
 
@@ -151,7 +151,7 @@ Expected: FAIL (앱 클래스 없음 또는 컴파일 오류)
 - [ ] **Step 4: 통과 확인**
 
 Run: `cd backend && ./gradlew test`
-Expected: BUILD SUCCESSFUL, 두 테스트 PASS
+Expected: BUILD SUCCESSFUL, 두 앱의 health·liveness 테스트 4개 PASS
 
 - [ ] **Step 5: Commit**
 
@@ -277,7 +277,7 @@ Expected: FAIL
 Run: `cd backend && ./gradlew test`
 Expected: BUILD SUCCESSFUL (Task 2·3·5 테스트 모두 PASS)
 
-- [ ] **Step 5: 로컬 확인** — Task 4 Compose를 띄운 상태에서 `./gradlew :booking-app:bootRun` 후 `curl -s localhost:8080/actuator/health` → `"status":"UP"`
+- [ ] **Step 5: 로컬 확인** — Task 4 Compose를 띄운 상태에서 `./gradlew :booking-app:bootRun`을 실행한다. `curl -s -w '\n%{http_code}\n' localhost:8080/actuator/health`로 HTTP 200과 본문 `status` 필드 `UP`을 확인한다. T12 쿠버네티스용 liveness·readiness 프로브를 켜 둔다.
 
 - [ ] **Step 6: Commit**
 

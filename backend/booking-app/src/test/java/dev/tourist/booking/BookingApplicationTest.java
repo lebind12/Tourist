@@ -8,6 +8,7 @@ import java.time.Duration;
 
 import org.junit.jupiter.api.Test;
 import org.skyscreamer.jsonassert.JSONAssert;
+import org.skyscreamer.jsonassert.JSONCompareMode;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 
@@ -27,15 +28,24 @@ class BookingApplicationTest {
 
     @Test
     void healthReturnsUp() throws Exception {
-        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/actuator/health"))
+        var response = get("/actuator/health");
+
+        assertEquals(200, response.statusCode());
+        JSONAssert.assertEquals("{\"status\":\"UP\"}", response.body(), JSONCompareMode.LENIENT);
+    }
+
+    @Test
+    void livenessReturnsOk() throws Exception {
+        assertEquals(200, get("/actuator/health/liveness").statusCode());
+    }
+
+    private HttpResponse<String> get(String path) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
                 .timeout(Duration.ofSeconds(5))
                 .build();
 
         try (var client = HttpClient.newHttpClient()) {
-            var response = client.send(request, HttpResponse.BodyHandlers.ofString());
-
-            assertEquals(200, response.statusCode());
-            JSONAssert.assertEquals("{\"status\":\"UP\"}", response.body(), true);
+            return client.send(request, HttpResponse.BodyHandlers.ofString());
         }
     }
 }

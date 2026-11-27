@@ -101,18 +101,10 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 #### Task 2 · 2026-11-27 · Codex
 
 - 한 일: Java 21과 Gradle 9.9.2 래퍼로 6개 모듈과 의존성을 구성했다. Spring Boot 4.0.10에서 예약 앱은 Spring MVC와 가상 스레드, 대기열 앱은 Spring WebFlux로 실행한다.
-- 계획과 달라진 점과 이유: Spring Framework 7의 `SpringExtension`이 JUnit Jupiter 6 이상을 요구해 Spring Boot가 관리하는 6.0.3을 썼다. Spring Boot 4의 기본 상태 검사 그룹은 응답에 `groups`를 추가하므로 두 앱에서 liveness·readiness 프로브를 꺼 계획에 적힌 응답 형태를 맞췄다. [Spring Framework 테스트 문서](https://docs.spring.io/spring/reference/7.0/testing/testcontext-framework/support-classes.html), [Spring Boot 설정 문서](https://docs.spring.io/spring-boot/4.0/appendix/application-properties/)
-- 테스트 결과: 구현 전 `cd backend && ./gradlew test`는 `:booking-app:compileTestJava`에서 `BookingApplication`을 찾지 못해 `BUILD FAILED`가 나왔다. `:queue-app:compileTestJava`도 `QueueApplication`이 없어 실패했다. 상태 응답을 정확히 비교한 테스트는 프로브를 끄기 전 두 앱 모두 `Unexpected: groups`로 실패했다. 최종 `cd backend && ./gradlew test`는 `BUILD SUCCESSFUL`, 테스트 2개 통과였다. 기록 하네스의 `npm test`도 153개 통과했다.
-- 실행 확인: `./gradlew :booking-app:bootRun`과 `./gradlew :queue-app:bootRun`으로 실행한 뒤 아래 응답을 확인하고 두 앱을 종료했다. 8081의 IPv4 루프백은 기존 컨테이너가 사용 중이어서 검증 프로세스에만 `SERVER_ADDRESS=::1`을 적용했다.
-
-  ```text
-  $ curl -s localhost:8080/actuator/health
-  {"status":"UP"}
-  $ curl -s localhost:8081/actuator/health
-  {"status":"UP"}
-  ```
-
-- 막힌 점·다음 Task에 넘길 것: Task 2 독립 검토가 남았다. Task 3에서 모듈 경계 검사를 추가한다.
+- 계획과 달라진 점과 이유: Spring Framework 7의 `SpringExtension`이 JUnit Jupiter 6 이상을 요구해 Spring Boot가 관리하는 6.0.3을 썼다. T12 쿠버네티스 배포를 위해 Spring Boot 4 기본 liveness·readiness 프로브를 사용한다. `/actuator/health`의 계약은 HTTP 200과 본문의 `status` 필드 `UP`으로 정리했다. [Spring Framework 테스트 문서](https://docs.spring.io/spring/reference/7.0/testing/testcontext-framework/support-classes.html), [Spring Boot 설정 문서](https://docs.spring.io/spring-boot/4.0/appendix/application-properties/)
+- 테스트 결과: 구현 전 `cd backend && ./gradlew test`는 `:booking-app:compileTestJava`에서 `BookingApplication`을 찾지 못해 `BUILD FAILED`가 나왔다. `:queue-app:compileTestJava`도 `QueueApplication`이 없어 실패했다. 검토 반영 후 `cd backend && ./gradlew test`는 `BUILD SUCCESSFUL`이었고 두 앱의 health·liveness 테스트 4개가 통과했다. 기록 하네스의 `npm test`도 153개 통과했다.
+- 실행 확인: `./gradlew :booking-app:bootRun`과 `./gradlew :queue-app:bootRun`으로 8080과 8081의 `/actuator/health`에서 상태 `UP`을 확인하고 두 앱을 종료했다. 8081의 IPv4 루프백은 기존 컨테이너가 사용 중이어서 검증 프로세스에만 `SERVER_ADDRESS=::1`을 적용했다.
+- 막힌 점·다음 Task에 넘길 것: Task 5에서 예약 앱에 JDBC·Flyway 의존성을 추가할 때 테스트의 제외 설정을 제거하고 실제로 DB 자동 설정이 동작하는지 확인한다.
 
 ### 계획 단위 마감
 

@@ -7,10 +7,6 @@ spring:
       enabled: true
 
 management:
-  endpoint:
-    health:
-      probes:
-        enabled: false
   endpoints:
     web:
       exposure:
