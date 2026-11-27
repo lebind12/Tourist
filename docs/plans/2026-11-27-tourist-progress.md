@@ -65,8 +65,8 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 | 4 | 로컬 의존 서비스(Compose) | Codex | Claude Opus 5.5 | 검토 통과 | `467fc76580cf4e870e03f34f89b36e8ccc57a908`, `e60112a9ad2c76df75ae14c3f5c7a2ce40637840` | Orca dispatch `ctx_21f2d7030a06` (Yes, Minor 반영 커밋 `93d0ad5a686865c1cfc1d4de900ac017814e6636`) | 2026-11-27-T012, 2026-11-27-T013 |
 | 5 | 스키마별 마이그레이션과 DB 계정 | Codex | Claude Opus 5.5 | 검토 통과 | `a271fa889f76da329923e23383e112e0615c0d3e` | Orca dispatch `ctx_6eedd9d2be52` (With fixes, 반영 커밋 `033764f8ed5f0e69072ec9cc7669470cd536cc7b`) | 2026-11-27-T015 |
 | 6 | Python 프로젝트 뼈대 | Codex | Claude Opus 5.5 | 검토 통과 | `df5227e4134e6530d25f08cb119cdfca3843cd7b` | Orca dispatch `ctx_ef9c78a25761` (Yes, Minor 반영 커밋 `dede3372400bbcd62dac5c181dd0699eb03b6db7`) | 2026-11-27-T017 |
-| 7 | 프론트엔드 뼈대 | Codex | – | 검토 중 | `d9590f05a1fcbc86ab4019976059eecfbd9fa75e` | – | 2026-11-27-T019 |
-| 8 | 계약·목업 기반 | – | – | 대기 | – | – | – |
+| 7 | 프론트엔드 뼈대 | Codex | Claude Opus 5.5 | 검토 통과 | `d9590f05a1fcbc86ab4019976059eecfbd9fa75e` | Orca dispatch `ctx_86267a5f8422` (Yes, Minor 반영 커밋 `2ae64aeb69e27f00df42f172a0d5e45d69a3f37e`) | 2026-11-27-T019 |
+| 8 | 계약·목업 기반 | Codex | – | 검토 중 | `4b47ab1b5bd984e75da43c797c9dcd1ccc49f9aa` | – | 2026-11-27-T021 |
 | 9 | CI | – | – | 대기 | – | – | – |
 
 ### 구현 메모
@@ -157,8 +157,16 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 
   임시 HTTP 서버를 `VITE_API_PROXY_TARGET`으로 지정하고 `/api/ping?x=1` 요청이 `/ping?x=1`로 도착하는 것도 확인했다. 개발 서버와 확인용 탭을 닫았다.
 
-- 검토 반영: 개발 라우팅은 `Accept: text/html`이 있는 확장자 없는 경로에 적용한다. 파일 요청과 HTML을 요청하지 않는 호출을 브라우저 진입점으로 보내지 않는 것을 테스트한다. Vercel rewrites는 파일 시스템을 먼저 확인하고 실제 파일이 없을 때 적용된다.
+- 검토 반영: 개발 라우팅은 `Accept: text/html`이 있는 확장자 없는 경로에 적용한다. 파일 요청과 HTML을 요청하지 않는 호출을 브라우저 진입점으로 보내지 않는 것을 테스트한다. Vercel rewrites는 파일 시스템을 먼저 확인하고 실제 파일이 없을 때 적용된다. `npm test` 7개, `npm run typecheck`, `npm run build`, crowd pytest 5개가 통과했다.
 - 막힌 점·다음 Task에 넘길 것: T12에서 Vercel 미리보기로 `/assets/*`, `/holiday`, `/holiday/x/y`, `/api/x`를 확인한다.
+
+#### Task 8 · 2026-11-27 · Codex
+
+- 한 일: OpenAPI `GET /system/ping` 계약, 응답 예시 검사, 생성 타입, API 클라이언트와 MSW 브라우저 워커를 구현했다. 예약 앱 컨트롤러를 추가했고 프론트 목업과 백엔드 응답을 같은 계약에 대조했다.
+- 계획과 달라진 점과 이유: 생성 명령은 계약 파일이 하나일 때 바로 타입을 만들고 여러 개일 때 Redocly로 먼저 합친다. 계약 시험의 `tourist.contracts.dir`은 Gradle의 `backend/` 기준 `../contracts`를 지정한다. 운영 빌드에는 목업 JS와 `mockServiceWorker.js` 파일이 포함되지 않으며, 목업 플래그가 켜진 상태도 테스트한다.
+- 테스트 결과: 구현 전 Vitest는 목업 핸들러 모듈을 찾지 못했고 Gradle은 `SystemPingController` 부재로 컴파일에 실패했다. 구현 후 Redocly 오류 0, 생성 타입 diff 없음, 프론트 테스트 11개와 타입 검사·빌드 통과, 백엔드 테스트 16개 통과를 확인했다. 예시를 지운 임시 계약은 Redocly의 `response-example-required`에 걸렸다.
+- 실행 확인: Orca 브라우저에서 목업 모드는 백엔드 없이 `/api/system/ping`에 서비스 워커 응답 HTTP 200, 연결 모드는 Vite를 거쳐 예약 앱 응답 HTTP 200을 받았다. 두 모드 모두 `booking: ok`를 표시했다. [캡처 비교](../changes/2026-11-27-T021-system-ping.md)
+- 막힌 점·다음 Task에 넘길 것: Task 8 독립 검토가 남았다. 검증용 앱과 Tourist Compose를 종료했다.
 
 ### 계획 단위 마감
 

@@ -1,0 +1,26 @@
+{
+  "capturedAt": "2026-11-27T12:49:44.079Z",
+  "commit": "2ae64aeb69e27f00df42f172a0d5e45d69a3f37e",
+  "dirty": true,
+  "targets": [
+    {
+      "name": "system-ping",
+      "type": "page",
+      "definition": {
+        "name": "system-ping",
+        "type": "page",
+        "auto": false,
+        "url": "http://localhost:5173/",
+        "waitFor": "main [role=\"status\"]:text-is(\"booking: ok\")",
+        "viewport": {
+          "width": 1280,
+          "height": 720
+        },
+        "timeout": 12
+      },
+      "file": "system-ping.png",
+      "status": "ok",
+      "httpStatus": 200
+    }
+  ]
+}
