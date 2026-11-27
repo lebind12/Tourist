@@ -53,7 +53,6 @@ ADR처럼 중요한 결정은 문서로 남길 때와 사용자에게 선택을 
 |---|---|---|
 | Claude Code | 자동 · `.claude/settings.json` | 프로젝트 열 때 작업 폴더 신뢰를 승인한다. 일지가 누락되면 `Stop`이 한 번 더 응답을 이어 간다. |
 | Codex | 자동 · `.codex/hooks.json` | 작업 폴더를 신뢰한 뒤 `/hooks`에서 Tourist 훅을 검토하고 승인한다. 일지가 누락되면 `Stop`이 한 번 더 응답을 이어 간다. |
-| Antigravity | `.agents/hooks.json` | 저장소 루트에서 직접 `agy`를 실행하면 `Stop`이 일지 누락을 한 번 알린다. Orca 구조화 채팅의 관리형 ACP에는 아래 제한이 있다. |
 | DeepSeek (dsh) | 규칙 기반 | [DeepSeek 기록](#deepseek-기록)의 명령으로 대화와 편집을 기록한다. |
 
 ### 대화 번호 조회
@@ -62,18 +61,12 @@ ADR처럼 중요한 결정은 문서로 남길 때와 사용자에게 선택을 
 
 현재 Codex의 Bash 훅 입력에서 백그라운드 실행 표시를 확인할 수 없어, Codex는 도구 실행 전후 스냅숏으로 셸 변경을 기록한다.
 
-### Antigravity 기록 검증
-
-완전한 시작·편집·종료 흐름은 저장소 루트에서 직접 `agy`를 실행해 확인한다. 시작 화면에서 작업 폴더 신뢰를 승인한 뒤 합성 프롬프트의 대화 번호, 시험 편집의 귀속, 일지 누락 시 `Stop` 안내와 일지 작성 후 종료를 순서대로 확인한다. 직접 CLI의 `Stop`이 실행 중인 백그라운드 작업을 알리면 단독 세션의 늦은 셸 변경을 추론할 수 있다. 응답 결과는 일지에 쓴다.
-
-Orca 구조화 채팅의 관리형 ACP 1.5.2에서 네 훅 명령을 실행할 수 있다. 시작 이벤트에는 프롬프트와 모델명이 없어 기록에 자리표시자가 들어간다. 사전 도구에는 호출 ID가 없고 사후 도구에는 도구 이름과 편집 경로가 없어 같은 방식으로 편집을 귀속할 수 없다. ACP의 `Stop`은 세션 종료 때 호출되며 이어가기를 지원하지 않는다. 진단과 검증 결과는 [구조화 Antigravity 훅 트러블슈팅](../troubleshooting/2026-11-27-antigravity-acp-hooks.md)에 있다.
-
 ### DeepSeek 기록
 
 dsh의 Claude Code 훅 브리지는 실행 프로필에 지정한 `configPath`를 로드한다. `.claude/settings.json`을 연결하면 DeepSeek 작업이 Claude 대화로 기록되며 수동 기록과 겹칠 수 있다.
 
-DeepSeek 작업은 저장소 루트에서 시작한다. Orca 밖에서는 모든 명령에 같은 `--session <세션 ID>`를 붙인다.
+DeepSeek 작업은 저장소 루트에서 시작한다. `ORCA_AGENT_SESSION_ID`가 없는 Orca 터미널 워커에서는 `start`, `current`, `touch`, `end`에 모두 `--session "$DSH_SESSION_ID"`를 붙인다. Orca 밖에서도 같은 방식으로 세션 ID를 명시한다.
 
-1. `node scripts/records/record.mjs start --agent dsh --tracks-edits`를 실행한다. 프롬프트 원문을 보관할 수 있으면 `--prompt-file <경로>`를 붙인다.
+1. `node scripts/records/record.mjs start --agent dsh --tracks-edits`를 실행한다. 프롬프트 원문은 `--prompt-file <경로>`로 전달하거나 `--prompt-stdin`을 붙여 표준 입력으로 전달한다. 시작 명령이 출력한 번호는 대화가 열린 동안 `current`로 다시 확인할 수 있다.
 2. 편집한 경로를 `node scripts/records/record.mjs touch <경로...>`로 기록한다. 셸에서 바꾼 파일도 포함한다.
-3. 출력된 대화 번호로 일지 항목을 쓴 뒤 `node scripts/records/record.mjs end`로 닫는다. 종료 명령이 누락 이유를 출력하면 일지 항목을 쓴 뒤 다시 실행한다.
+3. 일지가 필요한 대화에서는 해당 번호로 항목을 쓴다. 응답 원문은 `node scripts/records/record.mjs end --response-file <경로>`로 전달한다. 종료 명령이 일지 누락을 알리면 해당 항목을 쓴 뒤 같은 종료 명령을 다시 실행한다.
