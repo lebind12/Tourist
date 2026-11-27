@@ -39,6 +39,11 @@ class BookingApplicationTest {
         assertEquals(200, get("/actuator/health/liveness").statusCode());
     }
 
+    @Test
+    void readinessReturnsOk() throws Exception {
+        assertEquals(200, get("/actuator/health/readiness").statusCode());
+    }
+
     private HttpResponse<String> get(String path) throws Exception {
         var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
                 .timeout(Duration.ofSeconds(5))

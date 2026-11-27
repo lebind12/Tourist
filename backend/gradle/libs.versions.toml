@@ -1,7 +1,9 @@
 [versions]
 spring-boot = "4.0.10"
+archunit = "1.5.1"
 
 [libraries]
+archunit-junit = { module = "com.tngtech.archunit:archunit-junit6", version.ref = "archunit" }
 spring-boot-bom = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "spring-boot" }
 spring-boot-actuator = { module = "org.springframework.boot:spring-boot-starter-actuator" }
 spring-boot-webmvc = { module = "org.springframework.boot:spring-boot-starter-webmvc" }

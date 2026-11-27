@@ -18,11 +18,11 @@ class ModuleBoundaryTest {
 
     @ArchTest
     static final ArchRule lodging_uses_only_api_of_others =
-            onlyUsesOtherModulesApi("lodging", "transport", "member").allowEmptyShould(true);
+            onlyUsesOtherModulesApi("lodging", "transport", "member");
 
     @ArchTest
     static final ArchRule transport_uses_only_api_of_others =
-            onlyUsesOtherModulesApi("transport", "lodging", "member").allowEmptyShould(true);
+            onlyUsesOtherModulesApi("transport", "lodging", "member");
 
     @ArchTest
     static final ArchRule member_uses_only_api_of_others =

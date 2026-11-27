@@ -60,7 +60,7 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 | Task | 내용 | 구현 워커 | 검토 워커 | 상태 | 커밋 | 검토 보고서 | 대화 번호 |
 |---|---|---|---|---|---|---|---|
 | 1 | 모노레포 구조와 개발 안내 | Codex | Claude Opus 5.5 | 검토 통과 | `cbfa29bc11f1695d9e3436bf5b37ad28a86787f3` | Orca dispatch `ctx_c7479d721cd9` (With fixes, 반영 커밋 `d2a062be66f498edbf50c8184ca61a2c4cb95bee`) | 2026-11-27-T001 |
-| 2 | Gradle 멀티 모듈 백엔드 | Codex | – | 검토 통과 | `f27fc0e20e0a47a5e04bc91a39fcea05bb7eed57` | Orca dispatch `ctx_13dff2c767d6` (With fixes, 반영 커밋 `e2c734f2454d5951e2008008d69e4c7a3f674358`) | 2026-11-27-T003 |
+| 2 | Gradle 멀티 모듈 백엔드 | Codex | Claude Opus 5.5 | 검토 통과 | `f27fc0e20e0a47a5e04bc91a39fcea05bb7eed57` | Orca dispatch `ctx_13dff2c767d6` (With fixes, 반영 커밋 `e2c734f2454d5951e2008008d69e4c7a3f674358`) | 2026-11-27-T003 |
 | 3 | 모듈 경계 검사 | Codex | – | 검토 중 | `d3e28e8e906cc594efd81428e95d296728697708` | – | 2026-11-27-T006 |
 | 4 | 로컬 의존 서비스(Compose) | – | – | 대기 | – | – | – |
 | 5 | 스키마별 마이그레이션과 DB 계정 | – | – | 대기 | – | – | – |
@@ -109,9 +109,9 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 #### Task 3 · 2026-11-27 · Codex
 
 - 한 일: 예약 앱의 테스트 클래스패스에서 ArchUnit 1.5.1과 JUnit 6으로 숙소·교통·회원의 상호 참조를 검사한다. 본 규칙 검사에서 테스트 클래스를 제외하고, `fixtureViolationIsDetected`는 `member.internal.MemberInternalMarker`를 참조하는 `BoundaryViolationFixture`를 가져와 같은 숙소 규칙이 위반을 보고하는지 확인한다.
-- 계획과 달라진 점과 이유: 숙소·교통 모듈에는 아직 프로덕션 클래스가 없으므로 두 규칙에만 빈 검사 대상을 허용했다. 클래스가 추가되면 같은 규칙이 그 클래스의 의존성을 검사한다.
+- 검토 반영: ArchUnit 버전은 버전 카탈로그로 옮겼다. 이후에도 Spring Boot BOM이 관리하지 않는 버전은 카탈로그에 둔다. 숙소·교통 모듈에 내부 마커 클래스를 두어 빈 검사 대상으로 통과하는 예외를 제거했고, 두 앱의 readiness HTTP 200 시험을 추가했다.
 - 테스트 결과: `cd backend && ./gradlew :booking-app:test --tests '*ModuleBoundaryTest*'`는 구현 전 ArchUnit 의존성과 `MemberInternalMarker`가 없어 `:booking-app:compileTestJava`에서 `BUILD FAILED`였다. 구현 후 `BUILD SUCCESSFUL`이었고 모듈 규칙 3개와 `fixtureViolationIsDetected`가 통과했다. `./gradlew test --rerun-tasks`로 백엔드 테스트 8개를 다시 실행해 모두 통과했다.
-- 막힌 점·다음 Task에 넘길 것: Task 3 독립 검토가 남았다.
+- 막힌 점·다음 Task에 넘길 것: T14 2단계 분리 전에 booking-app·shared 방향 경계 규칙 추가 여부를 결정한다.
 
 ### 계획 단위 마감
 
