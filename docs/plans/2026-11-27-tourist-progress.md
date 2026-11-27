@@ -63,8 +63,8 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 | 2 | Gradle 멀티 모듈 백엔드 | Codex | Claude Opus 5.5 | 검토 통과 | `f27fc0e20e0a47a5e04bc91a39fcea05bb7eed57` | Orca dispatch `ctx_13dff2c767d6` (With fixes, 반영 커밋 `e2c734f2454d5951e2008008d69e4c7a3f674358`) | 2026-11-27-T003 |
 | 3 | 모듈 경계 검사 | Codex | Claude Opus 5.5 | 검토 통과 | `d3e28e8e906cc594efd81428e95d296728697708` | Orca dispatch `ctx_025c164368ac` (With fixes, 반영 커밋 `457d4d87e0525ab94e19b3f117c9db749ec850d5`) | 2026-11-27-T006 |
 | 4 | 로컬 의존 서비스(Compose) | Codex | Claude Opus 5.5 | 검토 통과 | `467fc76580cf4e870e03f34f89b36e8ccc57a908`, `e60112a9ad2c76df75ae14c3f5c7a2ce40637840` | Orca dispatch `ctx_21f2d7030a06` (Yes, Minor 반영 커밋 `93d0ad5a686865c1cfc1d4de900ac017814e6636`) | 2026-11-27-T012, 2026-11-27-T013 |
-| 5 | 스키마별 마이그레이션과 DB 계정 | Codex | – | 검토 중 | `a271fa889f76da329923e23383e112e0615c0d3e` | – | 2026-11-27-T015 |
-| 6 | Python 프로젝트 뼈대 | – | – | 대기 | – | – | – |
+| 5 | 스키마별 마이그레이션과 DB 계정 | Codex | Claude Opus 5.5 | 검토 통과 | `a271fa889f76da329923e23383e112e0615c0d3e` | Orca dispatch `ctx_6eedd9d2be52` (With fixes, 반영 커밋 `033764f8ed5f0e69072ec9cc7669470cd536cc7b`) | 2026-11-27-T015 |
+| 6 | Python 프로젝트 뼈대 | Codex | – | 검토 중 | `df5227e4134e6530d25f08cb119cdfca3843cd7b` | – | 2026-11-27-T017 |
 | 7 | 프론트엔드 뼈대 | – | – | 대기 | – | – | – |
 | 8 | 계약·목업 기반 | – | – | 대기 | – | – | – |
 | 9 | CI | – | – | 대기 | – | – | – |
@@ -127,10 +127,19 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 - 계획과 달라진 점과 이유: Testcontainers도 Task 4 검토에서 고정한 `pgvector/pgvector:0.8.7-pg17`을 사용했다. 예약 앱의 health 테스트와 격리 테스트가 같은 PostgreSQL 테스트 구성을 쓰도록 했다.
 - 테스트 결과: 구현 전 `./gradlew :booking-app:test --tests '*SchemaIsolationTest*'`는 `lodging.ping`, 스키마별 Flyway 이력, `DataSource`가 없어 4개 중 3개가 실패했다. 구현 후 `./gradlew test`와 `./gradlew test --rerun-tasks`가 `BUILD SUCCESSFUL`이었다. `SchemaIsolationTest` 4개를 포함한 전체 14개가 통과했다. Flyway 실행자가 `tourist_migrator`이고, 숙소 계정의 회원 스키마 조회 시 SQLState `42501`, 자기 스키마 쓰기 성공, `booking_app`의 세 스키마 조회 성공과 support 접근 제한을 확인했다.
 - 실행 확인: Tourist 볼륨을 `down -v`로 삭제한 뒤 다시 띄웠다. 예약 앱 실행 환경에 `TOURIST_PG_PORT=15432`, `BOOKING_APP_PASSWORD`, `TOURIST_MIGRATOR_PASSWORD`를 전달했다. `curl -s localhost:8080/actuator/health`는 `{"groups":["liveness","readiness"],"status":"UP"}`를 반환했고 앱과 Tourist 컨테이너를 종료했다. ChannelX 컨테이너의 시작 시각은 작업 전후 동일했다.
+- 검토 반영: 변수 누락을 PostgreSQL 초기화 실패로 처리한다. 별도 프로젝트와 호스트 포트 25432에서 `MEMBER_APP_PASSWORD`를 빼자 Postgres 컨테이너가 `exited 3`이 됐다. 확인용 컨테이너와 볼륨을 삭제했다. README의 Compose → `.env` 로드 → `bootRun` 순서로 `status: UP`을 확인했고, Flyway 스타터를 JDBC 스타터와 Flyway core·PostgreSQL 모듈로 교체한 뒤 Gradle 테스트 14개가 통과했다.
 - 막힌 점·다음 Task에 넘길 것: 첫 JPA·리포지토리가 들어오는 계획에서 `schemaMigrations` 빈에 대한 초기화 순서를 `@DependsOn` 또는 `EntityManagerFactoryDependsOnPostProcessor`로 고정한다. T12 전에 아래 항목을 정한다.
   - Supabase 계정·권한 구성에 `01-roles.sql`을 재사용할지, 별도 bootstrap SQL을 둘지 결정한다.
   - 마이그레이션 접속은 직결 또는 세션 풀러를 사용한다. 트랜잭션 풀러(6543)는 사용 대상에서 제외한다.
   - 운영 마이그레이션을 Kubernetes Job 또는 init container로 분리할지 결정한다.
+
+#### Task 6 · 2026-11-27 · Codex
+
+- 한 일: Python 3.12 프로젝트 `tourist_support`와 `tourist_crowd`를 구성하고 `uv.lock`을 각각 생성했다. 상담 서버의 `/health`는 HTTP 200과 `{"status":"ok"}`를 반환한다. 트래픽 생성기는 환경 변수 세 개를 읽어 불변 `CrowdConfig`를 생성하며, 대기 인원이나 동시 행동 수가 0 이하이면 `ValueError`를 발생시킨다.
+- 계획과 달라진 점과 이유: 구현은 계획을 따랐다. 작업 환경에는 uv가 없어 임시 디렉터리에 uv 0.13.10과 Python 3.12.16을 설치해 검증했다.
+- 테스트 결과: 구현 전 `uv run pytest -q`는 두 프로젝트에서 모듈 부재로 `ModuleNotFoundError`와 종료 코드 2였다. 구현 후 상담 서버 1개, 트래픽 생성기 3개 테스트가 통과했고 두 프로젝트에서 `uv run ruff check .`와 `uv lock --check`가 통과했다. FastAPI `TestClient`가 사용하는 `httpx`에 대해 Starlette 사용 중단 예정 경고가 1건 있었다.
+- 실행 확인: `cd support && uv run uvicorn tourist_support.app:app --port 8090`으로 띄운 뒤 `curl -fsS localhost:8090/health`가 `{"status":"ok"}`를 반환하는 것을 확인하고 종료했다.
+- 막힌 점·다음 Task에 넘길 것: Task 6 독립 검토가 남았다.
 
 ### 계획 단위 마감
 
