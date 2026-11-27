@@ -17,25 +17,15 @@ const claudeHooks = {
   Stop: stopHook,
 };
 
-async function startAgentTurn(root, sessionId, agent, model, prompt) {
-  await beginTurn({
-    root, sessionId, agent, tracksEdits: true,
-    model: typeof model === 'string' ? model : undefined,
-    prompt: typeof prompt === 'string' ? prompt : null,
-  }, { deduplicatePrompt: agent === 'antigravity' });
-}
-
-async function stopAgentTurn(turn, response, stopActive, decision, shellStillRunning = false) {
+async function stopAgentTurn(turn, response, stopActive) {
   const result = await finishTurn({
     ...turn, response: typeof response === 'string' ? response : null, stopActive: stopActive === true,
   }, {
-    shellStillRunning,
     onInterrupted({ block, reason }) {
-      if (block) writeSync(1, JSON.stringify({ decision, reason }) + '\n');
-      else if (decision === 'continue') writeSync(1, '{"decision":""}\n');
+      if (block) writeSync(1, JSON.stringify({ decision: 'block', reason }) + '\n');
     },
   });
-  if (result.block) return { decision, reason: result.reason };
+  if (result.block) return { decision: 'block', reason: result.reason };
 }
 
 function recordShellEdit(event, tool) {
@@ -70,46 +60,19 @@ function codexTool(event, root, input) {
 }
 
 const codexHooks = {
-  UserPromptSubmit: (root, input) =>
-    startAgentTurn(root, input.session_id, 'codex', input.model, input.prompt),
+  async UserPromptSubmit(root, input) {
+    await beginTurn({
+      root, sessionId: input.session_id, agent: 'codex', tracksEdits: true,
+      model: typeof input.model === 'string' ? input.model : undefined,
+      prompt: typeof input.prompt === 'string' ? input.prompt : null,
+    });
+  },
   PreToolUse: (root, input) => codexTool('PreToolUse', root, input),
   PostToolUse: (root, input) => codexTool('PostToolUse', root, input),
   Stop: (root, input) => stopAgentTurn(
-    { root, sessionId: input.session_id }, input.last_assistant_message, input.stop_hook_active, 'block',
+    { root, sessionId: input.session_id }, input.last_assistant_message, input.stop_hook_active,
   ),
 };
-
-const antigravityEvents = new Set(['PreInvocation', 'PreToolUse', 'PostToolUse', 'Stop']);
-const antigravityEditTools = new Set(['write_file', 'edit_file']);
-
-async function antigravityHook(root, event) {
-  const input = JSON.parse(readFileSync(0, 'utf8'));
-  const { conversationId: sessionId, toolCall } = input;
-  if (typeof sessionId !== 'string' || !sessionId) throw new Error('Missing conversationId');
-  const turn = { root, sessionId };
-
-  switch (event) {
-    case 'PreInvocation':
-      await startAgentTurn(root, sessionId, 'antigravity', input.modelName, input.lastUserInput);
-      break;
-    case 'PreToolUse':
-    case 'PostToolUse':
-      if (toolCall?.name === 'run_command') {
-        recordShellEdit(event, { ...turn, toolUseId: toolCall.id, mayRunInBackground: true });
-      }
-      if (event === 'PostToolUse') {
-        const path = toolCall?.args?.Path;
-        if (antigravityEditTools.has(toolCall?.name) && !input.error && typeof path === 'string' && path) {
-          touchFiles({ ...turn, paths: [resolve(input.cwd || root, path)] });
-        }
-      }
-      break;
-    case 'Stop': {
-      const stopActive = input.continuationActive === true || input.terminationReason !== 'NO_TOOL_CALL';
-      return stopAgentTurn(turn, null, stopActive, 'continue', input.fullyIdle === false);
-    }
-  }
-}
 
 const session = { type: 'string' };
 const optionsByCommand = {
@@ -130,9 +93,6 @@ export async function run(root, [command, ...args]) {
   if (command === 'hook') {
     const [agent, event] = args;
     if (args.length === 2) {
-      if (agent === 'antigravity' && antigravityEvents.has(event)) {
-        return antigravityHook(root, event);
-      }
       const hooks = agent === 'claude' ? claudeHooks : agent === 'codex' ? codexHooks : null;
       if (hooks && Object.hasOwn(hooks, event)) {
         return runHook(event, hooks[event], root);

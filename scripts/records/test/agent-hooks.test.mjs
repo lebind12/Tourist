@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, dirname, join } from 'node:path';
+import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
@@ -47,110 +47,67 @@ function fixture(agent, event, suffix = '') {
   return JSON.parse(readFileSync(url, 'utf8'));
 }
 
-function agentHooks(repo, agent, session, orcaId) {
+const codexSession = 'codex-fixture-session';
+const peerSession = 'codex-fixture-peer';
+
+function codexHooks(repo, sessionId = codexSession, orcaId) {
   return (event, suffix = '', overrides = {}) => {
-    const input = { ...fixture(agent, event, suffix), ...overrides };
-    assert.equal(input.session_id ?? input.conversationId, session);
-    return repo.run(['hook', agent, event], JSON.stringify(input), orcaId);
+    const input = { ...fixture('codex', event, suffix), session_id: sessionId, ...overrides };
+    return repo.run(['hook', 'codex', event], JSON.stringify(input), orcaId);
   };
 }
 
-const agents = {
-  codex: {
-    session: 'codex-fixture-session',
-    start: 'UserPromptSubmit',
-    shellSuffix: '-Bash',
-    done: '',
-    decision: 'block',
-    continuation: { stop_hook_active: true, last_assistant_message: 'devlog done' },
-    response: 'probe done',
-  },
-  antigravity: {
-    session: 'antigravity-fixture-session',
-    start: 'PreInvocation',
-    shellSuffix: '-run_command',
-    done: '{"decision":""}\n',
-    decision: 'continue',
-    continuation: { continuationActive: true, executionNum: 1 },
-  },
-};
-
-function edit(repo, hook, path, suffix) {
-  assert.equal(hook('PreToolUse', suffix), '');
+function editWithBash(repo, hook, path) {
+  assert.equal(hook('PreToolUse', '-Bash'), '');
   repo.write(path, 'edited by the tool');
-  hook('PostToolUse', suffix);
+  hook('PostToolUse', '-Bash');
 }
 
-for (const [agent, config] of Object.entries(agents)) {
-  const { session, start, shellSuffix, done, decision, continuation, response } = config;
-  test(`${agent}: 시작 → 편집 → 종료가 한 대화로 기록되고 제목에 에이전트가 들어간다`, (t) => {
-    const repo = setup(t);
-    const hook = agentHooks(repo, agent, session);
-    assert.equal(hook(start), agent === 'codex' ? '' : '{}\n');
-    const id = repo.run(['current', '--session', session]).trim();
-    assert.match(id, /^\d{4}-\d{2}-\d{2}-T001$/);
-    edit(repo, hook, 'shell-probe.txt', shellSuffix);
-    repo.devlog(id);
-    assert.equal(hook('Stop'), done);
-    assert.equal(repo.run(['current', '--session', session]), '\n');
-    const doc = repo.conversation(id);
-    assert.match(doc, new RegExp(`^## ${id} · \\d{2}:\\d{2} · ${agent}\\([^)]+\\)$`, 'm'));
-    assert.equal(doc.match(/^## /gm).length, 1);
-    assert.match(doc, /### 사용자\n[^]*shell-probe/);
-    if (response) assert.match(doc, new RegExp(`### 응답\\n[^]*${response}`));
-  });
-
-  test(`${agent}: 편집 후 일지가 없으면 막거나 이유를 남긴다`, (t) => {
-    const repo = setup(t);
-    const hook = agentHooks(repo, agent, session);
-    hook(start);
-    edit(repo, hook, 'shell-probe.txt', shellSuffix);
-    if (agent === 'codex') {
-      repo.write('patch-probe.txt', 'edited by the tool');
-      hook('PostToolUse', '-apply_patch', { cwd: repo.root });
-    } else {
-      const { toolCall } = fixture(agent, 'PostToolUse', '-write_file');
-      toolCall.args.Path = join(repo.root, 'patch-probe.txt');
-      repo.write('patch-probe.txt', toolCall.args.Content);
-      assert.equal(hook('PostToolUse', '-write_file', { toolCall }), '{}\n');
-    }
-    const result = JSON.parse(hook('Stop'));
-    assert.equal(result.decision, decision);
-    assert.match(result.reason, /shell-probe\.txt/);
-    assert.match(result.reason, /patch-probe\.txt/);
-    const id = repo.run(['current', '--session', session]).trim();
-    assert.match(result.reason, new RegExp(`## ${id}`));
-    assert.equal(hook('Stop', '', continuation), done);
-    assert.equal(repo.run(['current', '--session', session]), '\n');
-  });
-}
-
-test('antigravity: PreInvocation이 한 대화에서 여러 번 와도 대화는 하나다', (t) => {
+test('codex: 시작 → 편집 → 종료가 한 대화로 기록되고 제목에 에이전트가 들어간다', (t) => {
   const repo = setup(t);
-  const { session, start, done } = agents.antigravity;
-  const hook = agentHooks(repo, 'antigravity', session);
-  hook(start);
-  const id = repo.run(['current', '--session', session]).trim();
-  assert.match(id, /-T001$/);
-  hook(start, '', { invocationNum: 1, initialNumSteps: 3 });
-  assert.equal(repo.run(['current', '--session', session]), `${id}\n`);
-  assert.equal(hook('Stop'), done);
+  const hook = codexHooks(repo);
+  assert.equal(hook('UserPromptSubmit'), '');
+  const id = repo.run(['current', '--session', codexSession]).trim();
+  assert.match(id, /^\d{4}-\d{2}-\d{2}-T001$/);
+  editWithBash(repo, hook, 'shell-probe.txt');
+  repo.devlog(id);
+  assert.equal(hook('Stop'), '');
+  assert.equal(repo.run(['current', '--session', codexSession]), '\n');
   const doc = repo.conversation(id);
+  assert.match(doc, new RegExp(`^## ${id} · \\d{2}:\\d{2} · codex\\([^)]+\\)$`, 'm'));
   assert.equal(doc.match(/^## /gm).length, 1);
-  assert.equal(doc.match(/^### 사용자/gm).length, 1);
+  assert.match(doc, /### 사용자\n[^]*shell-probe/);
+  assert.match(doc, /### 응답\n[^]*probe done/);
+});
+
+test('codex: 편집 후 일지가 없으면 이유를 남기고 종료를 막는다', (t) => {
+  const repo = setup(t);
+  const hook = codexHooks(repo);
+  hook('UserPromptSubmit');
+  editWithBash(repo, hook, 'shell-probe.txt');
+  repo.write('patch-probe.txt', 'edited by the tool');
+  hook('PostToolUse', '-apply_patch', { cwd: repo.root });
+  const result = JSON.parse(hook('Stop'));
+  assert.equal(result.decision, 'block');
+  assert.match(result.reason, /shell-probe\.txt/);
+  assert.match(result.reason, /patch-probe\.txt/);
+  const id = repo.run(['current', '--session', codexSession]).trim();
+  assert.match(result.reason, new RegExp(`## ${id}`));
+  assert.equal(hook('Stop', '', { stop_hook_active: true, last_assistant_message: 'devlog done' }), '');
+  assert.equal(repo.run(['current', '--session', codexSession]), '\n');
 });
 
 test('codex: 다른 세션의 셸과 겹쳐도 패치의 추가·이동·삭제를 직접 귀속한다', (t) => {
   const repo = setup(t);
-  const agy = agentHooks(repo, 'antigravity', agents.antigravity.session);
-  const codex = agentHooks(repo, 'codex', agents.codex.session);
+  const peer = codexHooks(repo, peerSession);
+  const codex = codexHooks(repo);
   const cwd = join(repo.root, 'nested');
   mkdirSync(cwd);
   repo.write('nested/old name.txt', 'old');
   repo.write('nested/deleted.txt', 'old');
-  agy('PreInvocation');
+  peer('UserPromptSubmit');
   codex('UserPromptSubmit');
-  agy('PreToolUse', '-run_command');
+  peer('PreToolUse', '-Bash');
   const tool_input = {
     command: [
       '*** Begin Patch',
@@ -165,51 +122,24 @@ test('codex: 다른 세션의 셸과 겹쳐도 패치의 추가·이동·삭제�
       '*** End Patch',
     ].join('\n'),
   };
-  // The fixture supplies the same tool_use_id to both events on the old adapter.
   codex('PreToolUse', '-apply_patch', { cwd, tool_input });
   renameSync(join(cwd, 'old name.txt'), join(cwd, 'new name.txt'));
   repo.write('nested/new name.txt', 'new');
   repo.write('nested/added.txt', 'added');
   rmSync(join(cwd, 'deleted.txt'));
   codex('PostToolUse', '-apply_patch', { cwd, tool_input });
-  agy('PostToolUse', '-run_command');
+  peer('PostToolUse', '-Bash');
   const result = JSON.parse(codex('Stop'));
   assert.equal(result.decision, 'block');
   for (const file of ['added.txt', 'deleted.txt', 'new name.txt', 'old name.txt']) {
     assert.ok(result.reason.includes('nested/' + file), result.reason);
   }
-  assert.equal(agy('Stop'), agents.antigravity.done);
-});
-
-for (const terminationReason of ['USER_CANCELED', 'ERROR', 'MAX_INVOCATIONS', 'MAX_TOKEN_BUDGET_EXCEEDED']) {
-  test(`antigravity: ${terminationReason} 종료는 편집 후에도 연장하지 않는다`, (t) => {
-    const repo = setup(t);
-    const hook = agentHooks(repo, 'antigravity', agents.antigravity.session);
-    hook('PreInvocation');
-    edit(repo, hook, 'shell-probe.txt', '-run_command');
-    assert.equal(hook('Stop', '', { terminationReason }), agents.antigravity.done);
-    assert.equal(repo.run(['current', '--session', agents.antigravity.session]), '\n');
-  });
-}
-
-test('antigravity: 비동기 셸의 늦은 편집을 단독 세션에서만 추론한다', (t) => {
-  for (const hasPeer of [false, true]) {
-    const repo = setup(t);
-    const hook = agentHooks(repo, 'antigravity', agents.antigravity.session);
-    hook('PreInvocation');
-    if (hasPeer) agentHooks(repo, 'codex', agents.codex.session)('UserPromptSubmit');
-    hook('PreToolUse', '-run_command');
-    hook('PostToolUse', '-run_command-async');
-    repo.write('late.txt', 'written after PostToolUse');
-    const result = JSON.parse(hook('Stop', '-async'));
-    assert.equal(result.decision, hasPeer ? '' : 'continue');
-    if (!hasPeer) assert.match(result.reason, /late\.txt.*추론/);
-  }
+  assert.equal(peer('Stop'), '');
 });
 
 test('codex: 종료 코드가 0이 아닌 Bash가 남긴 파일도 PostToolUse에서 기록한다', (t) => {
   const repo = setup(t);
-  const hook = agentHooks(repo, 'codex', agents.codex.session);
+  const hook = codexHooks(repo);
   const { tool_input } = fixture('codex', 'PostToolUse', '-Bash-failure');
   hook('UserPromptSubmit');
   hook('PreToolUse', '-Bash', { tool_input });
@@ -221,109 +151,30 @@ test('codex: 종료 코드가 0이 아닌 Bash가 남긴 파일도 PostToolUse�
   assert.match(result.reason, /shell-probe\.txt/);
 });
 
-test('antigravity: 열린 대화의 새 입력을 한 번만 추가한다', (t) => {
-  const repo = setup(t);
-  const { session } = agents.antigravity;
-  const hook = agentHooks(repo, 'antigravity', session);
-  hook('PreInvocation');
-  const id = repo.run(['current', '--session', session]).trim();
-  const lastUserInput = '새 요청';
-  hook('PreInvocation', '', { lastUserInput, invocationNum: 0 });
-  hook('PreInvocation', '', { lastUserInput, invocationNum: 1 });
-  hook('PreInvocation', '', { lastUserInput: '', invocationNum: 2 });
-  const doc = repo.conversation(id);
-  assert.equal(doc.match(/^## /gm).length, 1);
-  assert.equal(doc.match(/^### 사용자 \(추가\)$/gm)?.length, 1);
-  assert.match(doc, /### 사용자 \(추가\)\n[^]*새 요청/);
-});
-
-test('antigravity: 잘못된 입력을 이벤트 이름으로 기록하고 기본 응답을 반환한다', (t) => {
-  const repo = setup(t);
-  for (const [event, expected] of Object.entries({
-    PreInvocation: '{}\n', PreToolUse: '', PostToolUse: '{}\n', Stop: agents.antigravity.done,
-  })) {
-    assert.equal(repo.run(['hook', 'antigravity', event], '{'), expected);
-  }
-  const errors = readFileSync(join(repo.root, '.claude/state/records/errors.log'), 'utf8');
-  for (const event of ['PreInvocation', 'PreToolUse', 'PostToolUse', 'Stop']) {
-    assert.match(errors, new RegExp(`${event}: SyntaxError`));
-  }
-});
-
 test('current는 Orca 워커별 대화를 찾고 여러 워커의 번호를 혼동하지 않는다', (t) => {
   const repo = setup(t);
-  agentHooks(repo, 'antigravity', agents.antigravity.session, 'orca-a')('PreInvocation');
-  const agyId = repo.run(['current', '--session', agents.antigravity.session]);
-  assert.equal(repo.run(['current'], undefined, 'orca-a'), agyId);
-  assert.equal(repo.run(['current']), agyId);
-  agentHooks(repo, 'codex', agents.codex.session, 'orca-b')('UserPromptSubmit');
-  const codexId = repo.run(['current', '--session', agents.codex.session]);
-  assert.notEqual(agyId, codexId);
+  codexHooks(repo, peerSession, 'orca-a')('UserPromptSubmit');
+  const peerId = repo.run(['current', '--session', peerSession]);
+  assert.equal(repo.run(['current'], undefined, 'orca-a'), peerId);
+  assert.equal(repo.run(['current']), peerId);
+  codexHooks(repo, codexSession, 'orca-b')('UserPromptSubmit');
+  const codexId = repo.run(['current', '--session', codexSession]);
+  assert.notEqual(peerId, codexId);
   assert.equal(repo.run(['current'], undefined, 'orca-b'), codexId);
   assert.equal(repo.run(['current'], undefined, 'orca-unrelated'), '\n');
   assert.equal(repo.run(['current']), '\n');
 });
 
-function configuredAntigravity(event) {
-  const config = JSON.parse(readFileSync(new URL('../../../.agents/hooks.json', import.meta.url), 'utf8'));
-  const [entry] = config['tourist-records'][event];
-  return (entry.hooks?.[0] ?? entry).command;
-}
-
-for (const mode of ['direct argv', 'shell']) {
-  test(`antigravity: 프로젝트 훅 네 개를 ${mode}로 실행한다`, (t) => {
-    const repo = setup(t);
-    cpSync(new URL('../', import.meta.url), join(repo.root, 'scripts/records'), { recursive: true });
-    symlinkSync(fileURLToPath(new URL('../../../node_modules', import.meta.url)), join(repo.root, 'node_modules'), 'junction');
-    const env = { ...process.env, PATH: [dirname(process.execPath), process.env.PATH].join(delimiter) };
-    delete env.RECORDS_ROOT;
-    delete env.CLAUDE_PROJECT_DIR;
-    const session = agents.antigravity.session;
-
-    function run(event, suffix = '') {
-      const command = configuredAntigravity(event);
-      // Decode the plain and quoted arguments used by the config, without shell expansion.
-      const args = command.match(/(?:[^\s'"]+|'[^']*'|"[^"]*")+/g)
-        .map((argument) => argument.replace(/'([^']*)'|"([^"]*)"/g, (_quoted, single, double) => single ?? double));
-      const [file, ...argv] = mode === 'shell' ? ['/bin/sh', '-c', command] : args;
-      const result = spawnSync(file, argv, {
-        cwd: repo.root,
-        env,
-        input: JSON.stringify({ ...fixture('antigravity', event, suffix), cwd: repo.root }),
-        encoding: 'utf8',
-      });
-      assert.ifError(result.error);
-      assert.equal(result.status, 0, result.stderr);
-      assert.equal(result.stderr, '');
-      return result.stdout;
-    }
-
-    assert.equal(run('PreInvocation'), '{}\n');
-    const id = repo.run(['current', '--session', session]).trim();
-    assert.match(id, /^\d{4}-\d{2}-\d{2}-T001$/);
-    assert.equal(run('PreToolUse', '-run_command'), '');
-    repo.write('shell-probe.txt', 'edited by the tool');
-    assert.equal(run('PostToolUse', '-run_command'), '{}\n');
-    const stop = JSON.parse(run('Stop'));
-    assert.equal(stop.decision, 'continue');
-    assert.match(stop.reason, /shell-probe\.txt/);
-    repo.devlog(id);
-    assert.equal(run('Stop'), agents.antigravity.done);
-    assert.equal(repo.run(['current', '--session', session]), '\n');
-  });
-}
-
 function configuredStart(agent) {
-  if (agent === 'antigravity') return configuredAntigravity('PreInvocation');
   const file = { codex: '.codex/hooks.json', claude: '.claude/settings.json' }[agent];
   const config = JSON.parse(readFileSync(new URL(`../../../${file}`, import.meta.url), 'utf8'));
   return config.hooks.UserPromptSubmit[0].hooks[0].command;
 }
 
-for (const agent of ['codex', 'antigravity', 'claude']) {
+for (const agent of ['codex', 'claude']) {
   test(`${agent}: 의존성이 빠진 새 저장소에서 훅 오류를 기록하고 종료 코드 0을 반환한다`, (t) => {
     const repo = setup(t);
-    const event = agent === 'antigravity' ? 'PreInvocation' : 'UserPromptSubmit';
+    const event = 'UserPromptSubmit';
     cpSync(new URL('../', import.meta.url), join(repo.root, 'scripts/records'), { recursive: true });
     const result = spawnSync('/bin/sh', ['-c', configuredStart(agent)], {
       cwd: repo.root, env: { ...process.env, RECORDS_ROOT: repo.root, CLAUDE_PROJECT_DIR: repo.root },
@@ -332,7 +183,7 @@ for (const agent of ['codex', 'antigravity', 'claude']) {
     });
     assert.equal(result.status, 0, result.stderr);
     assert.equal(result.stderr, '');
-    assert.equal(result.stdout, agent === 'antigravity' ? '{}\n' : '');
+    assert.equal(result.stdout, '');
     const errors = readFileSync(join(repo.root, '.claude/state/records/errors.log'), 'utf8');
     assert.match(errors, new RegExp(`${event}: .*Cannot find package 'yaml'`));
   });
@@ -350,7 +201,7 @@ test('codex: 프로젝트 훅은 상속된 Claude 레포 대신 실행 프로젝
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stderr, '');
   assert.equal(existsSync(join(unrelated, 'docs')), false);
-  assert.match(repo.run(['current', '--session', agents.codex.session]), /-T001/);
+  assert.match(repo.run(['current', '--session', codexSession]), /-T001/);
 });
 
 test('dsh: 규칙 기반 start → touch → end는 한 대화를 기록하고 누락 이유를 알린다', (t) => {

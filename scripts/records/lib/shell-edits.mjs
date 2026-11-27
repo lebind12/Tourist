@@ -13,7 +13,7 @@ function snapshotFile(root, sessionId, turnId, toolUseId) {
   return join(directory(root, sessionId, turnId), `${encodeURIComponent(toolUseId)}.json`);
 }
 
-export function saveShellSnapshot({ root, sessionId, toolUseId, runInBackground, mayRunInBackground }) {
+export function saveShellSnapshot({ root, sessionId, toolUseId, runInBackground }) {
   const state = loadTurn(root, sessionId);
   if (!state || state.finished) return;
   const path = snapshotFile(root, sessionId, state.turnId, toolUseId);
@@ -21,12 +21,8 @@ export function saveShellSnapshot({ root, sessionId, toolUseId, runInBackground,
   withSessionLock(root, sessionId, () => {
     const latest = loadTurn(root, sessionId);
     if (latest?.turnId !== state.turnId || latest.finished) return;
-    if ((runInBackground && !latest.backgroundShell) || (mayRunInBackground && !latest.mayRunInBackground)) {
-      saveTurn(root, sessionId, {
-        ...latest,
-        backgroundShell: latest.backgroundShell || runInBackground,
-        mayRunInBackground: latest.mayRunInBackground || mayRunInBackground,
-      });
+    if (runInBackground && !latest.backgroundShell) {
+      saveTurn(root, sessionId, { ...latest, backgroundShell: true });
     }
     mkdirSync(directory(root, sessionId, state.turnId), { recursive: true });
     writeAtomically(path, JSON.stringify(before));

@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
@@ -56,24 +55,16 @@ function onSigterm(root, name, recover) {
 
 export async function beginTurn({
   root, sessionId, agent, model, prompt, tracksEdits, now = new Date(),
-}, { getStartLine, deduplicatePrompt = false } = {}) {
+}, { getStartLine } = {}) {
   const orcaSessionId = process.env.ORCA_AGENT_SESSION_ID;
-  const promptHash = deduplicatePrompt && prompt
-    ? createHash('sha256').update(prompt).digest('hex')
-    : undefined;
   let state = loadTurn(root, sessionId);
   if (state && !state.finished) {
     state = withSessionLock(root, sessionId, () => {
       const latest = loadTurn(root, sessionId);
       if (!latest || latest.finished || expired(latest, now)) return latest;
-      const newPrompt = !deduplicatePrompt || (promptHash !== undefined &&
-        (latest.promptHash ? promptHash !== latest.promptHash : redact(prompt) !== latest.prompt));
-      if (newPrompt) appendAdditionalPrompt(root, latest.date, latest.turnId, prompt);
-      if ((newPrompt && promptHash) || (orcaSessionId && latest.orcaSessionId !== orcaSessionId)) {
-        saveTurn(root, sessionId, {
-          ...latest, orcaSessionId: orcaSessionId || latest.orcaSessionId,
-          promptHash: promptHash ?? latest.promptHash,
-        });
+      appendAdditionalPrompt(root, latest.date, latest.turnId, prompt);
+      if (orcaSessionId && latest.orcaSessionId !== orcaSessionId) {
+        saveTurn(root, sessionId, { ...latest, orcaSessionId });
       }
       return latest;
     });
@@ -91,7 +82,7 @@ export async function beginTurn({
   appendPrompt(root, date, turnId, localTime(now), prompt, { agent, model });
   const next = {
     turnId, date, startedAt: now.toISOString(), snapshot: null, captureDir: null,
-    startLine, prompt: redact(prompt ?? ''), promptHash, orcaSessionId, tracksEdits, touched: [],
+    startLine, prompt: redact(prompt ?? ''), orcaSessionId, tracksEdits, touched: [],
   };
   const earlier = previousEdits(state, now);
   if (earlier.length) next.previousEdits = earlier;
@@ -237,7 +228,7 @@ function attributeChanges(root, sessionId, state, files, now) {
 
 export async function finishTurn({
   root, sessionId, response, stopActive, now = new Date(),
-}, { readTranscript, onInterrupted, shellStillRunning = false } = {}) {
+}, { readTranscript, onInterrupted } = {}) {
   const state = loadTurn(root, sessionId);
   const noTurn = { turnId: null, block: false, changedFiles: [] };
   if (!state && stopActive) return noTurn;
@@ -308,10 +299,7 @@ export async function finishTurn({
       if (state.tracksEdits && files.length) {
         const latest = loadTurn(root, sessionId);
         const edits = latest?.turnId === turnId ? latest : state;
-        const backgroundShell = edits.backgroundShell || (shellStillRunning && edits.mayRunInBackground);
-        const { changed, inferred, unattributed } = attributeChanges(
-          root, sessionId, { ...edits, backgroundShell }, files, now,
-        );
+        const { changed, inferred, unattributed } = attributeChanges(root, sessionId, edits, files, now);
         changedFiles = changed;
         inferredFiles = inferred;
         if (unattributed.length && !isDeepStrictEqual(unattributed, state.unattributedFiles)) {
