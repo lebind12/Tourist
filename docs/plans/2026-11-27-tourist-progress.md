@@ -59,8 +59,8 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 
 | Task | 내용 | 구현 워커 | 검토 워커 | 상태 | 커밋 | 검토 보고서 | 대화 번호 |
 |---|---|---|---|---|---|---|---|
-| 1 | 모노레포 구조와 개발 안내 | Codex | – | 검토 중 | `cbfa29bc11f1695d9e3436bf5b37ad28a86787f3` | – | 2026-11-27-T001 |
-| 2 | Gradle 멀티 모듈 백엔드 | – | – | 대기 | – | – | – |
+| 1 | 모노레포 구조와 개발 안내 | Codex | Claude Opus 5.5 | 검토 통과 | `cbfa29bc11f1695d9e3436bf5b37ad28a86787f3` | Orca dispatch `ctx_c7479d721cd9` (With fixes, 반영 커밋 `d2a062be66f498edbf50c8184ca61a2c4cb95bee`) | 2026-11-27-T001 |
+| 2 | Gradle 멀티 모듈 백엔드 | Codex | – | 검토 중 | `f27fc0e20e0a47a5e04bc91a39fcea05bb7eed57` | – | 2026-11-27-T003 |
 | 3 | 모듈 경계 검사 | – | – | 대기 | – | – | – |
 | 4 | 로컬 의존 서비스(Compose) | – | – | 대기 | – | – | – |
 | 5 | 스키마별 마이그레이션과 DB 계정 | – | – | 대기 | – | – | – |
@@ -95,7 +95,24 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 
   기록 하네스의 `npm test`도 153개 통과했다.
 
-- 막힌 점·다음 Task에 넘길 것: Task 1 독립 검토가 남았다. 로컬 실행 안내에 등장하는 앱과 Compose 구성은 각 후속 Task에서 추가한다. Terraform 자리 안내는 Task 1의 T11 표기를 따랐다. 로드맵은 인프라·배포를 T12로 분류한다.
+- 검토 반영: Terraform은 T12, k6는 T13으로 로드맵과 일치시켰다. 임시 디렉터리에서 `.env`가 없을 때만 복사하고 기존 파일의 내용을 보존하는 것을 확인했다. 반영 기록은 [2026-11-27-T003](../devlog/2026-11-27.md#2026-11-27-t003)에 남겼다.
+- 막힌 점·다음 Task에 넘길 것: 로컬 실행 안내의 앱과 Compose 구성은 각 후속 Task에서 추가한다.
+
+#### Task 2 · 2026-11-27 · Codex
+
+- 한 일: Java 21과 Gradle 9.9.2 래퍼로 6개 모듈과 의존성을 구성했다. Spring Boot 4.0.10에서 예약 앱은 Spring MVC와 가상 스레드, 대기열 앱은 Spring WebFlux로 실행한다.
+- 계획과 달라진 점과 이유: Spring Framework 7의 `SpringExtension`이 JUnit Jupiter 6 이상을 요구해 Spring Boot가 관리하는 6.0.3을 썼다. Spring Boot 4의 기본 상태 검사 그룹은 응답에 `groups`를 추가하므로 두 앱에서 liveness·readiness 프로브를 꺼 계획에 적힌 응답 형태를 맞췄다. [Spring Framework 테스트 문서](https://docs.spring.io/spring/reference/7.0/testing/testcontext-framework/support-classes.html), [Spring Boot 설정 문서](https://docs.spring.io/spring-boot/4.0/appendix/application-properties/)
+- 테스트 결과: 구현 전 `cd backend && ./gradlew test`는 `:booking-app:compileTestJava`에서 `BookingApplication`을 찾지 못해 `BUILD FAILED`가 나왔다. `:queue-app:compileTestJava`도 `QueueApplication`이 없어 실패했다. 상태 응답을 정확히 비교한 테스트는 프로브를 끄기 전 두 앱 모두 `Unexpected: groups`로 실패했다. 최종 `cd backend && ./gradlew test`는 `BUILD SUCCESSFUL`, 테스트 2개 통과였다. 기록 하네스의 `npm test`도 153개 통과했다.
+- 실행 확인: `./gradlew :booking-app:bootRun`과 `./gradlew :queue-app:bootRun`으로 실행한 뒤 아래 응답을 확인하고 두 앱을 종료했다. 8081의 IPv4 루프백은 기존 컨테이너가 사용 중이어서 검증 프로세스에만 `SERVER_ADDRESS=::1`을 적용했다.
+
+  ```text
+  $ curl -s localhost:8080/actuator/health
+  {"status":"UP"}
+  $ curl -s localhost:8081/actuator/health
+  {"status":"UP"}
+  ```
+
+- 막힌 점·다음 Task에 넘길 것: Task 2 독립 검토가 남았다. Task 3에서 모듈 경계 검사를 추가한다.
 
 ### 계획 단위 마감
 
