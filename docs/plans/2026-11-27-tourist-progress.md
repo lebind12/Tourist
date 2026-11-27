@@ -193,8 +193,8 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 | 1 | 인증 계약과 목업 핸들러 | Codex gpt-6.2-sol | Claude Opus 5.5 | 검토 통과 | `53ffeaea56b9a39f6b8ccd7fb6d5c2f995b4d532` | Orca dispatch ctx_623b491c854d (With fixes, 반영 커밋 `65f6e0834546cdc26403ea8629137e1a4e4fa7e2`) | 2026-11-27-T007, 2026-11-28-T001 |
 | 2 | 프론트엔드 인증 세션과 최소 화면(목업 승인) | Codex gpt-6.2-sol | Claude Opus 5.5 | 검토 통과 | `5d8eaebd102e165248c193ee2b00705b02e13aa0` | Orca dispatch ctx_75eb5595ad0f (With fixes, 반영 커밋 `11b35148dfa7f25a206465cf9b12cf0ddffada64`), 재검토 ctx_7d6bd91acd6f (No → 반영 커밋 `870120af26cc381133197aa29a49bf2741a6e33c`), 최종 재검토 ctx_445cda08679a (Yes) | 2026-11-28-T001, 2026-11-28-T003, 2026-11-28-T005, 2026-11-28-T007 |
 | 3 | 계정 저장과 가입·체험 계정 | Codex gpt-6.2-sol | Claude Opus 5.5 | 검토 통과 | `67b62262beb1c6d5235908a75be23c0df7d636d9` | Orca dispatch ctx_9f3dbe3d97c2 (Yes, Minor 반영 커밋 `0cd1839f2f13f89a1ced73b6e0088f3d1bb0c4ac`) | 2026-11-28-T008, 2026-11-28-T010 |
-| 4 | ES256 서명과 공개 키 목록 | Codex gpt-6.2-sol | – | 검토 중 | `72bb175b7cd2e7820c32ce0bea609658ecee6598` | – | 2026-11-28-T010 |
-| 5 | 공통 접근 토큰 검증기 | – | – | 대기 | – | – | – |
+| 4 | ES256 서명과 공개 키 목록 | Codex gpt-6.2-sol | Claude Sonnet 5.5 | 검토 통과 | `72bb175b7cd2e7820c32ce0bea609658ecee6598` | Orca dispatch ctx_358653378ea9 (With fixes, 반영 커밋 `e64609c6ae1191aa4105456c1fe4e8b64f08de2b`) | 2026-11-28-T010, 2026-11-28-T012 |
+| 5 | 공통 접근 토큰 검증기 | Codex gpt-6.2-sol | – | 검토 중 | `3bf59a62f499303bd5dfb3ae44d532ad6fd74903` | – | 2026-11-28-T012 |
 | 6 | 로그인·재발급 회전·로그아웃·내 정보 | – | – | 대기 | – | – | – |
 | 7 | 연결과 직접 사용 준비 | – | – | 대기 | – | – | – |
 
@@ -249,6 +249,19 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 - 계획과 달라진 점과 이유: 개인 키 파일만으로 공개 키를 계산하기 위해 카탈로그에 Bouncy Castle을 추가했다. Spring 통합 시험에는 각 JVM에서 생성한 임시 개인 키를 주입한다.
 - 테스트 결과: Step 2의 `:booking-app:compileTestJava`에서 Nimbus와 서명 타입을 찾지 못했다. Step 4 백엔드 36개가 통과했다. JWKS 계약, 공개 좌표, 개인 키 값 비공개, 서명·클레임 시험을 포함한다. OpenSSL이 생성한 `review-1.pem`과 `review-1.pub.pem` 모두 `-rw-------`(600)이고 OpenSSL 키 검사를 통과했다. 시험 키는 확인 후 삭제했다.
 - 막힌 점·다음 Task에 넘길 것: Task 4 독립 검토가 남았다.
+
+#### Task 4 검토 반영 · 2026-11-28 · Codex gpt-6.2-sol
+
+- 한 일: 생성 과정에서 명명 곡선 OID를 확인한다. 개인 키 로딩과 잘못된 설정 시험을 보강했고, JWKS에 5분 공개 캐시를 지정했다. 이메일 제약 처리와 PostgreSQL 예외 참조는 저장소 계층으로 옮겼다.
+- 결정과 이유: PKCS#8 곡선 식별자를 확인하고 개인 키에서 공개 좌표를 안전하게 구하도록 Bouncy Castle을 유지했다.
+- 테스트 결과: 백엔드 43개 통과. 시스템 LibreSSL 3.3.6과 Homebrew OpenSSL 3.6.2에서 생성한 키를 각각 `LocalEcKeySigner`로 열어 서명을 확인했다. 두 쌍의 권한은 600이었고 확인한 뒤 삭제했다.
+
+#### Task 5 · 2026-11-28 · Codex gpt-6.2-sol
+
+- 한 일: Spring 없이 ES256 서명, 발급자·대상 서버, 시간 오차와 계정 식별자를 검증한다. JWKS 캐시는 시작 시 읽고 조회 시 10분 갱신 여부를 검사한다. 미등록 kid의 추가 조회는 60초당 한 번으로 제한하고, 요청 실패 시 마지막 목록을 유지한다.
+- 계획과 달라진 점과 이유: HS256 시험은 독립 시험용 비밀 키로 서명한 유효 입력으로 ES256 고정 규칙과 `ALGORITHM` 응답을 단언한다.
+- 테스트 결과: Step 2에서 인증 API와 구현 타입 누락으로 `:shared:compileTestJava`가 실패했다. Step 4에서 전체 58개, 새 검증기·캐시 시험 15개가 통과했다. 토큰 헤더가 가리킨 로컬 HTTP 서버의 요청 수는 0건이었다.
+- 막힌 점·다음 Task에 넘길 것: Task 5 독립 검토가 남았다.
 
 ### 계획 단위 마감
 
