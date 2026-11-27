@@ -1,3 +1,16 @@
 node_modules/
 .claude/state/
 .claude/sessions/
+.gradle/
+backend/**/build/
+.venv/
+__pycache__/
+*.pyc
+frontend/node_modules/
+frontend/dist/
+deploy/local/.env
+*.tfvars
+!*.tfvars.example
+*.tfstate
+*.tfstate.*
+.terraform/

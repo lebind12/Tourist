@@ -1,0 +1,62 @@
+# Tourist
+
+국내 관광지 주변의 숙소와 철도·고속버스를 한곳에서 예약하는 여행 서비스다.
+
+## 저장소 구조
+
+| 폴더 | 역할 |
+|---|---|
+| `contracts/` | 프론트엔드와 API 서버가 공유하는 OpenAPI 계약 |
+| `backend/` | 예약·회원 백엔드와 명절 대기열 앱을 포함한 Gradle 멀티 모듈 |
+| `support/` | FastAPI 상담 서버 |
+| `crowd/` | 명절 예매 트래픽 생성기 |
+| `frontend/` | 서비스·명절 예매·관리 화면을 제공하는 React 앱 |
+| `deploy/` | 로컬 의존 서비스의 Docker Compose 설정과 초기화 스크립트 |
+| `infra/` | Terraform 인프라 구성 |
+| `loadtest/` | k6 부하 시험 스크립트 |
+
+## 사전 설치
+
+- JDK 21
+- Docker와 Docker Compose
+- Node.js 22
+- uv
+
+## 로컬 실행
+
+T01 기반 구축이 끝나면 저장소 루트에서 아래 순서로 실행한다. 2~4단계는 각각 새 터미널에서 실행한다.
+
+1. Compose로 PostgreSQL, Redis, Kafka를 시작한다. 처음 실행할 때 `.env.example`을 `.env`로 복사한다.
+
+   ```sh
+   cp deploy/local/.env.example deploy/local/.env
+   docker compose -f deploy/local/compose.yaml --env-file deploy/local/.env up -d --wait
+   ```
+
+2. 예약 백엔드를 시작한다. 상태 확인 주소는 `http://localhost:8080/actuator/health`다.
+
+   ```sh
+   cd backend
+   ./gradlew :booking-app:bootRun
+   ```
+
+3. 상담 서버를 시작한다. 상태 확인 주소는 `http://localhost:8090/health`다.
+
+   ```sh
+   cd support
+   uv run uvicorn tourist_support.app:app --port 8090
+   ```
+
+4. 프론트엔드 의존성을 설치하고 개발 서버를 시작한다. 브라우저에서 `http://localhost:5173`을 연다.
+
+   ```sh
+   cd frontend
+   npm ci
+   npm run dev
+   ```
+
+## 설계 기록
+
+- [ADR 0005 · 서버 분리 단계와 모듈 경계](docs/adr/0005-server-stages.md)
+- [ADR 0012 · 프론트엔드 앱과 라우팅](docs/adr/0012-frontend-apps.md)
+- [ADR 0013 · 인프라와 배포](docs/adr/0013-infra-deploy.md)
