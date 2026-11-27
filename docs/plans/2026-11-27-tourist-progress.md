@@ -192,7 +192,7 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 |---|---|---|---|---|---|---|---|
 | 1 | 인증 계약과 목업 핸들러 | Codex gpt-6.2-sol | Claude Opus 5.5 | 검토 통과 | `53ffeaea56b9a39f6b8ccd7fb6d5c2f995b4d532` | Orca dispatch ctx_623b491c854d (With fixes, 반영 커밋 `65f6e0834546cdc26403ea8629137e1a4e4fa7e2`) | 2026-11-27-T007, 2026-11-28-T001 |
 | 2 | 프론트엔드 인증 세션과 최소 화면(목업 승인) | Codex gpt-6.2-sol | Claude Opus 5.5 | 검토 통과 | `5d8eaebd102e165248c193ee2b00705b02e13aa0` | Orca dispatch ctx_75eb5595ad0f (With fixes, 반영 커밋 `11b35148dfa7f25a206465cf9b12cf0ddffada64`), 재검토 ctx_7d6bd91acd6f (No → 반영 커밋 `870120af26cc381133197aa29a49bf2741a6e33c`), 최종 재검토 ctx_445cda08679a (Yes) | 2026-11-28-T001, 2026-11-28-T003, 2026-11-28-T005, 2026-11-28-T007 |
-| 3 | 계정 저장과 가입·체험 계정 | – | – | 대기 | – | – | – |
+| 3 | 계정 저장과 가입·체험 계정 | Codex gpt-6.2-sol | – | 검토 중 | `67b62262beb1c6d5235908a75be23c0df7d636d9` | – | 2026-11-28-T008 |
 | 4 | ES256 서명과 공개 키 목록 | – | – | 대기 | – | – | – |
 | 5 | 공통 접근 토큰 검증기 | – | – | 대기 | – | – | – |
 | 6 | 로그인·재발급 회전·로그아웃·내 정보 | – | – | 대기 | – | – | – |
@@ -229,6 +229,13 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 
 - 한 일: 요청에 설정된 fetch를 함수로 호출하도록 401 재시도를 수정했다. 복원 실패 화면을 확인할 때 `VITE_MOCK_REFRESH_503=true`로 목업 재발급만 503을 반환할 수 있게 했다.
 - 테스트 결과: 수정 전 `retriesOnceAfterInvalidToken`에서 `TypeError: Illegal invocation`을 재현했다. 수정 후 테스트 45개, TypeScript 검사와 빌드가 통과했다. Orca 목업에서 토큰 만료 뒤 `/member/me 401 → refresh 200 → /member/me 200`과 정상 화면을 확인했다. [브라우저 결과와 503 재현 절차](../changes/2026-11-28-T001-auth-mock.md#task-2-재검토-확인)
+
+#### Task 3 · 2026-11-28 · Codex gpt-6.2-sol
+
+- 한 일: `member.account`와 대소문자를 무시하는 이메일 유일 인덱스를 만들었다. 가입 검증과 BCrypt 저장, 체험 계정, 로그인 검증, 읽기 전용 회원 조회를 구현했다.
+- 계획과 달라진 점과 이유: `booking.auth`의 새 테스트가 상속할 수 있도록 기존 Postgres 통합 시험 기반 클래스의 가시성을 공개로 바꿨다. 홈 환경의 기본 Java 17 대신 Gradle이 요구하는 Java 21 경로를 명령 환경에 지정했다.
+- 테스트 결과: Step 2의 `:booking-app:compileTestJava`에서 `AccountService`, `MemberDirectory`, 가입·로그인 예외 타입을 찾지 못했다. Step 4 `./gradlew test`는 백엔드 28개가 통과했다. 계정 통합 시험 12개와 모듈 경계 시험 4개가 포함된다.
+- 막힌 점·다음 Task에 넘길 것: Task 3 독립 검토가 남았다.
 
 ### 계획 단위 마감
 
