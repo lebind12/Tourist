@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from "react";
-import { Link, useNavigate, useOutletContext } from "react-router";
+import { useState, useSyncExternalStore, type FormEvent } from "react";
+import { Link, useNavigate } from "react-router";
 import type { components } from "../../api/schema";
 import { authSession } from "../../common/auth/session";
 
@@ -24,7 +24,7 @@ type Props =
 
 export function AuthForm(props: Props) {
   const navigate = useNavigate();
-  const restoring = useOutletContext<boolean>();
+  const restoring = useSyncExternalStore(authSession.subscribe, authSession.isRestoring);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const signup = props.mode === "signup";

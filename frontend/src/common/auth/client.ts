@@ -17,7 +17,7 @@ export function createAuthedClient() {
       retryRequests.set(request, request.clone());
       return request;
     },
-    async onResponse({ request, response }) {
+    async onResponse({ request, response, options }) {
       const retry = retryRequests.get(request);
       if (!retry || !(await isInvalidToken(response))) return;
 
@@ -27,7 +27,7 @@ export function createAuthedClient() {
         : (await authSession.refresh())?.accessToken;
       if (!token) return;
       retry.headers.set("Authorization", "Bearer " + token);
-      return fetch(retry);
+      return options.fetch(retry);
     },
   });
   return client;

@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { Navigate, useOutletContext } from "react-router";
+import { Navigate } from "react-router";
 import type { components } from "../../api/schema";
 import { createAuthedClient } from "../../common/auth/client";
 import { authSession } from "../../common/auth/session";
@@ -10,7 +10,7 @@ const api = createAuthedClient();
 
 export function MePage() {
   const member = useSyncExternalStore(authSession.subscribe, authSession.getMember);
-  const restoring = useOutletContext<boolean>();
+  const restoreStatus = useSyncExternalStore(authSession.subscribe, authSession.getRestoreStatus);
   const [profile, setProfile] = useState<MemberProfile>();
   const [loadError, setLoadError] = useState<string>();
   const [logoutError, setLogoutError] = useState<string>();
@@ -52,7 +52,13 @@ export function MePage() {
     }
   }
 
-  if (!member && restoring) return <p role="status">세션을 확인하는 중이에요.</p>;
+  if (!member && restoreStatus === "restoring") return <p role="status">세션을 확인하는 중이에요.</p>;
+  if (!member && restoreStatus === "unreachable") {
+    return <>
+      <p role="alert">서버에 연결할 수 없어요</p>
+      <button type="button" onClick={() => void authSession.restore()}>다시 시도</button>
+    </>;
+  }
   if (!member) return <Navigate to="/login" replace />;
 
   const shown = profile?.id === member.id ? profile : member;

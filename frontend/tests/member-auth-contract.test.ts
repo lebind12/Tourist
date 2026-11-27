@@ -1,4 +1,6 @@
 import { fileURLToPath } from "node:url";
+import SwaggerParser from "@apidevtools/swagger-parser";
+import Ajv from "ajv";
 import { setupServer } from "msw/node";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 
@@ -115,9 +117,15 @@ it.each([
 
 it("trims displayName and validates Unicode code points", async () => {
   const name = "😀".repeat(20);
-  const signup = await postJson(`${auth}/signup`, {
-    email: "unicode@example.com", password: "😀".repeat(18), displayName: `  ${name}  `,
-  });
+  const input = { email: `  unicode@example.com  `, password: "😀".repeat(18), displayName: `  ${name}  ` };
+  const spec = await SwaggerParser.dereference(contract);
+  if (!("components" in spec)) throw new Error("Missing OpenAPI components");
+  const schema = spec.components?.schemas?.MemberSignUpRequest;
+  if (!schema) throw new Error("Missing MemberSignUpRequest");
+  const validate = new Ajv().addFormat("password", true).addFormat("email", /^\S+@\S+$/).compile(schema);
+  expect(validate(input), JSON.stringify(validate.errors)).toBe(true);
+
+  const signup = await postJson(`${auth}/signup`, input);
   expect(await expectBody(signup, `${auth}/signup`, "post", 201))
     .toMatchObject({ member: { displayName: name } });
 });

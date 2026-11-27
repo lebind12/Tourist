@@ -145,17 +145,14 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         MemberSignUpRequest: {
-            /**
-             * Format: email
-             * @description Format and length apply after trimming and lowercasing.
-             */
+            /** @description After trimming and lowercasing, this must be a valid email of at most 254 Unicode code points. */
             email: string;
             /**
              * Format: password
              * @description Length is measured in Unicode code points. The UTF-8 representation must be at most 72 bytes.
              */
             password: string;
-            /** @description Length is measured in Unicode code points after trimming leading and trailing whitespace. */
+            /** @description After trimming leading and trailing whitespace, this must be 1 to 20 Unicode code points long. */
             displayName: string;
         };
         MemberLogInRequest: {
