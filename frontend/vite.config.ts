@@ -1,0 +1,56 @@
+import { resolve } from "node:path";
+import react from "@vitejs/plugin-react";
+import { defineConfig, loadEnv, type Plugin } from "vite";
+
+const appRoutes: Plugin = {
+  name: "tourist-app-routes",
+  configureServer(server) {
+    server.middlewares.use((request, _response, next) => {
+      const accept = request.headers.accept;
+      if (
+        (request.method === "GET" || request.method === "HEAD") &&
+        (!accept || accept.includes("text/html") || accept.includes("*/*"))
+      ) {
+        const url = request.url ?? "";
+        const entry = /^\/(holiday|admin)(?:[/?]|$)/.exec(url)?.[1];
+        if (entry) {
+          const query = url.match(/\?.*$/)?.[0] ?? "";
+          request.url = `/${entry}.html${query}`;
+        }
+      }
+      next();
+    });
+  },
+};
+
+export default defineConfig(({ mode }) => {
+  const root = import.meta.dirname;
+  const env = loadEnv(mode, root, "VITE_API_PROXY_TARGET");
+
+  return {
+    plugins: [appRoutes, react()],
+    server: {
+      port: 5173,
+      strictPort: true,
+      proxy: {
+        "^/api(?:/|\\?|$)": {
+          target: env.VITE_API_PROXY_TARGET || "http://localhost:8080",
+          changeOrigin: true,
+          rewrite(path) {
+            const suffix = path.slice("/api".length);
+            return suffix.startsWith("/") ? suffix : `/${suffix}`;
+          },
+        },
+      },
+    },
+    build: {
+      rollupOptions: {
+        input: {
+          service: resolve(root, "index.html"),
+          holiday: resolve(root, "holiday.html"),
+          admin: resolve(root, "admin.html"),
+        },
+      },
+    },
+  };
+});
