@@ -413,10 +413,10 @@ test('세션 ID가 없으면 종료 코드 0과 errors.log', () => {});
 
 ---
 
-### Task 7: Codex·Antigravity·DeepSeek 훅 연결
+### Task 7: Codex·DeepSeek 훅 연결
 
 **Files:**
-- Create: 각 에이전트의 프로젝트 단위 훅 설정(위치는 Step 1에서 확인; 예상: `.codex/hooks.json`, `.agents/hooks.json`, dsh는 확인 필요), `scripts/records/test/fixtures/hooks/<agent>-<event>.json`
+- Create: 각 에이전트의 프로젝트 단위 훅 설정(위치는 Step 1에서 확인; 예상: `.codex/hooks.json`, dsh는 확인 필요), `scripts/records/test/fixtures/hooks/<agent>-<event>.json`
 - Modify: `scripts/records/record.mjs`(`hook` 매핑), `docs/guides/records.md`("아직 구현 중" 절 갱신)
 - Test: `scripts/records/test/agent-hooks.test.mjs`
 
@@ -425,25 +425,23 @@ test('세션 ID가 없으면 종료 코드 0과 errors.log', () => {});
 - Produces: 에이전트별 이벤트 매핑
   - 모든 에이전트에 Task 6의 셸 편집 정책을 적용한다(셸 도구의 Pre/PostToolUse 스냅숏 차이를 touch).
   - `codex`: `UserPromptSubmit`→start(prompt), `PostToolUse`→touch(편집 도구의 경로, `apply_patch`는 패치 본문의 `*** Add/Update/Delete File:` 경로를 직접 추출하고 셸만 스냅숏 차이 — 2026-11-27 Task 7 검토 반영), `Stop`→end(`block-json` 지원 시)
-  - `antigravity`: `PreInvocation`→start(진행 중 대화가 있으면 무시, prompt는 payload에 있으면 사용), `PostToolUse`→touch, `Stop`→end
   - `dsh`: `UserPromptSubmit`→start, `PostToolUse`→touch, `Stop`→end
 
-- [ ] **Step 1: 실제 훅 입력 확인** — 각 CLI 문서(`~/.gemini/antigravity-cli/builtin/skills/agy-customizations/docs/hooks.md`, Codex·dsh 도움말)를 읽고, 임시 디렉터리에서 입력을 파일에 그대로 저장하는 기록용 훅으로 각 에이전트를 한 번씩 실행해 실제 payload를 `fixtures/hooks/`에 저장한다(비밀값 제거). 확인할 것: 프로젝트 단위 설정 위치, 세션 ID 필드, 프롬프트 필드, 편집 도구 이름과 경로 필드, Stop의 막기 출력 형식, 훅 신뢰(trust) 절차. **전역 설정(`~/.codex`, `~/.gemini`, `~/.dsh`)은 바꾸지 않는다.** 프로젝트 단위 설정이 없는 에이전트는 그 사실과 근거를 보고하고 그 에이전트는 규칙 기반(AGENTS.md)으로 남긴다.
+- [ ] **Step 1: 실제 훅 입력 확인** — Codex·dsh 도움말을 읽고, 임시 디렉터리에서 입력을 파일에 그대로 저장하는 기록용 훅으로 각 에이전트를 한 번씩 실행해 실제 payload를 `fixtures/hooks/`에 저장한다(비밀값 제거). 확인할 것: 프로젝트 단위 설정 위치, 세션 ID 필드, 프롬프트 필드, 편집 도구 이름과 경로 필드, Stop의 막기 출력 형식, 훅 신뢰(trust) 절차. **전역 설정(`~/.codex`, `~/.dsh`)은 바꾸지 않는다.** 프로젝트 단위 설정이 없는 에이전트는 그 사실과 근거를 보고하고 그 에이전트는 규칙 기반(AGENTS.md)으로 남긴다.
 - [ ] **Step 2: 실패하는 테스트 작성**
 
 ```js
 // agent-hooks.test.mjs — 저장한 실제 payload fixture를 record.mjs hook에 넣어 검증
-for (const agent of ['codex', 'antigravity', 'dsh']) {
+for (const agent of ['codex', 'dsh']) {
   test(`${agent}: 시작 → 편집 → 종료가 한 대화로 기록되고 제목에 에이전트가 들어간다`, () => {});
   test(`${agent}: 편집 후 일지가 없으면 막거나(지원 시) 이유를 남긴다`, () => {});
 }
-test('antigravity: PreInvocation이 한 대화에서 여러 번 와도 대화는 하나다', () => {});
 ```
 
 - [ ] **Step 3: 실패 확인 → 매핑 구현 → 통과 확인** — Run: `npm test` / Expected: PASS
 - [ ] **Step 4: 프로젝트 훅 설정 파일 작성** — 명령은 `node "<레포 경로 변수>/scripts/records/record.mjs" hook <agent> <event>` 형태. 레포 경로 변수가 없는 에이전트는 `git rev-parse --show-toplevel`로 구한다.
 - [ ] **Step 5: `docs/guides/records.md` 갱신** — "아직 구현 중" 절을 에이전트별 연결 상태(자동 / 규칙 기반)와 훅 신뢰 절차로 바꾼다.
-- [ ] **Step 6: Commit** — `git commit -m "feat(records): Codex·Antigravity·DeepSeek 훅 연결"`
+- [ ] **Step 6: Commit** — `git commit -m "feat(records): Codex·DeepSeek 훅 연결"`
 
 ---
 
@@ -489,7 +487,7 @@ Expected: 첫 기획 대화부터 하네스가 켜지기 직전까지의 프롬�
 
 - [ ] **Step 1:** 새 Claude Code 세션에서 질문만 하는 프롬프트 1개 → 대화 원문에 프롬프트·응답이 같은 번호로 기록, 차단 없음, 캡처 디렉터리 없음.
 - [ ] **Step 2:** `targets.yaml`에 `{name: tree, type: command, run: "ls scripts", auto: true}` 추가 후, 파일 하나를 만드는 프롬프트(Edit 도구로 한 번, Bash heredoc으로 한 번) → 차단 1회, 일지 작성 후 종료, `docs/changes/`와 before/after `tree.txt` 차이 확인.
-- [ ] **Step 3:** Codex·Antigravity·DeepSeek 워커에게 각각 파일 하나를 만드는 작은 Task를 주어 대화 원문 제목의 에이전트 표기, 편집 판정, 일지 누락 처리 확인.
+- [ ] **Step 3:** Codex·DeepSeek 워커에게 각각 파일 하나를 만드는 작은 Task를 주어 대화 원문 제목의 에이전트 표기, 편집 판정, 일지 누락 처리 확인.
 - [ ] **Step 4:** 같은 작업 공간에서 두 세션이 동시에 작업할 때 한쪽 변경으로 다른 쪽이 막히지 않는지 확인.
 - [ ] **Step 5:** 예시 대상 제거, 검증 과정을 일지에 기록.
 - [ ] **Step 6: Commit** — `git commit -m "chore(records): 실제 세션 검증"`

@@ -129,7 +129,7 @@ related: [docs/adr/0004-seat-lock.md]
 
 ## 다중 에이전트 기록 (2026-11-27 추가)
 
-구현·검토는 Orca 워커(Codex, Antigravity, DeepSeek, Claude)가 같은 작업 공간에서 맡는다. 별도 기록 담당 없이 모든 세션이 자기 대화를 기록한다.
+구현·검토는 Orca 워커(Codex, DeepSeek, Claude)가 같은 작업 공간에서 맡는다. 별도 기록 담당 없이 모든 세션이 자기 대화를 기록한다.
 
 ### 방식 검토
 
@@ -158,7 +158,6 @@ related: [docs/adr/0004-seat-lock.md]
 |---|---|---|---|
 | Claude Code | `UserPromptSubmit` | `PostToolUse` (Edit, Write, MultiEdit, NotebookEdit) | `Stop` (막기 가능) |
 | Codex | `UserPromptSubmit` | `PostToolUse` | `Stop` |
-| Antigravity | `PreInvocation` (진행 중 대화가 있으면 무시) | `PostToolUse` | `Stop` |
 | DeepSeek(dsh) | `UserPromptSubmit` | `PostToolUse` | `Stop` |
 
 - 에이전트별 프로젝트 단위 훅 설정 위치, 입력 필드(세션 ID, 프롬프트, 편집 경로), 막기 방식은 구현 시 각 CLI 문서와 실제 실행으로 확인한다. 막기를 지원하지 않는 에이전트는 종료 시 누락을 알리기만 하고, `AGENTS.md` 규칙으로 일지를 쓰게 한다.
