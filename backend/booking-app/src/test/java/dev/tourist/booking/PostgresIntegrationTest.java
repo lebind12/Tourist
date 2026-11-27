@@ -1,9 +1,11 @@
 package dev.tourist.booking;
 
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 
+import dev.tourist.booking.auth.TestSigningKeys;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -17,6 +19,7 @@ public abstract class PostgresIntegrationTest {
     private static final String LODGING_PASSWORD = "test-lodging";
 
     private static final PostgreSQLContainer POSTGRES = startPostgres();
+    private static final Path SIGNING_KEY = TestSigningKeys.temporaryPrivateKey();
 
     @DynamicPropertySource
     static void postgresProperties(DynamicPropertyRegistry registry) {
@@ -26,6 +29,8 @@ public abstract class PostgresIntegrationTest {
         registry.add("tourist.migration.url", POSTGRES::getJdbcUrl);
         registry.add("tourist.migration.username", () -> "tourist_migrator");
         registry.add("tourist.migration.password", () -> MIGRATOR_PASSWORD);
+        registry.add("tourist.auth.signing.private-key-path", SIGNING_KEY::toString);
+        registry.add("tourist.auth.signing.key-id", () -> "integration-test");
     }
 
     static Connection connectAsMigrator() throws SQLException {

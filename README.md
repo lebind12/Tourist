@@ -39,11 +39,24 @@ T01 기반 구축이 끝나면 저장소 루트에서 아래 순서로 실행한
 
 2. 예약 백엔드를 시작한다. 상태 확인 주소는 `http://localhost:8080/actuator/health`다.
 
-   예약 앱에는 `BOOKING_APP_PASSWORD`와 `TOURIST_MIGRATOR_PASSWORD`가 필요하다. PostgreSQL 호스트 포트를 바꿨다면 `TOURIST_PG_PORT`도 사용한다.
+   예약 앱에는 `BOOKING_APP_PASSWORD`, `TOURIST_MIGRATOR_PASSWORD`, 서명 키 파일과 키 ID가 필요하다. PostgreSQL 호스트 포트를 바꿨다면 `TOURIST_PG_PORT`도 사용한다.
+
+   처음 한 번 저장소 루트에서 `bash deploy/local/gen-jwt-key.sh local-1`을 실행한다. 이 명령은 `deploy/local/keys/`에 개인 키와 공개 키를 생성한다. 다른 키를 사용하려면 `.env`의 `TOURIST_JWT_PRIVATE_KEY_PATH`와 `TOURIST_JWT_KID`를 함께 설정한다.
 
    ```sh
-   cd backend && set -a && . ../deploy/local/.env && set +a && ./gradlew :booking-app:bootRun
+   set -a
+   . deploy/local/.env
+   TOURIST_JWT_KID=${TOURIST_JWT_KID:-local-1}
+   TOURIST_JWT_PRIVATE_KEY_PATH=${TOURIST_JWT_PRIVATE_KEY_PATH:-deploy/local/keys/local-1.pem}
+   case "$TOURIST_JWT_PRIVATE_KEY_PATH" in
+     /*) ;;
+     *) TOURIST_JWT_PRIVATE_KEY_PATH="$PWD/$TOURIST_JWT_PRIVATE_KEY_PATH" ;;
+   esac
+   set +a
+   cd backend && ./gradlew :booking-app:bootRun
    ```
+
+   키 교체 후 이전 공개 키가 필요하면 `tourist.auth.signing.retired-public-keys[0].key-id`와 `tourist.auth.signing.retired-public-keys[0].public-key-path`에 이전 키 ID와 공개 PEM 경로를 설정한다.
 
 3. 상담 서버를 시작한다. 상태 확인 주소는 `http://localhost:8090/health`다.
 

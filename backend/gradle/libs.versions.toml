@@ -2,6 +2,8 @@
 spring-boot = "4.0.10"
 archunit = "1.5.1"
 swagger-validator = "3.0.0"
+nimbus = "10.10"
+bouncycastle = "1.85"
 
 [libraries]
 archunit-junit = { module = "com.tngtech.archunit:archunit-junit6", version.ref = "archunit" }
@@ -11,6 +13,8 @@ spring-boot-webmvc = { module = "org.springframework.boot:spring-boot-starter-we
 spring-boot-webflux = { module = "org.springframework.boot:spring-boot-starter-webflux" }
 spring-boot-jdbc = { module = "org.springframework.boot:spring-boot-starter-jdbc" }
 spring-security-crypto = { module = "org.springframework.security:spring-security-crypto" }
+nimbus-jose-jwt = { module = "com.nimbusds:nimbus-jose-jwt", version.ref = "nimbus" }
+bouncycastle-provider = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bouncycastle" }
 flyway-core = { module = "org.flywaydb:flyway-core" }
 flyway-postgresql = { module = "org.flywaydb:flyway-database-postgresql" }
 spring-boot-test = { module = "org.springframework.boot:spring-boot-starter-test" }

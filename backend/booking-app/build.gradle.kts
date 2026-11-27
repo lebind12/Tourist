@@ -18,6 +18,7 @@ dependencies {
     runtimeOnly(libs.postgresql.jdbc)
 
     testImplementation(libs.spring.boot.test)
+    testImplementation(libs.nimbus.jose.jwt)
     testImplementation(libs.archunit.junit)
     testImplementation(libs.testcontainers.postgresql)
     testImplementation(libs.swagger.validator.mockmvc)

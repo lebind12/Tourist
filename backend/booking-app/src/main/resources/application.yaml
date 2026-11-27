@@ -11,6 +11,10 @@ spring:
       enabled: true
 
 tourist:
+  auth:
+    signing:
+      private-key-path: ${TOURIST_JWT_PRIVATE_KEY_PATH:}
+      key-id: ${TOURIST_JWT_KID:}
   migration:
     url: ${spring.datasource.url}
     username: tourist_migrator

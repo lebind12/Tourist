@@ -9,6 +9,7 @@ __pycache__/
 frontend/node_modules/
 frontend/dist/
 deploy/local/.env
+deploy/local/keys/
 *.tfvars
 !*.tfvars.example
 *.tfstate
