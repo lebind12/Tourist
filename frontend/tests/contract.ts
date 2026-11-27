@@ -1,0 +1,49 @@
+import SwaggerParser from "@apidevtools/swagger-parser";
+import Ajv from "ajv";
+
+export async function responseValidator(contractFile: string, path: string, method: string, status: string) {
+  const contract = await SwaggerParser.dereference(contractFile);
+  const operations: Record<string, unknown> = contract.paths?.[path] ?? {};
+  const operation = operations[method.toLowerCase()];
+  const response = isObject(operation) && isObject(operation.responses)
+    ? operation.responses[status]
+    : undefined;
+  const media = isObject(response) && isObject(response.content)
+    ? response.content["application/json"]
+    : undefined;
+  const schema = isObject(media) ? media.schema : undefined;
+  if (!isObject(schema)) {
+    throw new Error(`Missing schema for ${method.toUpperCase()} ${path} ${status} application/json in ${contractFile}`);
+  }
+
+  closeObjects(schema, new WeakSet());
+  return new Ajv().addKeyword("example").compile(schema);
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function closeObjects(schema: unknown, seen: WeakSet<object>): void {
+  if (!isObject(schema) || seen.has(schema)) return;
+  seen.add(schema);
+
+  if ((schema.type === "object" || "properties" in schema) && !("additionalProperties" in schema)) {
+    schema.additionalProperties = false;
+  }
+
+  for (const keyword of ["properties", "patternProperties", "definitions", "$defs"]) {
+    const children = schema[keyword];
+    if (isObject(children)) {
+      for (const child of Object.values(children)) closeObjects(child, seen);
+    }
+  }
+  for (const keyword of ["items", "additionalProperties", "not", "oneOf", "anyOf", "allOf"]) {
+    const children = schema[keyword];
+    if (Array.isArray(children)) {
+      for (const child of children) closeObjects(child, seen);
+    } else {
+      closeObjects(children, seen);
+    }
+  }
+}

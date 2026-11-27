@@ -16,7 +16,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class SystemPingContractTest {
 
-    private static final String CONTRACT = Path.of(System.getProperty("tourist.contracts.dir"), "system.yaml")
+    private static final String CONTRACT = Path.of(System.getProperty("tourist.contracts.dir", "../contracts"), "system.yaml")
             .toUri().toString();
 
     @Test

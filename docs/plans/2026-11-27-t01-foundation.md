@@ -381,6 +381,7 @@ git commit -m "feat(t01): 프론트엔드 진입점 3개와 Vercel rewrites"
 - Produces: `createApiClient()` (`frontend/src/api/client.ts`) — `openapi-fetch`의 `createClient<paths>({ baseUrl: "/api" })`를 감싼 함수. 이후 모든 화면은 이 클라이언트로 호출한다.
 - Produces: `startMocking(): Promise<void>` (`frontend/src/mocks/index.ts`) — `import.meta.env.VITE_USE_MOCK === "true"`일 때만 MSW 워커를 동적 import로 시작하고, 아니면 아무것도 하지 않는다. 세 진입점은 렌더 전에 이 함수를 `await`한다.
 - Produces: 핸들러 규칙 — 기능마다 `frontend/src/mocks/handlers/<기능>.ts`, 응답 본문은 계약의 `example`을 그대로 쓰거나 같은 스키마를 따른다.
+- Produces: 계약의 `components.schemas` 이름은 기능 이름으로 시작한다. 숙소 방 스키마는 `LodgingRoom`으로 쓴다.
 - Produces: 백엔드 계약 시험 규칙 — 기능마다 `<기능>ContractTest`에서 MockMvc 응답을 `contracts/<기능>.yaml`로 검증한다(`OpenApiValidationMatchers.openApi().isValid(...)`).
 - 프론트엔드 스크립트: `npm run contracts:types`(= `openapi-typescript ../contracts/*.yaml`을 합쳐 `src/api/schema.d.ts` 생성), `npm run contracts:lint`(= `redocly lint ../contracts/*.yaml --config ../contracts/redocly.yaml`).
 

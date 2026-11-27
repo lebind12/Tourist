@@ -14,8 +14,9 @@ const appRoutes: Plugin = {
       ) {
         const url = request.url ?? "";
         const pathname = url.split("?", 1)[0];
-        const entry = /^\/(holiday|admin)(?:\/|$)/.exec(pathname)?.[1];
-        if (entry && !extname(pathname)) {
+        const reserved = /^\/(?:@|(?:api|src|node_modules|assets)(?:\/|$))/.test(pathname);
+        if (!reserved && !extname(pathname)) {
+          const entry = /^\/(holiday|admin)(?:\/|$)/.exec(pathname)?.[1] ?? "index";
           request.url = `/${entry}.html${url.slice(pathname.length)}`;
         }
       }

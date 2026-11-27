@@ -23,18 +23,25 @@ afterAll(async () => {
   await server?.close();
 });
 
-it("serves the holiday entry at a nested HTML route", async () => {
-  const response = await fetch(`${origin}/holiday/123/wait`, {
+it.each([
+  { path: "/", entry: "service" },
+  { path: "/lodging/1/rooms", entry: "service" },
+  { path: "/holiday/123/wait", entry: "holiday" },
+  { path: "/admin/chat", entry: "admin" },
+])("serves the $entry HTML at $path", async ({ path, entry }) => {
+  const response = await fetch(`${origin}${path}`, {
     headers: { Accept: "text/html" },
   });
 
   expect(response.status).toBe(200);
-  expect(await response.text()).toContain('/src/holiday/main.tsx');
+  expect(await response.text()).toContain(`/src/${entry}/main.tsx`);
 });
 
 it.each([
   { path: "/holiday/data.json", accept: "text/html" },
   { path: "/holiday/123/wait", accept: "*/*" },
+  { path: "/lodging/1/rooms", accept: "application/json" },
+  { path: "/src/missing", accept: "text/html" },
 ])("does not serve HTML for $path with Accept: $accept", async ({ path, accept }) => {
   const response = await fetch(`${origin}${path}`, { headers: { Accept: accept } });
 
