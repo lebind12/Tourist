@@ -12,6 +12,7 @@ spring:
 
 tourist:
   auth:
+    cookie-secure: ${TOURIST_AUTH_COOKIE_SECURE:true}
     signing:
       private-key-path: ${TOURIST_JWT_PRIVATE_KEY_PATH:}
       key-id: ${TOURIST_JWT_KID:}

@@ -1,0 +1,26 @@
+package dev.tourist.member.internal.web;
+
+import java.util.UUID;
+
+import dev.tourist.member.api.MemberDirectory;
+import dev.tourist.member.api.MemberProfileView;
+import dev.tourist.shared.api.auth.CurrentMember;
+import dev.tourist.shared.api.auth.InvalidAccessTokenException;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+public class MeController {
+
+    private final MemberDirectory directory;
+
+    MeController(MemberDirectory directory) {
+        this.directory = directory;
+    }
+
+    @GetMapping("/member/me")
+    public MemberProfileView me(@CurrentMember UUID memberId) {
+        return directory.find(memberId)
+                .orElseThrow(() -> new InvalidAccessTokenException(InvalidAccessTokenException.Reason.MALFORMED));
+    }
+}
