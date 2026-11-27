@@ -92,3 +92,25 @@ test('백필 CLI는 가림 규칙이 겹쳐도 양쪽 발화의 키와 산문을
   assert.match(contents, /token=\[REDACTED\];api-key : "\[REDACTED\]"\nreply continues\n/);
   assert.doesNotMatch(contents, /dummy|review sample|demo value/);
 });
+
+test('백필 CLI는 양쪽 발화의 압축 JSON과 공백 JSON을 파싱 가능한 상태로 보존한다', (t) => {
+  const data = {
+    message: 'token=FIXTURE_FIRST',
+    authorization: 'Bearer FIXTURE_SECOND',
+    note: 'ordinary "quoted" text',
+  };
+  const compact = JSON.stringify(data);
+  const spaced = JSON.stringify(data, null, 2);
+  const contents = backfill(t, [
+    message('user', `user before\n${compact}\nuser after`),
+    message('assistant', text(`assistant before\n${spaced}\nassistant after`)),
+    message('user', `user before\n${spaced}\nuser after`),
+    message('assistant', text(`assistant before\n${compact}\nassistant after`)),
+  ]);
+  const blocks = [...contents.matchAll(/```(?:text|markdown)\n(user|assistant) before\n([\s\S]*?)\n\1 after\n```/g)];
+  assert.deepEqual(blocks.map((block) => block[1]), ['user', 'assistant', 'user', 'assistant']);
+  for (const [, , json] of blocks) {
+    assert.deepEqual(JSON.parse(json), { ...data, message: 'token=[REDACTED]', authorization: 'Bearer [REDACTED]' });
+  }
+  assert.doesNotMatch(contents, /FIXTURE_FIRST|FIXTURE_SECOND/);
+});

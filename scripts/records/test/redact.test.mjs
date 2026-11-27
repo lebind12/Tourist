@@ -98,3 +98,37 @@ const overlappingRules = [
 for (const [name, input, expected] of overlappingRules) {
   test(name, () => assert.equal(redact(input), expected));
 }
+
+test('단독 가림이 되는 값은 인접 JSON 필드에 조합해도 독립적으로 가린다', () => {
+  const fields = [
+    ['token=FIXTURE_FIRST', 'token=[REDACTED]'],
+    ['Bearer FIXTURE_SECOND', 'Bearer [REDACTED]'],
+    ['password="FIXTURE WITH SPACES"', 'password="[REDACTED]"'],
+    ['ghp_0123456789abcdefghijklmnopqrstuvwxyz', '[REDACTED]'],
+  ];
+  for (const [input, expected] of fields) assert.equal(redact(input), expected);
+  for (const [first, maskedFirst] of fields) {
+    for (const [second, maskedSecond] of fields) {
+      for (const spacing of [undefined, 2]) {
+        const input = { message: first, authorization: second, detail: 'normal "quoted" text' };
+        const expected = { message: maskedFirst, authorization: maskedSecond, detail: input.detail };
+        assert.equal(redact(JSON.stringify(input, null, spacing)), JSON.stringify(expected, null, spacing));
+      }
+    }
+  }
+});
+
+test('쉼표 로그와 세미콜론 대입은 각 필드와 일반 문장을 보존한다', () => {
+  const cases = [
+    ['token=FIXTURE_A,authorization:Bearer FIXTURE_B,detail=ordinary text',
+      'token=[REDACTED],authorization:Bearer [REDACTED],detail=ordinary text'],
+    ['Bearer FIXTURE_A, api-key="FIXTURE B", message=ordinary text',
+      'Bearer [REDACTED], api-key="[REDACTED]", message=ordinary text'],
+    ['token=)FIXTURE_A;api-key : "FIXTURE B";detail=ordinary text',
+      'token=[REDACTED];api-key : "[REDACTED]";detail=ordinary text'],
+    ['token=FIXTURE_A;--password="FIXTURE B";detail=ordinary text',
+      'token=[REDACTED];--password="[REDACTED]";detail=ordinary text'],
+    ['token=part,of,one,FIXTURE 주변 문장', 'token=[REDACTED] 주변 문장'],
+  ];
+  for (const [input, expected] of cases) assert.equal(redact(input), expected);
+});
