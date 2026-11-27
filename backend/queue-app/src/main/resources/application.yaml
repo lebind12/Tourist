@@ -1,0 +1,12 @@
+server:
+  port: 8081
+
+management:
+  endpoint:
+    health:
+      probes:
+        enabled: false
+  endpoints:
+    web:
+      exposure:
+        include: health
