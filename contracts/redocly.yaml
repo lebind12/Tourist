@@ -1,0 +1,19 @@
+extends:
+  - recommended
+rules:
+  info-license: off
+  operation-4xx-response: off
+  no-invalid-media-type-examples: error
+  rule/response-example-required:
+    severity: error
+    where:
+      - subject:
+          type: Response
+        assertions:
+          defined: true
+    subject:
+      type: MediaType
+      property: example
+    assertions:
+      defined: true
+    message: Response content must define an example.

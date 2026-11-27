@@ -1,3 +1,4 @@
+import { rm } from "node:fs/promises";
 import { extname, resolve } from "node:path";
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv, type Plugin } from "vite";
@@ -23,13 +24,23 @@ const appRoutes: Plugin = {
   },
 };
 
+const excludeMockWorker: Plugin = {
+  name: "tourist-exclude-mock-worker",
+  apply: "build",
+  async writeBundle({ dir }) {
+    if (dir) {
+      await rm(resolve(dir, "mockServiceWorker.js"), { force: true });
+    }
+  },
+};
+
 export default defineConfig(({ mode }) => {
   const root = import.meta.dirname;
   const env = loadEnv(mode, root, "VITE_API_PROXY_TARGET");
 
   return {
     appType: "mpa",
-    plugins: [appRoutes, react()],
+    plugins: [appRoutes, react(), excludeMockWorker],
     server: {
       port: 5173,
       strictPort: true,

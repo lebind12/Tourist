@@ -1,6 +1,7 @@
 [versions]
 spring-boot = "4.0.10"
 archunit = "1.5.1"
+swagger-validator = "3.0.0"
 
 [libraries]
 archunit-junit = { module = "com.tngtech.archunit:archunit-junit6", version.ref = "archunit" }
@@ -15,6 +16,7 @@ spring-boot-test = { module = "org.springframework.boot:spring-boot-starter-test
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
 postgresql-jdbc = { module = "org.postgresql:postgresql" }
 testcontainers-postgresql = { module = "org.testcontainers:testcontainers-postgresql" }
+swagger-validator-mockmvc = { module = "com.atlassian.oai:swagger-request-validator-mockmvc", version.ref = "swagger-validator" }
 
 [plugins]
 spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }

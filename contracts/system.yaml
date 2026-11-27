@@ -1,0 +1,33 @@
+openapi: 3.0.3
+info:
+  title: Tourist System API
+  version: 0.1.0
+servers:
+  - url: /
+security: []
+paths:
+  /system/ping:
+    get:
+      operationId: getSystemPing
+      summary: Check the booking service
+      responses:
+        '200':
+          description: The booking service is responding.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SystemPing'
+              example:
+                status: ok
+                service: booking
+components:
+  schemas:
+    SystemPing:
+      type: object
+      required: [status, service]
+      properties:
+        status:
+          type: string
+          enum: [ok]
+        service:
+          type: string

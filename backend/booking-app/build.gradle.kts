@@ -20,7 +20,14 @@ dependencies {
     testImplementation(libs.spring.boot.test)
     testImplementation(libs.archunit.junit)
     testImplementation(libs.testcontainers.postgresql)
+    testImplementation(libs.swagger.validator.mockmvc)
     testRuntimeOnly(libs.junit.platform.launcher)
+}
+
+tasks.test {
+    val contractsDirectory = rootProject.layout.projectDirectory.dir("../contracts")
+    inputs.dir(contractsDirectory).optional()
+    systemProperty("tourist.contracts.dir", contractsDirectory.asFile.absolutePath)
 }
 
 tasks.processTestResources {
