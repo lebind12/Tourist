@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, realpathSync, rmdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { repoRoot, stateDir } from './paths.mjs';
@@ -23,12 +23,16 @@ export function logHookError(root, name, error) {
   }
 }
 
-export function removeCaptureDir(root, name, captureDir) {
+export function removeAutoCaptures(root, name, captureDir) {
   if (!captureDir) return;
   try {
-    rmSync(captureDir, { recursive: true, force: true });
+    rmSync(join(captureDir, 'before'), { recursive: true, force: true });
+    rmSync(join(captureDir, 'after'), { recursive: true, force: true });
+    rmdirSync(captureDir);
   } catch (error) {
-    logHookError(root, name, error);
+    if (error.code !== 'ENOENT' && error.code !== 'ENOTEMPTY' && error.code !== 'EEXIST') {
+      logHookError(root, name, error);
+    }
   }
 }
 

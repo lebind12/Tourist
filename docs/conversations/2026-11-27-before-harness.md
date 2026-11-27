@@ -1094,7 +1094,7 @@ Orca 워커 세 개(Gemini Hydrogen, GPT Sol 6.2, DeepSeek)를 동시에 띄우�
 
 ## 2026-11-27-B033 · 06:43
 
-### 사용자
+### Orca 메시지
 ```text
 ──── From: STRUCTWORKER_D374A077-6EC2-4E93-A57A-CCEBC056EBEF (structworker_d374a077-6ec2-4e93-a57a-ccebc056ebef) (worker_done) ────
 Subject: Smoke test complete: main, Node v22.19.0, Task 1, Antigravity
@@ -1113,7 +1113,7 @@ GPT 워커와 DeepSeek 워커의 결과는 아직 기다리는 중입니다.
 
 ## 2026-11-27-B034 · 06:43
 
-### 사용자
+### Orca 메시지
 ```text
 ──── From: STRUCTWORKER_4E942C1B-7793-4FA8-94D4-A573893E324F (structworker_4e942c1b-7793-4fa8-94d4-a573893e324f) (worker_done) ────
 Subject: Orca 워커 연결 시험 완료
@@ -1132,7 +1132,7 @@ DeepSeek 워커의 결과만 남았습니다.
 
 ## 2026-11-27-B035 · 06:44
 
-### 사용자
+### Orca 메시지
 ```text
 ──── From: TERM_3BD5C4CC-F077-4182-AF9D-489654A71379 (term_3bd5c4cc-f077-4182-af9d-489654a71379) (worker_done) ────
 Subject: Smoke test OK: branch main, node v22.19.0, Task 1 title read
@@ -1288,7 +1288,7 @@ Now the Task specs. I'll write them as files.
 
 ## 2026-11-27-B040 · 06:50
 
-### 사용자
+### Orca 메시지
 ```text
 ──── From: STRUCTWORKER_E56CC41A-F42A-4DEF-8251-CA740919ECE3 (structworker_e56cc41a-f42a-4def-8251-ca740919ece3) (worker_done) ────
 Subject: Task 1 구현 및 검증 완료
@@ -1312,7 +1312,7 @@ records-harness 브랜치에서 초기 문서 3개(docs/planning/2026-11-27-serv
 
 **수정을 보낸 부분**
 1. **남은 잠금 (필수):** 훅이 타임아웃으로 강제 종료되면 잠금 파일이 남을 수 있습니다. 그러면 그 뒤로 모든 대화 기록이 조용히 멈춥니다. 워커도 직접 보고한 한계입니다. 10초가 넘은 잠금은 회수하도록 하고, 이 경우를 확인하는 테스트 2개를 추가하게 했습니다.
-2. **비밀값 가림 누락:** `Password:[REDACTED] `Token=[REDACTED] 첫 글자가 대문자인 키워드는 가려지지 않았습니다. 대소문자를 무시하도록 고치고, `monkey:` 같은 일반 단어가 잘못 가려지지 않는지 확인하는 테스트도 넣게 했습니다.
+2. **비밀값 가림 누락:** `Password:`, `Token=`처럼 첫 글자가 대문자인 키워드는 가려지지 않았습니다. 대소문자를 무시하도록 고치고, `monkey:` 같은 일반 단어가 잘못 가려지지 않는지 확인하는 테스트도 넣게 했습니다.
 
 수정이 끝나 다시 확인하면 2단계를 시작합니다. 30분 타이머는 1단계가 예산 안에 끝나서 멈췄습니다.
 
@@ -1321,7 +1321,7 @@ records-harness 브랜치에서 초기 문서 3개(docs/planning/2026-11-27-serv
 
 ## 2026-11-27-B041 · 06:52
 
-### 사용자
+### Orca 메시지
 ```text
 ──── From: STRUCTWORKER_E56CC41A-F42A-4DEF-8251-CA740919ECE3 (structworker_e56cc41a-f42a-4def-8251-ca740919ece3) (worker_done) ────
 Subject: Task 1 검토 수정 완료
@@ -1336,7 +1336,7 @@ Subject: Task 1 검토 수정 완료
 1단계 수정까지 확인을 마쳤습니다. 커밋 `2e7a6b8`이 추가됐고, 테스트 9개가 모두 통과하는 것을 제가 직접 다시 돌려서 확인했습니다.
 
 - **잠금 회수:** 10초가 지난 잠금은 회수됩니다.
-- **비밀값 가림:** 단어형 키워드(`Password:[REDACTED] `Token=[REDACTED] 등)는 대소문자와 상관없이 가려집니다. 대문자로만 쓰는 상수형 이름(`API_KEY` 등)은 그대로 대문자에만 반응합니다.
+- **비밀값 가림:** 단어형 키워드(`Password:`, `Token=` 등)는 대소문자와 상관없이 가려집니다. 대문자로만 쓰는 상수형 이름(`API_KEY` 등)은 그대로 대문자에만 반응합니다.
 - **워커가 남긴 한계:** 여러 프로세스가 같은 낡은 잠금을 동시에 회수하면 경쟁이 생길 수 있다고 보고했습니다. 잠금을 잡고 있는 시간은 밀리초 단위이고 10초가 지나야 낡은 잠금으로 보기 때문에, 실제로 문제가 될 가능성은 없다고 판단해 넘어갑니다.
 
 **2단계를 시작했습니다.**
@@ -1349,7 +1349,7 @@ Subject: Task 1 검토 수정 완료
 
 ## 2026-11-27-B042 · 06:54
 
-### 사용자
+### Orca 메시지
 ```text
 ──── From: STRUCTWORKER_6734E2FE-193E-45BD-95C7-99597FE44D61 (structworker_6734e2fe-193e-45bd-95c7-99597fe44d61) (worker_done) ────
 Subject: Task 2 구현 및 검증 완료

@@ -249,6 +249,51 @@ function capturePath(root) {
   return join(root, 'docs/assets/captures', state.date, 'T001');
 }
 
+for (const changed of [false, true]) {
+  test(`자동 캡처 종료가 수동 캡처와 비교 문서를 보존한다 (코드 변경 ${changed ? '있음' : '없음'})`, (t) => {
+    const { root, write, prompt, stop, edit } = setup(t);
+    write('scripts/capture/targets.yaml', stringify({ targets: [
+      { name: 'auto-check', type: 'command', run: 'echo auto', auto: true },
+      { name: 'manual-check', type: 'command', run: 'echo manual', auto: false },
+    ] }));
+    prompt();
+    const { captureDir, date, turnId } = loadTurn(root, 's');
+    const script = fileURLToPath(new URL('../../capture/capture.mjs', import.meta.url));
+    const files = new Map();
+    for (const phase of ['before', 'after']) {
+      const path = join(captureDir, 'manual', 'manual-check', phase);
+      execFileSync(process.execPath, [script, path, 'manual-check'], {
+        cwd: root, env: { ...process.env, RECORDS_ROOT: root },
+      });
+      const meta = JSON.parse(readFileSync(join(path, 'meta.json'), 'utf8'));
+      assert.deepEqual(meta.targets.map(({ name, status }) => [name, status]), [['manual-check', 'ok']]);
+      for (const file of ['meta.json', meta.targets[0].file]) {
+        const captured = join(path, file);
+        files.set(captured, readFileSync(captured, 'utf8'));
+      }
+    }
+    const manualComparison = '수동 비교\n';
+    files.set(write(`docs/changes/${turnId}-manual-check.md`, manualComparison), manualComparison);
+    if (changed) {
+      edit('src/A.java');
+      write(`docs/devlog/${date}.md`, `## ${turnId}\n`);
+    }
+
+    assert.equal(stop().stdout, '');
+    for (const [path, content] of files) assert.equal(readFileSync(path, 'utf8'), content);
+    const autoComparison = join(root, 'docs/changes', `${turnId}.md`);
+    if (changed) assert.match(readFileSync(autoComparison, 'utf8'), /^## auto-check$/m);
+    else assert.equal(existsSync(autoComparison), false);
+    for (const phase of ['before', 'after']) {
+      const path = join(captureDir, phase);
+      if (changed) {
+        const meta = JSON.parse(readFileSync(join(path, 'meta.json'), 'utf8'));
+        assert.deepEqual(meta.targets.map(({ name }) => name), ['auto-check']);
+      } else assert.equal(existsSync(path), false);
+    }
+  });
+}
+
 test('변경 없는 대화는 before 디렉터리를 지운다', (t) => {
   const { root, write, prompt, stop } = setup(t);
   configureCapture(write, { echo: 'echo 안녕' });

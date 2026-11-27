@@ -9,7 +9,7 @@ import {
   appendUnattributedChanges,
 } from './conversation.mjs';
 import { hasDevlogEntry } from './devlog.mjs';
-import { logHookError, removeCaptureDir } from './hook.mjs';
+import { logHookError, removeAutoCaptures } from './hook.mjs';
 import { localDate, localTime } from './paths.mjs';
 import { redact } from './redact.mjs';
 import { clearShellSnapshots } from './shell-edits.mjs';
@@ -80,7 +80,7 @@ export async function beginTurn({
     if (state && !state.finished) {
       if (!expired(state, now)) return { turnId: state.turnId, continued: true };
       appendAbandonedTurn(root, state.date, state.turnId);
-      removeCaptureDir(root, 'UserPromptSubmit', state.captureDir);
+      removeAutoCaptures(root, 'UserPromptSubmit', state.captureDir);
       cleanShellSnapshots(root, sessionId, state.turnId, 'UserPromptSubmit');
     }
   }
@@ -370,7 +370,7 @@ export async function finishTurn({
       }
       function removeIncompleteCapture() {
         if (!next.afterCaptured && !existsSync(metaPath)) {
-          removeCaptureDir(root, 'Stop', captureDir);
+          removeAutoCaptures(root, 'Stop', captureDir);
           next.captureDir = null;
         }
       }
@@ -401,7 +401,7 @@ export async function finishTurn({
         removeIncompleteCapture();
       }
     } else if (needsCapture) {
-      removeCaptureDir(root, 'Stop', captureDir);
+      removeAutoCaptures(root, 'Stop', captureDir);
       next.captureDir = null;
     }
     return closeTurn();

@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { promptSection } from './lib/conversation.mjs';
 import { fence, frontmatter } from './lib/markdown.mjs';
 import { localTime } from './lib/paths.mjs';
 import { redact } from './lib/redact.mjs';
@@ -55,9 +56,8 @@ function collectTurns(source, until) {
 function formatTurn(turn, date, index) {
   const id = `${date}-B${String(index + 1).padStart(3, '0')}`;
   const time = Number.isFinite(turn.timestamp) ? ` · ${localTime(new Date(turn.timestamp))}` : '';
-  const prompt = fence(redact(turn.prompt), 'text');
   const response = fence(redact(turn.response.join('\n\n')), 'markdown');
-  return `## ${id}${time}\n\n### 사용자\n${prompt}\n\n### 응답\n${response}\n`;
+  return `## ${id}${time}\n\n${promptSection(turn.prompt)}\n### 응답\n${response}\n`;
 }
 
 function main(args) {

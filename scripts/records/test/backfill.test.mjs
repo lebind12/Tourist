@@ -54,7 +54,7 @@ test('프롬프트 3개짜리 transcript는 B001~B003으로 기록된다', (t) =
     message('assistant', text('첫 응답 계속')),
     message('user', text('둘째 질문 token=sample-token')),
     message('assistant', text('둘째 응답 password=sample-password')),
-    message('user', '셋째 질문'),
+    message('user', '──── From: 워커\n셋째 메시지'),
     message('assistant', text('셋째 응답')),
   ]);
 
@@ -64,7 +64,7 @@ test('프롬프트 3개짜리 transcript는 B001~B003으로 기록된다', (t) =
   assert.match(contents, /^---\n[\s\S]*\ntype: conversation\n/);
   assert.match(contents, /B001[^\n]*\n\n### 사용자\n````text\n첫 질문\n```\n````\n\n### 응답\n```markdown\n첫 응답\n\n첫 응답 계속\n```/);
   assert.match(contents, /B002[^\n]*\n\n### 사용자\n```text\n둘째 질문 token=\[REDACTED\]\n```\n\n### 응답\n```markdown\n둘째 응답 password=\[REDACTED\]\n```/);
-  assert.match(contents, /B003[^\n]*\n\n### 사용자\n```text\n셋째 질문\n```\n\n### 응답\n```markdown\n셋째 응답\n```/);
+  assert.match(contents, /B003[^\n]*\n\n### Orca 메시지\n```text\n──── From: 워커\n셋째 메시지\n```\n\n### 응답\n```markdown\n셋째 응답\n```/);
   assert.doesNotMatch(contents, /고아 응답|내부 생각|내부 호출|도구 결과|메타 입력|사이드체인/);
 });
 

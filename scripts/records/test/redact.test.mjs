@@ -20,3 +20,24 @@ test('일반 문장은 그대로 둔다', () => {
   assert.equal(redact('비관적 락으로 성공 1건 고정'), '비관적 락으로 성공 1건 고정');
   assert.equal(redact('the monkey: banana'), 'the monkey: banana');
 });
+
+test('비밀값 없는 산문 속 키와 구두점을 보존한다', () => {
+  const prose = '`` `Password:`, ``, `TOSS_SECRET_KEY:`, token=, next';
+  assert.equal(redact(prose), prose);
+  for (const delimiter of ',;)]}>') {
+    assert.equal(redact(`token: ${delimiter}`), `token: ${delimiter}`);
+  }
+});
+
+test('따옴표와 백틱 안의 비밀값 전체를 가린다', () => {
+  assert.equal(redact('password: "p@ss w0rd"'), 'password: "[REDACTED]"');
+  assert.equal(redact("secret='p@ss w0rd'"), "secret='[REDACTED]'");
+  assert.equal(redact('PASSWORD=`abc`'), 'PASSWORD=`[REDACTED]`');
+  assert.equal(redact('TOSS_SECRET_KEY="p@ss \\"w0rd"'), 'TOSS_SECRET_KEY="[REDACTED]"');
+  assert.equal(redact('`password=1` 뒤'), '`password=[REDACTED]` 뒤');
+});
+
+test('키와 값 사이에서 줄바꿈을 넘지 않는다', () => {
+  const lines = 'token:\t\n다음 줄\nTOSS_SECRET_KEY: \r\n다음 줄';
+  assert.equal(redact(lines), lines);
+});

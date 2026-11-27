@@ -43,7 +43,7 @@ function updateConversation(root, date, update) {
   });
 }
 
-function promptSection(prompt, suffix = '') {
+export function promptSection(prompt, suffix = '') {
   const speaker = prompt?.startsWith('──── From:') ? 'Orca 메시지' : '사용자';
   const body = prompt === null
     ? '> 프롬프트: Orca 작업 사양(훅에서 받지 못함)'
