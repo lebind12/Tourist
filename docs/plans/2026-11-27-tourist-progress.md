@@ -195,7 +195,7 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 | 3 | 계정 저장과 가입·체험 계정 | Codex gpt-6.2-sol | Claude Opus 5.5 | 검토 통과 | `67b62262beb1c6d5235908a75be23c0df7d636d9` | Orca dispatch ctx_9f3dbe3d97c2 (Yes, Minor 반영 커밋 `0cd1839f2f13f89a1ced73b6e0088f3d1bb0c4ac`) | 2026-11-28-T008, 2026-11-28-T010 |
 | 4 | ES256 서명과 공개 키 목록 | Codex gpt-6.2-sol | Claude Sonnet 5.5 | 검토 통과 | `72bb175b7cd2e7820c32ce0bea609658ecee6598` | Orca dispatch ctx_358653378ea9 (With fixes, 반영 커밋 `e64609c6ae1191aa4105456c1fe4e8b64f08de2b`) | 2026-11-28-T010, 2026-11-28-T012 |
 | 5 | 공통 접근 토큰 검증기 | Codex gpt-6.2-sol | Claude Sonnet 5.5 | 검토 통과 | `3bf59a62f499303bd5dfb3ae44d532ad6fd74903` | Orca dispatch ctx_b599afb7ca33 (With fixes, 반영 커밋 `cb42b2f07d6ff4f4d0ebc0f50ae23c115107a608`), 재검토 ctx_1df0863987c6 Yes, Important 3은 rejectsNonEs256BeforeKeyLookup으로 대체 | 2026-11-28-T012, 2026-11-28-T015 |
-| 6 | 로그인·재발급 회전·로그아웃·내 정보 | – | – | 대기 | – | – | – |
+| 6 | 로그인·재발급 회전·로그아웃·내 정보 | Codex gpt-6.2-sol | – | 검토 중 | `b732653626e592965ebdbdca0ab9ffeb95f6a658` | – | 2026-11-28-T018 |
 | 7 | 연결과 직접 사용 준비 | – | – | 대기 | – | – | – |
 
 ### 구현 메모
@@ -269,9 +269,16 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 - 테스트 결과: 수정 전 갱신 지연·본문 정체·크기 제한, 키 선택과 `nbf` 시험이 실패했다. 수정 후 `./gradlew test --rerun-tasks`에서 70개가 통과했다. 이번 실행에서 3초 지연 갱신 중 보관 키 조회는 0.006ms, 본문 정체 시 기존 키 반환은 5.012초였다.
 - 새 시험: `knownKeyDoesNotWaitForThreeSecondRefresh`, `fiftyConcurrentUnknownKidsCauseOneAdditionalRequest`, `incompleteBodyTimesOutAndKeepsPreviousKeys`, `responseOver64KiBDoesNotReplaceCachedKeys`, `rejectsEncryptionUseAsUnknownKey`, `rejectsMismatchedJwkAlgorithmAsUnknownKey`, `rejectsRsaAsUnknownKey`, `embeddedJwkDoesNotChangeInvalidSignatureResult`, `rejectsUnknownCriticalHeader`, `acceptsSingleStringAudience`, `rejectsMissingExpiration`, `rejectsWrongEs256SignatureLength`.
 - 시험 범위: Important 3은 `rejectsNonEs256BeforeKeyLookup`으로 대체했다. 비 ES256 알고리즘 여섯 종류 모두 `ALGORITHM`으로 거부되고 키 조회는 0회다. 공개 키 재료로 HMAC 토큰을 만드는 시험은 작성하지 않았으며, 기존 독립 시험 키로 HS256 거부를 확인하는 시험은 유지했다. 기존 `jku` 시험에 등록된 kid와 외부 요청 0건 단언을 추가했다.
-- 막힌 점·다음 Task에 넘길 것: Task 5 재검토 대기다. 같은 키로 다른 종류 JWT를 발급하게 되면 `typ` 검사를 추가한다.
+- 막힌 점·다음 Task에 넘길 것: 같은 키로 다른 종류 JWT를 발급하게 되면 `typ` 검사를 추가한다.
 
 - 재검토 반영: 65536바이트 JWKS 수용과 65537바이트 거부를 시험한다. 크기 검사를 잠시 제거했을 때 초과 응답 시험이 실패했다. ES256 철자 변형을 거부하고 기본 검증기 설정의 대상을 Tourist 대상 서버로 제한했다.
+
+#### Task 6 · 2026-11-28 · Codex gpt-6.2-sol
+
+- 한 일: PostgreSQL에 재발급 토큰의 SHA-256 해시를 저장한다. 로그인, 가입과 체험 신청, 재발급·로그아웃, Bearer로 내 정보 조회를 계약에 연결했다.
+- 결정과 이유: 줄기의 첫 토큰 행을 먼저 잠근 뒤 요청 토큰 행을 잠근다. 같은 줄기의 회전과 폐기를 직렬화해 폐기 과정에서 새 토큰 행이 살아남지 않게 한다. `@CurrentMember`는 member와 booking이 같이 사용할 수 있도록 shared API에 두었다.
+- 테스트 결과: Step 2는 세션 관련 타입이 없어 `:booking-app:compileTestJava`가 실패했다. Step 4에서 전체 85개, 새 세션·HTTP·계약 시험 12개가 통과했다. 응답 본문과 로그의 재발급 토큰 원문 비노출도 확인했다.
+- 막힌 점·다음 Task에 넘길 것: Task 6 독립 검토가 남았다.
 
 ### 계획 단위 마감
 
