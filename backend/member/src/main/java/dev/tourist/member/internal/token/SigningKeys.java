@@ -60,7 +60,8 @@ public class SigningKeys {
             }
             return PemKeys.publicJwk(key, entry.keyId());
         } catch (IOException | GeneralSecurityException | IllegalArgumentException error) {
-            throw new IllegalStateException("Could not load retired P-256 public key at " + path);
+            throw new IllegalStateException("Could not load retired P-256 public key at " + path
+                    + " (PUBLIC KEY PEM, named P-256 curve required)");
         }
     }
 

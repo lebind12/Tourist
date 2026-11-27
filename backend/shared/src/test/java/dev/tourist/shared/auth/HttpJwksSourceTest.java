@@ -9,12 +9,18 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.IntStream;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import com.nimbusds.jose.jwk.Curve;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
 import com.sun.net.httpserver.HttpServer;
+import com.sun.net.httpserver.HttpHandler;
 import dev.tourist.shared.internal.auth.HttpJwksSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,6 +36,7 @@ class HttpJwksSourceTest {
     private HttpServer server;
     private HttpJwksSource source;
     private volatile byte[] body;
+    private volatile HttpHandler response;
 
     @BeforeEach
     void startServer() throws Exception {
@@ -37,16 +44,20 @@ class HttpJwksSourceTest {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/jwks", exchange -> {
             requests.incrementAndGet();
-            byte[] published = body;
             try (exchange) {
-                exchange.sendResponseHeaders(200, published.length);
-                exchange.getResponseBody().write(published);
+                if (response != null) {
+                    response.handle(exchange);
+                } else {
+                    byte[] published = body;
+                    exchange.sendResponseHeaders(200, published.length);
+                    exchange.getResponseBody().write(published);
+                }
             }
         });
         server.start();
         var uri = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/jwks");
         source = new HttpJwksSource(uri, clock, Duration.ofMinutes(10), Duration.ofSeconds(60),
-                HttpClient.newHttpClient());
+                HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(1)).build());
     }
 
     @AfterEach
@@ -89,6 +100,87 @@ class HttpJwksSourceTest {
     @Test
     void keepsTheLastKeysWhenResponseIsInvalid() {
         body = "invalid JSON".getBytes(StandardCharsets.UTF_8);
+        clock.advance(Duration.ofMinutes(10));
+        assertTrue(source.find("active").isPresent());
+        assertEquals(2, requests.get());
+    }
+
+    @Test
+    void knownKeyDoesNotWaitForThreeSecondRefresh() throws Exception {
+        var started = new CountDownLatch(1);
+        response = exchange -> {
+            started.countDown();
+            try {
+                Thread.sleep(3000);
+            } catch (InterruptedException error) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+        };
+        clock.advance(Duration.ofMinutes(10));
+        try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            var refreshing = workers.submit(() -> source.find("active"));
+            assertTrue(started.await(2, TimeUnit.SECONDS));
+            long start = System.nanoTime();
+            assertTrue(source.find("active").isPresent());
+            var elapsed = Duration.ofNanos(System.nanoTime() - start);
+            System.out.printf("Known key lookup during 3s refresh: %.3f ms%n", elapsed.toNanos() / 1_000_000.0);
+            assertTrue(elapsed.compareTo(Duration.ofMillis(100)) < 0, elapsed.toString());
+            assertTrue(refreshing.get(5, TimeUnit.SECONDS).isPresent());
+        }
+    }
+
+    @Test
+    void fiftyConcurrentUnknownKidsCauseOneAdditionalRequest() throws Exception {
+        var gate = new CyclicBarrier(50);
+        try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            var lookups = IntStream.range(0, 50).mapToObj(i -> workers.submit(() -> {
+                gate.await(5, TimeUnit.SECONDS);
+                return source.find("unknown-" + i);
+            })).toList();
+            for (var lookup : lookups) {
+                assertTrue(lookup.get(5, TimeUnit.SECONDS).isEmpty());
+            }
+        }
+        assertEquals(2, requests.get());
+    }
+
+    @Test
+    void incompleteBodyTimesOutAndKeepsPreviousKeys() throws Exception {
+        var release = new CountDownLatch(1);
+        response = exchange -> {
+            exchange.sendResponseHeaders(200, 0);
+            exchange.getResponseBody().write('{');
+            exchange.getResponseBody().flush();
+            try {
+                release.await(8, TimeUnit.SECONDS);
+            } catch (InterruptedException error) {
+                Thread.currentThread().interrupt();
+            }
+        };
+        clock.advance(Duration.ofMinutes(10));
+        try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            long start = System.nanoTime();
+            var lookup = workers.submit(() -> source.find("active"));
+            try {
+                assertTrue(lookup.get(7, TimeUnit.SECONDS).isPresent());
+                var elapsed = Duration.ofNanos(System.nanoTime() - start);
+                System.out.printf("Stalled body lookup: %.3f s%n", elapsed.toNanos() / 1_000_000_000.0);
+                assertTrue(elapsed.compareTo(Duration.ofSeconds(4)) > 0, elapsed.toString());
+            } finally {
+                release.countDown();
+            }
+        }
+        assertEquals(2, requests.get());
+    }
+
+    @Test
+    void responseOver64KiBDoesNotReplaceCachedKeys() throws Exception {
+        publish("rotated");
+        body = (" ".repeat(64 * 1024) + new String(body, StandardCharsets.UTF_8))
+                .getBytes(StandardCharsets.UTF_8);
         clock.advance(Duration.ofMinutes(10));
         assertTrue(source.find("active").isPresent());
         assertEquals(2, requests.get());

@@ -11,6 +11,7 @@ import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.crypto.ECDSAVerifier;
 import com.nimbusds.jose.jwk.Curve;
 import com.nimbusds.jose.jwk.ECKey;
+import com.nimbusds.jose.jwk.KeyUse;
 import com.nimbusds.jose.util.Base64URL;
 import com.nimbusds.jose.util.JSONObjectUtils;
 import com.nimbusds.jwt.JWTClaimsSet;
@@ -26,6 +27,7 @@ import static dev.tourist.shared.api.auth.InvalidAccessTokenException.Reason.AUD
 import static dev.tourist.shared.api.auth.InvalidAccessTokenException.Reason.EXPIRED;
 import static dev.tourist.shared.api.auth.InvalidAccessTokenException.Reason.ISSUER;
 import static dev.tourist.shared.api.auth.InvalidAccessTokenException.Reason.MALFORMED;
+import static dev.tourist.shared.api.auth.InvalidAccessTokenException.Reason.NOT_YET_VALID;
 import static dev.tourist.shared.api.auth.InvalidAccessTokenException.Reason.SIGNATURE;
 import static dev.tourist.shared.api.auth.InvalidAccessTokenException.Reason.UNKNOWN_KEY;
 
@@ -83,7 +85,12 @@ public class Es256AccessTokenVerifier implements AccessTokenVerifier {
             throw new InvalidAccessTokenException(UNKNOWN_KEY);
         }
         var key = keys.find(kid).orElseThrow(() -> new InvalidAccessTokenException(UNKNOWN_KEY));
-        if (!(key instanceof ECKey ec) || !Curve.P_256.equals(ec.getCurve()) || ec.isPrivate()) {
+        if (!(key instanceof ECKey ec) || !Curve.P_256.equals(ec.getCurve()) || ec.isPrivate()
+                || (ec.getKeyUse() != null && !KeyUse.SIGNATURE.equals(ec.getKeyUse()))
+                || (ec.getAlgorithm() != null && !JWSAlgorithm.ES256.equals(ec.getAlgorithm()))) {
+            throw new InvalidAccessTokenException(UNKNOWN_KEY);
+        }
+        if (jwt.getSignature().decode().length != 64) {
             throw new InvalidAccessTokenException(SIGNATURE);
         }
         try {
@@ -111,9 +118,11 @@ public class Es256AccessTokenVerifier implements AccessTokenVerifier {
         Instant expiresAt = expiration.toInstant();
         Instant now = clock.instant();
         var notBefore = claims.getNotBeforeTime();
-        if (now.minus(settings.clockSkew()).isAfter(expiresAt)
-                || (notBefore != null && now.plus(settings.clockSkew()).isBefore(notBefore.toInstant()))) {
+        if (now.minus(settings.clockSkew()).isAfter(expiresAt)) {
             throw new InvalidAccessTokenException(EXPIRED);
+        }
+        if (notBefore != null && now.plus(settings.clockSkew()).isBefore(notBefore.toInstant())) {
+            throw new InvalidAccessTokenException(NOT_YET_VALID);
         }
         var subject = UUID.fromString(rawSubject);
         if (!subject.toString().equalsIgnoreCase(rawSubject)) {

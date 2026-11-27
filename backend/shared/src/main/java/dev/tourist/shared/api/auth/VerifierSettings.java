@@ -5,6 +5,10 @@ import java.util.Objects;
 
 public record VerifierSettings(String issuer, String audience, Duration clockSkew) {
 
+    public VerifierSettings(String audience) {
+        this(AccessTokenClaims.ISSUER, audience);
+    }
+
     public VerifierSettings(String issuer, String audience) {
         this(issuer, audience, Duration.ofSeconds(30));
     }

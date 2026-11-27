@@ -195,7 +195,8 @@ class TokenSigningTest {
                 .run(context -> {
                     assertThat(context).hasFailed();
                     assertThat(NestedExceptionUtils.getMostSpecificCause(context.getStartupFailure()))
-                            .hasMessageContaining("Could not load retired P-256 public key").hasNoCause();
+                            .hasMessageContaining("Could not load retired P-256 public key")
+                            .hasMessageContaining("PUBLIC KEY PEM, named P-256 curve required").hasNoCause();
                 });
     }
 

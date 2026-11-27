@@ -3,10 +3,10 @@ package dev.tourist.member.internal.token;
 import java.time.Clock;
 import java.time.temporal.ChronoUnit;
 import java.util.Date;
-import java.util.List;
 import java.util.UUID;
 
 import com.nimbusds.jwt.JWTClaimsSet;
+import dev.tourist.shared.api.auth.AccessTokenClaims;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -24,8 +24,8 @@ public class AccessTokenIssuer {
     public IssuedAccessToken issue(UUID accountId) {
         var now = clock.instant().truncatedTo(ChronoUnit.SECONDS);
         var claims = new JWTClaimsSet.Builder()
-                .issuer("tourist-member")
-                .audience(List.of("member", "lodging", "transport"))
+                .issuer(AccessTokenClaims.ISSUER)
+                .audience(AccessTokenClaims.AUDIENCES)
                 .subject(accountId.toString())
                 .issueTime(Date.from(now))
                 .expirationTime(Date.from(now.plusSeconds(LIFETIME_SECONDS)))

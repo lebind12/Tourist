@@ -7,22 +7,29 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Date;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.JWSObject;
+import com.nimbusds.jose.Payload;
 import com.nimbusds.jose.crypto.ECDSASigner;
 import com.nimbusds.jose.crypto.MACSigner;
 import com.nimbusds.jose.jwk.Curve;
 import com.nimbusds.jose.jwk.ECKey;
+import com.nimbusds.jose.jwk.JWK;
 import com.nimbusds.jose.jwk.JWKSet;
+import com.nimbusds.jose.jwk.KeyUse;
 import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
 import com.nimbusds.jose.jwk.gen.OctetSequenceKeyGenerator;
+import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jose.util.Base64URL;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import com.sun.net.httpserver.HttpServer;
+import dev.tourist.shared.api.auth.AccessTokenClaims;
 import dev.tourist.shared.api.auth.InvalidAccessTokenException;
 import dev.tourist.shared.api.auth.VerifiedAccess;
 import dev.tourist.shared.api.auth.VerifierSettings;
@@ -47,7 +54,7 @@ class AccessTokenVerifierTest {
     @BeforeEach
     void setUp() throws Exception {
         key = new ECKeyGenerator(Curve.P_256).keyID("active").generate();
-        verifier = new Es256AccessTokenVerifier(new VerifierSettings("tourist-member", "member"),
+        verifier = new Es256AccessTokenVerifier(new VerifierSettings(AccessTokenClaims.MEMBER),
                 new StaticJwksSource(new JWKSet(key.toPublicJWK())), Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
@@ -96,6 +103,7 @@ class AccessTokenVerifierTest {
         try {
             var url = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/unused");
             rejects(UNKNOWN_KEY, sign(header("missing").jwkURL(url).build(), claims().build()));
+            assertEquals(SUBJECT, verifier.verify(sign(header("active").jwkURL(url).build(), claims().build())).subject());
             assertEquals(0, requests.get());
         } finally {
             server.stop(0);
@@ -121,7 +129,8 @@ class AccessTokenVerifierTest {
 
     @Test
     void appliesTheSameSkewToNotBefore() throws Exception {
-        rejects(EXPIRED, sign(header("active").build(), claims().notBeforeTime(Date.from(NOW.plusSeconds(31))).build()));
+        String future = sign(header("active").build(), claims().notBeforeTime(Date.from(NOW.plusSeconds(31))).build());
+        rejects(NOT_YET_VALID, future);
         assertEquals(SUBJECT, verifier.verify(sign(header("active").build(),
                 claims().notBeforeTime(Date.from(NOW.plusSeconds(29))).build())).subject());
     }
@@ -129,6 +138,62 @@ class AccessTokenVerifierTest {
     @Test
     void malformedInputDoesNotAppearInFailure() {
         rejects(MALFORMED, "not-a-compact-jwt");
+    }
+
+    @Test
+    void rejectsEncryptionUseAsUnknownKey() throws Exception {
+        useKey(new ECKey.Builder(key.toPublicJWK()).keyUse(KeyUse.ENCRYPTION).build());
+        rejects(UNKNOWN_KEY, sign(header("active").build(), claims().build()));
+    }
+
+    @Test
+    void rejectsMismatchedJwkAlgorithmAsUnknownKey() throws Exception {
+        useKey(new ECKey.Builder(key.toPublicJWK()).algorithm(JWSAlgorithm.ES384).build());
+        rejects(UNKNOWN_KEY, sign(header("active").build(), claims().build()));
+    }
+
+    @Test
+    void rejectsRsaAsUnknownKey() throws Exception {
+        useKey(new RSAKeyGenerator(2048).keyID("active").generate().toPublicJWK());
+        rejects(UNKNOWN_KEY, sign(header("active").build(), claims().build()));
+    }
+
+    @Test
+    void embeddedJwkDoesNotChangeInvalidSignatureResult() throws Exception {
+        var unrelated = new ECKeyGenerator(Curve.P_256).generate().toPublicJWK();
+        var signed = sign(header("active").jwk(unrelated).build(), claims().build()).split("\\.");
+        rejects(SIGNATURE, String.join(".", signed[0], signed[1], Base64URL.encode(new byte[64]).toString()));
+    }
+
+    @Test
+    void rejectsUnknownCriticalHeader() throws Exception {
+        var extension = header("active").criticalParams(Set.of("test-extension")).customParam("test-extension", true);
+        rejects(SIGNATURE, sign(extension.build(), claims().build()));
+    }
+
+    @Test
+    void acceptsSingleStringAudience() throws Exception {
+        var payload = claims().build().toJSONObject();
+        payload.put("aud", "member");
+        var jwt = new JWSObject(header("active").build(), new Payload(payload));
+        jwt.sign(new ECDSASigner(key));
+        assertEquals(SUBJECT, verifier.verify(jwt.serialize()).subject());
+    }
+
+    @Test
+    void rejectsMissingExpiration() throws Exception {
+        rejects(MALFORMED, sign(header("active").build(), claims().expirationTime(null).build()));
+    }
+
+    @Test
+    void rejectsWrongEs256SignatureLength() throws Exception {
+        var signed = sign(header("active").build(), claims().build()).split("\\.");
+        rejects(SIGNATURE, String.join(".", signed[0], signed[1], Base64URL.encode(new byte[63]).toString()));
+    }
+
+    private void useKey(JWK candidate) {
+        verifier = new Es256AccessTokenVerifier(new VerifierSettings("tourist-member", "member"),
+                new StaticJwksSource(new JWKSet(candidate)), Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private JWTClaimsSet.Builder claims() {
