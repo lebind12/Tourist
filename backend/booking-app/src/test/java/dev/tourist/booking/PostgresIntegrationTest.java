@@ -10,7 +10,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 import org.testcontainers.utility.MountableFile;
 
-abstract class PostgresIntegrationTest {
+public abstract class PostgresIntegrationTest {
 
     private static final String MIGRATOR_PASSWORD = "test-migrator";
     private static final String BOOKING_PASSWORD = "test-booking";

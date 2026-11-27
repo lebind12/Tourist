@@ -1,5 +1,6 @@
 package dev.tourist.booking.config;
 
+import java.time.Clock;
 import java.util.List;
 
 import org.flywaydb.core.Flyway;
@@ -10,6 +11,11 @@ import org.springframework.context.annotation.Configuration;
 
 @Configuration(proxyBeanMethods = false)
 class SchemaMigrationConfig {
+
+    @Bean
+    Clock clock() {
+        return Clock.systemUTC();
+    }
 
     @Bean
     InitializingBean schemaMigrations(
