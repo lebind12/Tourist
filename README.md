@@ -54,6 +54,8 @@ T01 기반 구축이 끝나면 저장소 루트에서 아래 순서로 실행한
 
 4. 프론트엔드 의존성을 설치하고 개발 서버를 시작한다. 브라우저에서 `http://localhost:5173`을 연다.
 
+   API 프록시 대상은 `VITE_API_PROXY_TARGET`으로 바꿀 수 있다(기본 `http://localhost:8080`). 프론트엔드 검증 명령은 `npm test && npm run typecheck && npm run build`다.
+
    ```sh
    cd frontend
    npm ci

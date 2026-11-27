@@ -157,7 +157,8 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 
   임시 HTTP 서버를 `VITE_API_PROXY_TARGET`으로 지정하고 `/api/ping?x=1` 요청이 `/ping?x=1`로 도착하는 것도 확인했다. 개발 서버와 확인용 탭을 닫았다.
 
-- 막힌 점·다음 Task에 넘길 것: Task 7 독립 검토가 남았다.
+- 검토 반영: 개발 라우팅은 `Accept: text/html`이 있는 확장자 없는 경로에 적용한다. 파일 요청과 HTML을 요청하지 않는 호출을 브라우저 진입점으로 보내지 않는 것을 테스트한다. Vercel rewrites는 파일 시스템을 먼저 확인하고 실제 파일이 없을 때 적용된다.
+- 막힌 점·다음 Task에 넘길 것: T12에서 Vercel 미리보기로 `/assets/*`, `/holiday`, `/holiday/x/y`, `/api/x`를 확인한다.
 
 ### 계획 단위 마감
 

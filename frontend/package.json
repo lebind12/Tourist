@@ -8,6 +8,8 @@
   },
   "scripts": {
     "dev": "vite",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
     "build": "vite build"
   },
   "dependencies": {

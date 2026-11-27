@@ -337,7 +337,7 @@ git commit -m "feat(t01): 상담 서버와 트래픽 생성기 Python 뼈대"
 **Interfaces:**
 - Produces: 진입점 3개와 각 루트 컴포넌트가 화면 제목을 그린다: 서비스 "Tourist", 명절 "명절 예매", 관리 "Tourist 관리".
 - Produces: `frontend/src/common/api.ts`의 `apiUrl(path: string): string` → `"/api" + path` (path는 `/`로 시작해야 하며 아니면 `Error`). 이후 계획의 모든 API 호출은 이 함수를 거친다.
-- Produces: 개발 서버 `npm run dev`(포트 5173)에서 `/api`를 예약 앱 HTTP 주소 `http://localhost:8080`으로 프록시(`/api` 접두어 제거). 예약 앱 등 로컬 백엔드가 PostgreSQL·Redis·Kafka에 접속할 때는 Task 4의 호스트 포트 변수 또는 같은 값을 받는 Spring 속성을 사용한다.
+- Produces: 개발 서버 `npm run dev`(포트 5173)에서 `/api`를 예약 앱 HTTP 주소로 프록시(`/api` 접두어 제거). 프록시 대상은 `VITE_API_PROXY_TARGET`으로 바꿀 수 있다(기본 `http://localhost:8080`). 예약 앱 등 로컬 백엔드가 PostgreSQL·Redis·Kafka에 접속할 때는 Task 4의 호스트 포트 변수 또는 같은 값을 받는 Spring 속성을 사용한다.
 
 - [ ] **Step 1: 실패 테스트 작성**
   - `vercel-rewrites.test.ts`: `vercel.json`을 읽어 `rewrites`의 `source` 순서가 정확히 `["/api/:path*", "/holiday/:path*", "/admin/:path*", "/:path*"]`이고, 대상이 각각 `https://TOURIST_API_HOST/:path*`, `/holiday.html`, `/admin.html`, `/index.html`인지 단언
@@ -353,7 +353,7 @@ Expected: FAIL
 
 - [ ] **Step 4: 통과 확인**
 
-Run: `cd frontend && npx vitest run && npx tsc --noEmit && npm run build`
+Run: `cd frontend && npm test && npm run typecheck && npm run build`
 Expected: 테스트 PASS, 타입 오류 0, `dist/`에 HTML 3개
 
 - [ ] **Step 5: Commit**
@@ -429,7 +429,7 @@ git commit -m "feat(t01): OpenAPI 계약과 MSW 목업, 계약 시험 기반"
 - [ ] **Step 2: 구현**
   - `backend.yml`: JDK 21(Temurin), Gradle 캐시, `cd backend && ./gradlew test`(Testcontainers는 러너의 Docker 사용)
   - `python.yml`: uv 설치, `support`·`crowd` 각각 `uv run pytest -q`, `uv run ruff check .`
-  - `frontend.yml`: Node 22, `npm ci`, `npm run contracts:lint`, `npm run contracts:types` 후 `git diff --exit-code src/api/schema.d.ts`(생성 타입이 계약과 어긋나면 실패), `npx vitest run`, `npx tsc --noEmit`, `npm run build`
+  - `frontend.yml`: Node 22, `npm ci`, `npm run contracts:lint`, `npm run contracts:types` 후 `git diff --exit-code src/api/schema.d.ts`(생성 타입이 계약과 어긋나면 실패), `npm test`, `npm run typecheck`, `npm run build`
   - `secrets.yml`: gitleaks 실행(전체 이력), `.gitleaks.toml`에서 `deploy/local/.env.example`의 `change-me` 값만 허용 목록에 둔다
 
 - [ ] **Step 3: 확인**

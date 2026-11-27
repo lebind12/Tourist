@@ -1,4 +1,4 @@
-import { resolve } from "node:path";
+import { extname, resolve } from "node:path";
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv, type Plugin } from "vite";
 
@@ -9,13 +9,13 @@ const appRoutes: Plugin = {
       const accept = request.headers.accept;
       if (
         (request.method === "GET" || request.method === "HEAD") &&
-        (!accept || accept.includes("text/html") || accept.includes("*/*"))
+        accept?.includes("text/html")
       ) {
         const url = request.url ?? "";
-        const entry = /^\/(holiday|admin)(?:[/?]|$)/.exec(url)?.[1];
-        if (entry) {
-          const query = url.match(/\?.*$/)?.[0] ?? "";
-          request.url = `/${entry}.html${query}`;
+        const pathname = url.split("?", 1)[0];
+        const entry = /^\/(holiday|admin)(?:\/|$)/.exec(pathname)?.[1];
+        if (entry && !extname(pathname)) {
+          request.url = `/${entry}.html${url.slice(pathname.length)}`;
         }
       }
       next();
@@ -28,6 +28,7 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, root, "VITE_API_PROXY_TARGET");
 
   return {
+    appType: "mpa",
     plugins: [appRoutes, react()],
     server: {
       port: 5173,
