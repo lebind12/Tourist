@@ -1,0 +1,31 @@
+...@theme
+(** -> **)[*].style: {italic: false; font-size: 20; font-color: "#1e1e1e"}
+direction: right
+a2: 1단계 A-2 {
+  class: area
+  direction: down
+  booking: 예약 서버 1대 {
+    class: area
+    lodging: 숙소 모듈 {class: module}
+    transport: 교통 모듈 {class: module}
+    member: 여행·회원 모듈 {class: module}
+  }
+  queue: 대기열 서버 {class: hot}
+  support: 상담 서버 {class: server; height: 72}
+  db: PostgreSQL 1개 · 스키마 3개 {class: store}
+  booking -> db
+}
+d2: 2단계 D-2 {
+  class: area-warm
+  direction: down
+  member: 여행·회원 서버 {class: server; height: 72}
+  lodging: 숙소 서버 ×N · 넘치면 429 {class: hot}
+  transport: 교통 서버 {class: server; height: 72}
+  queue: 대기열 서버 {class: hot}
+  support: 상담 서버 {class: server; height: 72}
+  db: PostgreSQL 1개 · 스키마별 계정 분리 {class: store}
+  member -> db
+  lodging -> db
+  transport -> db
+}
+a2 -> d2: 모듈을 떼어 실행 앱으로 분리

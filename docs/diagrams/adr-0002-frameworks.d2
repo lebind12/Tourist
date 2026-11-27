@@ -1,0 +1,12 @@
+...@theme
+(** -> **)[*].style: {italic: false; font-size: 20; font-color: "#1e1e1e"}
+direction: right
+s: Spring Boot {class: server}
+n: NestJS {class: server}
+d: Django {class: server}
+f: FastAPI {class: server}
+db: PostgreSQL {class: store}
+s -> db: Spring 트랜잭션
+n -> db: 선택한 ORM
+d -> db: Django ORM
+f -> db: SQLAlchemy 등

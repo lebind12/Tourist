@@ -1,0 +1,17 @@
+...@theme
+(** -> **)[*].style: {italic: false; font-size: 20; font-color: "#1e1e1e"}
+direction: right
+a: A · 입장 후 직접 호출 {
+ class: area
+ ui: 브라우저 {class: ui}
+ app: 예약 서버 {class: server}
+ ui -> app: 좌석 요청 + 입장권
+}
+b: B · 입장 후에도 앞단 경유 {
+ class: area
+ ui: 브라우저 {class: ui}
+ gate: 대기열 앞단 {class: hot}
+ app: 예약 서버 {class: server}
+ ui -> gate: 좌석 요청
+ gate -> app: 입장 확인 후 전달
+}

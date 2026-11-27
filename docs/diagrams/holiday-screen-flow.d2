@@ -1,0 +1,12 @@
+...@theme
+(** -> **)[*].style: {italic: false; font-size: 20; font-color: "#1e1e1e"}
+direction: down
+start: 특별 예매 시작 화면 {class: ui}
+queue: 대기열 서버 {class: hot}
+wait: 대기 화면 · 내 순번 표시 {class: ui}
+reserve: 예약 페이지 · 좌석 선택 {class: ui}
+app: 예약·결제 서버 {class: server}
+start -> queue: 대기 신청
+queue -> wait: 순번 발급
+wait -> reserve: 대기열 서버의 입장 신호 수신
+reserve -> app: 선택한 좌석 선점 요청

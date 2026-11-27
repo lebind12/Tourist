@@ -13,6 +13,8 @@ related: [docs/guides/records.md, docs/guides/review.md]
 
 설계 문서(`docs/specs/`) 승인 → 구현 계획(`docs/plans/`) → Task별 구현 → Task별 독립 검토 → 다음 Task.
 
+서비스 기능은 화면을 먼저 만든다: 기능별 OpenAPI 계약(`contracts/`) 초안과 MSW 목업 화면 → 사용자 목업 승인 → 백엔드 구현과 계약 시험 → 목업을 끄고 같은 화면을 실제 API에 연결 → 사용자 직접 사용 승인. 상세는 [로드맵](../plans/2026-11-27-tourist-roadmap.md)의 "화면 먼저, 계약으로 연결".
+
 ## 구현
 
 - Task 사양과 구현 계획의 해당 Task 섹션만 수행한다. 다른 Task의 파일을 미리 만들지 않는다.

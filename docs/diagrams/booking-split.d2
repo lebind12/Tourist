@@ -1,0 +1,21 @@
+...@theme
+(** -> **)[*].style: {italic: false; font-size: 20; font-color: "#1e1e1e"}
+direction: right
+holiday: 특별 예매 화면 {class: ui}
+normal: 일반 예약 화면 {class: ui}
+queue: 대기열 서버 {class: hot}
+redis: 순번 · Redis {class: store}
+special: 특별 예약·결제 {class: server}
+regular: 일반 예약·결제 {class: server}
+db: 예약 · PostgreSQL {class: store}
+pay: 토스 테스트 결제 {class: module; style.fill: "#e9ecef"}
+holiday -> queue: 순번 요청
+queue -> redis: 순번 관리
+admitted: 특별 예매 화면 · 입장 후 {class: ui}
+queue -> admitted: 차례 도달 · 입장권 발급
+admitted -> special: 입장권을 첨부해 좌석 요청
+normal -> regular: 바로 예약
+special -> db
+special -> pay
+regular -> db
+regular -> pay

@@ -1,0 +1,30 @@
+...@theme
+(** -> **)[*].style: {italic: false; font-size: 20; font-color: "#1e1e1e"}
+direction: down
+
+visitors: 실제 방문자 여러 명 · 언제든 동시에 · 명절 앱 {class: ui}
+
+aks: AKS {
+  class: area
+  queue: 대기열 서버 · WebFlux {class: hot}
+  leader: 입장 처리기 · 1초마다 · 잠금 잡은 Pod 하나 {class: module}
+  bot: 가상 사용자 생성기 · 목표 대기 인원 유지 {class: module}
+  transport: 교통 서버 {class: server; height: 72}
+  kafka: Kafka · queue.entry-ended {class: store}
+  redis: 대기열 Redis · last_seq · pointer · pending · active · 방문자 최근 폴링 {class: store}
+}
+
+db: Supabase · 좌석 · 구매 {class: store}
+
+visitors -> aks.queue: "① 대기 신청 → 번호표 (도착 순서)"
+visitors -> aks.queue: "② 폴링 · 번호 − pointer = 순번 · 최근 폴링 시각 기록" {style.stroke-dash: 4}
+aks.queue -> aks.redis: "INCR last_seq · 방문자 폴링 시각"
+aks.bot -> aks.queue: "③ 1초 1회 상태 조회 · real_active · real_waiting · pointer"
+aks.bot -> aks.queue: "④ 부족분만 가상 대기 신청 · actor=bot · 폴링 없음"
+aks.leader -> aks.redis: "⑤ 정리 → 빈자리 → pointer 증가 → pending 등록"
+aks.bot -> aks.queue: "⑥ 차례 된 가상 대기자 입장권 묶음 수령 · 일부 이탈"
+aks.bot -> aks.transport: "⑦ 입장한 가상 사용자만 · 좌석 남으면 선점·결제"
+visitors -> aks.transport: "⑧ 실제 방문자 입장 → 로그인 → 좌석 → 결제"
+aks.transport -> db: "좌석 · 구매 저장"
+aks.transport -> aks.kafka: "⑨ 입장 종료"
+aks.kafka -> aks.queue: "⑩ active에서 제거 → 빈자리"

@@ -1,0 +1,17 @@
+...@theme
+(** -> **)[*].style: {italic: false; font-size: 20; font-color: "#1e1e1e"}
+direction: down
+req: 숙소 요청 급증 {class: ui}
+pod: 숙소 서버 Pod · 동시 처리 상한 N {
+  class: area-warm
+  pay: 결제 · N까지 받음 {class: module}
+  hold: 객실 선점 · N의 80%까지 {class: module}
+  search: 검색 · N의 60%까지 {class: module}
+  bot: 가상 사용자 · 가장 먼저 거절 {class: module}
+}
+reject: 429 + Retry-After · 거절 화면 {class: ui}
+hpa: HPA가 Pod 추가 · 노드 최대 4대 {class: hot}
+req -> pod
+pod.search -> reject: 한도 넘으면
+pod.bot -> reject: 한도 넘으면
+pod -> hpa: CPU 상승

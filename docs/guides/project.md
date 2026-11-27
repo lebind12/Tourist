@@ -15,7 +15,7 @@ related: [docs/planning/2026-11-27-service-planning.md]
 
 ## 현재 상태
 
-- 서비스 기획: 확정. 백엔드 스택·서버 구조: 미결정.
+- 서비스 기획: 확정. 예약·결제 백엔드는 [Java / Spring Boot](../adr/0002-booking-backend-framework.md)로 확정했다. 서버 구조, 인증, 명절 대기열, 결제 복구, 상담, 프론트엔드, 인프라, 시험 전략은 [ADR 0005~0014](../adr/0005-server-stages.md)로 확정했다. 다음은 구현 계획 작성이다.
 - 진행 중: 기록 하네스 구현 (`records-harness` 브랜치, [계획](../plans/2026-11-27-records-harness.md)).
 
 ## 문서 지도

@@ -1,0 +1,14 @@
+...@theme
+(** -> **)[*].style: {italic: false; font-size: 20; font-color: "#1e1e1e"}
+direction: down
+lodging: 숙소 서버 · 예약 변경 + outbox 기록 (한 트랜잭션) {class: module}
+transport: 교통 서버 · 예약 변경 + outbox 기록 (한 트랜잭션) {class: module}
+kafka: Kafka · Strimzi KRaft 브로커 1대 {class: store}
+member: 여행·회원 서버 · 소비자 그룹 · 중복 무시 {class: server; height: 72}
+item: 일정 항목 테이블 {class: store}
+noti: 화면 안 알림 {class: ui}
+lodging -> kafka: 전달기
+transport -> kafka: 전달기
+kafka -> member: 이벤트
+member -> item: 예약 전 / 예약 완료 · 취소는 제거
+member -> noti: 만료면 알림 생성

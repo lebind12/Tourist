@@ -1,0 +1,18 @@
+...@theme
+(** -> **)[*].style: {italic: false; font-size: 20; font-color: "#1e1e1e"}
+direction: down
+browser: 브라우저 · 접근 토큰은 메모리 · 재발급 토큰은 HttpOnly 쿠키 {class: ui}
+secret: 쿠버네티스 Secret · 개인 키 {class: store}
+member: 여행·회원 서버 · 서명 · 재발급 토큰 해시 저장 {class: server; height: 72}
+jwks: 공개 키 목록 JWKS {class: note}
+lodging: 숙소 서버 · 공개 키로 검증만 {class: module}
+transport: 교통 서버 · 공개 키 + 입장권 검증 {class: module}
+queue: 대기열 서버 · 자기 키로 입장권 서명 {class: hot}
+secret -> member: 회원 서버만 읽음
+browser -> member: 로그인 · 재발급(쿠키)
+member -> jwks: 공개 키 배포
+jwks -> lodging: 보관
+jwks -> transport: 보관
+browser -> lodging: 접근 토큰 + 요청
+browser -> transport: 접근 토큰 + 입장권
+queue -> transport: 대기열 공개 키 {style.stroke-dash: 4}

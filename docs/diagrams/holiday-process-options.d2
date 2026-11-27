@@ -1,0 +1,14 @@
+...@theme
+(** -> **)[*].style: {italic: false; font-size: 20; font-color: "#1e1e1e"}
+direction: right
+a: A · 입구 분리 {class: area
+ gate: 명절 입구 {class: hot}
+ app: 공용 예약·결제 {class: server}
+ gate -> app: 입장 후
+}
+b: B · 처리까지 분리 {class: area
+ gate: 명절 입구 {class: hot}
+ holiday: 명절 예약·결제 {class: server}
+ general: 일반 예약·결제 {class: server}
+ gate -> holiday: 입장 후
+}

@@ -1,0 +1,13 @@
+...@theme
+(** -> **)[*].style: {italic: false; font-size: 20; font-color: "#1e1e1e"}
+direction: down
+laptop: 노트북 k6 · L7 · F1~F5 · 평소 확인 {class: ui}
+vm: 임시 Azure VM B4ms · L1~L6 정식 실험 {class: hot}
+aks: AKS 서비스 {class: server; height: 72}
+graf: Grafana Cloud · 같은 시간축 {class: module; style.fill: "#e9ecef"}
+docs: 레포 docs · 실험 기록 · 캡처 · 수치 {class: note}
+laptop -> aks
+vm -> aks: 같은 리전
+vm -> graf: k6 결과
+aks -> graf: 서버 지표 · 추적
+graf -> docs: 전후 스냅샷

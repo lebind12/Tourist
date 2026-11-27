@@ -1,0 +1,18 @@
+...@theme
+(** -> **)[*].style: {italic: false; font-size: 20; font-color: "#1e1e1e"}
+direction: down
+approve: 토스 승인 호출 · 멱등 키 {class: module}
+unknown: 결제 확인 중 · 홀드 만료 정지 {class: hot}
+hook: 토스 웹훅 · 빠른 경로 {class: module}
+batch: 1분 대사 배치 · 안전망 {class: module}
+ok: 확정 → 이벤트 {class: server; height: 72}
+fail: 만료 → 홀드 해제 · 알림 {class: ui}
+manual: 30분 초과 · 관리 앱 수동 처리 {class: note}
+approve -> unknown: 시간 초과 · 끊김
+unknown -> hook
+unknown -> batch
+hook -> ok: 승인됨
+hook -> fail: 실패
+batch -> ok: 조회 결과 승인
+batch -> fail: 조회 결과 실패
+batch -> manual: 계속 불명

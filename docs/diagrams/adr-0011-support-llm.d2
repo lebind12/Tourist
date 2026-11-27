@@ -1,0 +1,14 @@
+...@theme
+(** -> **)[*].style: {italic: false; font-size: 20; font-color: "#1e1e1e"}
+direction: down
+chat: 상담 화면 · 연결표로 Azure에 직접 WebSocket {class: ui}
+agent: 관리 앱 상담함 · 상담원 {class: ui}
+support: 상담 서버 · FastAPI · 비동기만 · 루프 지연 감시 {class: server; height: 72}
+emb: gemini-embedding-001 · 768차원 · asia-northeast3 {class: module; style.fill: "#e9ecef"}
+llm: gemini-3.5-flash · global {class: module; style.fill: "#e9ecef"}
+pg: Supabase · support 스키마 · pgvector {class: store}
+chat -> support
+agent -> support
+support -> emb: 질문 임베딩
+support -> pg: 가까운 조항 상위 k개
+support -> llm: 질문 + 조항 → 답변 + 근거

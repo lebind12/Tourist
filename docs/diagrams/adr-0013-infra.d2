@@ -1,0 +1,22 @@
+...@theme
+(** -> **)[*].style: {italic: false; font-size: 20; font-color: "#1e1e1e"}
+direction: down
+gh: GitHub 공개 레포 · Actions · GHCR {class: module}
+tf: Terraform · infra/azure {class: note}
+vercel: Vercel · 프론트엔드 {class: ui}
+aks: Azure AKS {
+  class: area
+  svc: 서비스 노드 풀 · B2ms + B2s · 최대 4대 {class: server; height: 72}
+  data: 데이터 노드 풀 · Kafka {class: store}
+  argo: Argo CD {class: module}
+  alloy: Alloy 수집기 · tail 샘플링 {class: module}
+}
+supa: Supabase 무료 · 서울 {class: store}
+graf: Grafana Cloud 무료 {class: module; style.fill: "#e9ecef"}
+vertex: Vertex AI {class: module; style.fill: "#e9ecef"}
+gh -> aks.argo: deploy/ 변경
+gh -> vercel: frontend/
+tf -> aks: 생성 · 삭제
+aks.svc -> supa
+aks.alloy -> graf
+aks.svc -> vertex
