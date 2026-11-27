@@ -102,11 +102,18 @@ it("retriesOnceAfterInvalidToken", async () => {
   const initial = await logIn();
   clock.mockReturnValue(now + 900_000);
 
-  const fetchForRequest = vi.fn(globalThis.fetch);
-  const { data, response } = await createAuthedClient().GET("/member/me", { fetch: fetchForRequest });
+  const realFetch = globalThis.fetch;
+  const browserFetch = vi.spyOn(globalThis, "fetch").mockImplementation(function (
+    this: unknown,
+    ...args: Parameters<typeof fetch>
+  ) {
+    if (this !== undefined && this !== globalThis) throw new TypeError("Illegal invocation");
+    return realFetch(...args);
+  });
+  const { data, response } = await createAuthedClient().GET("/member/me");
   expect(response.status).toBe(200);
   expect(data).toEqual(initial.member);
-  expect(fetchForRequest).toHaveBeenCalledTimes(2);
+  expect(browserFetch).toHaveBeenCalledTimes(2);
   expect(paths.slice(1)).toEqual(["/api/member/me", "/api/member/auth/refresh", "/api/member/me"]);
 });
 

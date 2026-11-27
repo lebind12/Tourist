@@ -27,7 +27,8 @@ export function createAuthedClient() {
         : (await authSession.refresh())?.accessToken;
       if (!token) return;
       retry.headers.set("Authorization", "Bearer " + token);
-      return options.fetch(retry);
+      const { fetch: fetchFn } = options;
+      return fetchFn(retry);
     },
   });
   return client;

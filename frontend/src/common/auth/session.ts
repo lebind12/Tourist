@@ -69,6 +69,7 @@ function refreshResult(): Promise<RefreshResult> {
       share({ kind: "clear" });
       return { status: "signed-out" };
     }
+    // A non-401 failure such as 429 leaves session validity unknown.
     return { status: "unreachable" };
   }).catch((): RefreshResult => {
     if (startedAt !== revision) return currentResult();
