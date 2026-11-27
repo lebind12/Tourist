@@ -22,3 +22,18 @@ paths = [
   '''^docs/plans/2026-11-27-records-harness\.md$''',
 ]
 regexes = ['''^AKIA[A]BCDEFGHIJKLMNOP$''']
+
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
+description = "Auth flow test cookie lifetime assertion"
+condition = "AND"
+paths = ['''^backend/booking-app/src/test/java/dev/tourist/booking/auth/AuthFlowTest\.java$''']
+regexes = ['''^Max-Age=1209600$''']
+
+[[rules.allowlists]]
+description = "Mock account digest for the published demo credentials"
+condition = "AND"
+paths = ['''^frontend/src/mocks/handlers/member-auth-state\.ts$''']
+regexes = ['''^c94cb9d2eef890f244a4bb8d5069712089df461ffe925282f98c9813dbc4d4ba$''']

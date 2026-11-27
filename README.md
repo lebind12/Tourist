@@ -81,15 +81,27 @@ T01 기반 구축이 끝나면 저장소 루트에서 아래 순서로 실행한
 
 4. 프론트엔드 의존성을 설치하고 개발 서버를 시작한다. 실제 인증 확인은 `http://localhost:5173/login`에서 새 계정을 만든 뒤 진행한다.
 
-   API 프록시 대상은 `VITE_API_PROXY_TARGET`으로 바꿀 수 있다(기본 `http://localhost:8080`). 프론트엔드 검증 명령은 `npm test && npm run typecheck && npm run build`다.
+   백엔드 포트를 바꿀 때는 예약 앱에 `SERVER_PORT=8081`을, 프런트엔드에 `VITE_API_PROXY_TARGET=http://localhost:8081`을 지정한다. 기본 프록시 주소는 `http://localhost:8080`이다.
 
-   `VITE_USE_MOCK=true`로 인증 목업을 실행한다. 복원 실패를 확인할 때는 별도 포트의 목업 서버에 `VITE_MOCK_REFRESH_503=true`를 추가하고 `/me`를 연다.
+   **실제 연결 모드**는 Compose와 예약 앱을 시작한 뒤 실행한다.
 
    ```sh
    cd frontend
    npm ci
    VITE_USE_MOCK=false npm run dev -- --host localhost
    ```
+
+   **목업 모드**는 프런트엔드 디렉터리에서 실행한다. 복원 실패를 확인할 때는 5315 포트에서 두 번째 명령을 실행하고 `http://localhost:5315/me`를 연다.
+
+   ```sh
+   VITE_USE_MOCK=true npm run dev -- --host localhost
+   ```
+
+   ```sh
+   VITE_USE_MOCK=true VITE_MOCK_REFRESH_503=true npm run dev -- --host localhost --port 5315
+   ```
+
+   프런트엔드 검증 명령은 `npm test && npm run typecheck && npm run build`다.
 
 ## 설계 기록
 
