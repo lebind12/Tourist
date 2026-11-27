@@ -191,7 +191,7 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 | Task | 내용 | 구현 워커 | 검토 워커 | 상태 | 커밋 | 검토 보고서 | 대화 번호 |
 |---|---|---|---|---|---|---|---|
 | 1 | 인증 계약과 목업 핸들러 | Codex gpt-6.2-sol | Claude Opus 5.5 | 검토 통과 | `53ffeaea56b9a39f6b8ccd7fb6d5c2f995b4d532` | Orca dispatch ctx_623b491c854d (With fixes, 반영 커밋 `65f6e0834546cdc26403ea8629137e1a4e4fa7e2`) | 2026-11-27-T007, 2026-11-28-T001 |
-| 2 | 프론트엔드 인증 세션과 최소 화면(목업 승인) | Codex gpt-6.2-sol | Claude Opus 5.5 | 목업 승인 대기 | `5d8eaebd102e165248c193ee2b00705b02e13aa0` | Orca dispatch ctx_75eb5595ad0f (With fixes, 반영 커밋 `11b35148dfa7f25a206465cf9b12cf0ddffada64`) | 2026-11-28-T001, 2026-11-28-T003 |
+| 2 | 프론트엔드 인증 세션과 최소 화면(목업 승인) | Codex gpt-6.2-sol | Claude Opus 5.5 | 목업 승인 대기 | `5d8eaebd102e165248c193ee2b00705b02e13aa0` | Orca dispatch ctx_75eb5595ad0f (With fixes, 반영 커밋 `11b35148dfa7f25a206465cf9b12cf0ddffada64`), 재검토 ctx_7d6bd91acd6f (No → 반영 커밋 `870120af26cc381133197aa29a49bf2741a6e33c`) | 2026-11-28-T001, 2026-11-28-T003, 2026-11-28-T005 |
 | 3 | 계정 저장과 가입·체험 계정 | – | – | 대기 | – | – | – |
 | 4 | ES256 서명과 공개 키 목록 | – | – | 대기 | – | – | – |
 | 5 | 공통 접근 토큰 검증기 | – | – | 대기 | – | – | – |
@@ -223,7 +223,12 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 
 - 한 일: 탭 간 잠금과 잠금이 없을 때의 10초 유예, 회전된 쿠키, 로그아웃 방송을 자동 시험에 추가했다. 복원 중 서버에 연결할 수 없으면 `/me`에 재시도 버튼을 표시한다. 가입 원문은 문자열로 받고 정규화 후 검증하며, 401 재시도는 요청에 설정된 fetch를 사용한다. MSW 2.15.0과 가상 쿠키 저장 형식을 고정했다.
 - 테스트 결과: 계약 lint 오류 0건, `schema.d.ts` 재생성 차이 없음, 프런트 테스트 45개 통과, TypeScript 검사와 빌드 성공. Orca의 별도 5313 포트에서 503이면 `/me`에 머물고 재시도 후 401이면 `/login`으로 이동하는 것을 확인했다.
-- 막힌 점·다음 Task에 넘길 것: 로그인 상태의 `/login`·`/signup` 접근 처리는 T02에서 결정한다. 접근 토큰을 `BroadcastChannel`로 같은 출처 탭에 방송한다. 같은 출처의 holiday·admin 앱도 메시지를 받을 수 있으므로 메시지를 로그로 찍지 않는다. ADR 0006 보완 메모 후보다.
+- 막힌 점·다음 Task에 넘길 것: 로그인 상태의 `/login`·`/signup` 접근 처리는 T02에서 결정한다. 접근 토큰을 `BroadcastChannel`로 같은 출처 탭에 방송한다(같은 출처의 holiday·admin 앱도 수신 가능, 메시지 로그 금지). ADR 0006 보완 메모 후보다.
+
+#### Task 2 재검토 반영 · 2026-11-28 · Codex gpt-6.2-sol
+
+- 한 일: 요청에 설정된 fetch를 함수로 호출하도록 401 재시도를 수정했다. 복원 실패 화면을 확인할 때 `VITE_MOCK_REFRESH_503=true`로 목업 재발급만 503을 반환할 수 있게 했다.
+- 테스트 결과: 수정 전 `retriesOnceAfterInvalidToken`에서 `TypeError: Illegal invocation`을 재현했다. 수정 후 테스트 45개, TypeScript 검사와 빌드가 통과했다. Orca 목업에서 토큰 만료 뒤 `/member/me 401 → refresh 200 → /member/me 200`과 정상 화면을 확인했다. [브라우저 결과와 503 재현 절차](../changes/2026-11-28-T001-auth-mock.md#task-2-재검토-확인)
 
 ### 계획 단위 마감
 
