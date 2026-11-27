@@ -39,9 +39,10 @@ T01 기반 구축이 끝나면 저장소 루트에서 아래 순서로 실행한
 
 2. 예약 백엔드를 시작한다. 상태 확인 주소는 `http://localhost:8080/actuator/health`다.
 
+   예약 앱에는 `BOOKING_APP_PASSWORD`와 `TOURIST_MIGRATOR_PASSWORD`가 필요하다. PostgreSQL 호스트 포트를 바꿨다면 `TOURIST_PG_PORT`도 사용한다.
+
    ```sh
-   cd backend
-   ./gradlew :booking-app:bootRun
+   cd backend && set -a && . ../deploy/local/.env && set +a && ./gradlew :booking-app:bootRun
    ```
 
 3. 상담 서버를 시작한다. 상태 확인 주소는 `http://localhost:8090/health`다.

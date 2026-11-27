@@ -12,7 +12,8 @@ dependencies {
     implementation(platform(libs.spring.boot.bom))
     implementation(libs.spring.boot.actuator)
     implementation(libs.spring.boot.webmvc)
-    implementation(libs.spring.boot.flyway)
+    implementation(libs.spring.boot.jdbc)
+    implementation(libs.flyway.core)
     implementation(libs.flyway.postgresql)
     runtimeOnly(libs.postgresql.jdbc)
 

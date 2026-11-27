@@ -6,8 +6,6 @@ spring:
     url: jdbc:postgresql://localhost:${TOURIST_PG_PORT:5432}/tourist
     username: booking_app
     password: ${BOOKING_APP_PASSWORD}
-  flyway:
-    enabled: false
   threads:
     virtual:
       enabled: true

@@ -270,14 +270,14 @@ git commit -m "feat(t01): 로컬 의존 서비스와 스키마·계정 초기화
 Run: `cd backend && ./gradlew :booking-app:test --tests '*SchemaIsolationTest*'`
 Expected: FAIL
 
-- [ ] **Step 3: 구현** — `SchemaMigrationConfig`에서 스키마별 `Flyway` 인스턴스 3개를 `tourist_migrator` 자격으로 만들고 `member` → `lodging` → `transport` 순서로 `migrate()`한다(각각 `schemas(<스키마>)`, `locations("classpath:db/migration/<스키마>")`). Boot의 기본 Flyway 자동 실행은 끈다. 접속 정보는 `tourist.migration.*`, `spring.datasource.*` 설정으로 받는다.
+- [ ] **Step 3: 구현** — `SchemaMigrationConfig`에서 스키마별 `Flyway` 인스턴스 3개를 `tourist_migrator` 자격으로 만들고 `member` → `lodging` → `transport` 순서로 `migrate()`한다(각각 `schemas(<스키마>)`, `locations("classpath:db/migration/<스키마>")`). JDBC 스타터와 Flyway core·PostgreSQL 지원 모듈을 사용한다. 접속 정보는 `tourist.migration.*`, `spring.datasource.*` 설정으로 받는다.
 
 - [ ] **Step 4: 통과 확인**
 
 Run: `cd backend && ./gradlew test`
 Expected: BUILD SUCCESSFUL (Task 2·3·5 테스트 모두 PASS)
 
-- [ ] **Step 5: 로컬 확인** — Task 4 Compose를 띄운 상태에서 `./gradlew :booking-app:bootRun`을 실행한다. 로컬 PostgreSQL 접속 URL의 포트는 Compose의 `TOURIST_PG_PORT`(기본 5432)와 일치해야 한다. 이 변수를 예약 앱 실행 환경에 전달하거나 `tourist.migration.*`·`spring.datasource.*`의 대응 속성에 같은 포트를 지정한다. `curl -s -w '\n%{http_code}\n' localhost:8080/actuator/health`로 HTTP 200과 본문 `status` 필드 `UP`을 확인한다. T12 쿠버네티스용 liveness·readiness 프로브를 켜 둔다.
+- [ ] **Step 5: 로컬 확인** — Task 4 Compose를 띄운 상태에서 저장소 루트에서 `cd backend && set -a && . ../deploy/local/.env && set +a && ./gradlew :booking-app:bootRun`을 실행한다. 예약 앱은 `BOOKING_APP_PASSWORD`, `TOURIST_MIGRATOR_PASSWORD`와 PostgreSQL 호스트 포트를 바꾼 경우 `TOURIST_PG_PORT`를 사용한다. `curl -s -w '\n%{http_code}\n' localhost:8080/actuator/health`로 HTTP 200과 본문 `status` 필드 `UP`을 확인한다. T12 쿠버네티스용 liveness·readiness 프로브를 켜 둔다.
 
 - [ ] **Step 6: Commit**
 
