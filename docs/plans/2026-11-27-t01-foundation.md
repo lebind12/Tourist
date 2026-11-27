@@ -30,7 +30,7 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 - DB 스키마: `member`, `lodging`, `transport`, `support`. 실행 계정: `member_app`, `lodging_app`, `transport_app`, `support_app`(자기 스키마에만 USAGE·DML). 마이그레이션 계정: `tourist_migrator`.
 - 로컬 이미지: `pgvector/pgvector:pg17`, `redis:8`(AOF `appendfsync everysec`), `apache/kafka:4.1`(KRaft 단일 노드). 포트: 5432, 6379, 9092.
 - 프론트엔드 진입점: `index.html`(서비스), `holiday.html`(명절, `/holiday/*`), `admin.html`(관리, `/admin/*`).
-- `vercel.json` rewrites 순서: `/api/:path*` → `https://TOURIST_API_HOST/:path*`, `/holiday/:path*` → `/holiday.html`, `/admin/:path*` → `/admin.html`, `/:path*` → `/index.html`. Azure 주소는 T11에서 넣으므로 자리표시자 `TOURIST_API_HOST`를 그대로 둔다.
+- `vercel.json` rewrites 순서: `/api/:path*` → `https://TOURIST_API_HOST/:path*`, `/holiday/:path*` → `/holiday.html`, `/admin/:path*` → `/admin.html`, `/:path*` → `/index.html`. Azure 주소는 T12에서 넣으므로 자리표시자 `TOURIST_API_HOST`를 그대로 둔다.
 - 비밀 값은 어떤 파일에도 넣지 않는다. 로컬 비밀번호는 `deploy/local/.env`(gitignore)에 두고 `deploy/local/.env.example`만 커밋한다.
 - 커밋은 Task별로, 파일을 경로로 지정해 한다(`git add -A` 금지). 브랜치 `feat/t01-foundation`.
 
@@ -102,7 +102,7 @@ deploy/local/.env
 
 - [ ] **Step 2: `README.md` 작성** — 폴더별 역할 표(Global Constraints의 최상위 폴더), 사전 설치(JDK 21, Docker, Node 22, uv), 로컬 실행 순서(Task 4·2·6·7의 명령을 이 순서로: Compose → booking-app → support → frontend)와 ADR 0005·0012·0013 링크. 명령은 각 Task가 확정한 것을 그대로 옮긴다.
 
-- [ ] **Step 3: `infra/README.md`, `loadtest/README.md`** — 각각 "T11에서 Terraform(ADR 0013)", "T12에서 k6 스크립트(ADR 0014)"가 들어온다는 두 줄.
+- [ ] **Step 3: `infra/README.md`, `loadtest/README.md`** — 각각 "T12에서 Terraform(ADR 0013)", "T13에서 k6 스크립트(ADR 0014)"가 들어온다는 두 줄.
 
 - [ ] **Step 4: `deploy/local/.env.example`**
 
@@ -234,7 +234,7 @@ Expected: 종료 코드 1 (compose 파일 없음)
 
 - [ ] **Step 4: 통과 확인** — 처음부터 두 번 확인한다.
 
-Run: `cp deploy/local/.env.example deploy/local/.env && docker compose -f deploy/local/compose.yaml --env-file deploy/local/.env up -d --wait && bash deploy/local/check.sh && docker compose -f deploy/local/compose.yaml down -v && docker compose -f deploy/local/compose.yaml --env-file deploy/local/.env up -d --wait && bash deploy/local/check.sh`
+Run: `([ -f deploy/local/.env ] || cp deploy/local/.env.example deploy/local/.env) && docker compose -f deploy/local/compose.yaml --env-file deploy/local/.env up -d --wait && bash deploy/local/check.sh && docker compose -f deploy/local/compose.yaml down -v && docker compose -f deploy/local/compose.yaml --env-file deploy/local/.env up -d --wait && bash deploy/local/check.sh`
 Expected: 두 번 모두 종료 코드 0
 
 - [ ] **Step 5: Commit**

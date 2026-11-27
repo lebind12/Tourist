@@ -29,7 +29,7 @@ T01 기반 구축이 끝나면 저장소 루트에서 아래 순서로 실행한
 1. Compose로 PostgreSQL, Redis, Kafka를 시작한다. 처음 실행할 때 `.env.example`을 `.env`로 복사한다.
 
    ```sh
-   cp deploy/local/.env.example deploy/local/.env
+   [ -f deploy/local/.env ] || cp deploy/local/.env.example deploy/local/.env
    docker compose -f deploy/local/compose.yaml --env-file deploy/local/.env up -d --wait
    ```
 
