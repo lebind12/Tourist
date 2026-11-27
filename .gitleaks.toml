@@ -1,0 +1,24 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Tourist local environment example placeholder"
+condition = "AND"
+paths = ['''^deploy/local/\.env\.example$''']
+regexes = ['''^change-me$''']
+
+[[rules]]
+id = "aws-access-token"
+
+[[rules.allowlists]]
+description = "Historical records-harness redaction test fixture and its copy in the plan"
+condition = "AND"
+commits = [
+  "708206f993a2f2d9cf0c68fb1718f21fca71eaa4",
+  "c48f8de96aa866eeb53a912103f429dadee050c5",
+]
+paths = [
+  '''^scripts/records/test/redact\.test\.mjs$''',
+  '''^docs/plans/2026-11-27-records-harness\.md$''',
+]
+regexes = ['''^AKIA[A]BCDEFGHIJKLMNOP$''']
