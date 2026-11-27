@@ -66,8 +66,8 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 | 5 | 스키마별 마이그레이션과 DB 계정 | Codex | Claude Opus 5.5 | 검토 통과 | `a271fa889f76da329923e23383e112e0615c0d3e` | Orca dispatch `ctx_6eedd9d2be52` (With fixes, 반영 커밋 `033764f8ed5f0e69072ec9cc7669470cd536cc7b`) | 2026-11-27-T015 |
 | 6 | Python 프로젝트 뼈대 | Codex | Claude Opus 5.5 | 검토 통과 | `df5227e4134e6530d25f08cb119cdfca3843cd7b` | Orca dispatch `ctx_ef9c78a25761` (Yes, Minor 반영 커밋 `dede3372400bbcd62dac5c181dd0699eb03b6db7`) | 2026-11-27-T017 |
 | 7 | 프론트엔드 뼈대 | Codex | Claude Opus 5.5 | 검토 통과 | `d9590f05a1fcbc86ab4019976059eecfbd9fa75e` | Orca dispatch `ctx_86267a5f8422` (Yes, Minor 반영 커밋 `2ae64aeb69e27f00df42f172a0d5e45d69a3f37e`) | 2026-11-27-T019 |
-| 8 | 계약·목업 기반 | Codex | – | 검토 중 | `4b47ab1b5bd984e75da43c797c9dcd1ccc49f9aa` | – | 2026-11-27-T021 |
-| 9 | CI | – | – | 대기 | – | – | – |
+| 8 | 계약·목업 기반 | Codex | Claude Opus 5.5 | 검토 통과 | `4b47ab1b5bd984e75da43c797c9dcd1ccc49f9aa` | Orca dispatch `ctx_79a193b41c6f` (With fixes, 반영 커밋 `083ed7c26e6a1cdf1d58e53e2f307e4b9cf5ae34`) | 2026-11-27-T021 |
+| 9 | CI | Codex | – | 검토 중 | `25f752863bb0dd75b1b468cfc80010d8f720174a` | – | 2026-11-27-T023 |
 
 ### 구현 메모
 
@@ -166,11 +166,19 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 - 계획과 달라진 점과 이유: 생성 명령은 계약 파일이 하나일 때 바로 타입을 만들고 여러 개일 때 Redocly로 먼저 합친다. 계약 시험의 `tourist.contracts.dir`은 Gradle의 `backend/` 기준 `../contracts`를 지정한다. 운영 빌드에는 목업 JS와 `mockServiceWorker.js` 파일이 포함되지 않으며, 목업 플래그가 켜진 상태도 테스트한다.
 - 테스트 결과: 구현 전 Vitest는 목업 핸들러 모듈을 찾지 못했고 Gradle은 `SystemPingController` 부재로 컴파일에 실패했다. 구현 후 Redocly 오류 0, 생성 타입 diff 없음, 프론트 테스트 11개와 타입 검사·빌드 통과, 백엔드 테스트 16개 통과를 확인했다. 예시를 지운 임시 계약은 Redocly의 `response-example-required`에 걸렸다.
 - 실행 확인: Orca 브라우저에서 목업 모드는 백엔드 없이 `/api/system/ping`에 서비스 워커 응답 HTTP 200, 연결 모드는 Vite를 거쳐 예약 앱 응답 HTTP 200을 받았다. 두 모드 모두 `booking: ok`를 표시했다. [캡처 비교](../changes/2026-11-27-T021-system-ping.md)
-- 막힌 점·다음 Task에 넘길 것: Task 8 독립 검토가 남았다. 검증용 앱과 Tourist Compose를 종료했다.
+- 검토 반영: 프론트 계약 검증을 `responseValidator`로 모으고 계약 밖 필드와 필수 필드 누락을 거부하는 테스트를 추가했다. Orca 브라우저에서 `/lodging/1/rooms`를 새로고침해 서비스 앱과 `booking: ok`가 표시되는 것을 확인했다. 프론트 18개, 백엔드 16개 테스트, 타입 검사와 빌드가 통과했다.
+- 막힌 점·다음 Task에 넘길 것: 새 기능 계약을 추가할 때 [계약 안내](../../contracts/README.md)의 순서를 따른다.
+
+#### Task 9 · 2026-11-27 · Codex
+
+- 한 일: `backend`, `python`, `frontend`, `secrets` 워크플로를 추가했다. 변경 경로에 따라 시험을 실행하고 비밀 값 검사는 전체 Git 이력을 대상으로 한다. 백엔드 워크플로가 `backend/`에서 호출하는 Gradle 계약 시험은 저장소의 `../contracts`를 읽는다. 액션은 커밋 SHA로 고정했다.
+- 계획과 달라진 점과 이유: 발견된 AWS 키 형식 2건은 기록 하네스의 동일한 마스킹 테스트 값과 계획 문서에 복사된 예제였다. 해당 규칙, 원래 커밋 두 개, 파일 경로와 정확한 테스트 값이 함께 일치할 때만 예외로 처리했다. actionlint 1.7.12는 공식 릴리스를 임시 디렉터리에 내려받아 사용했고 Gitleaks 8.30.1은 기존 로컬 설치를 사용했다. CI에서 설치할 Linux 아카이브는 공식 SHA-256과 일치함을 확인했다.
+- 테스트 결과: 구현 전 actionlint는 워크플로가 없어 파일 없음 오류를 반환했다. 구현 후 actionlint 오류 0, Gitleaks `no leaks found`를 확인했다. 별도의 임시 파일에 넣은 가짜 AWS 형식 값은 `aws-access-token` 1건과 종료 코드 1을 반환했고 확인 후 임시 파일을 삭제했다. 프론트와 Python 워크플로의 명령도 로컬에서 실행해 통과했다.
+- 막힌 점·다음 Task에 넘길 것: Task 9 독립 검토가 남았다. GitHub 실행은 브랜치를 푸시하고 PR을 열 때 확인한다.
 
 ### 계획 단위 마감
 
-- 시연 방법:
-- 확인 시나리오:
-- 전후 캡처:
+- 시연 방법: [README의 로컬 실행 순서](../../README.md#로컬-실행)대로 Compose → 예약 앱 → 상담 서버 → 프론트엔드를 실행한다. 목업 확인은 백엔드를 내린 상태에서 `cd frontend && VITE_USE_MOCK=true npm run dev`로 시작한다. 실제 연결 확인은 목업 개발 서버를 종료한 뒤 Compose와 예약 앱을 먼저 시작하고 `cd frontend && npm run dev`를 실행한다.
+- 확인 시나리오: `localhost:5173`의 `Tourist`, `/holiday/x`의 `명절 예매`, `/admin/x`의 `Tourist 관리`와 `localhost:8080/actuator/health`의 `UP`을 확인한다. 목업과 실제 연결 모드 각각에서 `/`를 열어 `booking: ok`가 표시되는지 확인한다.
+- 전후 캡처: [목업·실제 연결 캡처 비교](../changes/2026-11-27-T021-system-ping.md)
 - 사용자 승인:
