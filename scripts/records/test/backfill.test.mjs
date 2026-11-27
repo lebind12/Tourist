@@ -114,3 +114,22 @@ test('백필 CLI는 양쪽 발화의 압축 JSON과 공백 JSON을 파싱 가능
   }
   assert.doesNotMatch(contents, /FIXTURE_FIRST|FIXTURE_SECOND/);
 });
+
+test('백필 CLI는 양쪽 발화에서 같은 대입을 평문과 Markdown 펜스 모두에서 가린다', (t) => {
+  const code = 'const token = `SYNTHETIC_CHARLIE`;';
+  const masked = 'const token = `[REDACTED]`;';
+  const fenced = (input) => `before fence\n\`\`\`js\n${input}\n\`\`\`\nafter fence`;
+  const plain = (input) => `before plain\n${input}\nafter plain`;
+  const contents = backfill(t, [
+    message('user', plain(code)),
+    message('assistant', text(fenced(code))),
+    message('user', fenced(code)),
+    message('assistant', text(plain(code))),
+  ]);
+
+  const blocks = [...contents.matchAll(/^(`{3,})(text|markdown)\n([\s\S]*?)\n\1$/gm)];
+  assert.deepEqual(blocks.map(([, , type]) => type), ['text', 'markdown', 'text', 'markdown']);
+  assert.deepEqual([blocks[0][3], blocks[3][3]], [plain(masked), plain(masked)]);
+  assert.deepEqual([blocks[1][3], blocks[2][3]], [fenced(masked), fenced(masked)]);
+  assert.doesNotMatch(contents, /SYNTHETIC_CHARLIE/);
+});

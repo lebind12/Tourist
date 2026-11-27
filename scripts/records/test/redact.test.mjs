@@ -132,3 +132,20 @@ test('쉼표 로그와 세미콜론 대입은 각 필드와 일반 문장을 보
   ];
   for (const [input, expected] of cases) assert.equal(redact(input), expected);
 });
+
+test('Markdown의 여러 백틱이 대입값의 단일 백틱과 짝을 이루지 않는다', () => {
+  const assignments = [
+    ['const token = `SYNTHETIC_CHARLIE`;', 'const token = `[REDACTED]`;'],
+    ['api-key: "SYNTHETIC DELTA"', 'api-key: "[REDACTED]"'],
+    ['passwd=`SYNTHETIC_FIRST\nSYNTHETIC_SECOND`', 'passwd=`[REDACTED]`'],
+  ];
+  const formats = [
+    (code) => `before\n${code}\nafter`,
+    (code) => `before\n\`\`\`js\n${code}\n\`\`\`\nafter`,
+    (code) => `before\n  \`\`\`\`javascript\r\n${code}\r\n  \`\`\`\`\`\r\nafter`,
+    (code) => `before \`\` ${code} \`\` after`,
+  ];
+  for (const [input, expected] of assignments) {
+    for (const format of formats) assert.equal(redact(format(input)), format(expected));
+  }
+});

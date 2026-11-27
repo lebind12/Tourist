@@ -9,7 +9,7 @@ const starts = [
   String.raw`(?<assignment>(?<![\w.-])${assignment})`,
   String.raw`(?<bearer>\b${bearer}\s+)`,
   `(?<known>${knownKey})`,
-  String.raw`(?<quote>["\x60]|(?<!\w)')`,
+  String.raw`(?<quote>"|\x60+|(?<!\w)')`,
 ].join('|');
 
 const assignmentAt = new RegExp(assignment, 'y');
@@ -24,13 +24,49 @@ function matchesAt(pattern, text, start) {
   return pattern.test(text);
 }
 
-function closingQuote(text, start) {
-  const delimiter = text[start];
-  for (let end = start + 1; end < text.length; end++) {
-    if (text[end] === delimiter) return end;
+function backtickEnd(text, start) {
+  let end = start;
+  while (text[end] === '\x60') end++;
+  return end;
+}
+
+function closingQuote(text, start, delimiter) {
+  for (let end = start + delimiter.length; end < text.length; end++) {
+    if (text[end] === delimiter[0]) {
+      if (delimiter[0] !== '\x60') return end;
+      const runEnd = backtickEnd(text, end);
+      if (runEnd - end === delimiter.length) return end;
+      end = runEnd - 1;
+    }
     if (text[end] === '\\') end++;
   }
   return text.length;
+}
+
+function fencedCodeAt(text, start, delimiter) {
+  if (delimiter.length < 3) return;
+  const lineStart = text.lastIndexOf('\n', start - 1) + 1;
+  if (!/^ {0,3}$/.test(text.slice(lineStart, start))) return;
+  const openLineEnd = text.indexOf('\n', start);
+  if (openLineEnd === -1 || text.slice(start + delimiter.length, openLineEnd).includes('\x60')) return;
+
+  const bodyStart = openLineEnd + 1;
+  const closingFence = /^ {0,3}(\x60{3,})[ \t]*(?=\r?$)/gm;
+  closingFence.lastIndex = bodyStart;
+  let close;
+  while ((close = closingFence.exec(text)) && close[1].length < delimiter.length) {
+    // A shorter fence can occur inside the block.
+  }
+  const end = close ? closingFence.lastIndex : text.length;
+  let bodyEnd = close?.index ?? end;
+  if (close && bodyEnd > bodyStart) {
+    bodyEnd--;
+    if (text[bodyEnd - 1] === '\r') bodyEnd--;
+  }
+  return {
+    end,
+    replacement: text.slice(start, bodyStart) + redact(text.slice(bodyStart, bodyEnd)) + text.slice(bodyEnd, end),
+  };
 }
 
 function bareEnd(text, start, isBearer) {
@@ -46,20 +82,20 @@ function bareEnd(text, start, isBearer) {
 function valueAt(text, start, isBearer = false) {
   if (start === text.length) return;
   if (quote.test(text[start])) {
-    const close = closingQuote(text, start);
-    const delimiter = text[start];
+    const delimiter = text[start] === '\x60' ? text.slice(start, backtickEnd(text, start)) : text[start];
+    const close = closingQuote(text, start, delimiter);
     return close === text.length
       ? { end: close, replacement: delimiter + masked }
-      : { end: close + 1, replacement: delimiter + masked + delimiter };
+      : { end: close + delimiter.length, replacement: delimiter + masked + delimiter };
   }
   if (isBearer ? matchesAt(assignmentAt, text, start) : matchesAt(emptyValue, text, start)) return;
   const end = bareEnd(text, start, isBearer);
   if (end > start) return { end, replacement: masked };
 }
 
-function redactQuoted(text, start, close) {
-  const original = text.slice(start, close + 1);
-  const contents = original.slice(1, -1);
+function redactQuoted(text, start, close, delimiter) {
+  const original = text.slice(start, close + delimiter.length);
+  const contents = text.slice(start + delimiter.length, close);
   // Decode escaped text inside a double-quoted field without changing its surroundings.
   if (original[0] === '"' && contents.includes('\\')) {
     let decoded;
@@ -73,7 +109,7 @@ function redactQuoted(text, start, close) {
       return redacted === decoded ? original : JSON.stringify(redacted);
     }
   }
-  return original[0] + redact(contents) + original[0];
+  return delimiter + redact(contents) + delimiter;
 }
 
 export function redact(text) {
@@ -85,10 +121,13 @@ export function redact(text) {
     const start = candidates.lastIndex;
     let value;
     if (quote) {
-      // A field's content can contain credentials, but its closing quote bounds every rule.
-      const close = closingQuote(text, match.index);
-      if (close < text.length) {
-        value = { end: close + 1, replacement: redactQuoted(text, match.index, close) };
+      value = fencedCodeAt(text, match.index, quote);
+      if (!value) {
+        // A delimiter bounds every rule inside its field.
+        const close = closingQuote(text, match.index, quote);
+        if (close < text.length) {
+          value = { end: close + quote.length, replacement: redactQuoted(text, match.index, close, quote) };
+        }
       }
     } else if (known) {
       value = { end: start, replacement: masked };
