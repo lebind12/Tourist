@@ -17,7 +17,7 @@ related: [docs/plans/2026-11-27-tourist-progress.md, docs/plans/2026-11-27-touri
 |---|---|---|---|
 | 1 | 공공데이터포털 API 활용신청과 인증키 | T04 | 완료(2026-11-29) |
 | 2 | 토스페이먼츠 테스트 키 | T05 | 대기 |
-| 3 | Azure vCPU 한도 | T12, T13 | 진행 중(아래 3 참고) |
+| 3 | Azure vCPU 한도 | T12, T13 | 완료(지역 20, Bsv2 20) |
 | 4 | Google Cloud(Vertex AI) 프로젝트와 서비스 계정 | T10 | 대기 |
 | 5 | GitHub 원격 저장소 연결 | T12 | 대기 |
 | 6 | Vercel 계정과 프로젝트 | T12 | 대기 |
@@ -56,8 +56,8 @@ related: [docs/plans/2026-11-27-tourist-progress.md, docs/plans/2026-11-27-touri
 |---|---|---|
 | 2026-11-29 | `standardBSFamily` 10 → 20 | 거절: `DeprecatedQuotaType`(구형 시리즈) |
 | 2026-11-29 | 구독에 `Microsoft.Quota` 공급자 등록 | 완료 |
-| 2026-11-29 | `cores`(지역 전체) 10 → 20 | 요청 중 |
-| 2026-11-29 | `standardBsv2Family` 0 → 20 | 대기(지역 전체 요청 뒤) |
+| 2026-11-29 | `cores`(지역 전체) 10 → 20 | 승인(현재 한도 20) |
+| 2026-11-29 | `standardBsv2Family` 0 → 20 | 승인(현재 한도 20) |
 
 ## 4. Google Cloud Vertex AI (T10)
 
