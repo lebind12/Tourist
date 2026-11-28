@@ -138,7 +138,7 @@ T11 관측과 T12 인프라는 T03 이후 기능 계획과 병렬로 진행할 �
 - [ ] 계약 시험 통과 후 관리 앱 `/admin/traffic` 연결
 - [ ] 직접 사용 승인(관리 앱에서 켜고 명절 앱에서 붐비는 줄 체험)
 
-### T10 상담 서버 — ADR 0011
+### T10 상담 서버 — ADR 0011 — [상세 계획](2026-11-29-t10-support.md)
 - [ ] `company.yaml` → 가상 규정 생성, 조항 청킹, 임베딩(768차원, asia-northeast3), pgvector 적재
 - [ ] RAG 답변(gemini-3.5-flash, global), 근거 조항, 상위 k개 검색
 - [ ] 상담 WebSocket(연결표, Origin 확인), 상태 BOT → WAITING_AGENT → ASSIGNED → RESOLVED, 인계 맥락
