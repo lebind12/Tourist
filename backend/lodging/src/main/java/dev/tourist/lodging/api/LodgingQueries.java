@@ -5,12 +5,17 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 
 public interface LodgingQueries {
     Page search(Search search);
 
-    Optional<Detail> detail(long lodgingId, Stay stay);
+    default Optional<Detail> detail(long lodgingId, Stay stay) {
+        return detail(lodgingId, stay, Optional.empty());
+    }
+
+    Optional<Detail> detail(long lodgingId, Stay stay, Optional<Point> origin);
 
     Optional<Room> quote(long lodgingId, long roomId, Stay stay);
 
@@ -49,7 +54,8 @@ public interface LodgingQueries {
     record Photo(String url, String alt) {
     }
 
-    record Card(String id, String name, PropertyType type, List<Double> point, int distanceMeters,
+    record Card(String id, String name, PropertyType type, List<Double> point,
+                @JsonInclude(JsonInclude.Include.NON_NULL) Integer distanceMeters,
                 long nightlyPrice, Long totalPrice, Integer nights, Photo photo) {
     }
 

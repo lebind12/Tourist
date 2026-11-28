@@ -1,5 +1,6 @@
 package dev.tourist.lodging.internal.catalog;
 
+import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Clock;
@@ -24,6 +25,7 @@ import org.springframework.web.util.HtmlUtils;
 @Transactional(readOnly = true)
 class JdbcLodgingQueries implements LodgingQueries {
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
+    private static final int EARTH_RADIUS_METERS = 6_371_000;
     private static final int NEARBY_METERS = 5_000;
     private static final DateTimeFormatter HOURS_MINUTES = DateTimeFormatter.ofPattern("HH:mm");
     private static final String CANCELLATION = "체크인 7일 전까지 100%, 3~6일 전 70%, 1~2일 전 50%, 당일 0% 환불";
@@ -38,11 +40,11 @@ class JdbcLodgingQueries implements LodgingQueries {
             """;
     private static final String PUBLIC_TYPE = PROPERTY_TYPE + " IN ('HOTEL', 'MOTEL', 'PENSION', 'GUESTHOUSE')";
     private static final String DISTANCE = """
-            round(12742000 * asin(sqrt(least(1.0,
+            round(%d * asin(sqrt(least(1.0,
                 power(sin(radians(l.lat - :lat) / 2), 2)
                 + cos(radians(:lat)) * cos(radians(l.lat))
                 * power(sin(radians(l.lng - :lng) / 2), 2)))))::integer
-            """;
+            """.formatted(2 * EARTH_RADIUS_METERS);
     private static final String DATED_PRICE = """
             JOIN LATERAL (
                 SELECT sum(r.rate) AS total_price, count(*) AS nights,
@@ -74,13 +76,15 @@ class JdbcLodgingQueries implements LodgingQueries {
             case PRICE_ASC -> "nightly_price";
             case PRICE_DESC -> "nightly_price DESC";
         };
+        var bounds = search.bounds() == null ? radiusBounds(search.origin(), search.maxDistanceMeters())
+                : search.bounds();
         var sql = jdbc.sql("""
                 WITH cards AS (
                     SELECT l.id, l.name, l.image_url, l.image_urls, l.lng, l.lat, %s AS property_type,
                            %s AS distance_m, offer.nightly_price, offer.total_price
                     FROM lodging.lodging l
                     JOIN LATERAL (%s ORDER BY nightly_price, id LIMIT 1) offer ON true
-                    WHERE %s %s
+                    WHERE %s AND l.lng BETWEEN :west AND :east AND l.lat BETWEEN :south AND :north
                 ), matches AS (
                     SELECT * FROM cards WHERE distance_m <= :distance
                         AND nightly_price BETWEEN :minPrice AND :maxPrice
@@ -92,17 +96,13 @@ class JdbcLodgingQueries implements LodgingQueries {
                 ) page ON true
                 ORDER BY %s, id
                 """.formatted(PROPERTY_TYPE, DISTANCE, rooms(stay, true), PUBLIC_TYPE,
-                search.bounds() == null ? "" : "AND l.lng BETWEEN :west AND :east AND l.lat BETWEEN :south AND :north",
                 search.type() == null ? "" : "AND property_type = :type", order, order))
                 .params(stayParams(stay)).param("lng", search.origin().lng()).param("lat", search.origin().lat())
                 .param("distance", search.maxDistanceMeters()).param("minPrice", search.minNightlyPrice())
                 .param("maxPrice", search.maxNightlyPrice()).param("offset", (long) (search.page() - 1) * search.limit())
-                .param("limit", search.limit());
-        if (search.bounds() != null) {
-            var bounds = search.bounds();
-            sql.param("west", bounds.west()).param("south", bounds.south())
-                    .param("east", bounds.east()).param("north", bounds.north());
-        }
+                .param("limit", search.limit()).param("west", BigDecimal.valueOf(bounds.west()))
+                .param("south", BigDecimal.valueOf(bounds.south())).param("east", BigDecimal.valueOf(bounds.east()))
+                .param("north", BigDecimal.valueOf(bounds.north()));
         if (search.type() != null) sql.param("type", search.type().name());
         return sql.query(rs -> {
             var items = new ArrayList<Card>();
@@ -120,15 +120,36 @@ class JdbcLodgingQueries implements LodgingQueries {
         });
     }
 
+    private static Bounds radiusBounds(Point origin, int meters) {
+        // The distance filter rounds to a whole meter, so the box must also include the final half meter.
+        double angle = (meters + 0.5) / EARTH_RADIUS_METERS;
+        double latitudeDelta = Math.toDegrees(angle);
+        double latitude = Math.toRadians(origin.lat());
+        boolean reachesPole = Math.abs(latitude) + angle >= Math.PI / 2;
+        double longitudeDelta = reachesPole ? 180
+                : Math.toDegrees(Math.asin(Math.min(1, Math.sin(angle) / Math.cos(latitude))));
+        double west = origin.lng() - longitudeDelta;
+        double east = origin.lng() + longitudeDelta;
+        if (west < -180 || east > 180) {
+            west = -180;
+            east = 180;
+        }
+        return new Bounds(west, origin.lat() - latitudeDelta, east, origin.lat() + latitudeDelta);
+    }
+
     @Override
-    public Optional<Detail> detail(long lodgingId, Stay stay) {
-        return jdbc.sql("SELECT l.*, " + PROPERTY_TYPE + " AS property_type FROM lodging.lodging l WHERE id = :id AND "
-                + PUBLIC_TYPE)
-                .param("id", lodgingId).query((rs, row) -> new Property(rs.getLong("id"), rs.getString("name"),
-                        rs.getString("property_type"), point(rs), photos(rs), plainText(rs.getString("overview")),
-                        strings(rs, "facilities"), new CheckIn(time(rs, "checkin_time"), time(rs, "checkout_time"),
-                        "", plainText(rs.getString("parking"))))).optional()
-                .map(property -> detail(property, stay));
+    public Optional<Detail> detail(long lodgingId, Stay stay, Optional<Point> origin) {
+        var statement = jdbc.sql("""
+                SELECT l.*, %s AS property_type, %s AS distance_m
+                FROM lodging.lodging l WHERE id = :id AND %s
+                """.formatted(PROPERTY_TYPE, origin.isPresent() ? DISTANCE : "NULL::integer", PUBLIC_TYPE))
+                .param("id", lodgingId);
+        origin.ifPresent(point -> statement.param("lat", point.lat()).param("lng", point.lng()));
+        return statement.query((rs, row) -> new Property(rs.getLong("id"), rs.getString("name"),
+                rs.getString("property_type"), point(rs), rs.getObject("distance_m", Integer.class),
+                photos(rs), plainText(rs.getString("overview")), strings(rs, "facilities"),
+                new CheckIn(time(rs, "checkin_time"), time(rs, "checkout_time"), "",
+                        plainText(rs.getString("parking"))))).optional().map(property -> detail(property, stay));
     }
 
     private Detail detail(Property property, Stay stay) {
@@ -139,7 +160,7 @@ class JdbcLodgingQueries implements LodgingQueries {
                 """.formatted(rooms(stay, true)))
                 .params(stayParams(stay)).param("id", property.id()).query(JdbcLodgingQueries::room).list();
         var best = rooms.stream().findFirst().orElse(null);
-        var card = card(property.id(), property.name(), property.type(), property.point(), 0,
+        var card = card(property.id(), property.name(), property.type(), property.point(), property.distanceMeters(),
                 best == null ? 0 : best.nightlyPrice(), best == null ? null : best.totalPrice(), stay.nights(),
                 property.photos().stream().findFirst().orElse(null));
         return new Detail(card, property.photos(), property.description(), rooms, property.facilities(),
@@ -203,9 +224,11 @@ class JdbcLodgingQueries implements LodgingQueries {
                     FROM lodging.lodging l CROSS JOIN LATERAL (%s %s) offer
                     WHERE %s AND %s
                 ) options
-                WHERE distance_m <= :radius
+                WHERE distance_m <= :radius %s
                 ORDER BY distance_m > 1000, abs(total_price - :referencePrice), distance_m, id, room_id LIMIT 1
-                """.formatted(DISTANCE, rooms(stay, true), roomFilter, propertyFilter, PUBLIC_TYPE))
+                """.formatted(DISTANCE, rooms(stay, true), roomFilter, propertyFilter, PUBLIC_TYPE,
+                step == Step.NEARBY_PROPERTY ? "AND total_price * 10 BETWEEN :referencePrice * 7 AND :referencePrice * 13"
+                        : ""))
                 .params(stayParams(stay)).param("lodging", original.id())
                 .param("lng", original.point().lng()).param("lat", original.point().lat())
                 .param("radius", NEARBY_METERS).param("referencePrice", referencePrice);
@@ -229,7 +252,7 @@ class JdbcLodgingQueries implements LodgingQueries {
                 + (availableOnly ? " AND price.available_nights = :nights" : "");
     }
 
-    private static Card card(long id, String name, String type, Point point, int distance, long nightlyPrice,
+    private static Card card(long id, String name, String type, Point point, Integer distance, long nightlyPrice,
                              Long totalPrice, Integer nights, Photo photo) {
         return new Card(Long.toString(id), name, PropertyType.valueOf(type), point.coordinates(), distance,
                 nightlyPrice, totalPrice, nights, photo);
@@ -258,7 +281,7 @@ class JdbcLodgingQueries implements LodgingQueries {
 
     private static String plainText(String text) {
         return text == null ? "" : HtmlUtils.htmlUnescape(text).replaceAll("(?s)<!--.*?-->|</?[A-Za-z][^>]*>", " ")
-                .replaceAll("(?U)\s+", " ").strip();
+                .replaceAll("(?U)\\s+", " ").strip();
     }
 
     private static String time(ResultSet rs, String column) throws SQLException {
@@ -266,7 +289,7 @@ class JdbcLodgingQueries implements LodgingQueries {
         return time == null ? "" : time.format(HOURS_MINUTES);
     }
 
-    private record Property(long id, String name, String type, Point point, List<Photo> photos,
+    private record Property(long id, String name, String type, Point point, Integer distanceMeters, List<Photo> photos,
                             String description, List<String> facilities, CheckIn checkIn) {
     }
 

@@ -1,5 +1,6 @@
 package dev.tourist.lodging.internal.catalog;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -60,7 +61,11 @@ class LodgingController {
     @GetMapping("/lodging/properties/{lodgingId}")
     Detail detail(@PathVariable("lodgingId") String lodgingId, @RequestParam Map<String, String> params) {
         Stay stay = stay(params.get("checkIn"), params.get("checkOut"), params.get("guests"));
-        return id(lodgingId).flatMap(id -> queries.detail(id, stay))
+        String attractionId = params.get("attractionId");
+        Optional<Point> origin = attractionId == null ? Optional.empty()
+                : Optional.of(id(attractionId).flatMap(attractions::find)
+                        .orElseThrow(() -> new ProblemException(HttpStatus.BAD_REQUEST, INVALID_SEARCH)));
+        return id(lodgingId).flatMap(id -> queries.detail(id, stay, origin))
                 .orElseThrow(() -> new ProblemException(HttpStatus.NOT_FOUND, "LODGING_NOT_FOUND"));
     }
 
@@ -93,10 +98,16 @@ class LodgingController {
     private static Bounds bounds(String raw) {
         require(raw.length() <= 100 && raw.matches("-?[0-9]+(?:[.][0-9]+)?(?:,-?[0-9]+(?:[.][0-9]+)?){3}"));
         String[] fields = raw.split(",");
-        var bounds = new Bounds(Double.parseDouble(fields[0]), Double.parseDouble(fields[1]),
-                Double.parseDouble(fields[2]), Double.parseDouble(fields[3]));
-        require(bounds.west() >= -180 && bounds.east() <= 180 && bounds.west() < bounds.east()
-                && bounds.south() >= -90 && bounds.north() <= 90 && bounds.south() < bounds.north());
+        BigDecimal west = new BigDecimal(fields[0]);
+        BigDecimal south = new BigDecimal(fields[1]);
+        BigDecimal east = new BigDecimal(fields[2]);
+        BigDecimal north = new BigDecimal(fields[3]);
+        BigDecimal maxSpan = BigDecimal.valueOf(2);
+        var bounds = new Bounds(west.doubleValue(), south.doubleValue(), east.doubleValue(), north.doubleValue());
+        require(west.compareTo(BigDecimal.valueOf(-180)) >= 0 && east.compareTo(BigDecimal.valueOf(180)) <= 0
+                && south.compareTo(BigDecimal.valueOf(-90)) >= 0 && north.compareTo(BigDecimal.valueOf(90)) <= 0
+                && bounds.west() < bounds.east() && bounds.south() < bounds.north()
+                && east.subtract(west).compareTo(maxSpan) <= 0 && north.subtract(south).compareTo(maxSpan) <= 0);
         return bounds;
     }
 

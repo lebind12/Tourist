@@ -25,6 +25,7 @@ def test_sample_load_installs_real_rows_and_generates_inventory_without_api_call
                 ) counts
             """).fetchone()[0] <= 4
     assert snapshots[0] and snapshots[0] == snapshots[1]
+    assert {row[2] for row in snapshots[0]} == {4}
     assert all(not any(word in body for word in ("청결", "직원", "소음", "서비스"))
                for _, _, _, body, _ in snapshots[0])
     assert "generated_reviews_changed=0" in result.output
@@ -33,6 +34,14 @@ def test_sample_load_installs_real_rows_and_generates_inventory_without_api_call
     generated = CliRunner().invoke(cli.app, ["generate-reviews"])
     assert generated.exit_code == 0, (generated.output, generated.exception)
     assert "generated_reviews_changed=0" in generated.output
+    review_id = snapshots[0][0][0]
+    with db_settings.connect("lodging") as conn:
+        conn.execute("UPDATE lodging.review SET rating = 1 WHERE id = %s", (review_id,))
+    refreshed = CliRunner().invoke(cli.app, ["generate-reviews"])
+    assert refreshed.exit_code == 0, (refreshed.output, refreshed.exception)
+    assert "generated_reviews_changed=1" in refreshed.output
+    with db_settings.connect("lodging") as conn:
+        assert conn.execute("SELECT rating FROM lodging.review WHERE id = %s", (review_id,)).fetchone() == (4,)
     with db_settings.connect("member") as conn:
         assert conn.execute("SELECT count(*) FROM member.attraction").fetchone()[0] >= 20
         assert conn.execute("SELECT count(*) FROM member.festival").fetchone() == (2,)
