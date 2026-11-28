@@ -1,0 +1,30 @@
+from datetime import date
+
+from typer.testing import CliRunner
+
+from tourist_collector import cli
+
+
+def test_sample_load_installs_real_rows_and_generates_inventory_without_api_calls(db_settings, monkeypatch):
+    monkeypatch.setenv("DATA_GO_KR_SERVICE_KEY", "")
+    monkeypatch.setattr(cli.DbSettings, "load", lambda: db_settings)
+    args = ["sample", "load", "--on", "2026-11-29"]
+    for _ in range(2):
+        result = CliRunner().invoke(cli.app, args)
+        assert result.exit_code == 0, (result.output, result.exception)
+    assert "new_room_dates=0" in result.output
+    assert "new_seats=0" in result.output
+    with db_settings.connect("member") as conn:
+        assert conn.execute("SELECT count(*) FROM member.attraction").fetchone()[0] >= 20
+        assert conn.execute("SELECT count(*) FROM member.festival").fetchone() == (2,)
+        assert conn.execute("""
+            SELECT count(DISTINCT attraction_id), min(date) FROM member.crowd_forecast
+        """).fetchone() == (5, date(2026, 11, 29))
+    with db_settings.connect("lodging") as conn:
+        assert conn.execute("SELECT count(*) FROM lodging.lodging").fetchone()[0] >= 30
+        assert conn.execute("SELECT count(*) FROM lodging.lodging WHERE checkin_time IS NOT NULL").fetchone() == (2,)
+        assert conn.execute("SELECT count(DISTINCT date) FROM lodging.room_inventory").fetchone() == (60,)
+    with db_settings.connect("transport") as conn:
+        assert conn.execute("SELECT count(*) FROM transport.station").fetchone()[0] >= 6
+        assert conn.execute("SELECT count(*) FROM transport.route_shape").fetchone() == (2,)
+        assert conn.execute("SELECT count(*) FROM transport.seat_inventory").fetchone()[0] > 0

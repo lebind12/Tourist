@@ -1,0 +1,69 @@
+{
+  "response": {
+    "header": {
+      "resultCode": "0000",
+      "resultMsg": "OK"
+    },
+    "body": {
+      "items": {
+        "item": [
+          {
+            "addr1": "부산광역시 해운대구 APEC로 58 (우동)",
+            "addr2": "",
+            "areacode": "",
+            "cat1": "",
+            "cat2": "",
+            "cat3": "",
+            "contentid": "3027953",
+            "contenttypeid": "14",
+            "createdtime": "20231030113949",
+            "firstimage": "",
+            "firstimage2": "",
+            "cpyrhtDivCd": "",
+            "mapx": "129.13727296688268",
+            "mapy": "35.16675953094834",
+            "mlevel": "6",
+            "modifiedtime": "20260206141755",
+            "sigungucode": "",
+            "title": "부산시립미술관별관 이우환공간",
+            "zipcode": "48060",
+            "lDongRegnCd": "26",
+            "lDongSignguCd": "350",
+            "lclsSystm1": "VE",
+            "lclsSystm2": "VE07",
+            "lclsSystm3": "VE070300"
+          },
+          {
+            "addr1": "부산광역시 해운대구 해운대해변로 266",
+            "addr2": "(중동)",
+            "areacode": "",
+            "cat1": "",
+            "cat2": "",
+            "cat3": "",
+            "contentid": "229912",
+            "contenttypeid": "14",
+            "createdtime": "20070716090000",
+            "firstimage": "https://tong.visitkorea.or.kr/cms/resource/94/4120594_image2_1.jpg",
+            "firstimage2": "https://tong.visitkorea.or.kr/cms/resource/94/4120594_image3_1.jpg",
+            "cpyrhtDivCd": "Type1",
+            "mapx": "129.1610034953",
+            "mapy": "35.1591562501",
+            "mlevel": "6",
+            "modifiedtime": "20261111084802",
+            "sigungucode": "",
+            "title": "씨라이프부산아쿠아리움",
+            "zipcode": "48100",
+            "lDongRegnCd": "26",
+            "lDongSignguCd": "350",
+            "lclsSystm1": "VE",
+            "lclsSystm2": "VE02",
+            "lclsSystm3": "VE020400"
+          }
+        ]
+      },
+      "numOfRows": 19,
+      "pageNo": 1,
+      "totalCount": 19
+    }
+  }
+}

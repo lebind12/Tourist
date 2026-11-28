@@ -1,0 +1,35 @@
+{
+  "response": {
+    "header": {
+      "resultCode": "00",
+      "resultMsg": "NORMAL SERVICE."
+    },
+    "body": {
+      "items": {
+        "item": [
+          {
+            "routeId": "NAEK010700",
+            "depPlaceNm": "서울경부",
+            "arrPlaceNm": "부산",
+            "depPlandTime": 202611300100,
+            "arrPlandTime": 202611300500,
+            "charge": 51900,
+            "gradeNm": "심야우등"
+          },
+          {
+            "routeId": "NAEK010700",
+            "depPlaceNm": "서울경부",
+            "arrPlaceNm": "부산",
+            "depPlandTime": 202611300200,
+            "arrPlandTime": 202611300600,
+            "charge": 51900,
+            "gradeNm": "심야우등"
+          }
+        ]
+      },
+      "numOfRows": 10,
+      "pageNo": 1,
+      "totalCount": 32
+    }
+  }
+}

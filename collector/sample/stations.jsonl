@@ -1,0 +1,7 @@
+{"source": "tago_bus", "kind": "bus", "source_id": "NAEK010", "name": "서울경부", "city_code": null, "lat": 37.50646, "lng": 127.005055}
+{"source": "tago_bus", "kind": "bus", "source_id": "NAEK700", "name": "부산", "city_code": null, "lat": 35.283374, "lng": 129.095747}
+{"source": "tago_rail", "kind": "rail", "source_id": "NAT010000", "name": "서울", "city_code": "11", "lat": 37.557863, "lng": 126.969468}
+{"source": "tago_rail", "kind": "rail", "source_id": "NAT010032", "name": "용산", "city_code": "11", "lat": 37.529567, "lng": 126.963918}
+{"source": "tago_rail", "kind": "rail", "source_id": "NAT014281", "name": "구포", "city_code": "21", "lat": 35.205531, "lng": 128.997341}
+{"source": "tago_rail", "kind": "rail", "source_id": "NAT014445", "name": "부산", "city_code": "21", "lat": 35.115242, "lng": 129.042895}
+{"source": "tago_rail", "kind": "rail", "source_id": "NAT750046", "name": "부전", "city_code": "21", "lat": 35.164421, "lng": 129.060169}

@@ -1,0 +1,15 @@
+[project]
+name = "tourist-collector"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["httpx", "pydantic", "psycopg[binary]", "pyproj", "pyyaml", "typer", "osmium", "networkx"]
+
+[project.scripts]
+tourist-collector = "tourist_collector.cli:main"
+
+[dependency-groups]
+dev = ["pytest", "ruff"]
+
+[build-system]
+requires = ["uv_build>=0.13.10,<0.14"]
+build-backend = "uv_build"

@@ -1,0 +1,23 @@
+{
+  "response": {
+    "header": {
+      "resultCode": "0000",
+      "resultMsg": "OK"
+    },
+    "body": {
+      "items": {
+        "item": [
+          {
+            "contentid": "2754601",
+            "contenttypeid": "32",
+            "firstimage": "https://tong.visitkorea.or.kr/cms/resource/16/2754616_image2_1.jpg",
+            "cpyrhtDivCd": "Type3"
+          }
+        ]
+      },
+      "numOfRows": 1,
+      "pageNo": 1,
+      "totalCount": 1
+    }
+  }
+}

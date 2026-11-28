@@ -1,0 +1,29 @@
+{
+  "response": {
+    "header": {
+      "resultCode": "00",
+      "resultMsg": "NORMAL SERVICE."
+    },
+    "body": {
+      "items": {
+        "item": [
+          {
+            "terminalId": "NAEK700",
+            "terminalNm": "부산"
+          },
+          {
+            "terminalId": "NAEK701",
+            "terminalNm": "부산시외"
+          },
+          {
+            "terminalId": "NAEK703",
+            "terminalNm": "부산사상"
+          }
+        ]
+      },
+      "numOfRows": 10,
+      "pageNo": 1,
+      "totalCount": 3
+    }
+  }
+}

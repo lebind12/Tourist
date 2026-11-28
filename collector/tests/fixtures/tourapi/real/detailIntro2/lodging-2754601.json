@@ -1,0 +1,31 @@
+{
+  "response": {
+    "header": {
+      "resultCode": "0000",
+      "resultMsg": "OK"
+    },
+    "body": {
+      "items": {
+        "item": [
+          {
+            "contentid": "2754601",
+            "contenttypeid": "32",
+            "roomcount": "39실",
+            "roomtype": "디럭스 더블 / 디럭스 패밀리 / 프레지덴셜 스위트 등",
+            "checkintime": "15:00",
+            "checkouttime": "11:00",
+            "sauna": "0",
+            "barbecue": "0",
+            "fitness": "0",
+            "subfacility": "카페 / 놀이터 / 수영장 등",
+            "foodplace": "",
+            "parkinglodging": "가능"
+          }
+        ]
+      },
+      "numOfRows": 1,
+      "pageNo": 1,
+      "totalCount": 1
+    }
+  }
+}

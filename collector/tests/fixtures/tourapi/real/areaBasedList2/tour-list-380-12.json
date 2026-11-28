@@ -1,0 +1,95 @@
+{
+  "response": {
+    "header": {
+      "resultCode": "0000",
+      "resultMsg": "OK"
+    },
+    "body": {
+      "items": {
+        "item": [
+          {
+            "addr1": "부산광역시 사하구 제석로79번길 33 (당리동)",
+            "addr2": "",
+            "areacode": "",
+            "cat1": "",
+            "cat2": "",
+            "cat3": "",
+            "contentid": "2785265",
+            "contenttypeid": "12",
+            "createdtime": "20211202222942",
+            "firstimage": "https://tong.visitkorea.or.kr/cms/resource/24/4130124_image2_1.jpg",
+            "firstimage2": "https://tong.visitkorea.or.kr/cms/resource/24/4130124_image3_1.jpg",
+            "cpyrhtDivCd": "Type1",
+            "mapx": "128.9758102057",
+            "mapy": "35.1087983666",
+            "mlevel": "6",
+            "modifiedtime": "20261027160253",
+            "sigungucode": "",
+            "title": "관음사(부산)",
+            "zipcode": "49316",
+            "lDongRegnCd": "26",
+            "lDongSignguCd": "380",
+            "lclsSystm1": "HS",
+            "lclsSystm2": "HS03",
+            "lclsSystm3": "HS030100"
+          },
+          {
+            "addr1": "부산광역시 사하구 몰운대1길 14",
+            "addr2": "",
+            "areacode": "",
+            "cat1": "",
+            "cat2": "",
+            "cat3": "",
+            "contentid": "126079",
+            "contenttypeid": "12",
+            "createdtime": "20031215090000",
+            "firstimage": "https://tong.visitkorea.or.kr/cms/resource/15/3497115_image2_1.jpg",
+            "firstimage2": "https://tong.visitkorea.or.kr/cms/resource/15/3497115_image3_1.jpg",
+            "cpyrhtDivCd": "Type1",
+            "mapx": "128.9631510000",
+            "mapy": "35.0462470000",
+            "mlevel": "6",
+            "modifiedtime": "20261111084802",
+            "sigungucode": "",
+            "title": "다대포해수욕장",
+            "zipcode": "49527",
+            "lDongRegnCd": "26",
+            "lDongSignguCd": "380",
+            "lclsSystm1": "NA",
+            "lclsSystm2": "NA02",
+            "lclsSystm3": "NA020900"
+          },
+          {
+            "addr1": "부산광역시 사하구 다대낙조2길 77",
+            "addr2": "(다대동)",
+            "areacode": "",
+            "cat1": "",
+            "cat2": "",
+            "cat3": "",
+            "contentid": "2733473",
+            "contenttypeid": "12",
+            "createdtime": "20210812234523",
+            "firstimage": "",
+            "firstimage2": "",
+            "cpyrhtDivCd": "",
+            "mapx": "128.9607806467",
+            "mapy": "35.0527511427",
+            "mlevel": "6",
+            "modifiedtime": "20261124171000",
+            "sigungucode": "",
+            "title": "아미산 전망대",
+            "zipcode": "49501",
+            "lDongRegnCd": "26",
+            "lDongSignguCd": "380",
+            "lclsSystm1": "VE",
+            "lclsSystm2": "VE01",
+            "lclsSystm3": "VE010200"
+          }
+        ]
+      },
+      "numOfRows": 25,
+      "pageNo": 1,
+      "totalCount": 25
+    }
+  }
+}

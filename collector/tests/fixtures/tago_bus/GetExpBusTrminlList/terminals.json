@@ -1,0 +1,33 @@
+{
+  "response": {
+    "header": {
+      "resultCode": "00",
+      "resultMsg": "NORMAL SERVICE"
+    },
+    "body": {
+      "items": {
+        "item": [
+          {
+            "terminalId": "NAEK010",
+            "terminalNm": "서울고속터미널"
+          },
+          {
+            "terminalId": "NAEK700",
+            "terminalNm": "부산종합버스터미널"
+          },
+          {
+            "terminalId": "NAEK701",
+            "terminalNm": "부산서부"
+          },
+          {
+            "terminalId": "NAEK999",
+            "terminalNm": "제주터미널 표본"
+          }
+        ]
+      },
+      "pageNo": 1,
+      "numOfRows": 100,
+      "totalCount": 4
+    }
+  }
+}

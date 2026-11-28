@@ -1,0 +1,69 @@
+{
+  "response": {
+    "header": {
+      "resultCode": "0000",
+      "resultMsg": "OK"
+    },
+    "body": {
+      "items": {
+        "item": [
+          {
+            "addr1": "부산광역시 해운대구 마린시티1로 91 (우동, 마린시티두산위브포세이돈)",
+            "addr2": "",
+            "areacode": "6",
+            "cat1": "A02",
+            "cat2": "A0203",
+            "cat3": "A02030600",
+            "contentid": "2946508",
+            "contenttypeid": "12",
+            "createdtime": "20230131110050",
+            "firstimage": "http://tong.visitkorea.or.kr/cms/resource/43/2947043_image2_1.jpg",
+            "firstimage2": "http://tong.visitkorea.or.kr/cms/resource/43/2947043_image3_1.jpg",
+            "cpyrhtDivCd": "Type1",
+            "mapx": "129.1444371716",
+            "mapy": "35.1549495207",
+            "mlevel": "6",
+            "modifiedtime": "20251105153332",
+            "sigungucode": "16",
+            "title": "부산 영화의 거리",
+            "zipcode": "48119",
+            "lDongRegnCd": "26",
+            "lDongSignguCd": "350",
+            "lclsSystm1": "VE",
+            "lclsSystm2": "VE04",
+            "lclsSystm3": "VE040100"
+          },
+          {
+            "addr1": "부산광역시 해운대구 장산로 331-18",
+            "addr2": "",
+            "areacode": "6",
+            "cat1": "A01",
+            "cat2": "A0101",
+            "cat3": "A01010400",
+            "contentid": "2614727",
+            "contenttypeid": "12",
+            "createdtime": "20190809014903",
+            "firstimage": "http://tong.visitkorea.or.kr/cms/resource/66/2661666_image2_1.jpg",
+            "firstimage2": "http://tong.visitkorea.or.kr/cms/resource/66/2661666_image3_1.jpg",
+            "cpyrhtDivCd": "Type3",
+            "mapx": "129.1681899430",
+            "mapy": "35.1811053657",
+            "mlevel": "6",
+            "modifiedtime": "20250326094820",
+            "sigungucode": "16",
+            "title": "장산 (부산 국가지질공원)",
+            "zipcode": "48066",
+            "lDongRegnCd": "26",
+            "lDongSignguCd": "350",
+            "lclsSystm1": "NA",
+            "lclsSystm2": "NA01",
+            "lclsSystm3": "NA010100"
+          }
+        ]
+      },
+      "numOfRows": 2,
+      "pageNo": 1,
+      "totalCount": 2
+    }
+  }
+}

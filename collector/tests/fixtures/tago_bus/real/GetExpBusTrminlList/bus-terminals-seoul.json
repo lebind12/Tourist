@@ -1,0 +1,49 @@
+{
+  "response": {
+    "header": {
+      "resultCode": "00",
+      "resultMsg": "NORMAL SERVICE."
+    },
+    "body": {
+      "items": {
+        "item": [
+          {
+            "terminalId": "NAEK010",
+            "terminalNm": "서울경부"
+          },
+          {
+            "terminalId": "NAEK020",
+            "terminalNm": "센트럴시티(서울)"
+          },
+          {
+            "terminalId": "NAEK021",
+            "terminalNm": "센트럴시티(서울)"
+          },
+          {
+            "terminalId": "NAEK030",
+            "terminalNm": "동서울"
+          },
+          {
+            "terminalId": "NAEK031",
+            "terminalNm": "동서울"
+          },
+          {
+            "terminalId": "NAEK032",
+            "terminalNm": "동서울"
+          },
+          {
+            "terminalId": "NAEK035",
+            "terminalNm": "동서울"
+          },
+          {
+            "terminalId": "NAEK050",
+            "terminalNm": "서울남부"
+          }
+        ]
+      },
+      "numOfRows": 10,
+      "pageNo": 1,
+      "totalCount": 8
+    }
+  }
+}

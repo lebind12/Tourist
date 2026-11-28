@@ -1,0 +1,54 @@
+{
+  "response": {
+    "body": {
+      "dataType": "JSON",
+      "items": {
+        "item": [
+          {
+            "BPLC_NM": "라스베가스관광호텔",
+            "BZSTAT_SE_NM": "관광호텔",
+            "CLSBIZ_YMD": "2022-06-08",
+            "CRD_INFO_X": "379146.456410293",
+            "CRD_INFO_Y": "180450.299340417",
+            "DAT_UPDT_PNT": "2026-05-10 22:32:53",
+            "DTL_SALS_STTS_CD": "02",
+            "DTL_SALS_STTS_NM": "폐업",
+            "LAST_MDFCN_PNT": "2022-06-08 15:13:03",
+            "LOTNO_ADDR": "부산광역시 사하구 하단동 527-2",
+            "MNG_NO": "3340000-201-2001-00002",
+            "OPN_ATMY_GRP_CD": "3340000",
+            "ROAD_NM_ADDR": "부산광역시 사하구 낙동남로1405번길 14 (하단동)",
+            "SALS_STTS_CD": "03",
+            "SALS_STTS_NM": "폐업",
+            "SNTTN_BZSTAT_NM": "관광호텔"
+          },
+          {
+            "BPLC_NM": "다대베스트관광호텔",
+            "BZSTAT_SE_NM": "관광호텔",
+            "CLSBIZ_YMD": "2007-01-26",
+            "CRD_INFO_X": "379731.953370869",
+            "CRD_INFO_Y": "174765.307900471",
+            "DAT_UPDT_PNT": "2026-05-10 22:32:54",
+            "DTL_SALS_STTS_CD": "02",
+            "DTL_SALS_STTS_NM": "폐업",
+            "LAST_MDFCN_PNT": "2005-01-31 00:00:00",
+            "LOTNO_ADDR": "부산광역시 사하구 다대동 769",
+            "MNG_NO": "3340000-201-2000-00001",
+            "OPN_ATMY_GRP_CD": "3340000",
+            "ROAD_NM_ADDR": "",
+            "SALS_STTS_CD": "03",
+            "SALS_STTS_NM": "폐업",
+            "SNTTN_BZSTAT_NM": "관광호텔"
+          }
+        ]
+      },
+      "numOfRows": 5,
+      "pageNo": 1,
+      "totalCount": 5
+    },
+    "header": {
+      "resultCode": "0",
+      "resultMsg": "정상"
+    }
+  }
+}

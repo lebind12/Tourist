@@ -1,0 +1,71 @@
+{
+  "response": {
+    "header": {
+      "resultCode": "0000",
+      "resultMsg": "OK"
+    },
+    "body": {
+      "items": {
+        "item": [
+          {
+            "baseYmd": "20261129",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "SEA LIFE 부산아쿠아리움",
+            "cnctrRate": "81.18"
+          },
+          {
+            "baseYmd": "20261130",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "SEA LIFE 부산아쿠아리움",
+            "cnctrRate": "50.64"
+          },
+          {
+            "baseYmd": "20261201",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "SEA LIFE 부산아쿠아리움",
+            "cnctrRate": "50.66"
+          },
+          {
+            "baseYmd": "20261129",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "해운대해수욕장",
+            "cnctrRate": "95.6"
+          },
+          {
+            "baseYmd": "20261130",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "해운대해수욕장",
+            "cnctrRate": "69.74"
+          },
+          {
+            "baseYmd": "20261201",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "해운대해수욕장",
+            "cnctrRate": "57.67"
+          }
+        ]
+      },
+      "numOfRows": 570,
+      "pageNo": 1,
+      "totalCount": 570
+    }
+  }
+}

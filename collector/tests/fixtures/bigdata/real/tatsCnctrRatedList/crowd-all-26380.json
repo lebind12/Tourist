@@ -1,0 +1,35 @@
+{
+  "response": {
+    "header": {
+      "resultCode": "0000",
+      "resultMsg": "OK"
+    },
+    "body": {
+      "items": {
+        "item": [
+          {
+            "baseYmd": "20261128",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "관음사",
+            "cnctrRate": "49.89"
+          },
+          {
+            "baseYmd": "20261129",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "관음사",
+            "cnctrRate": "36.94"
+          }
+        ]
+      },
+      "numOfRows": 450,
+      "pageNo": 1,
+      "totalCount": 450
+    }
+  }
+}

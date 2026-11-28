@@ -1,0 +1,44 @@
+{
+  "response": {
+    "header": {
+      "resultCode": "0000",
+      "resultMsg": "OK"
+    },
+    "body": {
+      "items": {
+        "item": [
+          {
+            "contentid": "2818890",
+            "contenttypeid": "32",
+            "roomcode": "",
+            "roomtitle": "키즈 오션뷰 스위트 패밀리 트윈",
+            "roomcount": "4",
+            "roombasecount": "2",
+            "roommaxcount": "3"
+          },
+          {
+            "contentid": "2818890",
+            "contenttypeid": "32",
+            "roomcode": "",
+            "roomtitle": "그랜드 스위트",
+            "roomcount": "1",
+            "roombasecount": "2",
+            "roommaxcount": "3"
+          },
+          {
+            "contentid": "2818890",
+            "contenttypeid": "32",
+            "roomcode": "",
+            "roomtitle": "프리미어 오션뷰 킹",
+            "roomcount": "7",
+            "roombasecount": "2",
+            "roommaxcount": "3"
+          }
+        ]
+      },
+      "numOfRows": 10,
+      "pageNo": 1,
+      "totalCount": 19
+    }
+  }
+}

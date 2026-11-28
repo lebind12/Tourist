@@ -1,0 +1,73 @@
+{
+  "response": {
+    "header": {
+      "resultCode": "0000",
+      "resultMsg": "OK"
+    },
+    "body": {
+      "items": {
+        "item": [
+          {
+            "contentid": "1001",
+            "title": "해운대해수욕장",
+            "contenttypeid": "12",
+            "areacode": "6",
+            "sigungucode": "16",
+            "addr1": "부산광역시 해운대구",
+            "mapx": "129.1603842",
+            "mapy": "35.1586981",
+            "firstimage": "",
+            "cat1": "A01",
+            "cat2": "A0101",
+            "cat3": "A01011200"
+          },
+          {
+            "contentid": "9001",
+            "title": "제주 해변",
+            "contenttypeid": "12",
+            "areacode": "39",
+            "sigungucode": "1",
+            "addr1": "부산광역시 사하구",
+            "mapx": "126.52",
+            "mapy": "33.51",
+            "firstimage": "https://example.test/images/9001.jpg",
+            "cat1": "A01",
+            "cat2": "A0101",
+            "cat3": "A01011200"
+          },
+          {
+            "contentid": "9002",
+            "title": "범위 밖 표본",
+            "contenttypeid": "12",
+            "areacode": "6",
+            "sigungucode": "16",
+            "addr1": "부산광역시 해운대구",
+            "mapx": "126.52",
+            "mapy": "51.51",
+            "firstimage": "https://example.test/images/9002.jpg",
+            "cat1": "A01",
+            "cat2": "A0101",
+            "cat3": "A01011200"
+          },
+          {
+            "contentid": "9003",
+            "title": "제주 위도 표본",
+            "contenttypeid": "12",
+            "areacode": "6",
+            "sigungucode": "16",
+            "addr1": "부산광역시 해운대구",
+            "mapx": "126.52",
+            "mapy": "33.6",
+            "firstimage": "https://example.test/images/9003.jpg",
+            "cat1": "A01",
+            "cat2": "A0101",
+            "cat3": "A01011200"
+          }
+        ]
+      },
+      "numOfRows": 100,
+      "pageNo": 1,
+      "totalCount": 4
+    }
+  }
+}

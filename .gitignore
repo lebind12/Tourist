@@ -15,3 +15,9 @@ deploy/local/keys/
 *.tfstate
 *.tfstate.*
 .terraform/
+
+data/
+
+# Scope the earlier data/ rule to the collector output.
+!**/data/
+/collector/data/

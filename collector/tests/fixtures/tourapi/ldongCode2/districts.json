@@ -1,0 +1,27 @@
+{
+  "response": {
+    "header": {
+      "resultCode": "0000",
+      "resultMsg": "OK"
+    },
+    "body": {
+      "items": {
+        "item": [
+          {
+            "code": "350",
+            "name": "해운대구",
+            "rnum": 1
+          },
+          {
+            "code": "380",
+            "name": "사하구",
+            "rnum": 2
+          }
+        ]
+      },
+      "numOfRows": 100,
+      "totalCount": 2,
+      "pageNo": 1
+    }
+  }
+}

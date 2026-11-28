@@ -1,0 +1,31 @@
+{
+  "response": {
+    "header": {
+      "resultCode": "0000",
+      "resultMsg": "OK"
+    },
+    "body": {
+      "items": {
+        "item": [
+          {
+            "contentid": "2818890",
+            "contenttypeid": "32",
+            "roomcount": "330실",
+            "roomtype": "수페리어 / 디럭스 / 프리미어 등",
+            "checkintime": "15:00",
+            "checkouttime": "11:00",
+            "sauna": "1",
+            "barbecue": "0",
+            "fitness": "1",
+            "subfacility": "",
+            "foodplace": "",
+            "parkinglodging": "가능"
+          }
+        ]
+      },
+      "numOfRows": 1,
+      "pageNo": 1,
+      "totalCount": 1
+    }
+  }
+}
