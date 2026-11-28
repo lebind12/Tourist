@@ -260,6 +260,8 @@ paths:
             type: string
             enum:
               - fail-next
+              - short-hold
+              - busy-once
       security:
         - TouristMemberBearer: []
       responses:
@@ -321,6 +323,25 @@ paths:
                 title: Conflict
                 status: 409
                 code: ITEM_IN_PAST
+        "429":
+          description: The reservation service is at capacity.
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying.
+              required: true
+              schema:
+                type: integer
+                minimum: 1
+              example: 5
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CartProblem"
+              example:
+                type: about:blank
+                title: Too Many Requests
+                status: 429
+                code: TOO_MANY_REQUESTS
   /cart/reservations:
     get:
       operationId: listCartReservations
@@ -821,9 +842,18 @@ components:
         demoCanFailNext:
           type: boolean
           description: Shows the optional one-shot failure control when this server supports it.
+        demoCheckout:
+          type: boolean
+          description: Shows simulated hold expiry and capacity scenarios.
     CartStartReady:
       type: object
       additionalProperties: false
+      example:
+        outcome: READY
+        itemId: cart-1
+        message: 객실을 잡아 뒀어요.
+        reservationId: R-20551
+        holdExpiresAt: "2027-01-26T03:10:00Z"
       required:
         - outcome
         - itemId
@@ -838,6 +868,14 @@ components:
           minLength: 1
         message:
           type: string
+        reservationId:
+          type: string
+          minLength: 1
+          description: Lodging reservation created by this start request.
+        holdExpiresAt:
+          type: string
+          format: date-time
+          description: When the lodging hold expires if payment has not started confirming.
     CartLodgingSoldOut:
       type: object
       additionalProperties: false
@@ -1126,6 +1164,11 @@ components:
     CartProblem:
       type: object
       additionalProperties: false
+      example:
+        type: about:blank
+        title: Conflict
+        status: 409
+        code: TRANSPORT_NOT_READY
       required:
         - type
         - title
@@ -1152,5 +1195,10 @@ components:
             - RESERVATION_NOT_FOUND
             - NOT_CANCELLABLE
             - NOTIFICATION_NOT_FOUND
+            - TRANSPORT_NOT_READY
+            - SOLD_OUT
+            - TOO_MANY_REQUESTS
         detail:
           type: string
+        alternatives:
+          $ref: ./lodging.yaml#/components/schemas/LodgingAlternatives

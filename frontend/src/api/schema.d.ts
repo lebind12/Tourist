@@ -642,6 +642,133 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/lodging/reservations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Hold a lodging room for the selected stay */
+        post: operations["startLodgingReservation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lodging/reservations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["LodgingReservationId"];
+            };
+            cookie?: never;
+        };
+        /** Read the current lodging reservation and hold status */
+        get: operations["getLodgingReservation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lodging/reservations/{id}/payment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["LodgingReservationId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Save the guest name and prepare payment for a held room */
+        post: operations["prepareLodgingPayment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lodging/payments/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm a provider-authenticated lodging payment */
+        post: operations["confirmLodgingPayment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lodging/payments/webhook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Accept a payment status notification and reconcile against the provider */
+        post: operations["receiveLodgingPaymentWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lodging/reservations/{id}/cancellation-quote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["LodgingReservationId"];
+            };
+            cookie?: never;
+        };
+        /** Read the refund and rule for a confirmed lodging reservation */
+        get: operations["quoteLodgingCancellation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lodging/reservations/{id}/cancellation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["LodgingReservationId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel a confirmed lodging reservation */
+        post: operations["cancelLodgingReservation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/member/auth/signup": {
         parameters: {
             query?: never;
@@ -1296,12 +1423,30 @@ export interface components {
             items: components["schemas"]["CartItem"][];
             /** @description Shows the optional one-shot failure control when this server supports it. */
             demoCanFailNext?: boolean;
+            /** @description Shows simulated hold expiry and capacity scenarios. */
+            demoCheckout?: boolean;
         };
+        /**
+         * @example {
+         *       "outcome": "READY",
+         *       "itemId": "cart-1",
+         *       "message": "객실을 잡아 뒀어요.",
+         *       "reservationId": "R-20551",
+         *       "holdExpiresAt": "2027-01-26T03:10:00Z"
+         *     }
+         */
         CartStartReady: {
             /** @enum {string} */
             outcome: "READY";
             itemId: string;
             message: string;
+            /** @description Lodging reservation created by this start request. */
+            reservationId?: string;
+            /**
+             * Format: date-time
+             * @description When the lodging hold expires if payment has not started confirming.
+             */
+            holdExpiresAt?: string;
         };
         CartLodgingSoldOut: {
             /** @enum {string} */
@@ -1397,13 +1542,22 @@ export interface components {
             items: components["schemas"]["CartNotification"][];
             unreadCount: number;
         };
+        /**
+         * @example {
+         *       "type": "about:blank",
+         *       "title": "Conflict",
+         *       "status": 409,
+         *       "code": "TRANSPORT_NOT_READY"
+         *     }
+         */
         CartProblem: {
             type: string;
             title: string;
             status: number;
             /** @enum {string} */
-            code: "INVALID_TOKEN" | "INVALID_ITEM" | "DUPLICATE_ITEM" | "ITEM_NOT_FOUND" | "ITEM_IN_PAST" | "INVALID_PERIOD" | "RESERVATION_NOT_FOUND" | "NOT_CANCELLABLE" | "NOTIFICATION_NOT_FOUND";
+            code: "INVALID_TOKEN" | "INVALID_ITEM" | "DUPLICATE_ITEM" | "ITEM_NOT_FOUND" | "ITEM_IN_PAST" | "INVALID_PERIOD" | "RESERVATION_NOT_FOUND" | "NOT_CANCELLABLE" | "NOTIFICATION_NOT_FOUND" | "TRANSPORT_NOT_READY" | "SOLD_OUT" | "TOO_MANY_REQUESTS";
             detail?: string;
+            alternatives?: components["schemas"]["LodgingAlternatives"];
         };
         LodgingSelection: {
             lodgingId: string;
@@ -1623,6 +1777,85 @@ export interface components {
             /** @enum {string} */
             code: "INVALID_TOKEN" | "INVALID_SEARCH" | "LODGING_NOT_FOUND" | "INVALID_REVIEW" | "COMPLETED_STAY_REQUIRED" | "REVIEW_EXISTS" | "INVALID_SELECTION";
             detail?: string;
+        };
+        LodgingReservation: {
+            id: string;
+            /** @enum {string} */
+            status: "PAYMENT_PENDING" | "CONFIRMING" | "CONFIRMED" | "EXPIRED" | "CANCELLED";
+            title: string;
+            detail: string;
+            selection: components["schemas"]["LodgingSelection"];
+            amount: number;
+            /**
+             * Format: date-time
+             * @description Scheduled expiry while payment is pending. Expiry is paused in CONFIRMING.
+             */
+            holdExpiresAt: string;
+            guestName: string | null;
+            /** Format: date-time */
+            paidAt: string | null;
+        };
+        LodgingPaymentDraft: {
+            guestName: string;
+        };
+        LodgingPayment: {
+            orderId: string;
+            amount: number;
+            orderName: string;
+            customerKey: string;
+            /** @description Advertises the simulated payment window on a mock server. */
+            demo?: boolean;
+        };
+        LodgingPaymentConfirmation: {
+            paymentKey: string;
+            orderId: string;
+            amount: number;
+        };
+        LodgingPaymentWebhook: {
+            /** @enum {string} */
+            eventType: "PAYMENT_STATUS_CHANGED";
+            createdAt: string;
+            data: {
+                paymentKey: string;
+                orderId: string;
+                status: string;
+            } & {
+                [key: string]: unknown;
+            };
+        } & {
+            [key: string]: unknown;
+        };
+        LodgingWebhookReceipt: {
+            /** @enum {boolean} */
+            received: true;
+        };
+        LodgingCancellationQuote: {
+            reservationId: string;
+            originalAmount: number;
+            feeRate: number;
+            feeAmount: number;
+            refundAmount: number;
+            policy: {
+                article: string;
+                rules: {
+                    when: string;
+                    terms: string;
+                }[];
+            };
+        };
+        LodgingCancellation: {
+            reservation: components["schemas"]["LodgingReservation"];
+            quote: components["schemas"]["LodgingCancellationQuote"];
+        };
+        LodgingBookingProblem: {
+            type: string;
+            title: string;
+            status: number;
+            /** @enum {string} */
+            code: "INVALID_TOKEN" | "INVALID_SELECTION" | "LODGING_NOT_FOUND" | "RESERVATION_NOT_FOUND" | "SOLD_OUT" | "INVALID_GUEST_NAME" | "HOLD_EXPIRED" | "AMOUNT_MISMATCH" | "PAYMENT_UNKNOWN" | "PAYMENT_DECLINED" | "PAYMENT_NOT_AVAILABLE" | "INVALID_WEBHOOK" | "NOT_CANCELLABLE" | "REFUND_FAILED" | "TOO_MANY_REQUESTS";
+            detail?: string;
+            alternatives?: components["schemas"]["LodgingAlternatives"];
+            reservationId?: string;
         };
         MemberSignUpRequest: {
             /** @description After trimming and lowercasing, this must be a valid email of at most 254 Unicode code points. */
@@ -1876,6 +2109,79 @@ export interface components {
         };
     };
     responses: {
+        /** @description Unauthorized */
+        LodgingBookingUnauthorized: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "type": "about:blank",
+                 *       "title": "Unauthorized",
+                 *       "status": 401,
+                 *       "code": "INVALID_TOKEN"
+                 *     }
+                 */
+                "application/problem+json": components["schemas"]["LodgingBookingProblem"];
+            };
+        };
+        /** @description Not Found */
+        LodgingReservationMissing: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "type": "about:blank",
+                 *       "title": "Not Found",
+                 *       "status": 404,
+                 *       "code": "RESERVATION_NOT_FOUND"
+                 *     }
+                 */
+                "application/problem+json": components["schemas"]["LodgingBookingProblem"];
+            };
+        };
+        /** @description Too Many Requests */
+        LodgingBookingBusy: {
+            headers: {
+                /**
+                 * @description Seconds to wait before retrying.
+                 * @example 5
+                 */
+                "Retry-After": number;
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "type": "about:blank",
+                 *       "title": "Too Many Requests",
+                 *       "status": 429,
+                 *       "code": "TOO_MANY_REQUESTS"
+                 *     }
+                 */
+                "application/problem+json": components["schemas"]["LodgingBookingProblem"];
+            };
+        };
+        /** @description Gone */
+        LodgingHoldExpired: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "type": "about:blank",
+                 *       "title": "Gone",
+                 *       "status": 410,
+                 *       "code": "HOLD_EXPIRED"
+                 *     }
+                 */
+                "application/problem+json": components["schemas"]["LodgingBookingProblem"];
+            };
+        };
         /** @description One or more parameters are invalid. */
         TourBadRequest: {
             headers: {
@@ -1895,6 +2201,7 @@ export interface components {
         };
     };
     parameters: {
+        LodgingReservationId: string;
         /** @description The browser sends the refresh cookie when present. */
         MemberRefreshToken: string;
     };
@@ -3495,7 +3802,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description One-request failure control. The server processes this parameter only when its demo flag is enabled and it advertises demoCanFailNext. Other servers ignore it. */
-                demo?: "fail-next";
+                demo?: "fail-next" | "short-hold" | "busy-once";
             };
             header?: never;
             path: {
@@ -3588,6 +3895,28 @@ export interface operations {
                      *       "title": "Conflict",
                      *       "status": 409,
                      *       "code": "ITEM_IN_PAST"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["CartProblem"];
+                };
+            };
+            /** @description The reservation service is at capacity. */
+            429: {
+                headers: {
+                    /**
+                     * @description Seconds to wait before retrying.
+                     * @example 5
+                     */
+                    "Retry-After": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Too Many Requests",
+                     *       "status": 429,
+                     *       "code": "TOO_MANY_REQUESTS"
                      *     }
                      */
                     "application/problem+json": components["schemas"]["CartProblem"];
@@ -5281,6 +5610,528 @@ export interface operations {
                      *     }
                      */
                     "application/problem+json": components["schemas"]["LodgingProblem"];
+                };
+            };
+        };
+    };
+    startLodgingReservation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LodgingSelection"];
+            };
+        };
+        responses: {
+            /** @description A new hold or an existing active reservation for the same stay and member. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "R-20551",
+                     *       "status": "PAYMENT_PENDING",
+                     *       "title": "해운대 물결호텔 (가상)",
+                     *       "detail": "오션뷰 더블",
+                     *       "selection": {
+                     *         "lodgingId": "coast",
+                     *         "roomId": "view",
+                     *         "checkIn": "2027-01-29",
+                     *         "checkOut": "2027-01-31",
+                     *         "guests": 2
+                     *       },
+                     *       "amount": 232000,
+                     *       "holdExpiresAt": "2027-01-26T03:10:00Z",
+                     *       "guestName": null,
+                     *       "paidAt": null
+                     *     }
+                     */
+                    "application/json": components["schemas"]["LodgingReservation"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Bad Request",
+                     *       "status": 400,
+                     *       "code": "INVALID_SELECTION"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["LodgingBookingProblem"];
+                };
+            };
+            401: components["responses"]["LodgingBookingUnauthorized"];
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Conflict",
+                     *       "status": 409,
+                     *       "code": "SOLD_OUT",
+                     *       "alternatives": {
+                     *         "items": [
+                     *           {
+                     *             "step": "SAME_PROPERTY",
+                     *             "selection": {
+                     *               "lodgingId": "coast",
+                     *               "roomId": "basic",
+                     *               "checkIn": "2027-01-29",
+                     *               "checkOut": "2027-01-31",
+                     *               "guests": 2
+                     *             },
+                     *             "title": "해운대 물결호텔 (가상)",
+                     *             "detail": "디럭스 트윈",
+                     *             "totalPrice": 196000,
+                     *             "point": [
+                     *               129.15865,
+                     *               35.1614
+                     *             ]
+                     *           }
+                     *         ]
+                     *       }
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["LodgingBookingProblem"];
+                };
+            };
+            429: components["responses"]["LodgingBookingBusy"];
+        };
+    };
+    getLodgingReservation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["LodgingReservationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current reservation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "R-20551",
+                     *       "status": "PAYMENT_PENDING",
+                     *       "title": "해운대 물결호텔 (가상)",
+                     *       "detail": "오션뷰 더블",
+                     *       "selection": {
+                     *         "lodgingId": "coast",
+                     *         "roomId": "view",
+                     *         "checkIn": "2027-01-29",
+                     *         "checkOut": "2027-01-31",
+                     *         "guests": 2
+                     *       },
+                     *       "amount": 232000,
+                     *       "holdExpiresAt": "2027-01-26T03:10:00Z",
+                     *       "guestName": null,
+                     *       "paidAt": null
+                     *     }
+                     */
+                    "application/json": components["schemas"]["LodgingReservation"];
+                };
+            };
+            401: components["responses"]["LodgingBookingUnauthorized"];
+            404: components["responses"]["LodgingReservationMissing"];
+            429: components["responses"]["LodgingBookingBusy"];
+        };
+    };
+    prepareLodgingPayment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["LodgingReservationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LodgingPaymentDraft"];
+            };
+        };
+        responses: {
+            /** @description Server-priced payment details. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "orderId": "lodging-R-20551",
+                     *       "amount": 232000,
+                     *       "orderName": "해운대 물결호텔 (가상) 오션뷰 더블",
+                     *       "customerKey": "customer-2407"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["LodgingPayment"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Bad Request",
+                     *       "status": 400,
+                     *       "code": "INVALID_GUEST_NAME"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["LodgingBookingProblem"];
+                };
+            };
+            401: components["responses"]["LodgingBookingUnauthorized"];
+            404: components["responses"]["LodgingReservationMissing"];
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Conflict",
+                     *       "status": 409,
+                     *       "code": "PAYMENT_NOT_AVAILABLE"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["LodgingBookingProblem"];
+                };
+            };
+            410: components["responses"]["LodgingHoldExpired"];
+            429: components["responses"]["LodgingBookingBusy"];
+        };
+    };
+    confirmLodgingPayment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LodgingPaymentConfirmation"];
+            };
+        };
+        responses: {
+            /** @description Confirmed reservation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "R-20551",
+                     *       "status": "CONFIRMED",
+                     *       "title": "해운대 물결호텔 (가상)",
+                     *       "detail": "오션뷰 더블",
+                     *       "selection": {
+                     *         "lodgingId": "coast",
+                     *         "roomId": "view",
+                     *         "checkIn": "2027-01-29",
+                     *         "checkOut": "2027-01-31",
+                     *         "guests": 2
+                     *       },
+                     *       "amount": 232000,
+                     *       "holdExpiresAt": "2027-01-26T03:10:00Z",
+                     *       "guestName": "홍길동",
+                     *       "paidAt": "2027-01-26T03:03:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["LodgingReservation"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Bad Request",
+                     *       "status": 400,
+                     *       "code": "AMOUNT_MISMATCH"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["LodgingBookingProblem"];
+                };
+            };
+            401: components["responses"]["LodgingBookingUnauthorized"];
+            404: components["responses"]["LodgingReservationMissing"];
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Conflict",
+                     *       "status": 409,
+                     *       "code": "PAYMENT_DECLINED"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["LodgingBookingProblem"];
+                };
+            };
+            410: components["responses"]["LodgingHoldExpired"];
+            429: components["responses"]["LodgingBookingBusy"];
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Service Unavailable",
+                     *       "status": 503,
+                     *       "code": "PAYMENT_UNKNOWN",
+                     *       "reservationId": "R-20551"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["LodgingBookingProblem"];
+                };
+            };
+        };
+    };
+    receiveLodgingPaymentWebhook: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Signature supplied by Toss Payments. */
+                "tosspayments-webhook-signature": string;
+                /** @description Transmission timestamp supplied by Toss Payments. */
+                "tosspayments-webhook-transmission-time": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LodgingPaymentWebhook"];
+            };
+        };
+        responses: {
+            /** @description Notification accepted. Duplicate notifications are safe. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "received": true
+                     *     }
+                     */
+                    "application/json": components["schemas"]["LodgingWebhookReceipt"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Bad Request",
+                     *       "status": 400,
+                     *       "code": "INVALID_WEBHOOK"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["LodgingBookingProblem"];
+                };
+            };
+        };
+    };
+    quoteLodgingCancellation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["LodgingReservationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cancellation quote. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "reservationId": "R-20551",
+                     *       "originalAmount": 232000,
+                     *       "feeRate": 30,
+                     *       "feeAmount": 70000,
+                     *       "refundAmount": 162000,
+                     *       "policy": {
+                     *         "article": "규정 2.3 숙소 예약 취소",
+                     *         "rules": [
+                     *           {
+                     *             "when": "체크인 3~6일 전",
+                     *             "terms": "70% 환불"
+                     *           }
+                     *         ]
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["LodgingCancellationQuote"];
+                };
+            };
+            401: components["responses"]["LodgingBookingUnauthorized"];
+            404: components["responses"]["LodgingReservationMissing"];
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Conflict",
+                     *       "status": 409,
+                     *       "code": "NOT_CANCELLABLE"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["LodgingBookingProblem"];
+                };
+            };
+            429: components["responses"]["LodgingBookingBusy"];
+        };
+    };
+    cancelLodgingReservation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["LodgingReservationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cancelled reservation and applied quote. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "reservation": {
+                     *         "id": "R-20551",
+                     *         "status": "CANCELLED",
+                     *         "title": "해운대 물결호텔 (가상)",
+                     *         "detail": "오션뷰 더블",
+                     *         "selection": {
+                     *           "lodgingId": "coast",
+                     *           "roomId": "view",
+                     *           "checkIn": "2027-01-29",
+                     *           "checkOut": "2027-01-31",
+                     *           "guests": 2
+                     *         },
+                     *         "amount": 232000,
+                     *         "holdExpiresAt": "2027-01-26T03:10:00Z",
+                     *         "guestName": "홍길동",
+                     *         "paidAt": "2027-01-26T03:03:00Z"
+                     *       },
+                     *       "quote": {
+                     *         "reservationId": "R-20551",
+                     *         "originalAmount": 232000,
+                     *         "feeRate": 30,
+                     *         "feeAmount": 70000,
+                     *         "refundAmount": 162000,
+                     *         "policy": {
+                     *           "article": "규정 2.3 숙소 예약 취소",
+                     *           "rules": [
+                     *             {
+                     *               "when": "체크인 3~6일 전",
+                     *               "terms": "70% 환불"
+                     *             }
+                     *           ]
+                     *         }
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["LodgingCancellation"];
+                };
+            };
+            401: components["responses"]["LodgingBookingUnauthorized"];
+            404: components["responses"]["LodgingReservationMissing"];
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Conflict",
+                     *       "status": 409,
+                     *       "code": "NOT_CANCELLABLE"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["LodgingBookingProblem"];
+                };
+            };
+            429: components["responses"]["LodgingBookingBusy"];
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Bad Gateway",
+                     *       "status": 502,
+                     *       "code": "REFUND_FAILED"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["LodgingBookingProblem"];
                 };
             };
         };

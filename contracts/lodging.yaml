@@ -396,7 +396,468 @@ paths:
                 title: Bad Request
                 status: 400
                 code: INVALID_SELECTION
+  /lodging/reservations:
+    post:
+      operationId: "startLodgingReservation"
+      summary: "Hold a lodging room for the selected stay"
+      security:
+        - TouristMemberBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LodgingSelection"
+      responses:
+        "201":
+          description: "A new hold or an existing active reservation for the same stay and member."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LodgingReservation"
+              example:
+                id: "R-20551"
+                status: "PAYMENT_PENDING"
+                title: "해운대 물결호텔 (가상)"
+                detail: "오션뷰 더블"
+                selection:
+                  lodgingId: "coast"
+                  roomId: "view"
+                  checkIn: "2027-01-29"
+                  checkOut: "2027-01-31"
+                  guests: 2
+                amount: 232000
+                holdExpiresAt: "2027-01-26T03:10:00Z"
+                guestName: null
+                paidAt: null
+        "400":
+          description: "Bad Request"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/LodgingBookingProblem"
+              example:
+                type: "about:blank"
+                title: "Bad Request"
+                status: 400
+                code: "INVALID_SELECTION"
+        "401":
+          $ref: "#/components/responses/LodgingBookingUnauthorized"
+        "409":
+          description: "Conflict"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/LodgingBookingProblem"
+              example:
+                type: "about:blank"
+                title: "Conflict"
+                status: 409
+                code: "SOLD_OUT"
+                alternatives:
+                  items:
+                    - step: "SAME_PROPERTY"
+                      selection:
+                        lodgingId: "coast"
+                        roomId: "basic"
+                        checkIn: "2027-01-29"
+                        checkOut: "2027-01-31"
+                        guests: 2
+                      title: "해운대 물결호텔 (가상)"
+                      detail: "디럭스 트윈"
+                      totalPrice: 196000
+                      point: [129.15865,35.1614]
+        "429":
+          $ref: "#/components/responses/LodgingBookingBusy"
+  /lodging/reservations/{id}:
+    parameters:
+      - $ref: "#/components/parameters/LodgingReservationId"
+    get:
+      operationId: "getLodgingReservation"
+      summary: "Read the current lodging reservation and hold status"
+      security:
+        - TouristMemberBearer: []
+      responses:
+        "200":
+          description: "Current reservation."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LodgingReservation"
+              example:
+                id: "R-20551"
+                status: "PAYMENT_PENDING"
+                title: "해운대 물결호텔 (가상)"
+                detail: "오션뷰 더블"
+                selection:
+                  lodgingId: "coast"
+                  roomId: "view"
+                  checkIn: "2027-01-29"
+                  checkOut: "2027-01-31"
+                  guests: 2
+                amount: 232000
+                holdExpiresAt: "2027-01-26T03:10:00Z"
+                guestName: null
+                paidAt: null
+        "401":
+          $ref: "#/components/responses/LodgingBookingUnauthorized"
+        "404":
+          $ref: "#/components/responses/LodgingReservationMissing"
+        "429":
+          $ref: "#/components/responses/LodgingBookingBusy"
+  /lodging/reservations/{id}/payment:
+    parameters:
+      - $ref: "#/components/parameters/LodgingReservationId"
+    post:
+      operationId: "prepareLodgingPayment"
+      summary: "Save the guest name and prepare payment for a held room"
+      security:
+        - TouristMemberBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LodgingPaymentDraft"
+      responses:
+        "200":
+          description: "Server-priced payment details."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LodgingPayment"
+              example:
+                orderId: "lodging-R-20551"
+                amount: 232000
+                orderName: "해운대 물결호텔 (가상) 오션뷰 더블"
+                customerKey: "customer-2407"
+        "400":
+          description: "Bad Request"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/LodgingBookingProblem"
+              example:
+                type: "about:blank"
+                title: "Bad Request"
+                status: 400
+                code: "INVALID_GUEST_NAME"
+        "401":
+          $ref: "#/components/responses/LodgingBookingUnauthorized"
+        "404":
+          $ref: "#/components/responses/LodgingReservationMissing"
+        "409":
+          description: "Conflict"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/LodgingBookingProblem"
+              example:
+                type: "about:blank"
+                title: "Conflict"
+                status: 409
+                code: "PAYMENT_NOT_AVAILABLE"
+        "410":
+          $ref: "#/components/responses/LodgingHoldExpired"
+        "429":
+          $ref: "#/components/responses/LodgingBookingBusy"
+  /lodging/payments/confirm:
+    post:
+      operationId: "confirmLodgingPayment"
+      summary: "Confirm a provider-authenticated lodging payment"
+      security:
+        - TouristMemberBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LodgingPaymentConfirmation"
+      responses:
+        "200":
+          description: "Confirmed reservation."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LodgingReservation"
+              example:
+                id: "R-20551"
+                status: "CONFIRMED"
+                title: "해운대 물결호텔 (가상)"
+                detail: "오션뷰 더블"
+                selection:
+                  lodgingId: "coast"
+                  roomId: "view"
+                  checkIn: "2027-01-29"
+                  checkOut: "2027-01-31"
+                  guests: 2
+                amount: 232000
+                holdExpiresAt: "2027-01-26T03:10:00Z"
+                guestName: "홍길동"
+                paidAt: "2027-01-26T03:03:00Z"
+        "400":
+          description: "Bad Request"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/LodgingBookingProblem"
+              example:
+                type: "about:blank"
+                title: "Bad Request"
+                status: 400
+                code: "AMOUNT_MISMATCH"
+        "401":
+          $ref: "#/components/responses/LodgingBookingUnauthorized"
+        "404":
+          $ref: "#/components/responses/LodgingReservationMissing"
+        "409":
+          description: "Conflict"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/LodgingBookingProblem"
+              example:
+                type: "about:blank"
+                title: "Conflict"
+                status: 409
+                code: "PAYMENT_DECLINED"
+        "410":
+          $ref: "#/components/responses/LodgingHoldExpired"
+        "429":
+          $ref: "#/components/responses/LodgingBookingBusy"
+        "503":
+          description: "Service Unavailable"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/LodgingBookingProblem"
+              example:
+                type: "about:blank"
+                title: "Service Unavailable"
+                status: 503
+                code: "PAYMENT_UNKNOWN"
+                reservationId: "R-20551"
+  /lodging/payments/webhook:
+    post:
+      operationId: "receiveLodgingPaymentWebhook"
+      summary: "Accept a payment status notification and reconcile against the provider"
+      security: []
+      parameters:
+        - name: tosspayments-webhook-signature
+          in: header
+          required: true
+          description: Signature supplied by Toss Payments.
+          schema:
+            type: string
+            minLength: 1
+        - name: tosspayments-webhook-transmission-time
+          in: header
+          required: true
+          description: Transmission timestamp supplied by Toss Payments.
+          schema:
+            type: string
+            minLength: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LodgingPaymentWebhook"
+      responses:
+        "200":
+          description: "Notification accepted. Duplicate notifications are safe."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LodgingWebhookReceipt"
+              example:
+                received: true
+        "400":
+          description: "Bad Request"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/LodgingBookingProblem"
+              example:
+                type: "about:blank"
+                title: "Bad Request"
+                status: 400
+                code: "INVALID_WEBHOOK"
+  /lodging/reservations/{id}/cancellation-quote:
+    parameters:
+      - $ref: "#/components/parameters/LodgingReservationId"
+    get:
+      operationId: "quoteLodgingCancellation"
+      summary: "Read the refund and rule for a confirmed lodging reservation"
+      security:
+        - TouristMemberBearer: []
+      responses:
+        "200":
+          description: "Cancellation quote."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LodgingCancellationQuote"
+              example:
+                reservationId: "R-20551"
+                originalAmount: 232000
+                feeRate: 30
+                feeAmount: 70000
+                refundAmount: 162000
+                policy:
+                  article: "규정 2.3 숙소 예약 취소"
+                  rules:
+                    - when: "체크인 3~6일 전"
+                      terms: "70% 환불"
+        "401":
+          $ref: "#/components/responses/LodgingBookingUnauthorized"
+        "404":
+          $ref: "#/components/responses/LodgingReservationMissing"
+        "409":
+          description: "Conflict"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/LodgingBookingProblem"
+              example:
+                type: "about:blank"
+                title: "Conflict"
+                status: 409
+                code: "NOT_CANCELLABLE"
+        "429":
+          $ref: "#/components/responses/LodgingBookingBusy"
+  /lodging/reservations/{id}/cancellation:
+    parameters:
+      - $ref: "#/components/parameters/LodgingReservationId"
+    post:
+      operationId: "cancelLodgingReservation"
+      summary: "Cancel a confirmed lodging reservation"
+      security:
+        - TouristMemberBearer: []
+      responses:
+        "200":
+          description: "Cancelled reservation and applied quote."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LodgingCancellation"
+              example:
+                reservation:
+                  id: "R-20551"
+                  status: "CANCELLED"
+                  title: "해운대 물결호텔 (가상)"
+                  detail: "오션뷰 더블"
+                  selection:
+                    lodgingId: "coast"
+                    roomId: "view"
+                    checkIn: "2027-01-29"
+                    checkOut: "2027-01-31"
+                    guests: 2
+                  amount: 232000
+                  holdExpiresAt: "2027-01-26T03:10:00Z"
+                  guestName: "홍길동"
+                  paidAt: "2027-01-26T03:03:00Z"
+                quote:
+                  reservationId: "R-20551"
+                  originalAmount: 232000
+                  feeRate: 30
+                  feeAmount: 70000
+                  refundAmount: 162000
+                  policy:
+                    article: "규정 2.3 숙소 예약 취소"
+                    rules:
+                      - when: "체크인 3~6일 전"
+                        terms: "70% 환불"
+        "401":
+          $ref: "#/components/responses/LodgingBookingUnauthorized"
+        "404":
+          $ref: "#/components/responses/LodgingReservationMissing"
+        "409":
+          description: "Conflict"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/LodgingBookingProblem"
+              example:
+                type: "about:blank"
+                title: "Conflict"
+                status: 409
+                code: "NOT_CANCELLABLE"
+        "429":
+          $ref: "#/components/responses/LodgingBookingBusy"
+        "502":
+          description: "Bad Gateway"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/LodgingBookingProblem"
+              example:
+                type: "about:blank"
+                title: "Bad Gateway"
+                status: 502
+                code: "REFUND_FAILED"
 components:
+  responses:
+    LodgingBookingUnauthorized:
+      description: "Unauthorized"
+      content:
+        application/problem+json:
+          schema:
+            "$ref": "#/components/schemas/LodgingBookingProblem"
+          example:
+            type: "about:blank"
+            title: "Unauthorized"
+            status: 401
+            code: "INVALID_TOKEN"
+    LodgingReservationMissing:
+      description: "Not Found"
+      content:
+        application/problem+json:
+          schema:
+            "$ref": "#/components/schemas/LodgingBookingProblem"
+          example:
+            type: "about:blank"
+            title: "Not Found"
+            status: 404
+            code: "RESERVATION_NOT_FOUND"
+    LodgingBookingBusy:
+      description: "Too Many Requests"
+      content:
+        application/problem+json:
+          schema:
+            "$ref": "#/components/schemas/LodgingBookingProblem"
+          example:
+            type: "about:blank"
+            title: "Too Many Requests"
+            status: 429
+            code: "TOO_MANY_REQUESTS"
+      headers:
+        Retry-After:
+          description: "Seconds to wait before retrying."
+          required: true
+          schema:
+            type: "integer"
+            minimum: 1
+          example: 5
+    LodgingHoldExpired:
+      description: "Gone"
+      content:
+        application/problem+json:
+          schema:
+            "$ref": "#/components/schemas/LodgingBookingProblem"
+          example:
+            type: "about:blank"
+            title: "Gone"
+            status: 410
+            code: "HOLD_EXPIRED"
+  parameters:
+    LodgingReservationId:
+      name: "id"
+      in: "path"
+      required: true
+      schema:
+        type: "string"
+        minLength: 1
   securitySchemes:
     TouristMemberBearer:
       type: http
@@ -796,3 +1257,195 @@ components:
             - INVALID_SELECTION
         detail:
           type: string
+    LodgingReservation:
+      type: "object"
+      additionalProperties: false
+      required: ["id","status","title","detail","selection","amount","holdExpiresAt","guestName","paidAt"]
+      properties:
+        id:
+          type: "string"
+          minLength: 1
+        status:
+          type: "string"
+          enum: ["PAYMENT_PENDING","CONFIRMING","CONFIRMED","EXPIRED","CANCELLED"]
+        title:
+          type: "string"
+          minLength: 1
+        detail:
+          type: "string"
+          minLength: 1
+        selection:
+          "$ref": "#/components/schemas/LodgingSelection"
+        amount:
+          type: "integer"
+          minimum: 0
+        holdExpiresAt:
+          type: "string"
+          format: "date-time"
+          description: "Scheduled expiry while payment is pending. Expiry is paused in CONFIRMING."
+        guestName:
+          type: "string"
+          minLength: 1
+          nullable: true
+        paidAt:
+          type: "string"
+          format: "date-time"
+          nullable: true
+    LodgingPaymentDraft:
+      type: "object"
+      additionalProperties: false
+      required: ["guestName"]
+      properties:
+        guestName:
+          type: "string"
+          minLength: 1
+          maxLength: 80
+    LodgingPayment:
+      type: "object"
+      additionalProperties: false
+      required: ["orderId","amount","orderName","customerKey"]
+      properties:
+        orderId:
+          type: "string"
+          minLength: 1
+          pattern: "^[a-zA-Z0-9_-]{6,64}$"
+        amount:
+          type: "integer"
+          minimum: 0
+        orderName:
+          type: "string"
+          minLength: 1
+          maxLength: 100
+        customerKey:
+          type: "string"
+          minLength: 2
+          maxLength: 50
+        demo:
+          type: "boolean"
+          description: "Advertises the simulated payment window on a mock server."
+    LodgingPaymentConfirmation:
+      type: "object"
+      additionalProperties: false
+      required: ["paymentKey","orderId","amount"]
+      properties:
+        paymentKey:
+          type: "string"
+          minLength: 1
+          maxLength: 200
+        orderId:
+          type: "string"
+          minLength: 1
+          pattern: "^[a-zA-Z0-9_-]{6,64}$"
+        amount:
+          type: "integer"
+          minimum: 0
+    LodgingPaymentWebhook:
+      type: "object"
+      additionalProperties: true
+      required: ["eventType","createdAt","data"]
+      properties:
+        eventType:
+          type: "string"
+          enum: ["PAYMENT_STATUS_CHANGED"]
+        createdAt:
+          type: "string"
+          minLength: 1
+        data:
+          type: "object"
+          additionalProperties: true
+          required: ["paymentKey","orderId","status"]
+          properties:
+            paymentKey:
+              type: "string"
+              minLength: 1
+            orderId:
+              type: "string"
+              minLength: 1
+            status:
+              type: "string"
+              minLength: 1
+    LodgingWebhookReceipt:
+      type: object
+      additionalProperties: false
+      required:
+        - received
+      properties:
+        received:
+          type: boolean
+          enum: [true]
+    LodgingCancellationQuote:
+      type: "object"
+      additionalProperties: false
+      required: ["reservationId","originalAmount","feeRate","feeAmount","refundAmount","policy"]
+      properties:
+        reservationId:
+          type: "string"
+          minLength: 1
+        originalAmount:
+          type: "integer"
+          minimum: 0
+        feeRate:
+          type: "integer"
+          minimum: 0
+          maximum: 100
+        feeAmount:
+          type: "integer"
+          minimum: 0
+        refundAmount:
+          type: "integer"
+          minimum: 0
+        policy:
+          type: "object"
+          additionalProperties: false
+          required: ["article","rules"]
+          properties:
+            article:
+              type: "string"
+              minLength: 1
+            rules:
+              type: "array"
+              items:
+                type: "object"
+                additionalProperties: false
+                required: ["when","terms"]
+                properties:
+                  when:
+                    type: "string"
+                    minLength: 1
+                  terms:
+                    type: "string"
+                    minLength: 1
+    LodgingCancellation:
+      type: "object"
+      additionalProperties: false
+      required: ["reservation","quote"]
+      properties:
+        reservation:
+          "$ref": "#/components/schemas/LodgingReservation"
+        quote:
+          "$ref": "#/components/schemas/LodgingCancellationQuote"
+    LodgingBookingProblem:
+      type: "object"
+      additionalProperties: false
+      required: ["type","title","status","code"]
+      properties:
+        type:
+          type: "string"
+          minLength: 1
+        title:
+          type: "string"
+          minLength: 1
+        status:
+          type: "integer"
+          minimum: 400
+          maximum: 599
+        code:
+          type: "string"
+          enum: ["INVALID_TOKEN","INVALID_SELECTION","LODGING_NOT_FOUND","RESERVATION_NOT_FOUND","SOLD_OUT","INVALID_GUEST_NAME","HOLD_EXPIRED","AMOUNT_MISMATCH","PAYMENT_UNKNOWN","PAYMENT_DECLINED","PAYMENT_NOT_AVAILABLE","INVALID_WEBHOOK","NOT_CANCELLABLE","REFUND_FAILED","TOO_MANY_REQUESTS"]
+        detail:
+          type: "string"
+        alternatives:
+          "$ref": "#/components/schemas/LodgingAlternatives"
+        reservationId:
+          type: "string"
+          minLength: 1

@@ -1,5 +1,6 @@
 import { http, HttpResponse } from "msw";
 import { canReview } from "./cart-state";
+import { lodgingCheckoutHandlers } from "./lodging-checkout";
 import { attractions, lodgingAlternatives, lodgingSelection, properties, propertiesById, propertyCard, propertyDetail, stayDates } from "./lodging-state";
 import { isInteger, mockMember, problem, requestObject, type Schemas } from "./mock-http";
 
@@ -39,6 +40,7 @@ const sorting = {
 };
 
 export const lodgingHandlers = [
+  ...lodgingCheckoutHandlers,
   http.get(path + "/properties", ({ request }) => {
     const query = new URL(request.url).searchParams;
     const attractionId = query.get("attractionId");
