@@ -9,20 +9,20 @@ related: [docs/plans/2026-11-27-tourist-progress.md, docs/plans/2026-11-27-touri
 
 # 사용자 사전 준비 목록과 방법
 
-구현 워커가 대신할 수 없는 계정 가입과 키 발급 목록이다. 발급한 값은 **채팅에 붙여 넣지 않고** 아래 표의 변수 이름으로 `deploy/local/.env`에만 넣는다(이 파일은 Git이 무시한다). 변수 이름이 `.env.example`에 아직 없으면 그 값을 쓰는 계획에서 추가한다.
+구현 워커가 대신할 수 없는 계정 가입과 키 발급 목록이다. 2026-11-29부터 사용자의 외부 서비스 값은 저장소 루트 `/.env`와 `/.service_account.json`(둘 다 Git 무시, 권한 600)에 있다. 공공데이터 키는 수집 작업 공간의 `deploy/local/.env`에 있다. 발급한 값은 **채팅에 붙여 넣지 않고** 아래 표의 변수 이름으로 `deploy/local/.env`에만 넣는다(이 파일은 Git이 무시한다). 변수 이름이 `.env.example`에 아직 없으면 그 값을 쓰는 계획에서 추가한다.
 
 ## 한눈에 보기
 
 | # | 준비 | 필요한 계획 | 상태 |
 |---|---|---|---|
 | 1 | 공공데이터포털 API 활용신청과 인증키 | T04 | 완료(2026-11-29) |
-| 2 | 토스페이먼츠 테스트 키 | T05 | 대기 |
+| 2 | 토스페이먼츠 테스트 키 | T05 | 완료(`/.env`의 `TOSS_CLIENT_KEY`, `TOSS_SECRET_KEY`) |
 | 3 | Azure vCPU 한도 | T12, T13 | 완료(지역 20, Bsv2 20) |
-| 4 | Google Cloud(Vertex AI) 프로젝트와 서비스 계정 | T10 | 대기 |
-| 5 | GitHub 원격 저장소 연결 | T12 | 대기 |
-| 6 | Vercel 계정과 프로젝트 | T12 | 대기 |
-| 7 | Supabase 계정과 서울 프로젝트 | T12 | 대기 |
-| 8 | Grafana Cloud 무료 계정 | T11, T12 | 대기 |
+| 4 | Google Cloud(Vertex AI) 프로젝트와 서비스 계정 | T10 | 완료(`/.service_account.json`, 2026-11-29 gemini-3.5-flash·gemini-embedding-001 768차원 호출 확인) |
+| 5 | GitHub 원격 저장소 연결 | T12 | 완료(`lebind12/Tourist`, 2026-11-29 `main` 첫 푸시) |
+| 6 | Vercel 계정과 프로젝트 | T12 | 계정 완료(CLI 로그인 `lebind12`), 프로젝트 연결은 T12 |
+| 7 | Supabase 계정과 프로젝트 | T12 | 완료(무료 플랜 지역 선택 불가로 도쿄 ap-northeast-1, 풀러 `aws-1-ap-northeast-1.pooler.supabase.com` 연결·pgvector 확인) |
+| 8 | Grafana Cloud 무료 계정 | T11, T12 | 완료(`/.env`의 표준 변수 `OTEL_EXPORTER_OTLP_*`, 2026-11-29 시험 추적 HTTP 200) |
 
 ## 1. 공공데이터포털 (완료)
 
@@ -113,3 +113,9 @@ related: [docs/plans/2026-11-27-tourist-progress.md, docs/plans/2026-11-27-touri
 | `GRAFANA_OTLP_TOKEN` | 토큰 |
 
 - 무료 한도: 시계열 1만, 월 50GB, 14일 보존([ADR 0013](../adr/0013-infra-deploy.md)).
+
+## 2026-11-29 정리
+
+- Grafana 값은 OpenTelemetry 표준 변수 `OTEL_EXPORTER_OTLP_ENDPOINT`(도쿄 `otlp-gateway-prod-ap-northeast-0`), `OTEL_EXPORTER_OTLP_PROTOCOL`(`http/protobuf`), `OTEL_EXPORTER_OTLP_HEADERS`(Basic 인증)로 쓴다. 위 8절의 `GRAFANA_OTLP_*` 이름은 쓰지 않는다. 서비스 이름은 서버마다 다르게 두고(`service.name`), 공통 묶음은 `service.namespace=tourist`로 둔다(T11).
+- Supabase는 무료 플랜에서 지역을 고를 수 없어 도쿄다. Azure 서울과의 왕복 지연(쿼리당 약 30ms 이상)은 T12에서 ADR 0013 보완으로, 부하 실험에서의 영향은 T13에서 다룬다.
+- 공공데이터는 운영 계정 없이 개발 계정 한도로 받는다. 매일 00:20 launchd(`dev.tourist.collect`)가 `collector/scripts/daily-collect.sh`를 실행한다(2026-11-29 등록). 관광지 상세 단계 이후 인허가 전국 CSV와 역·터미널 좌표 CSV가 필요하다([수집·적재 실행 안내](data-collection.md)).
