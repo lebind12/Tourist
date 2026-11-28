@@ -312,8 +312,8 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 
 | Task | 내용 | 구현 워커 | 검토 워커 | 상태 | 커밋 | 검토 보고서 | 대화 번호 |
 |---|---|---|---|---|---|---|---|
-| 1 | 수집기 뼈대·원본 보관·사용량 장부 | Codex gpt-6.2-sol | – | 구현 완료 | `feat(t04): 수집기 뼈대와 원본 보관·사용량 장부` | – | 2026-11-29-T001 |
-| 2 | 관광지·축제 | Codex gpt-6.2-sol | – | 대기 | – | – | – |
+| 1 | 수집기 뼈대·원본 보관·사용량 장부 | Codex gpt-6.2-sol | – | 구현 완료 | 4358ab5 | – | 2026-11-29-T001 |
+| 2 | 관광지·축제 | Codex gpt-6.2-sol | – | 구현 완료 | `feat(t04): 관광지·축제 수집과 정제` | – | 2026-11-29-T001 |
 | 3 | 혼잡 예측 | Codex gpt-6.2-sol | – | 대기 | – | – | – |
 | 4 | 숙소·인허가·좌표 변환 | Codex gpt-6.2-sol | – | 대기 | – | – | – |
 | 5 | 역·터미널·시각표 | Codex gpt-6.2-sol | – | 대기 | – | – | – |
@@ -334,6 +334,21 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 - 테스트 결과: 첫 `uv run pytest -q` → 구현 모듈이 없어 수집 오류 2건. 구현 후 `uv run pytest` → `7 passed`. `uv run ruff check` → `All checks passed!`. `uv run tourist-collector --help` → 하위 명령 7개.
 - 확인 필요: 인증키로 실제 오류 응답 코드와 서버 응답을 확인해야 한다.
 - 다음 Task에 넘길 것: `PublicApi.get`의 캐시·사용량 예약과 `QuotaLedger`의 명령별 커서.
+
+#### Task 2 · 2026-11-29 · Codex
+
+- 한 일: TourAPI 지역·시군구, 관광지·축제 페이지, 상세 개요를 수집하는 명령과 정제 명령을 추가했다. 표본 이름·ID·주소·이미지 URL은 형식 시험용이며 실제 API 호출 없이 작성했다. 제주 코드 39·50, 제주 위도대, 국내 좌표 범위 밖, 중복 ID를 걸러 건수를 출력한다.
+- 계획과 달라진 점과 이유: 국문 활용매뉴얼 v4.4의 응답 예제는 법정동·신분류를 사용한다. 기본 명령은 `ldongCode2`를 쓰며, 계획에 명시된 구분류는 `--legacy-codes`로 수집할 수 있다. 정제는 기존 값이 있으면 보존하고 비어 있으면 법정동·신분류 값을 쓴다. [국문 관광정보 서비스 명세 및 매뉴얼](https://www.data.go.kr/data/15101578/openapi.do)
+- 테스트 결과: 최초 `uv run pytest -q` → 정제 모듈 미구현으로 수집 오류 1건. 두 코드 방식 구현 후 `uv run pytest` → `12 passed`. `uv run ruff check` → `All checks passed!`.
+- 확인 필요: 구분류 API의 실제 지원 종료 시점 및 인증키를 발급받은 뒤 운영 응답의 필드 채움 정도.
+- 다음 Task에 넘길 것: `attractions.jsonl`의 정제 좌표, 출처 ID, 지역 코드와 명령별 원본 디렉터리.
+
+| 작업 | 요청·응답에서 쓰는 필드 |
+|---|---|
+| `areaCode2`, `ldongCode2` | 지역 또는 시군구 조회 결과 `code`, `name`. 시군구는 각각 `areaCode`, `lDongRegnCd`로 제한한다. |
+| `areaBasedList2` | `contentTypeId` (12·14·28). 응답 `contentid`, `contenttypeid`, `title`, `addr1/2`, `mapx/y`, `firstimage`와 지역·분류 코드. |
+| `searchFestival2` | 필수 `eventStartDate`. 응답 공통 목록 필드와 `eventstartdate`, `eventenddate` (YYYYMMDD). |
+| `detailCommon2` | 요청 `contentId`, 응답 `contentid`, `overview`. |
 
 ### 계획 단위 마감
 

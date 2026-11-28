@@ -1,0 +1,65 @@
+{
+  "response": {
+    "header": {
+      "resultCode": "0000",
+      "resultMsg": "OK"
+    },
+    "body": {
+      "items": {
+        "item": [
+          {
+            "contentid": "2001",
+            "title": "해운대 모래축제",
+            "contenttypeid": "15",
+            "areacode": "6",
+            "sigungucode": "16",
+            "addr1": "부산광역시 해운대구",
+            "mapx": "129.16",
+            "mapy": "35.157",
+            "firstimage": "https://example.test/images/2001.jpg",
+            "cat1": "A02",
+            "cat2": "A0207",
+            "cat3": "A02070100",
+            "eventstartdate": "20261129",
+            "eventenddate": "20261204"
+          },
+          {
+            "contentid": "2002",
+            "title": "다대포 행사",
+            "contenttypeid": "15",
+            "areacode": "6",
+            "sigungucode": "10",
+            "addr1": "부산광역시 사하구",
+            "mapx": "129.16",
+            "mapy": "35.157",
+            "firstimage": "https://example.test/images/2002.jpg",
+            "cat1": "A02",
+            "cat2": "A0207",
+            "cat3": "A02070100",
+            "eventstartdate": "20261129",
+            "eventenddate": "20261204"
+          },
+          {
+            "contentid": "2003",
+            "title": "제주 축제 표본",
+            "contenttypeid": "15",
+            "areacode": "39",
+            "sigungucode": "10",
+            "addr1": "부산광역시 사하구",
+            "mapx": "126.5",
+            "mapy": "33.5",
+            "firstimage": "https://example.test/images/2003.jpg",
+            "cat1": "A02",
+            "cat2": "A0207",
+            "cat3": "A02070100",
+            "eventstartdate": "20261129",
+            "eventenddate": "20261204"
+          }
+        ]
+      },
+      "numOfRows": 100,
+      "pageNo": 1,
+      "totalCount": 3
+    }
+  }
+}

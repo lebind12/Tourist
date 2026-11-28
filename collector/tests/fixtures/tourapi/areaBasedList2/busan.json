@@ -1,0 +1,171 @@
+{
+  "response": {
+    "header": {
+      "resultCode": "0000",
+      "resultMsg": "OK"
+    },
+    "body": {
+      "items": {
+        "item": [
+          {
+            "contentid": "1001",
+            "title": "해운대해수욕장",
+            "contenttypeid": "12",
+            "areacode": "6",
+            "sigungucode": "16",
+            "addr1": "부산광역시 해운대구",
+            "mapx": "129.1603842",
+            "mapy": "35.1586981",
+            "firstimage": "",
+            "cat1": "A01",
+            "cat2": "A0101",
+            "cat3": "A01011200"
+          },
+          {
+            "contentid": "1002",
+            "title": "동백섬",
+            "contenttypeid": "12",
+            "areacode": "6",
+            "sigungucode": "16",
+            "addr1": "부산광역시 해운대구",
+            "mapx": "129.151455",
+            "mapy": "35.15343",
+            "firstimage": "https://example.test/images/1002.jpg",
+            "cat1": "A01",
+            "cat2": "A0101",
+            "cat3": "A01011300"
+          },
+          {
+            "contentid": "1003",
+            "title": "달맞이길",
+            "contenttypeid": "12",
+            "addr1": "부산광역시 해운대구",
+            "mapx": "129.18206",
+            "mapy": "35.155832",
+            "firstimage": "https://example.test/images/1003.jpg",
+            "lDongRegnCd": "26",
+            "lDongSignguCd": "350",
+            "lclsSystm1": "NA",
+            "lclsSystm2": "NA02",
+            "lclsSystm3": "NA020900"
+          },
+          {
+            "contentid": "1004",
+            "title": "부산시립미술관",
+            "contenttypeid": "14",
+            "areacode": "6",
+            "sigungucode": "16",
+            "addr1": "부산광역시 해운대구",
+            "mapx": "129.13713",
+            "mapy": "35.16645",
+            "firstimage": "https://example.test/images/1004.jpg",
+            "cat1": "A02",
+            "cat2": "A0206",
+            "cat3": "A02060500"
+          },
+          {
+            "contentid": "1005",
+            "title": "누리마루 APEC하우스",
+            "contenttypeid": "14",
+            "areacode": "6",
+            "sigungucode": "16",
+            "addr1": "부산광역시 해운대구",
+            "mapx": "129.15174",
+            "mapy": "35.15251",
+            "firstimage": "https://example.test/images/1005.jpg",
+            "cat1": "A02",
+            "cat2": "A0206",
+            "cat3": "A02061100"
+          },
+          {
+            "contentid": "1006",
+            "title": "송정해수욕장",
+            "contenttypeid": "12",
+            "areacode": "6",
+            "sigungucode": "16",
+            "addr1": "부산광역시 해운대구",
+            "mapx": "129.19955",
+            "mapy": "35.17854",
+            "firstimage": "https://example.test/images/1006.jpg",
+            "cat1": "A01",
+            "cat2": "A0101",
+            "cat3": "A01011200"
+          },
+          {
+            "contentid": "1007",
+            "title": "감천문화마을",
+            "contenttypeid": "12",
+            "areacode": "6",
+            "sigungucode": "10",
+            "addr1": "부산광역시 사하구",
+            "mapx": "129.010592",
+            "mapy": "35.097479",
+            "firstimage": "https://example.test/images/1007.jpg",
+            "cat1": "A02",
+            "cat2": "A0201",
+            "cat3": "A02010100"
+          },
+          {
+            "contentid": "1008",
+            "title": "다대포해수욕장",
+            "contenttypeid": "12",
+            "areacode": "6",
+            "sigungucode": "10",
+            "addr1": "부산광역시 사하구",
+            "mapx": "128.96688",
+            "mapy": "35.046487",
+            "firstimage": "https://example.test/images/1008.jpg",
+            "cat1": "A01",
+            "cat2": "A0101",
+            "cat3": "A01011200"
+          },
+          {
+            "contentid": "1009",
+            "title": "을숙도",
+            "contenttypeid": "12",
+            "areacode": "6",
+            "sigungucode": "10",
+            "addr1": "부산광역시 사하구",
+            "mapx": "128.94216",
+            "mapy": "35.109035",
+            "firstimage": "https://example.test/images/1009.jpg",
+            "cat1": "A01",
+            "cat2": "A0101",
+            "cat3": "A01011300"
+          },
+          {
+            "contentid": "1010",
+            "title": "아미산 전망대",
+            "contenttypeid": "12",
+            "areacode": "6",
+            "sigungucode": "10",
+            "addr1": "부산광역시 사하구",
+            "mapx": "128.965172",
+            "mapy": "35.055122",
+            "firstimage": "https://example.test/images/1010.jpg",
+            "cat1": "A02",
+            "cat2": "A0202",
+            "cat3": "A02020600"
+          },
+          {
+            "contentid": "1011",
+            "title": "송정 서핑 체험",
+            "contenttypeid": "28",
+            "areacode": "6",
+            "sigungucode": "16",
+            "addr1": "부산광역시 해운대구",
+            "mapx": "129.200001",
+            "mapy": "35.179001",
+            "firstimage": "https://example.test/images/1011.jpg",
+            "cat1": "A03",
+            "cat2": "A0303",
+            "cat3": "A03030500"
+          }
+        ]
+      },
+      "numOfRows": 100,
+      "pageNo": 1,
+      "totalCount": 11
+    }
+  }
+}
