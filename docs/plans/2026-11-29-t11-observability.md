@@ -32,9 +32,11 @@ related: [docs/plans/2026-11-27-tourist-roadmap.md, docs/adr/0013-infra-deploy.m
 검증(2026-11-29). 기본·실험 설정에서 `otelcol validate`를 통과했다. 로컬 OTLP HTTP 수신과 Grafana 전송에서 각각 HTTP 200을 확인했다. gRPC로 받은 시험 스팬도 Grafana에 HTTP 200으로 전달됐다. 평소 샘플에 들지 않는 정상 추적은 제외됐고 오류와 정확히 1초 걸린 추적은 전송됐다. 실험 모드에서는 앞서 제외된 추적이 전송됐고 디버그 내보내기에서 스팬 1개를 확인했다.
 
 ### Task 2: 서버별 계측 실행 스크립트와 이름 규칙
-- [ ] Java 에이전트 받기 스크립트(버전 고정·체크섬), booking-app·queue-app 실행 스크립트(에이전트 인자, `OTEL_SERVICE_NAME`, 리소스 속성, 수집기 주소), Python(support, collector) 자동 계측 실행 예시. `.env`의 `OTEL_SERVICE_NAME=Tourist`는 스크립트에서 서버별 값으로 덮어쓴다.
-- [ ] `docs/guides/observability.md`: 서비스 이름, 스팬·지표 이름 규칙(예: `tourist.lodging.overload.rejected`, `tourist.queue.poll.count`, `tourist.support.loop.lag`, `tourist.payment.reconcile.*`, GenAI 의미 규칙), Kafka 추적 ID 전파 방법, 라벨 금지 목록, 한도 계산.
-- [ ] 커밋 `feat(t11): 서버별 계측 실행과 이름 규칙`.
+- [x] Java 에이전트 받기 스크립트(버전 고정·체크섬), booking-app·queue-app 실행 스크립트(에이전트 인자, `OTEL_SERVICE_NAME`, 리소스 속성, 수집기 주소), Python(support, collector) 자동 계측 실행 예시. `.env`의 `OTEL_SERVICE_NAME=Tourist`는 스크립트에서 서버별 값으로 덮어쓴다.
+- [x] `docs/guides/observability.md`: 서비스 이름, 스팬·지표 이름 규칙(예: `tourist.lodging.overload.rejected`, `tourist.queue.poll.count`, `tourist.support.loop.lag`, `tourist.payment.reconcile.*`, GenAI 의미 규칙), Kafka 추적 ID 전파 방법, 라벨 금지 목록, 한도 계산.
+- [x] 커밋 `feat(t11): 서버별 계측 실행과 이름 규칙`.
+
+검증(2026-11-29). Java 에이전트 v2.33.1의 SHA-256을 확인했고 손상된 다운로드를 거부했다. 세 서버의 상태 HTTP 응답은 200이었다. 격리한 수집기에서 네 서비스의 추적·지표, Java 앱 로그와 Python 표준 로깅 시험 메시지를 확인했다. 데이터 수집 CLI는 시험용 PostgreSQL에 표본을 적재했다.
 
 ### Task 3: 대시보드 코드
 - [ ] `deploy/observability/dashboards/*.json` 다섯 개(숙소 보호, 대기열, Kafka 지연, 상담 루프 지연, 결제 대사) — 지표 이름은 Task 2 규칙 기준, 아직 없는 지표는 패널에 "구현 예정" 표시. Grafana API로 올리는 스크립트(토큰은 `.env`, 실행은 사용자 확인 뒤).
