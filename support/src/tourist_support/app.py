@@ -1,8 +1,161 @@
-from fastapi import FastAPI
+import os
+from collections.abc import Awaitable, Callable
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from http import HTTPStatus
+from pathlib import Path
+from typing import Annotated
 
-app = FastAPI()
+import httpx
+from fastapi import Depends, FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, StringConstraints
+
+from .auth import JwksVerifier, Member, bearer
+from .conversations import Conversations, Reaction, SupportError
+from .rag import Rag
+from .regulations import load_company
+from .reservations import Reservations
+from .storage import RegulationStore
+from .vertex import Vertex
+
+ROOT = Path(__file__).resolve().parents[2]
 
 
-@app.get("/health")
-def health() -> dict[str, str]:
-    return {"status": "ok"}
+@dataclass
+class Runtime:
+    conversations: Conversations
+    verify: Callable[[str], Awaitable[Member | None]]
+    profile: Callable[[str], Awaitable[str]]
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    dsn = os.getenv("SUPPORT_DATABASE_URL")
+    if app.state.runtime is not None or not dsn:
+        yield
+        return
+
+    booking_url = os.getenv("SUPPORT_BOOKING_URL", "http://127.0.0.1:8080")
+    jwks = os.getenv("SUPPORT_JWKS_URL", booking_url + "/member/.well-known/jwks.json")
+    company = load_company(Path(os.getenv("SUPPORT_COMPANY_FILE", ROOT / "config/company.yaml")))
+    async with (
+        RegulationStore(dsn) as store, Vertex() as model,
+        httpx.AsyncClient(base_url=booking_url, timeout=5) as client,
+    ):
+        await store.migrate()
+        rag = Rag(model, store, company, Reservations(client))
+
+        async def profile(token: str) -> str:
+            try:
+                response = await client.get("/member/me", headers={"Authorization": f"Bearer {token}"})
+                response.raise_for_status()
+                name = response.json()["displayName"]
+                if isinstance(name, str) and 0 < len(name) <= 20:
+                    return name
+            except (httpx.HTTPError, ValueError, KeyError, TypeError):
+                pass
+            return "회원"
+
+        app.state.runtime = Runtime(Conversations(store.pool, rag), JwksVerifier(client, jwks), profile)
+        try:
+            yield
+        finally:
+            app.state.runtime = None
+
+
+class TopicDraft(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    topic: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+
+
+class MessageDraft(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+
+
+class ReactionDraft(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reaction: Reaction | None
+
+
+def get_runtime(request: Request) -> Runtime:
+    if request.app.state.runtime is None:
+        raise SupportError(503, "SUPPORT_UNAVAILABLE")
+    return request.app.state.runtime
+
+
+State = Annotated[Runtime, Depends(get_runtime)]
+
+
+async def require_member(request: Request, state: State) -> Member:
+    token = bearer(request.headers)
+    if not token or (member := await state.verify(token)) is None:
+        raise SupportError(401, "INVALID_TOKEN")
+    return member
+
+
+Identity = Annotated[Member, Depends(require_member)]
+
+
+def conversation_id(value: str, *, missing: str = "CONVERSATION_NOT_FOUND") -> int:
+    if not value.isascii() or not value.isdecimal() or len(value) > 19 or int(value) >= 2**63:
+        raise SupportError(404, missing)
+    return int(value)
+
+
+def problem(status: int, code: str, headers=None) -> JSONResponse:
+    return JSONResponse(
+        {"type": "about:blank", "title": HTTPStatus(status).phrase, "status": status, "code": code},
+        status_code=status, media_type="application/problem+json", headers=headers,
+    )
+
+
+def create_app(runtime: Runtime | None = None) -> FastAPI:
+    app = FastAPI(lifespan=lifespan)
+    app.state.runtime = runtime
+
+    @app.exception_handler(SupportError)
+    async def handle_support_error(_, exc):
+        headers = {"WWW-Authenticate": 'Bearer error="invalid_token"'} if exc.status == 401 else None
+        return problem(exc.status, exc.code, headers)
+
+    @app.exception_handler(RequestValidationError)
+    async def handle_invalid_request(_, __):
+        return problem(400, "INVALID_REQUEST")
+
+    @app.get("/health")
+    async def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.get("/support/conversations")
+    async def list_conversations(state: State, member: Identity):
+        return {"items": await state.conversations.list_for(member.id)}
+
+    @app.post("/support/conversations", status_code=201)
+    async def start_conversation(draft: TopicDraft, state: State, member: Identity):
+        return await state.conversations.create(member.id, await state.profile(member.token), draft.topic)
+
+    @app.get("/support/conversations/{cid}")
+    async def get_conversation(cid: str, state: State, member: Identity):
+        return await state.conversations.get(conversation_id(cid), member.id)
+
+    @app.get("/support/conversations/{cid}/messages")
+    async def list_messages(cid: str, state: State, member: Identity):
+        return {"items": await state.conversations.history(conversation_id(cid), member.id)}
+
+    @app.post("/support/conversations/{cid}/messages", status_code=201)
+    async def post_message(cid: str, draft: MessageDraft, state: State, member: Identity):
+        return {"items": await state.conversations.send(conversation_id(cid), member, draft.text)}
+
+    @app.put("/support/conversations/{cid}/messages/{mid}/reaction")
+    async def put_reaction(cid: str, mid: str, draft: ReactionDraft, state: State, member: Identity):
+        return await state.conversations.react(
+            conversation_id(cid, missing="MESSAGE_NOT_FOUND"), member.id, mid, draft.reaction,
+        )
+
+    return app
+
+
+app = create_app()
