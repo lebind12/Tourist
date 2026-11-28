@@ -1053,9 +1053,17 @@ export interface components {
             /** Format: date-time */
             sampledAt: string;
             pollAfterMs: number;
-            waiting: {
-                actual: number;
-                simulated: number;
+            waiting: components["schemas"]["AdminQueueCount"];
+            totals: {
+                /** @description Cumulative admission tickets issued, including simulated issues, across the monitored event. */
+                admissionsIssued: number;
+                /** @description Cumulative virtual participants introduced across traffic runs. */
+                simulatedArrivals: number;
+            };
+            stages: {
+                seatSelection: components["schemas"]["AdminQueueCount"];
+                hold: components["schemas"]["AdminQueueCount"];
+                paymentComplete: components["schemas"]["AdminQueueCount"];
             };
             activeAdmissions: number;
             pendingAdmissions: number;
@@ -1065,12 +1073,16 @@ export interface components {
             flows: components["schemas"]["AdminQueueFlow"][];
             trend: components["schemas"]["AdminQueueTrend"][];
         };
+        AdminQueueCount: {
+            actual: number;
+            simulated: number;
+        };
         AdminQueueFlow: {
             id: string;
             /** @enum {string} */
             actor: "SIMULATED" | "ACTUAL";
             /** @enum {string} */
-            stage: "WAITING" | "PENDING" | "ADMITTED" | "EXPIRED";
+            stage: "WAITING" | "PENDING" | "ADMITTED" | "SEAT_SELECTION" | "HOLD" | "PAYMENT_COMPLETE" | "EXPIRED";
             progress: number;
             count: number;
         };
@@ -2574,6 +2586,24 @@ export interface operations {
                      *       "admissionsPerSecond": 25,
                      *       "expiredAdmissions": 9,
                      *       "remainingSeats": 120,
+                     *       "totals": {
+                     *         "admissionsIssued": 442,
+                     *         "simulatedArrivals": 1200
+                     *       },
+                     *       "stages": {
+                     *         "seatSelection": {
+                     *           "actual": 1,
+                     *           "simulated": 20
+                     *         },
+                     *         "hold": {
+                     *           "actual": 1,
+                     *           "simulated": 10
+                     *         },
+                     *         "paymentComplete": {
+                     *           "actual": 0,
+                     *           "simulated": 130
+                     *         }
+                     *       },
                      *       "flows": [
                      *         {
                      *           "id": "flow-1",

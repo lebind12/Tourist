@@ -141,8 +141,15 @@ it("limits an account to one window, checks stock and holds at most four seats u
   expect(bus.coaches[0].layout).toBe("BUS_1_2");
   const body = { seats: [{ coach: 1, seatId: "1A" }, { coach: 1, seatId: "1B" }] };
   const update = (options = {}) => call<S["HolidayHold"]>("holiday", holdPath, "put", 200, { token, headers, url: rail + "/hold", body, ...options });
+  const monitorToken = await adminLogin();
+  const monitor = () => call<S["AdminQueueMonitor"]>("admin", admin + "/queue", "get", 200, { token: monitorToken });
+  expect((await monitor()).flows).toContainEqual(expect.objectContaining({ id: first.id, stage: "SEAT_SELECTION", actor: "ACTUAL" }));
   const hold = await update();
   expect(hold.seats).toEqual(body.seats);
+  const holding = await monitor();
+  expect(holding.stages.hold.actual).toBe(1);
+  expect(holding.stages.paymentComplete.actual).toBe(0);
+  expect(holding.flows).toContainEqual(expect.objectContaining({ id: first.id, stage: "HOLD" }));
   expect(await update()).toEqual(hold);
   const selected = await call<S["HolidaySeatMap"]>("holiday", seatsPath, "get", 200, { token, headers, url: rail + "/seats" });
   expect(selected.coaches[0].seats[0].status).toBe("HELD_BY_YOU");
@@ -288,15 +295,29 @@ it("shows metrics, rolling queue samples and payment reconciliation, and enforce
   expect(after.sampledAt).not.toBe(before.sampledAt);
   expect(after.waiting.simulated).toBeGreaterThan(before.waiting.simulated);
   expect(after.flows[0].actor).toBe("SIMULATED");
+  advance(8000);
+  const progress = await call<S["AdminQueueMonitor"]>("admin", admin + "/queue", "get", 200, { token });
+  expect(progress.totals.admissionsIssued).toBeGreaterThan(0);
+  expect(progress.totals.simulatedArrivals).toBeGreaterThan(progress.totals.admissionsIssued);
+  expect(progress.stages.paymentComplete).toMatchObject({ actual: 0 });
+  expect(progress.stages.paymentComplete.simulated).toBeGreaterThan(0);
+  expect(progress.flows).toEqual(expect.arrayContaining(["SEAT_SELECTION", "HOLD", "PAYMENT_COMPLETE", "EXPIRED"]
+    .map((stage) => expect.objectContaining({ actor: "SIMULATED", stage }))));
+
   const queued = await join();
   const view = await call<S["HolidayQueuePosition"]>("holiday", ticket, "get", 200, { url: ticketUrl(queued.id) });
-  expect(view.position).toBe(after.waiting.simulated + 1);
+  expect(view.position).toBe(progress.waiting.simulated + 1);
   await call("admin", active, "get", 200, { token });
   await call("admin", runs + "/{runId}", "delete", 404, { token, url: runs + "/missing", code: "TRAFFIC_RUN_NOT_FOUND" });
   await call("admin", runs + "/{runId}", "delete", 200, { token, url: runs + "/" + run.id });
   await call("admin", runs, "post", 429, { token, body: { preset: "NORMAL" }, code: "TRAFFIC_COOLDOWN" });
   advance(300_000);
+  const stopped = await call<S["AdminQueueMonitor"]>("admin", admin + "/queue", "get", 200, { token });
+  expect(stopped.totals.admissionsIssued).toBeGreaterThanOrEqual(progress.totals.admissionsIssued);
   await call("admin", runs, "post", 201, { token, body: { preset: "OPENING" } });
+  const restarted = await call<S["AdminQueueMonitor"]>("admin", admin + "/queue", "get", 200, { token });
+  expect(restarted.totals.simulatedArrivals).toBe(stopped.totals.simulatedArrivals + 1500);
+  expect(restarted.totals.admissionsIssued).toBe(stopped.totals.admissionsIssued);
   advance(600_000);
   expect((await call<S["AdminTrafficStatus"]>("admin", active, "get", 200, { token })).run?.status).toBe("FINISHED");
 });

@@ -13,7 +13,7 @@ function Table({ columns, rows }: { columns: string[]; rows: { id: string; cells
 
 export function Payments({ api }: { api: AdminApi }) {
   const load = useCallback(async (signal: AbortSignal) => readAdmin(await api.GET("/admin/payments", { signal })), [api]);
-  const { resource, refresh } = useAdminData(load, 60_000);
+  const { resource, refresh } = useAdminData(load, 2000);
   return <><PageTitle title="결제·대사" summary="결제 결과가 확인되면 예약을 확정하거나 좌석 홀드를 해제해요.">
     <span className="ops-button ops-static"><RotateCcw size={15} aria-hidden /> 대사 배치 결과</span></PageTitle>
     {resource.kind !== "ready" ? <LoadNotice kind={resource.kind} refresh={refresh} /> : <div className="ops-stack">
@@ -69,7 +69,7 @@ function PaymentFlow({ counts }: { counts: AdminSchemas["AdminPaymentCounts"] })
 
 const eventStatus = { UPCOMING: { label: "예정", tone: "blue" }, OPEN: { label: "진행", tone: "mint" }, CLOSED: { label: "종료", tone: "neutral" } };
 
-export function Events({ api }: { api: AdminApi }) {
+export function Events({ api, role }: { api: AdminApi; role: AdminSchemas["AdminSession"]["role"] }) {
   const [selected, setSelected] = useState<string>();
   const reasonId = useId();
   const load = useCallback(async (signal: AbortSignal) => readAdmin(await api.GET("/admin/events", { signal })), [api]);
@@ -78,7 +78,7 @@ export function Events({ api }: { api: AdminApi }) {
   return <>
     <PageTitle title="행사 관리" summary="명절 특별 예매의 오픈 일정과 대상 노선을 확인하세요.">
       <span className="ops-restricted" tabIndex={0}><button className="ops-button" disabled aria-describedby={reasonId}><LockKeyhole size={15} aria-hidden /> 새 행사 등록</button>
-        <span id={reasonId} role="tooltip">공개 계정에서는 할 수 없어요. 운영자 계정 전용이에요.</span></span>
+        <span id={reasonId} role="tooltip">{role === "DEMO" ? "공개 계정에서는 할 수 없어요. 운영자 계정 전용이에요." : "행사 등록 기능은 운영 API 연결 후 사용할 수 있어요."}</span></span>
     </PageTitle>
     {resource.kind !== "ready" ? <LoadNotice kind={resource.kind} refresh={refresh} /> : <section className="ops-card">
       <CardTitle title={`명절 행사 (${rows.length})`} description="표의 일정은 한국 표준시 기준이에요."><span className="ops-button ops-static"><CalendarDays size={15} aria-hidden /> 예매 일정</span></CardTitle>

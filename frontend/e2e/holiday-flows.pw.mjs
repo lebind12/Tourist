@@ -10,14 +10,16 @@ async function at(page, milliseconds) {
 }
 
 async function join(page) {
-  await page.getByRole("button", { name: "줄 서기", exact: true }).click();
+  await page.getByRole("button", { name: "줄 서기", exact: true }).press("Enter");
   await page.getByRole("heading", { name: "예매 대기 중이에요" }).waitFor();
   await page.getByLabel("내 대기 순번", { exact: true }).waitFor();
+  await page.locator("h1:focus").filter({ hasText: "예매 대기 중이에요" }).waitFor();
 }
 
 async function enter(page, milliseconds) {
   await at(page, milliseconds);
   await page.getByRole("heading", { name: "입장했어요", exact: true }).waitFor();
+  await page.locator('input[name="email"]:focus').waitFor();
 }
 
 async function openDemo(page, name) {
@@ -65,7 +67,7 @@ test("the opening countdown gates queue entry, then login unlocks a timed seat h
   await page.getByRole("timer", { name: "입장권 남은 시간" }).waitFor();
   await page.getByRole("button", { name: "체험 계정으로 바로 시작" }).waitFor();
   await capture(page, "b-entered-login");
-  await page.getByRole("button", { name: "체험 계정으로 바로 시작" }).click();
+  await page.getByRole("button", { name: "체험 계정으로 바로 시작" }).press("Enter");
   await page.getByRole("heading", { name: "운행편 선택" }).waitFor();
   assert.equal(await page.getByRole("button", { name: /KTX 107.*매진/ }).isDisabled(), true);
   await capture(page, "b-trains");
@@ -73,7 +75,9 @@ test("the opening countdown gates queue entry, then login unlocks a timed seat h
   await page.getByRole("heading", { name: "좌석 선택" }).waitFor();
   await page.getByRole("button", { name: /^1호차 1A / }).press("Space");
   await page.getByRole("button", { name: /^1호차 1A /, pressed: true }).waitFor();
-  await page.getByRole("button", { name: /^1호차 1B / }).click();
+  await page.getByRole("button", { name: /^1호차 1A / }).press("ArrowDown");
+  await page.getByRole("button", { name: /^1호차 1B / }).and(page.locator(":focus")).waitFor();
+  await page.keyboard.press("Space");
   await page.getByText("2 / 4매", { exact: true }).waitFor();
   await page.getByRole("timer", { name: "좌석 홀드 남은 시간" }).waitFor();
   await page.getByText("119,600원", { exact: true }).waitFor();
@@ -113,6 +117,7 @@ test("an expired admission restarts at the back with a new ticket", async (t) =>
   await capture(page, "b-expired");
   await page.getByRole("button", { name: "다시 줄 서기" }).click();
   await page.getByRole("heading", { name: "예매 대기 중이에요" }).waitFor();
+  await page.getByText("맨 뒤로 다시 들어왔어요.", { exact: true }).waitFor();
 });
 
 test("one regular account cannot use admission in two windows", async (t) => {
@@ -175,4 +180,32 @@ test("reloading drops the in-memory ticket and the mock panel can preview except
   assert.equal(await page.getByLabel("내 대기 순번", { exact: true }).count(), 0);
   await openDemo(page, "매진");
   await page.getByRole("heading", { name: "대상 열차 좌석이 모두 팔렸어요" }).waitFor();
+});
+
+test("the nine mock destinations follow admission and live seat-map requests", async (t) => {
+  const { page } = await mockBrowser(t, { reducedMotion: "reduce" });
+  await at(page, 1000);
+  await page.goto(livePath);
+  await page.getByRole("button", { name: "줄 서기", exact: true }).waitFor();
+  await page.getByRole("button", { name: "데모 조작" }).press("Enter");
+  assert.equal(await page.locator("#holiday-demo-controls button").count(), 9);
+  const replies = [];
+  page.on("response", (response) => {
+    if (response.ok() && response.url().includes("/api/")) replies.push(new URL(response.url()).pathname);
+  });
+  await openDemo(page, "입장");
+  await page.getByRole("heading", { name: "예매 대기 중이에요" }).waitFor();
+  await enter(page, 4000);
+  await openDemo(page, "좌석");
+  await page.getByRole("heading", { name: "예매 대기 중이에요" }).waitFor();
+  await at(page, 7000);
+  await page.getByRole("group", { name: /^열차 1호차 좌석/ }).waitFor();
+  assert.ok(replies.some((path) => path.endsWith("/admission")));
+  assert.ok(replies.some((path) => path.endsWith("/member/auth/trial")));
+  assert.ok(replies.some((path) => path.endsWith("/trips/ktx-101/seats")));
+  await openDemo(page, "버스 배치도");
+  await page.getByRole("heading", { name: "예매 대기 중이에요" }).waitFor();
+  await at(page, 10000);
+  await page.getByRole("group", { name: "버스 우등 1-2 좌석" }).waitFor();
+  assert.ok(replies.some((path) => path.endsWith("/trips/bus-301/seats")));
 });

@@ -1,5 +1,5 @@
 const paths = {
-  waves: "M2 5q2.5 2 5 0t5 0 5 0 5 0M2 12q2.5 2 5 0t5 0 5 0 5 0M2 19q2.5 2 5 0t5 0 5 0 5 0",
+  waves: "M2 6q3 3 5 0t5 0t5 0t5 0M2 12q3 3 5 0t5 0t5 0t5 0M2 18q3 3 5 0t5 0t5 0t5 0",
   back: "M20 12H4m7 7-7-7 7-7",
   forward: "M4 12h16m-7-7 7 7-7 7",
   calendar: "M4 5h16v15H4zM4 10h16M8 3v4m8-4v4M8 14h.1m4 0h.1m4 0h.1",
@@ -8,7 +8,7 @@ const paths = {
   rail: "M6 4h12v13H6zM6 10h12M8 17l-2 4m10-4 2 4M9 14h.1m6 0h.1",
   bus: "M4 5h16v13H4zM4 12h16M7 18v2m10-2v2M8 15h.1m8 0h.1",
   clock: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM12 6v6l4 2",
-  people: "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm-6 8v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m1-14a3 3 0 0 1 0 6m2 2a4 4 0 0 1 3 4v2",
+  people: "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6M3 19v-2q0-4 6-4t6 4v2m1-14q5 1 0 6m2 2q3 1 3 6",
   warning: "M12 4 2 20h20L12 4Zm0 5v4m0 3h.1",
 };
 

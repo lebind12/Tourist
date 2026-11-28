@@ -9,19 +9,19 @@ async function signIn(page, path = "/admin") {
   await page.getByLabel("비밀번호", { exact: true }).fill("tourist-demo");
   await page.getByLabel("비밀번호", { exact: true }).blur();
   await capture(page, "c-login");
-  await page.getByRole("button", { name: "로그인", exact: true }).click();
+  await page.getByRole("button", { name: "로그인", exact: true }).press("Enter");
 }
 
 test("busy traffic grows the queue and the monitoring canvas animates its dots", async (t) => {
-  const { page } = await mockBrowser(t);
+  const { page } = await mockBrowser(t, { deviceScaleFactor: 2 });
   await signIn(page, "/admin/traffic");
   await page.getByRole("heading", { name: "트래픽 생성" }).waitFor();
   await capture(page, "c-traffic");
-  await page.getByRole("radio", { name: /혼잡/ }).check();
-  await page.getByRole("button", { name: "실행", exact: true }).click();
+  await page.getByRole("radio", { name: /혼잡/ }).press("Space");
+  await page.getByRole("button", { name: "실행", exact: true }).press("Enter");
   await page.getByRole("heading", { name: "혼잡 프리셋 실행 중" }).waitFor();
   await capture(page, "c-traffic-running");
-  await page.getByRole("link", { name: "대기열 관제로 바로 가기" }).click();
+  await page.getByRole("link", { name: "대기열 관제로 바로 가기" }).press("Enter");
   const flow = page.getByRole("img", { name: "대기열 입장 흐름" });
   await flow.waitFor();
   await page.waitForFunction(() => Number(document.querySelector('[aria-label="대기 인원"] strong')?.textContent?.replaceAll(",", "")) > 0);
@@ -31,7 +31,7 @@ test("busy traffic grows the queue and the monitoring canvas animates its dots",
     for (let index = 0; index < data.length; index += 4) {
       if (data[index] === 111 && data[index + 1] === 140 && data[index + 2] === 162) left = Math.min(left, (index / 4) % canvas.width);
     }
-    return left;
+    return left / window.devicePixelRatio;
   });
   const start = await leftmost();
   assert.ok(start < 1200);
@@ -39,7 +39,25 @@ test("busy traffic grows the queue and the monitoring canvas animates its dots",
   assert.ok(await leftmost() < start - 60, "a busier line must extend left from the gate");
   const pixels = await flow.evaluate((canvas) => canvas.toDataURL());
   await page.waitForFunction((first) => document.querySelector("canvas")?.toDataURL() !== first, pixels);
+  await page.getByRole("timer", { name: "트래픽 남은 시간" }).waitFor();
+  await page.waitForFunction(() => /결제 완료 [1-9][0-9,]*명/.test(document.querySelector("canvas")?.textContent ?? ""));
+  assert.equal(await flow.evaluate((canvas) => canvas.width), Math.round((await flow.boundingBox()).width * 2));
   await capture(page, "c-queue-monitor");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.clock.setFixedTime(new Date());
+  await page.reload();
+  await flow.waitFor();
+  await page.getByText("2초마다 갱신", { exact: true }).waitFor();
+  const stable = await flow.evaluate(async (canvas) => {
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    await frame();
+    await frame();
+    const settled = canvas.toDataURL();
+    await frame();
+    await frame();
+    return canvas.toDataURL() === settled;
+  });
+  assert.ok(stable, "reduced motion must keep the canvas still between snapshots");
   await page.getByRole("link", { name: "트래픽 생성" }).click();
   await page.getByRole("button", { name: "중지" }).click();
   await page.getByText("중지됨", { exact: true }).waitFor();

@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, type KeyboardEvent } from "react";
 import type { Coach, Seat } from "./data";
 
 const status = {
@@ -13,6 +13,22 @@ const lane = { RAIL_2_2: [58, 94, 151, 187], RAIL_2_1: [58, 94, 151, 187], BUS_1
 export function SeatMap({ coach, busy, ownSeats, select }: { coach: Coach; busy: boolean; ownSeats: Set<string>; select: (seat: Seat) => void }) {
   const held = useId();
   const bus = coach.layout === "BUS_1_2";
+  function move(event: KeyboardEvent<HTMLButtonElement>, current: Seat) {
+    const rowAxis = event.key === "ArrowLeft" || event.key === "ArrowRight";
+    if (!rowAxis && event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+    event.preventDefault();
+    const sign = event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 1;
+    const axis = rowAxis ? "row" : "column";
+    const perpendicular = rowAxis ? "column" : "row";
+    const next = coach.seats.filter((seat) => seat[perpendicular] === current[perpendicular]
+      && (seat[axis] - current[axis]) * sign > 0
+      && (ownSeats.has(seat.id) || seat.status !== "HELD" && seat.status !== "SOLD"))
+      .sort((a, b) => (a[axis] - b[axis]) * sign)[0];
+    if (next) {
+      const group = event.currentTarget.closest("svg");
+      group?.querySelector<HTMLButtonElement>(`[data-seat-row="${next.row}"][data-seat-column="${next.column}"]`)?.focus();
+    }
+  }
   const indexLabel = (seat: Seat) => `${bus ? "버스" : `${coach.number}호차`} ${seat.id}`;
   return <>
     <div className="holiday-seat-sheet" tabIndex={0} aria-label="좌석 배치도 스크롤 영역">
@@ -36,6 +52,7 @@ export function SeatMap({ coach, busy, ownSeats, select }: { coach: Coach; busy:
             <path d={`M${x + 7} ${y + 5}v16`} stroke="currentColor" strokeOpacity=".35" strokeLinecap="round" />
             <foreignObject x={x} y={y} width="45" height="26"><button type="button"
               aria-label={`${indexLabel(seat)} ${seat.location === "WINDOW" ? "창가" : "통로"} ${status[state].title}`}
+              data-seat-row={seat.row} data-seat-column={seat.column} onKeyDown={(event) => move(event, seat)}
               aria-pressed={selected} aria-disabled={busy || undefined} disabled={state === "HELD" || state === "SOLD"}
               onClick={() => { if (!busy) select(seat); }}>{seat.id}{status[state].marker && <small aria-hidden>{status[state].marker}</small>}</button></foreignObject>
           </g>;

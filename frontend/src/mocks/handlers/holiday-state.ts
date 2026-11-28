@@ -23,7 +23,7 @@ type QueueTicket = {
   id: string; sequence: number; eventId: string; eligibleAt: number; joinedAt: number; initialSimulated: number;
   admission?: Admission;
 };
-type Admission = Entry & { serviceDate: string; queueAt: number; memberId?: string; windowId?: string };
+type Admission = Entry & { serviceDate: string; queueAt: number; memberId?: string; windowId?: string; seatSelectionAt?: number };
 type StoredHold = { admissionToken: string; departureAt: string; hold: Hold };
 
 function initial() {
@@ -33,10 +33,11 @@ function initial() {
     tickets: [] as QueueTicket[],
     holds: [] as StoredHold[],
     traffic: null as Traffic | null,
+    priorTraffic: { admissionsIssued: 0, simulatedArrivals: 0, expiredAdmissions: 0 },
   };
 }
 
-export const holidayStore = sharedMockState("holiday", 2, initial);
+export const holidayStore = sharedMockState("holiday", 3, initial);
 export const resetHolidayMock = holidayStore.reset;
 export type HolidayState = ReturnType<typeof initial>;
 const iso = (time: number) => new Date(time).toISOString();
@@ -92,6 +93,10 @@ export function trafficCooldown(state: Readonly<HolidayState>, now = Date.now())
 
 export function startTraffic(state: HolidayState, preset: keyof typeof trafficPresets): Traffic {
   const now = Date.now();
+  const previous = simulateStages(state.traffic, now);
+  state.priorTraffic.admissionsIssued += previous.issued;
+  state.priorTraffic.simulatedArrivals += previous.arrivals;
+  state.priorTraffic.expiredAdmissions += previous.expired;
   const run: Traffic = { ...trafficPresets[preset], id: crypto.randomUUID(), preset, status: "RUNNING",
     startedAt: iso(now), endsAt: iso(now + 600_000), remainingSeconds: 600 };
   state.traffic = run;
@@ -277,44 +282,95 @@ export function releaseHold(state: HolidayState, admission: Admission, trip: Tri
   state.holds = state.holds.filter((row) => row.admissionToken !== admission.token || row.departureAt !== trip.departureAt || row.hold.tripId !== trip.id);
 }
 
+function simulateStages(run: Traffic | null, at: number) {
+  const start = run ? Date.parse(run.startedAt) : at;
+  const stop = run ? Date.parse(run.endsAt) : at;
+  const seconds = Math.floor((Math.min(at, stop) - start) / 1000);
+  if (!run || seconds < 0) return { arrivals: 0, issued: 0, gate: 0, selecting: 0, holds: 0, paid: 0, expired: 0 };
+  const arrivals = run.preset === "OPENING" ? run.targetWaiting : (seconds + 1) * run.arrivalsPerSecond;
+  const passed = (delay: number) => Math.min(arrivals, Math.max(0, seconds - delay) * admissionRate);
+  const issued = passed(2);
+  const completed = passed(10);
+  const expired = Math.floor(completed / 7);
+  return {
+    arrivals, issued, gate: at < stop ? issued - passed(4) : 0,
+    selecting: at < stop ? passed(4) - passed(7) : 0,
+    holds: at < stop ? passed(7) - completed : 0,
+    paid: completed - expired, expired,
+  };
+}
+
 export function queueMonitor(state: Readonly<HolidayState>): Schemas["AdminQueueMonitor"] {
   const now = Math.floor(Date.now() / queuePollMs) * queuePollMs;
   const counts = { WAITING: 0, ADMITTABLE: 0, ADMITTED: 0, EXPIRED: 0 };
   const events = new Set(state.tickets.map(({ eventId }) => eventId));
   const schedule = new Map([...events].flatMap((eventId) => [...scheduleQueue(state.tickets, eventId)]));
   const simulated = simulatedWaiting(state, now);
-  const flows: Schemas["AdminQueueFlow"][] = Array.from({ length: Math.ceil(simulated / 10) }, (_, index) => ({
-    id: "simulated-" + index, actor: "SIMULATED", stage: "WAITING", count: Math.min(10, simulated - index * 10),
-    progress: (index + 1) / Math.ceil(simulated / 10) * 0.8,
-  }));
+  const virtual = simulateStages(state.traffic, now);
+  const stages = {
+    seatSelection: { actual: 0, simulated: virtual.selecting },
+    hold: { actual: 0, simulated: virtual.holds },
+    paymentComplete: { actual: 0, simulated: virtual.paid },
+  };
+  const flows: Schemas["AdminQueueFlow"][] = [];
+  function samples(stage: Schemas["AdminQueueFlow"]["stage"], total: number, limit: number) {
+    const number = Math.min(limit, Math.ceil(total / 10));
+    for (let index = 0; index < number; index++) flows.push({
+      id: `simulated-${stage}-${index}`, actor: "SIMULATED", stage, count: Math.min(10, total - index * 10),
+      progress: (index + 1) / number,
+    });
+  }
+  samples("WAITING", simulated, 150);
+  samples("ADMITTED", virtual.gate, 8);
+  samples("SEAT_SELECTION", virtual.selecting, 10);
+  samples("HOLD", virtual.holds, 12);
+  samples("PAYMENT_COMPLETE", virtual.paid, 35);
+  const recentExpiry = virtual.expired - simulateStages(state.traffic, now - 8_000).expired;
+  samples("EXPIRED", recentExpiry, 5);
+
+  const liveHolds = new Set(state.holds.filter(({ hold }) => Date.parse(hold.expiresAt) > now).map(({ admissionToken }) => admissionToken));
+  const expiredAt = (row: QueueTicket) => row.admission ? Date.parse(row.admission.expiresAt) : schedule.get(row.id)! + pendingMs;
+  let actualIssued = 0;
   for (const ticket of state.tickets) {
     const slotAt = schedule.get(ticket.id)!;
     const status = phase(ticket, slotAt, now);
     counts[status]++;
-    if (status !== "EXPIRED") {
-      const stage = status === "ADMITTABLE" ? "PENDING" : status;
-      const progress = status === "WAITING" ? Math.max(0, (now - ticket.joinedAt) / (slotAt - ticket.joinedAt)) * 0.8 : 0.9;
-      flows.push({ id: ticket.id, actor: "ACTUAL", stage, progress, count: 1 });
+    if (ticket.admission) actualIssued++;
+    if (status === "EXPIRED" && now - expiredAt(ticket) > 10_000) continue;
+    let stage: Schemas["AdminQueueFlow"]["stage"] = status === "ADMITTABLE" ? "PENDING" : status;
+    if (status === "ADMITTED" && ticket.admission) {
+      if (liveHolds.has(ticket.admission.token)) {
+        stage = "HOLD";
+        stages.hold.actual++;
+      } else if (ticket.admission.seatSelectionAt !== undefined) {
+        stage = "SEAT_SELECTION";
+        stages.seatSelection.actual++;
+      }
     }
+    const progress = status === "WAITING" ? Math.max(0, (now - ticket.joinedAt) / (slotAt - ticket.joinedAt)) : 0.8;
+    flows.push({ id: ticket.id, actor: "ACTUAL", stage, progress, count: 1 });
   }
 
   const trend: Schemas["AdminQueueTrend"][] = Array.from({ length: 8 }, (_, index) => {
     const at = now - (7 - index) * 30_000;
-    const countAfter = (time: number) => at - 30_000 < time && time <= at;
-    let issued = 0;
-    let expired = 0;
+    const inBin = (time: number) => at - 30_000 < time && time <= at;
+    const start = simulateStages(state.traffic, at - 30_000);
+    const end = simulateStages(state.traffic, at);
+    let issued = end.issued - start.issued;
+    let expired = end.expired - start.expired;
     for (const ticket of state.tickets) {
-      if (ticket.admission && countAfter(Date.parse(ticket.admission.expiresAt) - admissionMs)) issued++;
-      const expiresAt = ticket.admission ? Date.parse(ticket.admission.expiresAt) : schedule.get(ticket.id)! + pendingMs;
-      if (countAfter(expiresAt)) expired++;
+      if (ticket.admission && inBin(Date.parse(ticket.admission.expiresAt) - admissionMs)) issued++;
+      if (inBin(expiredAt(ticket))) expired++;
     }
-    const crowd = simulatedWaiting(state, at);
-    return { at: iso(at), issued: issued + Math.round(crowd / 7), expired: expired + Math.round(crowd / 45) };
+    return { at: iso(at), issued, expired };
   });
   return {
     sampledAt: iso(now), pollAfterMs: queuePollMs, waiting: { actual: counts.WAITING, simulated }, activeAdmissions: counts.ADMITTED,
-    pendingAdmissions: counts.ADMITTABLE, expiredAdmissions: counts.EXPIRED,
+    pendingAdmissions: counts.ADMITTABLE, expiredAdmissions: counts.EXPIRED + state.priorTraffic.expiredAdmissions + virtual.expired,
     admissionsPerSecond: simulated ? admissionRate : counts.WAITING ? 0.5 : 0,
-    remainingSeats: holidayTripStock(state, today()).reduce((total, trip) => total + trip.remaining, 0), flows, trend,
+    remainingSeats: holidayTripStock(state, today()).reduce((total, trip) => total + trip.remaining, 0),
+    totals: { admissionsIssued: actualIssued + state.priorTraffic.admissionsIssued + virtual.issued,
+      simulatedArrivals: state.priorTraffic.simulatedArrivals + virtual.arrivals },
+    stages, flows, trend,
   };
 }

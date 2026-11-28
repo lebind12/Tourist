@@ -1,5 +1,5 @@
 import { Activity, ArrowDown, ArrowRight, Bot, CalendarDays, Copy, CreditCard, Gauge, Headphones, Radio, ShieldCheck, UserRound, Waves } from "lucide-react";
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from "react-router";
 import { createApiClient } from "../api/client";
 import { AdminRequestError, readAdmin, type AdminSchemas } from "./data";
@@ -12,6 +12,19 @@ import { Tag } from "./parts";
 
 type Session = AdminSchemas["AdminSession"];
 const anonymous = createApiClient();
+const adminSessionKey = "tourist-admin-session";
+type StoredSession = { session: Session; expiresAt: number };
+
+function restoreAdmin(): StoredSession | undefined {
+  try {
+    const stored = JSON.parse(sessionStorage.getItem(adminSessionKey) ?? "null") as StoredSession | null;
+    if (stored && stored.expiresAt > Date.now() && stored.session?.accessToken
+      && (stored.session.role === "DEMO" || stored.session.role === "OWNER")) return stored;
+    sessionStorage.removeItem(adminSessionKey);
+  } catch { /* A fresh login works without session storage. */ }
+}
+
+const liveScreens = new Set(["/admin/inbox", "/admin/queue", "/admin/bot-metrics", "/admin/payments"]);
 const navigation = [
   { path: "/admin/inbox", label: "상담함", Icon: Headphones },
   { path: "/admin/bot-metrics", label: "챗봇 지표", Icon: Bot },
@@ -73,7 +86,14 @@ function Login({ onLogin, expired }: { onLogin: (session: Session) => void; expi
 }
 
 export function AdminApp() {
-  const [session, setSession] = useState<Session>();
+  const [stored, setSession] = useState(restoreAdmin);
+  const session = stored?.session;
+  useEffect(() => {
+    try {
+      if (stored) sessionStorage.setItem(adminSessionKey, JSON.stringify(stored));
+      else sessionStorage.removeItem(adminSessionKey);
+    } catch { /* Keep the current tab session in memory. */ }
+  }, [stored]);
   const [expired, setExpired] = useState(false);
   const { pathname } = useLocation();
   const token = session?.accessToken;
@@ -83,7 +103,7 @@ export function AdminApp() {
       onRequest({ request }) { if (token) request.headers.set("Authorization", `Bearer ${token}`); },
       onResponse({ response }) {
         if (response.status === 401) {
-          setSession((current) => current?.accessToken === token ? undefined : current);
+          setSession((current) => current?.session.accessToken === token ? undefined : current);
           setExpired(true);
         }
       },
@@ -91,7 +111,7 @@ export function AdminApp() {
     return client;
   }, [token]);
 
-  if (!session) return <Login expired={expired} onLogin={(next) => { setExpired(false); setSession(next); }} />;
+  if (!session) return <Login expired={expired} onLogin={(next) => { setExpired(false); setSession({ session: next, expiresAt: Date.now() + next.expiresIn * 1000 }); }} />;
   return <div className="ops-layout">
     <aside className="ops-nav"><Brand />
       <nav aria-label="관리 메뉴">{navigation.map(({ path, label, Icon }) =>
@@ -100,7 +120,7 @@ export function AdminApp() {
     </aside>
     <div className="ops-main">
       <header className="ops-top"><Tag tone="blue">데모 서비스 · 공개 관리자 계정</Tag>
-        <div>{pathname === "/admin/inbox" && <span><Radio size={15} aria-hidden /> 2초마다 갱신</span>}
+        <div>{liveScreens.has(pathname) && <span><Radio size={15} aria-hidden /> 2초마다 갱신</span>}
           <details className="ops-account"><summary><span className="ops-avatar"><UserRound size={15} /></span> {session.role === "DEMO" ? "공개 관리자" : session.displayName}<ArrowDown size={13} aria-hidden /></summary>
             <button className="ops-button" onClick={() => { setExpired(false); setSession(undefined); }}>로그아웃</button>
           </details>
@@ -111,7 +131,7 @@ export function AdminApp() {
         <Route path="/admin/bot-metrics" element={<Metrics api={api} />} />
         <Route path="/admin/queue" element={<QueueMonitor api={api} />} />
         <Route path="/admin/payments" element={<Payments api={api} />} />
-        <Route path="/admin/events" element={<Events api={api} />} />
+        <Route path="/admin/events" element={<Events api={api} role={session.role} />} />
         <Route path="/admin/traffic" element={<Traffic api={api} role={session.role} />} />
         <Route path="*" element={<Navigate to="/admin/inbox" replace />} />
       </Routes></div>

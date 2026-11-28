@@ -198,7 +198,7 @@ ul, ol { padding: 0; margin: 0; list-style: none; }
 .ops-flow { border-radius: 9px; border: 1px solid #30475a; background: #101c27; overflow: hidden; }
 .ops-flow ol { display: grid; grid-template-columns: repeat(6, 1fr); background: #192936; border-bottom: 1px solid #2a3f51; text-align: center; padding: 6px 0; }
 .ops-flow ol small { display: block; font-size: 10px; color: var(--color-muted); }
-.ops-flow canvas { display: block; width: 100%; }
+.ops-flow canvas { display: block; width: 100%; aspect-ratio: 1200 / 172; }
 .ops-flow-legend { justify-content: flex-start; align-items: center; margin-top: 8px; }
 .ops-flow-legend i { width: 8px; height: 8px; border-radius: 50%; }
 .ops-flow-legend .ops-self-dot { border: 1px solid var(--color-accent); background: #d3f6ff; box-shadow: 0 0 0 2px #3f758a; }
@@ -287,3 +287,5 @@ ul, ol { padding: 0; margin: 0; list-style: none; }
   .ops-custom fieldset { grid-template-columns: repeat(2, 1fr); }
   .ops-holiday-link { flex-wrap: wrap; }
 }
+
+.ops-traffic-clock { display: inline-flex; align-items: center; gap: 8px; color: var(--color-mint-text); font-variant-numeric: tabular-nums; }

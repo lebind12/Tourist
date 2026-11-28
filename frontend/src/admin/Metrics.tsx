@@ -10,7 +10,7 @@ const dayLabel = (date: string) => `${Number(date.slice(5, 7))}/${Number(date.sl
 export function Metrics({ api }: { api: AdminApi }) {
   const [selected, setSelected] = useState<Selection>();
   const load = useCallback(async (signal: AbortSignal) => readAdmin(await api.GET("/admin/bot-metrics", { signal })), [api]);
-  const { resource, refresh } = useAdminData(load);
+  const { resource, refresh } = useAdminData(load, 2000);
   const data = resource.kind === "ready" ? resource.data : undefined;
   return <>
     <PageTitle title="챗봇 지표" summary="상담 결과, 사용자 반응, 규정 답변 평가를 확인하세요.">{data && <span className="ops-button ops-static"><CalendarDays size={16} aria-hidden /> 최근 {data.windowDays}일</span>}</PageTitle>

@@ -1,3 +1,4 @@
+import { ScreenTitle } from "./ScreenTitle";
 import { AlertTriangle, ArrowLeft, ArrowRight, Check, Clock3 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "../common/ui/controls";
@@ -112,7 +113,7 @@ export default function SeatSelection({ access, trip, maxSeats, back, fail, requ
   return <div className="holiday-selection">
     <section className="holiday-card holiday-selection-head">
       <div><button type="button" className="holiday-back" disabled={busy} onClick={goBack}><ArrowLeft size={15} aria-hidden /> 운행편 목록</button>
-        <h1>좌석 선택</h1><p><strong>{trip.vehicle}</strong> {dayLabel(trip.departureAt)} · {trip.from} {clock(trip.departureAt)} → {trip.to} {clock(trip.arrivalAt)}</p></div>
+        <ScreenTitle>좌석 선택</ScreenTitle><p><strong>{trip.vehicle}</strong> {dayLabel(trip.departureAt)} · {trip.from} {clock(trip.departureAt)} → {trip.to} {clock(trip.arrivalAt)}</p></div>
       <div className="holiday-timer"><small><Clock3 size={14} aria-hidden /> 좌석 홀드 남은 시간</small>
         {hold ? <Countdown endsAt={Date.parse(hold.expiresAt)} label="좌석 홀드 남은 시간" onExpire={expireHold} />
           : <><strong>–:––</strong><small>좌석을 선택하면 시작돼요</small></>}</div>

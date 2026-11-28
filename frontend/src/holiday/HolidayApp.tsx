@@ -1,3 +1,5 @@
+import type { DemoTarget } from "./DemoPanel";
+import { ScreenTitle } from "./ScreenTitle";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { publishQueuePresence, queueFingerprint } from "../common/holiday-queue-presence";
 import { Button } from "../common/ui/controls";
@@ -13,11 +15,12 @@ const DemoPanel = import.meta.env.DEV && import.meta.env.MODE !== "production" &
   ? lazy(() => import("./DemoPanel")) : null;
 
 type Entry = { ticketId: string; admission: Admission; windowId: string };
-type Screen = { kind: "event" } | { kind: "queue"; ticket: Ticket } | ({ kind: "admitted" } & Entry)
+type Screen = { kind: "event" } | { kind: "queue"; ticket: Ticket; rejoined: boolean } | ({ kind: "admitted" } & Entry)
   | ({ kind: "booking"; member: Member } & Entry) | { kind: "exception"; failure: Failure };
 type EventResource = { kind: "loading" } | { kind: "error" } | { kind: "ready"; event: HolidayEvent };
 const pathPart = /^\/holiday\/([^/]+)/.exec(window.location.pathname)?.[1];
 const eventId = pathPart ?? "seollal";
+const waitingKey = "tourist-queue-" + eventId;
 
 function Brand() {
   return <a href="/" className="holiday-brand" aria-label="Tourist 서비스 메인으로"><span><LightIcon name="waves" size={20} /></span><strong>Tourist</strong><small>데모 서비스</small></a>;
@@ -27,6 +30,8 @@ export function HolidayApp() {
   const [resource, setResource] = useState<EventResource>({ kind: "loading" });
   const [version, setVersion] = useState(0);
   const [screen, setScreen] = useState<Screen>({ kind: "event" });
+  const [demoTarget, setDemoTarget] = useState<DemoTarget>();
+  const activeDemo = DemoPanel ? demoTarget : undefined;
   const [joining, setJoining] = useState(false);
   const [error, setError] = useState("");
   const refresh = useCallback(() => setVersion((value) => value + 1), []);
@@ -62,6 +67,7 @@ export function HolidayApp() {
 
   const fail = useCallback((failure: Failure) => { setError(""); setScreen({ kind: "exception", failure }); }, []);
   const admit = useCallback((ticket: Ticket, admission: Admission) => {
+    sessionStorage.removeItem(waitingKey);
     setScreen({ kind: "admitted", ticketId: ticket.id, admission, windowId: crypto.randomUUID() });
   }, []);
   const signIn = useCallback((member: Member) => {
@@ -72,13 +78,18 @@ export function HolidayApp() {
       admission: current.admission, windowId: current.windowId } : current);
   }, []);
 
-  async function join() {
+  async function join(target?: DemoTarget) {
     if (joining) return;
+    if (DemoPanel) setDemoTarget(target);
     setJoining(true);
     setError("");
     try {
       const response = await holidayApi.POST("/holiday/events/{eventId}/queue-tickets", { params: { path: { eventId } } });
-      if (response.data) setScreen({ kind: "queue", ticket: response.data });
+      if (response.data) {
+        const rejoined = sessionStorage.getItem(waitingKey) !== null || screen.kind === "exception" && screen.failure === "expired";
+        sessionStorage.setItem(waitingKey, "1");
+        setScreen({ kind: "queue", ticket: response.data, rejoined });
+      }
       else if (response.error?.code === "EVENT_NOT_OPEN") {
         setError("예매가 아직 열리지 않았어요.");
         setScreen({ kind: "event" });
@@ -100,15 +111,16 @@ export function HolidayApp() {
       <Suspense fallback={<p className="holiday-card holiday-notice" role="status">화면을 불러오는 중이에요.</p>}>
         {screen.kind === "event" && (event ? <EventScreen event={event} joining={joining} join={() => void join()} onOpening={refresh} error={error} />
           : <section className="holiday-card holiday-notice">{resource.kind === "loading" ? <p role="status">행사를 불러오는 중이에요.</p>
-            : <><h1>예매 정보를 불러오지 못했어요</h1><Button onClick={refresh}>다시 시도</Button></>}</section>)}
-        {screen.kind === "queue" && <QueueScreen eventId={eventId} ticket={screen.ticket} onAdmit={admit} onExpire={fail} />}
-        {screen.kind === "admitted" && <EntryLogin admission={screen.admission} onAuthenticated={signIn} onExpire={() => fail("expired")} />}
+            : <><ScreenTitle>예매 정보를 불러오지 못했어요</ScreenTitle><Button onClick={refresh}>다시 시도</Button></>}</section>)}
+        {screen.kind === "queue" && <QueueScreen eventId={eventId} ticket={screen.ticket} rejoined={screen.rejoined} onAdmit={admit} onExpire={fail} />}
+        {screen.kind === "admitted" && <EntryLogin admission={screen.admission}
+          demo={activeDemo} onAuthenticated={signIn} onExpire={() => fail("expired")} />}
         {screen.kind === "booking" && <Booking eventId={eventId} admission={screen.admission} windowId={screen.windowId} maxSeats={event?.maxSeats ?? 4}
-          fail={fail} requireSignIn={signInAgain} />}
+          demoMode={activeDemo === "seats" ? "RAIL" : activeDemo === "bus" ? "BUS" : undefined} fail={fail} requireSignIn={signInAgain} />}
         {screen.kind === "exception" && <ExceptionPage failure={screen.failure} join={() => void join()} joining={joining} error={error} />}
       </Suspense>
     </div>
-    {DemoPanel && <Suspense><DemoPanel canJoin={screen.kind === "event" && event?.status === "OPEN" && !joining}
-      join={() => void join()} fail={fail} /></Suspense>}
+    {DemoPanel && <Suspense><DemoPanel canJoin={event?.status === "OPEN" && !joining && screen.kind !== "queue"}
+      jump={(target) => void join(target)} fail={fail} /></Suspense>}
   </div>;
 }

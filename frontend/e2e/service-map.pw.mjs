@@ -18,16 +18,31 @@ test("searches the map, explores lodging, adds both kinds of items, and changes 
   page.on("pageerror", (error) => pageErrors.push(error.message));
   await page.clock.setFixedTime(new Date("2026-12-23T12:00:00+09:00"));
   await page.goto("/");
-  await page.getByRole("button", { name: /해운대 82%/ }).click();
-  await page.getByRole("button", { name: /체험 계정으로/ }).click();
+  await page.getByRole("button", { name: /해운대 82%/ }).press("Enter");
+  await page.getByRole("button", { name: /체험 계정으로/ }).press("Enter");
   const map = page.getByRole("region", { name: "여행 지도" });
   await map.waitFor();
   await page.getByRole("button", { name: "해운대해수욕장", exact: true }).waitFor();
   await page.locator('[data-map-ready="true"][data-zoom="14.90"]').waitFor();
   assert.equal(await page.getByRole("link", { name: /^장바구니/ }).count(), 0);
+  if (process.env.TOURIST_E2E_CAPTURES) {
+    await captureMap(page, "a5-map-near");
+    async function zoom(direction, levels) {
+      const control = page.getByRole("button", { name: "지도 " + direction, exact: true });
+      for (const value of levels) {
+        await control.press("Enter");
+        await page.locator(`[data-zoom="${value}"]`).waitFor();
+      }
+    }
+    await zoom("축소", ["13.90", "12.90"]);
+    await captureMap(page, "a5-map-mid-clusters");
+    await zoom("축소", ["11.90", "10.90"]);
+    await captureMap(page, "a5-map-far");
+    await zoom("확대", ["11.90", "12.90", "13.90", "14.90"]);
+  }
   await page.mouse.move(3, 450);
   await captureMap(page, "a8-edge-hover");
-  await page.getByRole("button", { name: "숙소 목록" }).click();
+  await page.getByRole("button", { name: "숙소 목록" }).press("Enter");
   const lodging = page.getByRole("complementary", { name: /주변 숙소/ });
   await lodging.getByRole("button", { name: /해운대 물결호텔/ }).waitFor();
   await page.waitForFunction(() => {
@@ -40,8 +55,14 @@ test("searches the map, explores lodging, adds both kinds of items, and changes 
   await lodging.getByRole("button", { name: "날짜 선택 닫기", exact: true }).click();
   await lodging.getByRole("button", { name: /해운대 물결호텔.*2박 총액/ }).waitFor();
   await captureMap(page, "a9-list-card-layout-dates");
-  await lodging.getByRole("button", { name: "호텔", exact: true }).click();
-  await lodging.getByRole("button", { name: /해운대 물결호텔/ }).click();
+  const filtered = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return response.ok() && url.pathname.endsWith("/lodging/properties") && url.searchParams.get("type") === "HOTEL";
+  });
+  await lodging.getByRole("button", { name: "호텔", exact: true }).press("Enter");
+  const { total } = await (await filtered).json();
+  await lodging.getByText(`숙소 ${total}곳`, { exact: true }).waitFor();
+  await lodging.getByRole("button", { name: /해운대 물결호텔/ }).press("Enter");
   const details = page.getByRole("tablist", { name: "숙소 상세" });
   await details.waitFor();
   await page.getByRole("button", { name: "다음 사진" }).click();
@@ -54,7 +75,7 @@ test("searches the map, explores lodging, adds both kinds of items, and changes 
   await details.getByRole("tab", { name: "체크인" }).click();
   await captureMap(page, "a9-detail-checkin");
   const addStay = page.getByRole("button", { name: "일정에 담기", exact: true });
-  await addStay.click();
+  await addStay.press("Enter");
   await page.getByRole("button", { name: /담김/ }).waitFor();
   await page.getByRole("link", { name: "장바구니 1개" }).waitFor();
   await page.getByRole("button", { name: /담김/ }).click();
@@ -98,10 +119,11 @@ test("searches the map, explores lodging, adds both kinds of items, and changes 
   await page.getByRole("button", { name: "부산 감천문화마을", exact: true }).click();
   await page.getByRole("button", { name: "부산 감천문화마을", exact: true }).waitFor();
   assert.equal(await query.inputValue(), "부산 감천문화마을");
+  await captureMap(page, "a5-gamcheon");
   await page.getByRole("button", { name: "숙소 목록" }).click();
   await lodging.getByRole("button", { name: /감천 지붕빛/ }).click();
   await addStay.click();
-  await page.getByRole("link", { name: "장바구니 3개" }).click();
+  await page.getByRole("link", { name: "장바구니 3개" }).press("Enter");
   const articles = page.getByRole("article");
   await articles.filter({ hasText: "감천 지붕빛" }).waitFor();
   assert.equal(await articles.count(), 3);
@@ -121,6 +143,7 @@ test("honors reduced motion and opens exact-position choices from the keyboard",
   await clustered.press("Enter");
   const popover = page.locator(".map-pin-popover");
   await popover.getByRole("button", { name: /해운대 모래정원/ }).waitFor();
+  await captureMap(page, "a5-cluster-popover");
   await page.keyboard.press("Escape");
   await popover.waitFor({ state: "hidden" });
   const edge = page.getByRole("button", { name: "교통편 검색" });

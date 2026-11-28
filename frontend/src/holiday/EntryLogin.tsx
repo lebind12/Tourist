@@ -1,20 +1,36 @@
+import type { DemoTarget } from "./DemoPanel";
+import { ScreenTitle } from "./ScreenTitle";
 import { ArrowRight, Clock3, Ticket } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { authSession } from "../common/auth/session";
 import { Button } from "../common/ui/controls";
 import { Countdown } from "../common/ui/indicators";
 import { Coast } from "./Coast";
 import { holidayApi, type Admission, type Member } from "./data";
 
-export default function EntryLogin({ admission, onAuthenticated, onExpire }: {
-  admission: Admission; onAuthenticated: (member: Member) => void; onExpire: () => void;
+export default function EntryLogin({ admission, demo, onAuthenticated, onExpire }: {
+  admission: Admission; demo?: DemoTarget; onAuthenticated: (member: Member) => void; onExpire: () => void;
 }) {
   const [phase, setPhase] = useState<"restoring" | "ready" | "sending">("restoring");
+  const email = useRef<HTMLInputElement>(null);
   const [error, setError] = useState("");
   const endsAt = Date.parse(admission.expiresAt);
 
   useEffect(() => {
     let current = true;
+    email.current?.focus();
+    if (demo === "admitted") { setPhase("ready"); return; }
+    if (demo) {
+      setPhase("sending");
+      void holidayApi.POST("/member/auth/trial").then(({ data }) => {
+        if (!current || Date.now() >= endsAt) return;
+        if (data) { authSession.setSession(data); onAuthenticated(data.member); }
+        else { setError("시연용 체험 계정을 만들지 못했어요."); setPhase("ready"); }
+      }).catch(() => {
+        if (current) { setError("시연용 체험 계정을 만들지 못했어요."); setPhase("ready"); }
+      });
+      return () => { current = false; };
+    }
     const existing = authSession.getMember();
     if (existing) { if (Date.now() < endsAt) onAuthenticated(existing); }
     else void authSession.restore().then((result) => {
@@ -23,7 +39,7 @@ export default function EntryLogin({ admission, onAuthenticated, onExpire }: {
       else setPhase("ready");
     });
     return () => { current = false; };
-  }, [endsAt, onAuthenticated]);
+  }, [demo, endsAt, onAuthenticated]);
 
   async function authenticate(fields?: FormData) {
     if (phase !== "ready" || Date.now() >= endsAt) return;
@@ -45,12 +61,12 @@ export default function EntryLogin({ admission, onAuthenticated, onExpire }: {
   }
 
   return <section className="holiday-card holiday-login">
-    <header><span className="holiday-icon"><Ticket size={22} aria-hidden /></span><div><h1>입장했어요</h1><p>입장권이 만료되기 전에 로그인해 주세요.</p></div>
+    <header><span className="holiday-icon"><Ticket size={22} aria-hidden /></span><div><ScreenTitle>입장했어요</ScreenTitle><p>입장권이 만료되기 전에 로그인해 주세요.</p></div>
       <div className="holiday-timer"><small><Clock3 size={14} aria-hidden /> 입장권 남은 시간</small><Countdown endsAt={endsAt} label="입장권 남은 시간" onExpire={onExpire} /></div></header>
     <div className="holiday-login-content"><Coast />
       <div><h2>로그인하고 예매를 이어가세요</h2>
         <form onSubmit={submit}>
-          <label>이메일<input name="email" required type="email" autoComplete="username" placeholder="이메일 입력" /></label>
+          <label>이메일<input ref={email} name="email" required type="email" autoComplete="username" placeholder="이메일 입력" /></label>
           <label>비밀번호<input name="password" required type="password" autoComplete="current-password" placeholder="비밀번호 입력" /></label>
           <Button type="submit" disabled={phase !== "ready"}>{phase === "sending" ? "확인 중…" : "로그인"}</Button>
         </form>

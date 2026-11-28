@@ -1,3 +1,4 @@
+import { ScreenTitle } from "./ScreenTitle";
 import { ArrowRight, Clock3, Copy, TrainFront } from "lucide-react";
 import { Button } from "../common/ui/controls";
 import { Coast } from "./Coast";
@@ -13,7 +14,7 @@ export default function ExceptionPage({ failure, join, joining, error }: { failu
   const { Icon, title, summary } = copy[failure];
   return <section className="holiday-card holiday-exception">
     <Coast />
-    <div><span className="holiday-icon"><Icon size={20} aria-hidden /></span><h1>{title}</h1><p>{summary}</p>
+    <div><span className="holiday-icon"><Icon size={20} aria-hidden /></span><ScreenTitle>{title}</ScreenTitle><p>{summary}</p>
       {failure === "expired" ? <Button disabled={joining} onClick={join}>다시 줄 서기 <ArrowRight size={16} aria-hidden /></Button>
         : <a href="/" className="ui-button">서비스 앱으로 <ArrowRight size={16} aria-hidden /></a>}
       {error && <p className="holiday-error" role="alert">{error}</p>}

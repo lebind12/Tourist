@@ -93,7 +93,9 @@ export const holidayHandlers = [
     if (!item) return problem(404, "TRIP_NOT_FOUND");
     const map = seatMap(state, item, entry.token);
     const hasSeats = map.coaches.some((coach) => coach.remaining > 0 || coach.seats.some((seat) => seat.status === "HELD_BY_YOU"));
-    return hasSeats ? HttpResponse.json(map) : problem(409, "SOLD_OUT");
+    if (!hasSeats) return problem(409, "SOLD_OUT");
+    entry.seatSelectionAt ??= Date.now();
+    return HttpResponse.json(map);
   })),
   http.put(trip + "/hold", admitted(({ params }, state, entry, body) => {
     const item = lookupTrip(params.tripId, entry);

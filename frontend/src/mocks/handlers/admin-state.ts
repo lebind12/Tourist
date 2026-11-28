@@ -3,20 +3,40 @@ import { rules, supportStore, listSupportRecords } from "./support-state";
 
 export const publicAdmin = { id: "admin-demo", displayName: "민지", role: "DEMO" } as const;
 const durationSeconds = 3600;
-const tokens = new Map<string, number>();
+const tokenKey = "tourist-mock-admin-tokens";
+let memoryTokens: Record<string, number> = {};
+
+function readTokens(): Record<string, number> {
+  try {
+    if (typeof window !== "undefined") return JSON.parse(sessionStorage.getItem(tokenKey) ?? "{}") ?? {};
+  } catch { /* Use memory when mock session storage is unavailable. */ }
+  return memoryTokens;
+}
+
+function storeTokens(tokens: Record<string, number>) {
+  memoryTokens = tokens;
+  try {
+    if (typeof window !== "undefined") sessionStorage.setItem(tokenKey, JSON.stringify(tokens));
+  } catch { /* Keep the token usable in this document. */ }
+}
 
 export function createAdminSession(): Schemas["AdminSession"] {
   const accessToken = crypto.randomUUID();
-  tokens.set(accessToken, Date.now() + durationSeconds * 1000);
+  const now = Date.now();
+  const tokens = Object.fromEntries(Object.entries(readTokens()).filter(([, expiry]) => expiry > now));
+  tokens[accessToken] = now + durationSeconds * 1000;
+  storeTokens(tokens);
   return { accessToken, tokenType: "Bearer", expiresIn: durationSeconds, role: publicAdmin.role, displayName: publicAdmin.displayName };
 }
 
 export function mockAdmin(request: Request) {
   const token = /^Bearer (\S+)$/i.exec(request.headers.get("Authorization") ?? "")?.[1];
-  if (token && (tokens.get(token) ?? 0) > Date.now()) return publicAdmin;
+  if (!token) return;
+  const tokens = readTokens();
+  if (Object.hasOwn(tokens, token) && tokens[token] > Date.now()) return publicAdmin;
 }
 
-export function clearAdminTokens() { tokens.clear(); }
+export function clearAdminTokens() { storeTokens({}); }
 
 const paymentHold = { id: "payment-checking", article: "규정 5.1 결제 확인 중",
   text: "결제 결과를 확인할 때까지 해당 객실이나 좌석의 홀드를 유지한다." };

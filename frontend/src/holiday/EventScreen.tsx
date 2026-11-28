@@ -1,3 +1,4 @@
+import { ScreenTitle } from "./ScreenTitle";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../common/ui/controls";
 import { Coast } from "./Coast";
@@ -30,7 +31,7 @@ export function EventScreen({ event, joining, join, onOpening, error }: {
   return <div className="holiday-event">
     <section className="holiday-card holiday-event-hero">
       <div><span className="holiday-tag"><LightIcon name="ticket" size={14} /> 명절 특별 예매</span>
-        <h1>{event.name.replace(/ · 오픈 예정$/, "")}</h1><p>설 연휴에 운행하는 열차와 고속버스를 미리 예매하세요.</p>
+        <ScreenTitle>{event.name.replace(/ · 오픈 예정$/, "")}</ScreenTitle><p>설 연휴에 운행하는 열차와 고속버스를 미리 예매하세요.</p>
         <div className="holiday-opening"><span className="holiday-icon"><LightIcon name="calendar" size={19} /></span>
           <div><small>예매 오픈</small><strong>{openingLabel(event.opensAt)}</strong></div></div>
       </div><Coast />
