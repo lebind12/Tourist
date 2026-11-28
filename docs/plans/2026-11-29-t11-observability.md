@@ -25,9 +25,11 @@ related: [docs/plans/2026-11-27-tourist-roadmap.md, docs/adr/0013-infra-deploy.m
 - 무료 한도(시계열 1만, 월 50GB, 14일)를 넘지 않도록 지표 이름·라벨 규칙(높은 기수 라벨 금지)을 문서화.
 
 ### Task 1: 로컬 수집기
-- [ ] Compose에 수집기 추가(OTLP gRPC·HTTP 수신, tail 샘플링, 배치, Grafana Cloud OTLP 내보내기, 디버그 내보내기 스위치). 실험 모드 100% 샘플링 스위치.
-- [ ] 시험: 수집기 설정 검증(`otelcol validate` 또는 Alloy fmt/validate), 시험 스팬 하나를 수집기에 보내 Grafana로 전달(HTTP 200)되는지 확인하는 스크립트.
-- [ ] 커밋 `feat(t11): 로컬 OpenTelemetry 수집기`.
+- [x] Compose에 수집기 추가(OTLP gRPC·HTTP 수신, tail 샘플링, 배치, Grafana Cloud OTLP 내보내기, 디버그 내보내기 스위치). 실험 모드 100% 샘플링 스위치.
+- [x] 시험: 수집기 설정 검증(`otelcol validate` 또는 Alloy fmt/validate), 시험 스팬 하나를 수집기에 보내 Grafana로 전달(HTTP 200)되는지 확인하는 스크립트.
+- [x] 커밋 `feat(t11): 로컬 OpenTelemetry 수집기`.
+
+검증(2026-11-29). 기본·실험 설정에서 `otelcol validate`를 통과했다. 로컬 OTLP HTTP 수신과 Grafana 전송에서 각각 HTTP 200을 확인했다. gRPC로 받은 시험 스팬도 Grafana에 HTTP 200으로 전달됐다. 평소 샘플에 들지 않는 정상 추적은 제외됐고 오류와 정확히 1초 걸린 추적은 전송됐다. 실험 모드에서는 앞서 제외된 추적이 전송됐고 디버그 내보내기에서 스팬 1개를 확인했다.
 
 ### Task 2: 서버별 계측 실행 스크립트와 이름 규칙
 - [ ] Java 에이전트 받기 스크립트(버전 고정·체크섬), booking-app·queue-app 실행 스크립트(에이전트 인자, `OTEL_SERVICE_NAME`, 리소스 속성, 수집기 주소), Python(support, collector) 자동 계측 실행 예시. `.env`의 `OTEL_SERVICE_NAME=Tourist`는 스크립트에서 서버별 값으로 덮어쓴다.
