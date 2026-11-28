@@ -1,22 +1,25 @@
 import { ArrowLeft, BedDouble, CalendarDays, CircleAlert, ShoppingBag, TrainFront } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
+import type { components } from "../../api/schema";
 import { Button, Toast } from "../../common/ui";
 import { CapacityNotice, retryAtCapacity, useRequestScope } from "./booking-retry";
 import { BookingMap, type MapMark } from "./BookingMap";
 import { CheckoutSteps } from "./CheckoutSteps";
 import {
   bookingApi, checkoutPath, clockLabel, RequestFailure, requestFailure, requestData, shortDate, useBookingData, won,
-  type CartDraft, type CartItem, type CartResult,
+  type CartDraft, type CartItem,
 } from "./data";
 
-type SoldOut = Extract<CartResult, { outcome: "SOLD_OUT" }>;
+type Schemas = components["schemas"];
+type SoldOut =
+  | { kind: "LODGING"; alternatives: Schemas["LodgingAlternatives"] }
+  | { kind: "TRANSPORT"; alternatives: Schemas["TransportAlternatives"] };
 type CheckoutDemo = "" | "short-hold" | "busy-once";
 type Candidate = { key: string; step: string; title: string; detail: string; price: number; draft: CartDraft; mark: MapMark };
 type Flow =
   | { state: "idle" }
-  | { state: "sold-out"; itemId: string; result: SoldOut }
-  | { state: "ready"; itemId: string; message: string };
+  | { state: "sold-out"; itemId: string; result: SoldOut };
 
 const steps = {
   SAME_PROPERTY: "같은 숙소 · 다른 객실", NEARBY_PROPERTY: "주변 · 비슷한 가격", NEARBY_TIME: "같은 구간 · 가까운 시간",
@@ -50,7 +53,7 @@ function CartAlternatives({ item, result, onChoose, busy }: {
   const original: MapMark = item.kind === "LODGING"
     ? { id: "original", label: item.title, point: item.point } : { id: "original", label: item.title, routeId: item.routeId };
   return <section className="cart-alternatives">
-    <header><CircleAlert size={19} aria-hidden /><div><h2>{result.message}</h2><p>다음 예약을 확인해 보세요.</p></div></header>
+    <header><CircleAlert size={19} aria-hidden /><div><h2>방금 마감됐어요</h2><p>다음 예약을 확인해 보세요.</p></div></header>
     {candidates.length ? <div className="alternative-columns">
       <ul>{candidates.map((candidate, index) => <li key={candidate.key} data-selected={selected === candidate.key}
         onPointerEnter={() => setSelected(candidate.key)} onPointerLeave={() => setSelected(undefined)}
@@ -153,20 +156,20 @@ export function CartPage() {
         params: { path: { itemId: item.id }, query: demo ? { demo } : undefined }, signal,
       }), signal, setRetryAt);
       if (signal.aborted) return;
-      if (item.kind === "LODGING" && response.error?.code === "SOLD_OUT" && response.error.alternatives) {
-        setFlow({ state: "sold-out", itemId: item.id, result: {
-          outcome: "SOLD_OUT", kind: "LODGING", message: "방금 마감됐어요", alternatives: response.error.alternatives,
-        } });
+      if (response.error?.code === "SOLD_OUT" && response.error.alternatives) {
+        const { items } = response.error.alternatives;
+        const result: SoldOut = item.kind === "LODGING"
+          ? { kind: "LODGING", alternatives: { items: items.filter(
+            (candidate): candidate is Schemas["LodgingAlternative"] => "lodgingId" in candidate.selection,
+          ) } }
+          : { kind: "TRANSPORT", alternatives: { items: items.filter(
+            (candidate): candidate is Schemas["TransportAlternative"] => "tripId" in candidate.selection,
+          ) } };
+        setFlow({ state: "sold-out", itemId: item.id, result });
         return;
       }
       const result = requestData(response, "예약을 시작하지 못했어요.");
-      if (result.outcome === "READY" && result.reservationId) {
-        void navigate(checkoutPath(result.reservationId));
-        return;
-      }
-      setFlow(result.outcome === "READY"
-        ? { state: "ready", itemId: result.itemId, message: result.message }
-        : { state: "sold-out", itemId: item.id, result });
+      void navigate(checkoutPath(result.reservationId));
     });
   }
 
@@ -193,11 +196,7 @@ export function CartPage() {
   return <section className="booking-page cart-page">
     <Link className="booking-back service-text-link" to="/"><ArrowLeft size={16} aria-hidden /> 메인으로 돌아가기</Link>
     <CheckoutSteps current="장바구니" />
-    {retryAt !== undefined ? <CapacityNotice retryAt={retryAt} /> : flow.state === "ready" ? <section className="booking-ready">
-      <span className="service-symbol"><ShoppingBag size={21} aria-hidden /></span>
-      <h1>예약을 시작할 수 있어요</h1><p>{flow.message}</p>
-      <Button onClick={() => setFlow({ state: "idle" })}>장바구니로 돌아가기</Button>
-    </section> : <>
+    {retryAt !== undefined ? <CapacityNotice retryAt={retryAt} /> : <>
       <h1><ShoppingBag size={28} aria-hidden /> 장바구니</h1>
       <p className="cart-note">예약은 항목마다 따로 진행돼요. 좌석·객실은 예약을 시작할 때 잡아 둬요.</p>
       {cart.demoCanFailNext && <div className="cart-demo-controls">

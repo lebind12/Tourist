@@ -33,32 +33,26 @@ function uniqueItem(state: CartState, draft: Schemas["CartDraft"], itemId?: stri
   return !Object.values(state.items).some((item) => item.id !== itemId && itemKey(item) === key);
 }
 
-function bookingResult(state: CartState, item: Schemas["CartItem"], forceFailure: boolean): Schemas["CartStartResult"] {
-  const scriptedFailure = item.kind === "LODGING" ? demoRoomSoldOut(item.selection) : demoTrainSoldOut(item.selection);
-  const sitsWithinCapacity = item.kind === "LODGING" || tripOffer(item.selection).remaining >= item.selection.passengers;
-  if (!forceFailure && sitsWithinCapacity && (!scriptedFailure || state.confirmedAlternatives.includes(itemKey(item)))) {
-    return { itemId: item.id, outcome: "READY", message: "객실을 잡아 뒀어요." };
-  }
-  const message = "방금 마감됐어요";
+function soldOut(state: CartState, item: Schemas["CartItem"], forced: boolean) {
   if (item.kind === "LODGING") {
+    if (!forced && (!demoRoomSoldOut(item.selection) || state.confirmedAlternatives.includes(itemKey(item)))) return;
     const alternatives = lodgingAlternatives(item.selection);
-    for (const candidate of alternatives.items) {
-      if (candidate.step === "OTHER_DATE") {
-        const key = itemKey({ kind: item.kind, selection: candidate.selection });
-        if (!state.confirmedAlternatives.includes(key)) state.confirmedAlternatives.push(key);
-      }
-    }
-    return { outcome: "SOLD_OUT", kind: item.kind, message, alternatives };
+    markAlternateDate(state, alternatives.items.map(({ step, selection }) => ({ step, draft: { kind: "LODGING", selection } })));
+    return alternatives;
   }
-
+  if (!forced && tripOffer(item.selection).remaining >= item.selection.passengers
+    && (!demoTrainSoldOut(item.selection) || state.confirmedAlternatives.includes(itemKey(item)))) return;
   const alternatives = transportAlternatives(item.selection);
-  for (const candidate of alternatives.items) {
-    if (candidate.step === "OTHER_DATE") {
-        const key = itemKey({ kind: item.kind, selection: candidate.selection });
-        if (!state.confirmedAlternatives.includes(key)) state.confirmedAlternatives.push(key);
-      }
+  markAlternateDate(state, alternatives.items.map(({ step, selection }) => ({ step, draft: { kind: "TRANSPORT", selection } })));
+  return alternatives;
+}
+
+function markAlternateDate(state: CartState, candidates: { step: string; draft: Schemas["CartDraft"] }[]) {
+  for (const { step, draft } of candidates) {
+    if (step !== "OTHER_DATE") continue;
+    const key = itemKey(draft);
+    if (!state.confirmedAlternatives.includes(key)) state.confirmedAlternatives.push(key);
   }
-  return { outcome: "SOLD_OUT", kind: item.kind, message, alternatives };
 }
 
 export const cartHandlers = [
@@ -95,8 +89,8 @@ export const cartHandlers = [
     if (!item) return problem(404, "ITEM_NOT_FOUND");
     if (currentItem(item).past) return problem(409, "ITEM_IN_PAST");
     const demo = new URL(request.url).searchParams.get("demo");
-    const result = bookingResult(state, item, demo === "fail-next");
-    if (result.outcome !== "READY") return HttpResponse.json(result);
+    const alternatives = soldOut(state, item, demo === "fail-next");
+    if (alternatives) return problem(409, "SOLD_OUT", undefined, { alternatives });
     if (item.kind === "TRANSPORT") return problem(409, "TRANSPORT_NOT_READY");
     if (demo === "busy-once") {
       const busyStarts = state.busyStarts ??= [];
@@ -107,7 +101,7 @@ export const cartHandlers = [
       state.busyStarts = busyStarts.filter((id) => id !== item.id);
     }
     const hold = holdLodging(state, item.selection, item, demo === "short-hold" ? 20_000 : undefined);
-    return HttpResponse.json({ ...result, reservationId: hold.id, holdExpiresAt: hold.holdExpiresAt } satisfies Schemas["CartStartReady"]);
+    return HttpResponse.json({ reservationId: hold.id, holdExpiresAt: hold.holdExpiresAt } satisfies Schemas["CartStartReady"]);
   })),
   http.get(path + "/reservations", memberOnly(({ request }, state) => {
     const period = new URL(request.url).searchParams.get("period");

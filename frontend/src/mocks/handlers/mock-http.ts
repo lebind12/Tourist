@@ -11,7 +11,7 @@ const titles = {
 
 export function problem(status: keyof typeof titles, code: string, detail?: string, options?: {
   headers?: HeadersInit;
-  alternatives?: Schemas["LodgingAlternatives"];
+  alternatives?: Schemas["CartProblem"]["alternatives"];
   reservationId?: string;
 }) {
   const { headers: extraHeaders, ...fields } = options ?? {};

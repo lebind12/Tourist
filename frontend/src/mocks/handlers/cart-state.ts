@@ -21,6 +21,7 @@ export type CartState = {
   confirmedAlternatives: string[];
   checkouts?: Record<string, MockCheckout>;
   busyStarts?: string[];
+  paymentCustomerKey?: string;
 };
 
 const store = sharedMockState("cart", 1, () => ({ members: {} as Record<string, CartState> }));

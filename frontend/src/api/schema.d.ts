@@ -299,7 +299,7 @@ export interface paths {
         put?: never;
         /**
          * Start booking exactly one cart item
-         * @description The mock returns a success notice or alternatives. The booking and payment lifecycle starts here in T05. Items whose start time has passed return 409 ITEM_IN_PAST.
+         * @description Holds a lodging room. Returns 409 for sold-out rooms, past items, or unavailable transport booking.
          */
         post: operations["startCartBooking"];
         delete?: never;
@@ -1426,45 +1426,15 @@ export interface components {
             /** @description Shows simulated hold expiry and capacity scenarios. */
             demoCheckout?: boolean;
         };
-        /**
-         * @example {
-         *       "outcome": "READY",
-         *       "itemId": "cart-1",
-         *       "message": "객실을 잡아 뒀어요.",
-         *       "reservationId": "R-20551",
-         *       "holdExpiresAt": "2027-01-26T03:10:00Z"
-         *     }
-         */
         CartStartReady: {
-            /** @enum {string} */
-            outcome: "READY";
-            itemId: string;
-            message: string;
             /** @description Lodging reservation created by this start request. */
-            reservationId?: string;
+            reservationId: string;
             /**
              * Format: date-time
-             * @description When the lodging hold expires if payment has not started confirming.
+             * @description When the lodging hold expires while payment is pending.
              */
-            holdExpiresAt?: string;
+            holdExpiresAt: string;
         };
-        CartLodgingSoldOut: {
-            /** @enum {string} */
-            outcome: "SOLD_OUT";
-            /** @enum {string} */
-            kind: "LODGING";
-            message: string;
-            alternatives: components["schemas"]["LodgingAlternatives"];
-        };
-        CartTransportSoldOut: {
-            /** @enum {string} */
-            outcome: "SOLD_OUT";
-            /** @enum {string} */
-            kind: "TRANSPORT";
-            message: string;
-            alternatives: components["schemas"]["TransportAlternatives"];
-        };
-        CartStartResult: components["schemas"]["CartStartReady"] | components["schemas"]["CartLodgingSoldOut"] | components["schemas"]["CartTransportSoldOut"];
         CartLodgingReservation: {
             id: string;
             /** @enum {string} */
@@ -1557,7 +1527,7 @@ export interface components {
             /** @enum {string} */
             code: "INVALID_TOKEN" | "INVALID_ITEM" | "DUPLICATE_ITEM" | "ITEM_NOT_FOUND" | "ITEM_IN_PAST" | "INVALID_PERIOD" | "RESERVATION_NOT_FOUND" | "NOT_CANCELLABLE" | "NOTIFICATION_NOT_FOUND" | "TRANSPORT_NOT_READY" | "SOLD_OUT" | "TOO_MANY_REQUESTS";
             detail?: string;
-            alternatives?: components["schemas"]["LodgingAlternatives"];
+            alternatives?: components["schemas"]["LodgingAlternatives"] | components["schemas"]["TransportAlternatives"];
         };
         LodgingSelection: {
             lodgingId: string;
@@ -1802,6 +1772,7 @@ export interface components {
             orderId: string;
             amount: number;
             orderName: string;
+            /** @description Stable random identifier for this account. */
             customerKey: string;
             /** @description Advertises the simulated payment window on a mock server. */
             demo?: boolean;
@@ -1852,7 +1823,7 @@ export interface components {
             title: string;
             status: number;
             /** @enum {string} */
-            code: "INVALID_TOKEN" | "INVALID_SELECTION" | "LODGING_NOT_FOUND" | "RESERVATION_NOT_FOUND" | "SOLD_OUT" | "INVALID_GUEST_NAME" | "HOLD_EXPIRED" | "AMOUNT_MISMATCH" | "PAYMENT_UNKNOWN" | "PAYMENT_DECLINED" | "PAYMENT_NOT_AVAILABLE" | "INVALID_WEBHOOK" | "NOT_CANCELLABLE" | "REFUND_FAILED" | "TOO_MANY_REQUESTS";
+            code: "INVALID_TOKEN" | "INVALID_SELECTION" | "LODGING_NOT_FOUND" | "RESERVATION_NOT_FOUND" | "SOLD_OUT" | "INVALID_GUEST_NAME" | "HOLD_EXPIRED" | "AMOUNT_MISMATCH" | "INVALID_PAYMENT_REQUEST" | "PAYMENT_UNKNOWN" | "PAYMENT_DECLINED" | "PAYMENT_NOT_AVAILABLE" | "INVALID_WEBHOOK" | "NOT_CANCELLABLE" | "REFUND_FAILED" | "TOO_MANY_REQUESTS";
             detail?: string;
             alternatives?: components["schemas"]["LodgingAlternatives"];
             reservationId?: string;
@@ -3801,7 +3772,7 @@ export interface operations {
     startCartBooking: {
         parameters: {
             query?: {
-                /** @description One-request failure control. The server processes this parameter only when its demo flag is enabled and it advertises demoCanFailNext. Other servers ignore it. */
+                /** @description One-request failure control. The server processes this parameter only when its demo flag is enabled and it advertises the corresponding demo control. Other servers ignore it. */
                 demo?: "fail-next" | "short-hold" | "busy-once";
             };
             header?: never;
@@ -3820,33 +3791,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "outcome": "SOLD_OUT",
-                     *       "kind": "LODGING",
-                     *       "message": "방금 마감됐어요",
-                     *       "alternatives": {
-                     *         "items": [
-                     *           {
-                     *             "step": "SAME_PROPERTY",
-                     *             "selection": {
-                     *               "lodgingId": "coast",
-                     *               "roomId": "view",
-                     *               "checkIn": "2027-01-29",
-                     *               "checkOut": "2027-01-31",
-                     *               "guests": 2
-                     *             },
-                     *             "title": "해운대 물결호텔 (가상)",
-                     *             "detail": "오션뷰 더블",
-                     *             "totalPrice": 232000,
-                     *             "point": [
-                     *               129.15865,
-                     *               35.1614
-                     *             ]
-                     *           }
-                     *         ]
-                     *       }
+                     *       "reservationId": "R-20551",
+                     *       "holdExpiresAt": "2027-01-26T03:10:00Z"
                      *     }
                      */
-                    "application/json": components["schemas"]["CartStartResult"];
+                    "application/json": components["schemas"]["CartStartReady"];
                 };
             };
             /** @description Unauthorized */
@@ -3894,7 +3843,28 @@ export interface operations {
                      *       "type": "about:blank",
                      *       "title": "Conflict",
                      *       "status": 409,
-                     *       "code": "ITEM_IN_PAST"
+                     *       "code": "SOLD_OUT",
+                     *       "alternatives": {
+                     *         "items": [
+                     *           {
+                     *             "step": "SAME_PROPERTY",
+                     *             "selection": {
+                     *               "lodgingId": "coast",
+                     *               "roomId": "view",
+                     *               "checkIn": "2027-01-29",
+                     *               "checkOut": "2027-01-31",
+                     *               "guests": 2
+                     *             },
+                     *             "title": "해운대 물결호텔 (가상)",
+                     *             "detail": "오션뷰 더블",
+                     *             "totalPrice": 232000,
+                     *             "point": [
+                     *               129.15865,
+                     *               35.1614
+                     *             ]
+                     *           }
+                     *         ]
+                     *       }
                      *     }
                      */
                     "application/problem+json": components["schemas"]["CartProblem"];
@@ -5784,7 +5754,7 @@ export interface operations {
                      *       "orderId": "lodging-R-20551",
                      *       "amount": 232000,
                      *       "orderName": "해운대 물결호텔 (가상) 오션뷰 더블",
-                     *       "customerKey": "customer-2407"
+                     *       "customerKey": "d304f8b1-28f0-4b65-a2a3-de08a414f579"
                      *     }
                      */
                     "application/json": components["schemas"]["LodgingPayment"];
@@ -5932,11 +5902,11 @@ export interface operations {
     receiveLodgingPaymentWebhook: {
         parameters: {
             query?: never;
-            header: {
-                /** @description Signature supplied by Toss Payments. */
-                "tosspayments-webhook-signature": string;
-                /** @description Transmission timestamp supplied by Toss Payments. */
-                "tosspayments-webhook-transmission-time": string;
+            header?: {
+                /** @description Optional provider signature. Reconciliation uses the authenticated provider lookup. */
+                "tosspayments-webhook-signature"?: string;
+                /** @description Optional transmission timestamp supplied by Toss Payments. */
+                "tosspayments-webhook-transmission-time"?: string;
             };
             path?: never;
             cookie?: never;

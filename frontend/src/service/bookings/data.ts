@@ -7,7 +7,6 @@ type Schemas = components["schemas"];
 export type CartItem = Schemas["CartItem"];
 export type CartDraft = Schemas["CartDraft"];
 export type CartItems = Schemas["CartItems"];
-export type CartResult = Schemas["CartStartResult"];
 export type Reservation = Schemas["CartReservation"];
 export type Cancellation = Schemas["CartCancellation"];
 export type CancellationQuote = Schemas["CartCancellationQuote"];

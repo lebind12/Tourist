@@ -43,7 +43,7 @@ export function ServiceRoutes() {
     <Route path="cart" element={<RequireMember name="장바구니"><CartPage /></RequireMember>} />
     <Route path="reservations" element={<RequireMember name="내 예약"><ReservationsPage /></RequireMember>} />
     <Route path="reservations/:reservationId" element={<RequireMember name="예약 상세"><ReservationPage /></RequireMember>} />
-  <Route path="reservations/:reservationId/checkout" element={<RequireMember name="숙소 예약"><CheckoutPage /></RequireMember>} />
+    <Route path="reservations/:reservationId/checkout" element={<RequireMember name="숙소 예약"><CheckoutPage /></RequireMember>} />
     <Route path="expired" element={<AccessPage expired />} />
     <Route path="error" element={<ProblemPage server />} />
     <Route path="*" element={<ProblemPage />} />

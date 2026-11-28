@@ -143,9 +143,11 @@ it("isolates carts per account, reports current price, rejects duplicates and st
   expect((await call<Schemas["CartItems"]>("cart", items, "get", 200, { token: other })).items).toEqual([]);
   await call("cart", items, "post", 409, { token, body: { kind: "LODGING", selection: stay }, code: "DUPLICATE_ITEM" });
   await call("cart", items, "post", 400, { token, body: {}, code: "INVALID_ITEM" });
-  for (const [entry, kind] of [[first, "LODGING"], [second, "TRANSPORT"]] as const) {
-    const result = await call<Schemas["CartStartResult"]>("cart", start, "post", 200, { token, url: items + "/" + entry.id + "/start" });
-    expect(result).toMatchObject({ outcome: "SOLD_OUT", kind, alternatives: { items: expect.any(Array) } });
+  for (const entry of [first, second]) {
+    const result = await call<Schemas["CartProblem"]>("cart", start, "post", 409, {
+      token, url: items + "/" + entry.id + "/start", code: "SOLD_OUT",
+    });
+    expect(result.alternatives?.items).not.toHaveLength(0);
   }
   await call("cart", item, "put", 404, { token, url: items + "/missing", code: "ITEM_NOT_FOUND" });
   await call("cart", start, "post", 404, { token, url: items + "/missing/start", code: "ITEM_NOT_FOUND" });
@@ -155,10 +157,9 @@ it("isolates carts per account, reports current price, rejects duplicates and st
   await call("cart", item, "put", 409, { token, url: items + "/" + first.id, body: { kind: "TRANSPORT", selection: ride }, code: "DUPLICATE_ITEM" });
 
   const startUrl = items + "/" + first.id + "/start";
-  const demo = await call<Schemas["CartStartResult"]>("cart", start, "post", 200, { token, url: startUrl + "?demo=fail-next" });
-  expect(demo.outcome).toBe("SOLD_OUT");
-  const retry = await call<Schemas["CartStartResult"]>("cart", start, "post", 200, { token, url: startUrl });
-  expect(retry.outcome).toBe("READY");
+  await call("cart", start, "post", 409, { token, url: startUrl + "?demo=fail-next", code: "SOLD_OUT" });
+  const retry = await call<Schemas["CartStartReady"]>("cart", start, "post", 200, { token, url: startUrl });
+  expect(Object.keys(retry).sort()).toEqual(["holdExpiresAt", "reservationId"]);
   expect((await cart()).items).toHaveLength(2);
   const readyRide = await add({ kind: "TRANSPORT", selection: { ...ride, tripId: "ktx-107" } });
   await call("cart", start, "post", 409, { token, url: items + "/" + readyRide.id + "/start", code: "TRANSPORT_NOT_READY" });
@@ -286,7 +287,6 @@ it("returns alternatives for a sold-out room and releases an expired hold", asyn
   expect(next.id).not.toBe(pending.id);
   await call("lodging", webhook, "post", 400, { body: {}, code: "INVALID_WEBHOOK" });
   await call("lodging", webhook, "post", 200, {
-    headers: { "tosspayments-webhook-signature": "demo-signature", "tosspayments-webhook-transmission-time": "2027-01-26T12:00:00+09:00" },
     body: {
       eventType: "PAYMENT_STATUS_CHANGED", createdAt: "2027-01-26T12:00:00.000000",
       data: { orderId: "lodging-R-20551", paymentKey: "demo-success", status: "DONE" },

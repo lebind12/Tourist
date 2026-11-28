@@ -530,7 +530,7 @@ paths:
                 orderId: "lodging-R-20551"
                 amount: 232000
                 orderName: "해운대 물결호텔 (가상) 오션뷰 더블"
-                customerKey: "customer-2407"
+                customerKey: "d304f8b1-28f0-4b65-a2a3-de08a414f579"
         "400":
           description: "Bad Request"
           content:
@@ -645,15 +645,15 @@ paths:
       parameters:
         - name: tosspayments-webhook-signature
           in: header
-          required: true
-          description: Signature supplied by Toss Payments.
+          required: false
+          description: Optional provider signature. Reconciliation uses the authenticated provider lookup.
           schema:
             type: string
             minLength: 1
         - name: tosspayments-webhook-transmission-time
           in: header
-          required: true
-          description: Transmission timestamp supplied by Toss Payments.
+          required: false
+          description: Optional transmission timestamp supplied by Toss Payments.
           schema:
             type: string
             minLength: 1
@@ -1317,6 +1317,7 @@ components:
           minLength: 1
           maxLength: 100
         customerKey:
+          description: Stable random identifier for this account.
           type: "string"
           minLength: 2
           maxLength: 50
@@ -1441,7 +1442,7 @@ components:
           maximum: 599
         code:
           type: "string"
-          enum: ["INVALID_TOKEN","INVALID_SELECTION","LODGING_NOT_FOUND","RESERVATION_NOT_FOUND","SOLD_OUT","INVALID_GUEST_NAME","HOLD_EXPIRED","AMOUNT_MISMATCH","PAYMENT_UNKNOWN","PAYMENT_DECLINED","PAYMENT_NOT_AVAILABLE","INVALID_WEBHOOK","NOT_CANCELLABLE","REFUND_FAILED","TOO_MANY_REQUESTS"]
+          enum: ["INVALID_TOKEN","INVALID_SELECTION","LODGING_NOT_FOUND","RESERVATION_NOT_FOUND","SOLD_OUT","INVALID_GUEST_NAME","HOLD_EXPIRED","AMOUNT_MISMATCH","INVALID_PAYMENT_REQUEST","PAYMENT_UNKNOWN","PAYMENT_DECLINED","PAYMENT_NOT_AVAILABLE","INVALID_WEBHOOK","NOT_CANCELLABLE","REFUND_FAILED","TOO_MANY_REQUESTS"]
         detail:
           type: "string"
         alternatives:
