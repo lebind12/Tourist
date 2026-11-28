@@ -1,0 +1,58 @@
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaNodePool
+metadata:
+  name: broker
+  labels:
+    strimzi.io/cluster: tourist
+spec:
+  replicas: 1
+  roles: [controller, broker]
+  storage:
+    type: persistent-claim
+    size: 16Gi
+    class: managed-csi
+    deleteClaim: false
+  resources:
+    requests: {cpu: 300m, memory: 1Gi}
+    limits: {memory: 2Gi}
+  jvmOptions:
+    "-Xms": 512m
+    "-Xmx": 512m
+  template:
+    pod:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: tourist.dev/pool
+                    operator: In
+                    values: [data]
+      tolerations:
+        - key: tourist.dev/pool
+          operator: Equal
+          value: data
+          effect: NoSchedule
+---
+apiVersion: kafka.strimzi.io/v1
+kind: Kafka
+metadata:
+  name: tourist
+spec:
+  kafka:
+    version: 4.2.1
+    listeners:
+      - name: internal
+        port: 9092
+        type: internal
+        tls: false
+    config:
+      default.replication.factor: 1
+      offsets.topic.replication.factor: 1
+      transaction.state.log.replication.factor: 1
+      transaction.state.log.min.isr: 1
+      min.insync.replicas: 1
+      log.retention.hours: 72
+      log.retention.bytes: 536870912
+  entityOperator:
+    topicOperator: {}

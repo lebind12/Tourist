@@ -1,0 +1,60 @@
+otelcol.receiver.otlp "tourist" {
+  grpc {
+    endpoint = "0.0.0.0:4317"
+  }
+  http {
+    endpoint = "0.0.0.0:4318"
+  }
+  output {
+    metrics = [otelcol.processor.batch.grafana.input]
+    logs    = [otelcol.processor.batch.grafana.input]
+    traces  = [otelcol.processor.tail_sampling.tourist.input]
+  }
+}
+
+otelcol.processor.tail_sampling "tourist" {
+  decision_wait = "15s"
+  num_traces    = 5000
+
+  policy {
+    name = "errors"
+    type = "status_code"
+    status_code {
+      status_codes = ["ERROR"]
+    }
+  }
+  policy {
+    name = "slow"
+    type = "latency"
+    latency {
+      threshold_ms = 1000
+    }
+  }
+  policy {
+    name = "baseline"
+    type = "probabilistic"
+    probabilistic {
+      sampling_percentage = convert.to_number(sys.env("TOURIST_TRACE_SAMPLE_PERCENT"))
+    }
+  }
+  output {
+    traces = [otelcol.processor.batch.grafana.input]
+  }
+}
+
+otelcol.processor.batch "grafana" {
+  output {
+    logs    = [otelcol.exporter.otlphttp.grafana.input]
+    metrics = [otelcol.exporter.otlphttp.grafana.input]
+    traces  = [otelcol.exporter.otlphttp.grafana.input]
+  }
+}
+
+otelcol.exporter.otlphttp "grafana" {
+  client {
+    endpoint = sys.env("OTEL_EXPORTER_OTLP_ENDPOINT")
+    headers = {
+      "Authorization" = convert.to_secret(string.replace(string.trim_prefix(sys.env("OTEL_EXPORTER_OTLP_HEADERS"), "Authorization="), "Basic%20", "Basic ")),
+    }
+  }
+}
