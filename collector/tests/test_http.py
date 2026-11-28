@@ -6,7 +6,7 @@ import pytest
 
 from tourist_collector.config import Settings
 from tourist_collector.http import PublicApi, PublicApiError
-from tourist_collector.quota import Checkpoint, QuotaLedger
+from tourist_collector.quota import Checkpoint, QuotaLedger, QuotaPaused
 
 KEY = "fixture+key/="
 
@@ -102,3 +102,23 @@ def test_missing_key_can_use_cache(tmp_path):
         assert api.get("tourapi", "areaCode2") == data
         with pytest.raises(PublicApiError, match="DATA_GO_KR_SERVICE_KEY"):
             api.get("tourapi", "detailCommon2")
+
+
+@pytest.mark.parametrize(("limit", "expected_calls"), [(1, 0), (10, 1)])
+def test_direct_request_pauses_without_persisting_an_empty_checkpoint(tmp_path, limit, expected_calls):
+    day = date(2026, 11, 29)
+    ledger = QuotaLedger(tmp_path / "state/quota.json", {"tourapi": limit}, today=lambda: day)
+    calls = []
+
+    def reply(request):
+        calls.append(request)
+        return httpx.Response(429)
+
+    with (
+        PublicApi(Settings(tmp_path, KEY), ledger=ledger, transport=httpx.MockTransport(reply)) as api,
+        pytest.raises(QuotaPaused) as failure,
+    ):
+        api.get("tourapi", "areaCode2", {"pageNo": 2})
+    assert "resume" not in str(failure.value)
+    assert ledger.used("tourapi", day) == len(calls) == expected_calls
+    assert ledger.checkpoint("tourapi", "tourapi areaCode2") is None

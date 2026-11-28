@@ -67,16 +67,19 @@ class QuotaLedger:
     def _write(self, state: dict) -> None:
         atomic_write(self.path, json.dumps(state, ensure_ascii=False).encode())
 
-    def reserve(self, source: str, checkpoint: Checkpoint) -> None:
+    def reserve(self, source: str, checkpoint: Checkpoint | None) -> None:
         with file_lock(self.path.with_suffix(".lock")):
             state = self._read()
             day = self.today().isoformat()
             usage = state["usage"].setdefault(day, {})
             count = usage.get(source, 0)
             if count >= self.limits[source] * 95 // 100:
-                state["checkpoints"].setdefault(source, {})[checkpoint.command] = asdict(checkpoint)
-                self._write(state)
-                raise QuotaPaused(f"{source} daily quota reached on {day}; resume at page {checkpoint.page}")
+                message = f"{source} daily quota reached on {day}"
+                if checkpoint is not None:
+                    state["checkpoints"].setdefault(source, {})[checkpoint.command] = asdict(checkpoint)
+                    self._write(state)
+                    message += f"; resume at page {checkpoint.page}"
+                raise QuotaPaused(message)
             usage[source] = count + 1
             self._write(state)
 

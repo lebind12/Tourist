@@ -65,18 +65,25 @@ def next_page(job: dict, payload: dict) -> dict | None:
 def collect_pages(api: PublicApi, source: str, command: str, initial: list[dict], *,
                   refresh: bool = False, record_request: bool = False,
                   input_digest: str | None = None,
+                  initial_context: dict[str, str] | None = None,
                   expand: Callable[[dict, dict], Iterable[dict]] | None = None) -> None:
     quota_source = quota_group(source)
     cursor = api.ledger.checkpoint(quota_source, command)
     digest = hashlib.sha256(json.dumps([initial, input_digest], sort_keys=True).encode()).hexdigest()
-    if cursor is None:
-        jobs, reuse_cache = initial.copy(), False
-    elif cursor.input_digest == digest:
+    if cursor is not None and cursor.input_digest == digest:
         jobs, reuse_cache = cursor.remaining, cursor.reuse_cache
+        if refresh and reuse_cache:
+            LOGGER.warning("%s is resuming with cached responses (--refresh is ignored)", command)
     else:
-        LOGGER.warning("%s inputs changed since the checkpoint; restarting with cached responses", command)
-        api.ledger.clear_checkpoint(quota_source, command)
-        jobs, reuse_cache = initial.copy(), True
+        jobs = [{**job, **(initial_context or {})} for job in initial]
+        reuse_cache = cursor is not None
+        if reuse_cache:
+            LOGGER.warning(
+                "%s inputs changed since the checkpoint; restarting with cached responses"
+                " (--refresh is ignored)",
+                command,
+            )
+            api.ledger.clear_checkpoint(quota_source, command)
     queued = {json.dumps(job, sort_keys=True) for job in jobs}
     while jobs:
         job = jobs[0]
@@ -132,9 +139,10 @@ def collect_tourapi(api: PublicApi, day: date, *, refresh: bool = False,
                 yield {"operation": "detailCommon2", "params": {"contentId": str(row["contentid"])}}
 
     root = page_job(code_operation, **code_params)
-    if not lodgings_only:
-        root["event_start_date"] = day.strftime("%Y%m%d")
+    initial_context = None if lodgings_only else {"event_start_date": day.strftime("%Y%m%d")}
     command = "collect tourapi-lodgings" if lodgings_only else "collect tourapi"
     if legacy_codes:
         command += " --legacy-codes"
-    collect_pages(api, "tourapi", command, [root], refresh=refresh, expand=expand)
+    collect_pages(
+        api, "tourapi", command, [root], refresh=refresh, initial_context=initial_context, expand=expand,
+    )

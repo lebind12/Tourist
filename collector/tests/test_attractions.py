@@ -45,7 +45,7 @@ def test_normalize_attractions_and_festivals_preserves_source_ids_and_reports_ex
     )
 
 
-def test_collect_restarts_for_changed_festival_day_without_collecting_jeju(tmp_path, caplog):
+def test_collect_resumes_across_days_without_repeating_festivals_or_collecting_jeju(tmp_path, caplog):
     calls = []
     day = date(2026, 11, 29)
 
@@ -88,9 +88,9 @@ def test_collect_restarts_for_changed_festival_day_without_collecting_jeju(tmp_p
     }
     assert sum(op == "detailCommon2" for op, _ in calls) == 13
     assert {params["eventStartDate"] for op, params in calls if op == "searchFestival2"} == {
-        "20261129", "20261130", "20261201",
+        "20261129",
     }
-    assert "inputs changed" in caplog.text
+    assert "inputs changed" not in caplog.text
 
 
 @pytest.mark.parametrize("dataset", ["attractions", "festivals"])
@@ -123,3 +123,41 @@ def test_collect_uses_current_legal_district_filters(tmp_path):
         collect_tourapi(api, date(2026, 11, 29))
     assert all(params.get("lDongRegnCd") != "50" for _, params in calls)
     assert len(calls) == 6
+
+
+def test_collect_pins_first_day_even_when_region_pages_are_still_pending(tmp_path):
+    day = date(2026, 11, 29)
+    calls = []
+
+    def reply(request):
+        operation = request.url.path.rsplit("/", 1)[1]
+        params = request.url.params
+        calls.append((operation, dict(params)))
+        body = {"items": "", "totalCount": 0}
+        if operation == "ldongCode2" and "lDongRegnCd" not in params:
+            code = "26" if params["pageNo"] == "1" else "27"
+            body = {"items": {"item": [{"code": code}]}, "numOfRows": 1, "totalCount": 2}
+        return httpx.Response(200, json={"response": {"header": {"resultCode": "0000"}, "body": body}})
+
+    ledger = QuotaLedger(tmp_path / "state/quota.json", {"tourapi": 2}, today=lambda: day)
+    settings = Settings(tmp_path, "fixture-key")
+    with (
+        PublicApi(settings, ledger=ledger, transport=httpx.MockTransport(reply)) as api,
+        pytest.raises(QuotaPaused),
+    ):
+        collect_tourapi(api, day)
+    day = date(2026, 11, 30)
+    ledger = QuotaLedger(ledger.path, {"tourapi": 30}, today=lambda: day)
+    with PublicApi(settings, ledger=ledger, transport=httpx.MockTransport(reply)) as api:
+        collect_tourapi(api, day)
+    assert [(params["lDongRegnCd"], params["eventStartDate"])
+            for op, params in calls if op == "searchFestival2"] == [
+        ("26", "20261129"), ("27", "20261129"),
+    ]
+    calls.clear()
+    day = date(2026, 12, 1)
+    with PublicApi(settings, ledger=ledger, transport=httpx.MockTransport(reply)) as api:
+        collect_tourapi(api, day)
+    assert [(op, params["eventStartDate"]) for op, params in calls] == [
+        ("searchFestival2", "20261201"), ("searchFestival2", "20261201"),
+    ]

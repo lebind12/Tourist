@@ -84,6 +84,7 @@ def test_changed_districts_replay_cache_instead_of_resuming_old_queue(tmp_path, 
     assert run(["26350", "26410"], refresh=True).exit_code == 0
     assert calls == ["26350", "26410"]
     assert "inputs changed" in caplog.text
+    assert "--refresh" in caplog.text and "ignor" in caplog.text
     assert ledger.checkpoint("bigdata", "collect bigdata") is None
 
 

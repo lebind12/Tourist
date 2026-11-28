@@ -128,9 +128,8 @@ class PublicApi:
             if not key:
                 raise PublicApiError("DATA_GO_KR_SERVICE_KEY is required for uncached requests")
             group = quota_group(source)
-            cursor = checkpoint or Checkpoint(f"{source} {operation}", int(query.get("pageNo", 1)), [])
             url = httpx.URL(f"{base}/{operation}", params={**query, "serviceKey": key})
-            body = self._request(url, key, group, cursor)
+            body = self._request(url, key, group, checkpoint)
             if source == "license":
                 from .sources.license import archive_license_response
 
@@ -140,7 +139,7 @@ class PublicApi:
             atomic_write(path, gzip.compress(json.dumps(body, ensure_ascii=False).encode(), mtime=0))
             return body
 
-    def _request(self, url: httpx.URL, key: str, source: str, cursor: Checkpoint) -> dict:
+    def _request(self, url: httpx.URL, key: str, source: str, cursor: Checkpoint | None) -> dict:
         server_limit = None
         for attempt in range(4):
             if attempt:
@@ -181,6 +180,9 @@ class PublicApi:
             if not retry:
                 break
         if server_limit:
-            self.ledger.save_checkpoint(source, cursor)
-            raise QuotaPaused(f"{source} server quota reached ({server_limit}); resume at page {cursor.page}")
+            message = f"{source} server quota reached ({server_limit})"
+            if cursor is not None:
+                self.ledger.save_checkpoint(source, cursor)
+                message += f"; resume at page {cursor.page}"
+            raise QuotaPaused(message)
         raise PublicApiError(f"{mask(str(url), key)}: {mask(reason, key)}")

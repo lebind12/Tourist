@@ -2,6 +2,7 @@ import gzip
 import hashlib
 import json
 import time
+import zlib
 from collections.abc import Callable
 from contextlib import nullcontext
 from math import isfinite
@@ -75,7 +76,7 @@ class OsrmClient:
             if path is not None and path.is_file():
                 try:
                     cached = _decode_route(gzip.decompress(path.read_bytes()))
-                except (OSError, EOFError):
+                except (OSError, EOFError, zlib.error):
                     cached = None
                 if cached is not None:
                     return cached

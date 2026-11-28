@@ -1,4 +1,6 @@
+import gzip
 import json
+import zlib
 from pathlib import Path
 
 import httpx
@@ -161,3 +163,24 @@ def test_osrm_cache_replays_success_but_retries_straight_line_fallback(tmp_path)
         assert len(list(cache.glob("*.json.gz"))) == 1
         bus_shape(OsrmClient(client, cache_dir=cache), end, start)
         assert len(calls) == 3
+
+
+def test_osrm_fetches_a_fresh_route_when_cached_deflate_is_invalid(tmp_path):
+    raw = (FIXTURE / "road-route.json").read_bytes()
+    calls = []
+
+    def reply(request):
+        calls.append(request.url.path)
+        return httpx.Response(200, content=raw)
+
+    start, end = (37.50646, 127.005055), (35.283374, 129.095747)
+    with httpx.Client(transport=httpx.MockTransport(reply)) as client:
+        expected = OsrmClient(client, cache_dir=tmp_path).route(start, end)
+        [path] = tmp_path.glob("*.json.gz")
+        broken = bytes.fromhex("1f8b0800000000000003070000000000000000")
+        with pytest.raises(zlib.error):
+            gzip.decompress(broken)
+        path.write_bytes(broken)
+        assert OsrmClient(client, cache_dir=tmp_path).route(start, end) == expected
+        assert gzip.decompress(path.read_bytes()) == raw
+    assert len(calls) == 2
