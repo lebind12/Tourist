@@ -55,7 +55,7 @@ final class QueueStore {
         return execute(ADVANCE, event.id(), List.of("last_seq", "pointer", "pending", "active", "lease", "tick",
                         "waiting_bot", "waiting_actual", "actors", "stats", "recent_expired"),
                 List.of(owner, Long.toString(now.toEpochMilli()), Integer.toString(event.capacity()),
-                        Integer.toString(event.maxPerSecond())));
+                        Integer.toString(event.isOpen(now) ? event.maxPerSecond() : 0)));
     }
 
     Mono<Long> admit(String eventId, long sequence, Instant now) {

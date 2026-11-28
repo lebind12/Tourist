@@ -45,4 +45,18 @@ class QueueContractTest extends QueueRedisTest {
         assertContract(HOLIDAY, GET, tamperedPath, request(GET, tamperedPath), 404);
         assertContract(HOLIDAY, GET, wrongEvent, request(GET, wrongEvent), 404);
     }
+
+    @Test
+    void pollsFromMemoryWhileRedisCannotRespond() throws Exception {
+        var joined = request(POST, TICKETS);
+        assertEquals(201, joined.statusCode(), joined.body());
+        String path = TICKETS + "/" + JSON.readTree(joined.body()).get("id").asString();
+        var docker = REDIS.getDockerClient();
+        docker.pauseContainerCmd(REDIS.getContainerId()).exec();
+        try {
+            assertContract(HOLIDAY, GET, path, request(GET, path), 200);
+        } finally {
+            docker.unpauseContainerCmd(REDIS.getContainerId()).exec();
+        }
+    }
 }

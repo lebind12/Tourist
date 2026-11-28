@@ -20,7 +20,7 @@ class AdmissionProcessorTest extends QueueRedisTest {
 
     @Test
     void threeProcessorsRespectRateAndCapacityAndTakeOverAnExpiredLease() {
-        var event = new QueueSettings.Event("concurrent", NOW, 3, 2);
+        var event = new QueueSettings.Event("concurrent", NOW, 3, 2, QueueSettings.Status.OPEN);
         for (int i = 0; i < 6; i++) {
             store.join(event.id(), false).block(TIMEOUT);
         }

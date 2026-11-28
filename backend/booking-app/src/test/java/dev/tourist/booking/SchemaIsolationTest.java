@@ -1,8 +1,10 @@
 package dev.tourist.booking;
 
 import java.sql.SQLException;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import javax.sql.DataSource;
 
 import org.junit.jupiter.api.Test;
@@ -40,18 +42,24 @@ class SchemaIsolationTest extends PostgresIntegrationTest {
 
     @Test
     void flywayInstallsTourDataInEveryServerSchema() throws SQLException {
-        var migrations = Map.of("member", "5", "lodging", "2", "transport", "3");
+        var migrations = Map.of("member", Set.of("5"), "lodging", Set.of("2"), "transport", Set.of("3", "4"));
         try (var connection = connectAsMigrator(); var statement = connection.createStatement()) {
             for (var migration : migrations.entrySet()) {
+                String schema = migration.getKey();
+                var installed = new HashSet<String>();
                 try (var result = statement.executeQuery("select version, success from "
-                        + migration.getKey() + ".flyway_schema_history where version is not null "
-                        + "order by installed_rank desc limit 1")) {
-                    assertTrue(result.next(), migration.getKey());
-                    assertEquals(migration.getValue(), result.getString("version"), migration.getKey());
-                    assertTrue(result.getBoolean("success"), migration.getKey());
+                        + schema + ".flyway_schema_history")) {
+                    while (result.next()) {
+                        String version = result.getString("version");
+                        assertTrue(result.getBoolean("success"), () -> schema + " failed migration " + version);
+                        installed.add(version);
+                    }
                 }
+                assertTrue(installed.containsAll(migration.getValue()),
+                        () -> schema + " expected migrations " + migration.getValue() + ", installed " + installed);
             }
-            for (String table : List.of("member.attraction", "lodging.room_inventory", "transport.seat_inventory")) {
+            for (String table : List.of("member.attraction", "lodging.room_inventory", "transport.seat_inventory",
+                    "transport.holiday_event", "transport.holiday_event_route")) {
                 try (var result = statement.executeQuery("select count(*) from " + table)) {
                     assertTrue(result.next(), table);
                 }

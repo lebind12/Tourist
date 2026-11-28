@@ -1,6 +1,7 @@
 # 명절 대기열 서버
 
-대기열은 WebFlux와 Redis를 사용하는 별도 프로세스다. 개발 Redis를 켠 뒤 저장소 루트에서 실행한다.
+대기열은 WebFlux와 Redis를 사용하는 별도 프로세스다. 개발 Redis와 `booking-app`을
+먼저 실행한 뒤 저장소 루트에서 대기열 서버를 시작한다.
 
 ```sh
 bash deploy/local/gen-jwt-key.sh queue-local-1
@@ -15,6 +16,8 @@ cd backend
 기본 포트는 8081이다. 확인 주소는 `http://localhost:8081/actuator/health`다. 여러
 인스턴스를 실행할 때는 같은 번호표 비밀 키를 환경 또는 Secret에서 지정한다.
 번호표는 대기열 서버 내부에서만 확인하므로 HMAC-SHA256을 사용한다.
+번호표 순번이 10 이하이면 1초, 100 이하이면 2초, 그보다 멀면 5초 후 다시 묻는다.
+대기 시간은 현재 순번을 행사 초당 최대 입장으로 나눈 추정치다.
 
 교통 서버는 대기열 서버의 `GET /holiday/.well-known/jwks.json`에서 입장권 공개 키를 읽는다.
 이 경로는 인증 없이 읽을 수 있으며 교통 서버가 내부 주소로 직접 호출한다. 브라우저용
@@ -22,8 +25,44 @@ Vite 프록시에 추가할 필요는 없다. 키 교체 때는 새 서명 키�
 `tourist.queue.signing.additional-public-keys`에 먼저 추가한다. 검증 서버가 새 키 목록을
 받은 뒤 서명을 전환하고 기존 입장권이 만료될 때까지 이전 공개 키를 유지한다.
 
-Task 7의 Vite 프록시는 `/api/holiday/events/{eventId}/queue-tickets`와 그 하위 경로를
-8081로 전달하며, 전달할 때 `/api`를 제거한다.
+Task 7의 Vite 프록시는 `/api/holiday/events/{eventId}/queue-tickets`와 그 하위 경로,
+`/api/admin/queue`를 8081로 전달한다. 행사 목록·상세는 교통 모듈이 실행되는
+`booking-app` 8080으로 전달한다. 두 경로 모두 `/api`를 제거한다.
+
+## 행사
+
+`booking-app`의 `GET /holiday/events`와 `GET /holiday/events/{eventId}`가
+행사명과 오픈 시각, 대상 날짜와 노선을 공개한다. 대기열 서버는
+`TOURIST_QUEUE_TRANSPORT_BASE_URL`의 `GET /internal/holiday/queue-events`에서
+정원과 초당 최대 입장 설정을 읽는다. 프록시는 내부 경로를 전달하지 않는다.
+대기열 서버는 5초 간격으로 새 설정을 읽고, 마지막 성공 이후 30초가 지나면
+신규 대기 신청에 503을 반환한다.
+
+Flyway가 `seollal` 행사를 시드한다. 서버 시작 때와 서울 시각 자정에
+상시 행사의 운행 시작을 내일로 이동하고 기존 기간 길이를 유지한다.
+일반 행사는 서울 날짜가 대상 운행 마지막 날을 넘으면 닫힌다.
+노선의 TAGO 출처와 출발·도착 원천 ID는 `transport.station`과 연결할 때 사용한다.
+
+관리자 역할 연결 전에는 운영자 DB 계정으로 행사와 노선을 관리한다.
+행사를 등록할 때 같은 트랜잭션에서 `transport.holiday_event`와
+`transport.holiday_event_route`에 데이터를 넣는다. 정원과 초당 최대 입장을
+수정하려면 행사 행을 갱신한다. 행사를 삭제하면 해당 노선도 함께 삭제된다.
+Redis에 행사별 순번과 누적 통계가 남으므로 새 행사에는 새 ID를 쓴다.
+
+## 장애 실험
+
+실험 인스턴스에서 `TOURIST_QUEUE_FIXED_POLL_AFTER_MS`를 양수로 설정하면
+번호표 발급과 순번 응답의 폴링 간격이 그 값으로 고정된다.
+`TOURIST_QUEUE_BLOCKING_POLL_MS`를 양수로 설정하면 해당 시간만큼
+순번 요청을 처리하는 이벤트 루프에서 대기한다. 두 기본값은 `0`이다.
+
+`/actuator/metrics/{name}`에서 아래 값을 읽는다.
+
+- `tourist.queue.poll.requests`는 순번 핸들러에 도착한 요청 수다.
+- `tourist.queue.event.loop.delay`는 요청을 받은 HTTP 이벤트 루프에서
+  100ms 주기의 작업이 계획보다 늦게 실행된 시간이다.
+- `tourist.queue.processor.delay`는 처리기 실행 시작 사이 간격에서 1초를 뺀 시간이다.
+  Redis 처리 시간과 스케줄링 지연이 포함되며 인스턴스별로 수집한다.
 
 ## 관제
 

@@ -64,7 +64,7 @@ class AdminQueueContractTest extends QueueRedisTest {
         assertTrue(waiting.get("flows").valueStream().anyMatch(flow -> fingerprint.equals(flow.get("id").asString())));
         assertTrue(waiting.get("flows").valueStream().noneMatch(flow -> ticket.equals(flow.get("id").asString())));
 
-        var event = new QueueSettings.Event("monitor", clock.instant().minusSeconds(60), 2, 2);
+        var event = new QueueSettings.Event("monitor", clock.instant().minusSeconds(60), 2, 2, QueueSettings.Status.OPEN);
         assertEquals(2, store.advance(event, "test-monitor", clock.instant()).block(TIMEOUT));
         var pending = monitor();
         assertEquals(2, pending.get("pendingAdmissions").asInt());

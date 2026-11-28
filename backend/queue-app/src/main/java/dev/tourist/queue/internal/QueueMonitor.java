@@ -12,13 +12,13 @@ import reactor.core.publisher.Mono;
 @Service
 final class QueueMonitor {
 
-    private final QueueService queue;
+    private final QueueEventCatalog catalog;
     private final QueueStore store;
     private final QueueSettings settings;
     private final Clock clock;
 
-    QueueMonitor(QueueService queue, QueueStore store, QueueSettings settings, Clock clock) {
-        this.queue = queue;
+    QueueMonitor(QueueEventCatalog catalog, QueueStore store, QueueSettings settings, Clock clock) {
+        this.catalog = catalog;
         this.store = store;
         this.settings = settings;
         this.clock = clock;
@@ -26,10 +26,9 @@ final class QueueMonitor {
 
     Mono<Monitor> read() {
         Instant now = clock.instant();
-        var event = queue.events().stream().filter(it -> it.id().equals(settings.monitorEventId()))
-                .findFirst();
-        return event.map(it -> store.monitor(it.id(), now).map(reading -> monitor(now, it.capacity(), reading)))
-                .orElseGet(() -> Mono.just(monitor(now, 0, Readings.empty())));
+        var event = catalog.event(settings.monitorEventId());
+        return event == null ? Mono.just(monitor(now, 0, Readings.empty()))
+                : store.monitor(event.id(), now).map(reading -> monitor(now, event.capacity(), reading));
     }
 
     private static Monitor monitor(Instant now, int capacity, Readings reading) {

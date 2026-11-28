@@ -2,11 +2,8 @@ package dev.tourist.queue.internal;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.util.Collection;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -24,22 +21,24 @@ final class QueueService {
     private final QueueTicketCodec codec;
     private final Clock clock;
     private final AdmissionIssuer issuer;
-    private final Map<String, QueueSettings.Event> events;
+    private final QueueEventCatalog catalog;
+    private final QueueExperiments experiments;
     private final Map<String, QueueStore.Snapshot> snapshots = new ConcurrentHashMap<>();
 
-    QueueService(QueueStore store, QueueTicketCodec codec, Clock clock, QueueSettings settings, AdmissionIssuer issuer) {
+    QueueService(QueueStore store, QueueTicketCodec codec, Clock clock, QueueEventCatalog catalog,
+                 AdmissionIssuer issuer, QueueExperiments experiments) {
         this.store = store;
         this.codec = codec;
         this.clock = clock;
         this.issuer = issuer;
-        events = settings.events().stream()
-                .collect(Collectors.toUnmodifiableMap(QueueSettings.Event::id, Function.identity()));
+        this.catalog = catalog;
+        this.experiments = experiments;
     }
 
     Mono<Joined> join(String eventId, boolean simulated) {
-        QueueSettings.Event event = event(eventId);
+        QueueSettings.Event event = catalog.joinableEvent(eventId);
         Instant now = clock.instant();
-        if (now.isBefore(event.opensAt())) {
+        if (!event.isOpen(now)) {
             return Mono.error(QueueFailure.EVENT_NOT_OPEN.rejection());
         }
         return store.join(eventId, simulated).flatMap(sequence -> {
@@ -54,8 +53,9 @@ final class QueueService {
     }
 
     Position poll(String eventId, String encoded) {
+        experiments.onPoll();
         var ticket = codec.decode(eventId, encoded);
-        var event = event(eventId);
+        var event = ticketEvent(eventId);
         var snapshot = cached(eventId);
         long position = Math.max(0, ticket.sequence() - snapshot.pointer());
         var status = status(ticket.sequence(), position, snapshot);
@@ -82,6 +82,7 @@ final class QueueService {
 
     Mono<Admission> admit(String eventId, String encoded) {
         var ticket = codec.decode(eventId, encoded);
+        ticketEvent(eventId);
         return store.admit(eventId, ticket.sequence(), clock.instant()).publishOn(Schedulers.boundedElastic()).map(result -> {
             if (result == 0) {
                 throw QueueFailure.NOT_YOUR_TURN.rejection();
@@ -94,26 +95,26 @@ final class QueueService {
         });
     }
 
-    Collection<QueueSettings.Event> events() {
-        return events.values();
-    }
-
-    @Scheduled(fixedRate = 1000)
+    @Scheduled(fixedDelay = 1000)
     Mono<Void> refresh() {
-        return Mono.defer(() -> Flux.fromIterable(events.keySet())
-                .flatMap(id -> store.snapshot(id, clock.instant())
-                        .doOnNext(snapshot -> snapshots.put(id, snapshot))
-                        .onErrorResume(error -> {
-                            LOG.warn("Could not refresh holiday queue snapshot for {}", id, error);
-                            return Mono.empty();
-                        }))
-                .then());
+        return Mono.defer(() -> {
+            snapshots.keySet().removeIf(id -> catalog.event(id) == null);
+            return Flux.fromIterable(catalog.events())
+                    .map(QueueSettings.Event::id)
+                    .flatMap(id -> store.snapshot(id, clock.instant())
+                            .doOnNext(snapshot -> snapshots.put(id, snapshot))
+                            .onErrorResume(error -> {
+                                LOG.warn("Could not refresh holiday queue snapshot for {}", id, error);
+                                return Mono.empty();
+                            }))
+                    .then();
+        });
     }
 
-    private QueueSettings.Event event(String eventId) {
-        var event = events.get(eventId);
+    private QueueSettings.Event ticketEvent(String eventId) {
+        var event = catalog.event(eventId);
         if (event == null) {
-            throw QueueFailure.EVENT_NOT_FOUND.rejection();
+            throw QueueFailure.QUEUE_TICKET_NOT_FOUND.rejection();
         }
         return event;
     }
@@ -123,14 +124,15 @@ final class QueueService {
         return snapshot == null ? new QueueStore.Snapshot(0, 0, Map.of(), Map.of(), clock.instant()) : snapshot;
     }
 
-    private static int pollAfterMs(long position) {
+    private int pollAfterMs(long position) {
+        return experiments.pollAfterMs(normalPollAfterMs(position));
+    }
+
+    private static int normalPollAfterMs(long position) {
         if (position <= 10) {
             return 1000;
         }
-        if (position <= 100) {
-            return 2000;
-        }
-        return 5000;
+        return position <= 100 ? 2000 : 5000;
     }
 
     record Joined(String id, long sequence, int pollAfterMs) {

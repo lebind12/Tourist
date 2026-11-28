@@ -17,25 +17,31 @@ final class AdmissionProcessor {
 
     private static final Logger LOG = LoggerFactory.getLogger(AdmissionProcessor.class);
     private final String owner = UUID.randomUUID().toString();
-    private final QueueService queue;
+    private final QueueEventCatalog catalog;
     private final QueueStore store;
     private final Clock clock;
+    private final QueueExperiments experiments;
 
-    AdmissionProcessor(QueueService queue, QueueStore store, Clock clock) {
-        this.queue = queue;
+    AdmissionProcessor(QueueEventCatalog catalog, QueueStore store, Clock clock, QueueExperiments experiments) {
+        this.catalog = catalog;
         this.store = store;
         this.clock = clock;
+        this.experiments = experiments;
     }
 
-    @Scheduled(fixedRate = 1000)
+    @Scheduled(fixedDelay = 1000)
     Mono<Void> tick() {
-        return Mono.defer(() -> Flux.fromIterable(queue.events())
-                .filter(event -> !clock.instant().isBefore(event.opensAt()))
-                .flatMap(event -> store.advance(event, owner, clock.instant())
-                        .onErrorResume(error -> {
-                            LOG.warn("Could not advance holiday queue for {}", event.id(), error);
-                            return Mono.empty();
-                        }))
-                .then());
+        return Mono.defer(() -> {
+            experiments.onTick();
+            var now = clock.instant();
+            return Flux.fromIterable(catalog.events())
+                    .filter(event -> !now.isBefore(event.opensAt()))
+                    .flatMap(event -> store.advance(event, owner, now)
+                            .onErrorResume(error -> {
+                                LOG.warn("Could not advance holiday queue for {}", event.id(), error);
+                                return Mono.empty();
+                            }))
+                    .then();
+        });
     }
 }

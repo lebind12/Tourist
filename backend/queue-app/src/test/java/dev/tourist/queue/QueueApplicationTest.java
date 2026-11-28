@@ -20,6 +20,7 @@ import static org.springframework.boot.test.context.SpringBootTest.WebEnvironmen
 @SpringBootTest(classes = QueueApplication.class, webEnvironment = RANDOM_PORT,
         properties = {
                 "tourist.queue.ticket-secret=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+                "tourist.queue.catalog-enabled=false",
                 "management.health.redis.enabled=false"
         })
 class QueueApplicationTest {

@@ -5,7 +5,7 @@ management:
   endpoints:
     web:
       exposure:
-        include: health
+        include: health,metrics
 spring:
   data:
     redis:
@@ -17,6 +17,11 @@ tourist:
     ticket-secret: ${TOURIST_QUEUE_TICKET_SECRET:}
     monitor-event-id: ${TOURIST_QUEUE_MONITOR_EVENT_ID:seollal}
     admin-token: ${TOURIST_QUEUE_LOCAL_ADMIN_TOKEN:}
+    catalog-enabled: true
+    transport-base-url: ${TOURIST_QUEUE_TRANSPORT_BASE_URL:http://localhost:8080}
+    faults:
+      fixed-poll-after-ms: ${TOURIST_QUEUE_FIXED_POLL_AFTER_MS:0}
+      blocking-poll-ms: ${TOURIST_QUEUE_BLOCKING_POLL_MS:0}
     signing:
       key-id: ${TOURIST_QUEUE_JWT_KID:}
       private-key-path: ${TOURIST_QUEUE_JWT_PRIVATE_KEY_PATH:}
