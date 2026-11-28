@@ -9,6 +9,8 @@ related: [2026-11-27-T176, docs/adr/0006-auth-tokens.md, docs/adr/0008-holiday-q
 
 # ADR 0012 · 프론트엔드 구조와 배포
 
+> 일부 보완됨 → [ADR 0015](0015-map-screen.md): 3D(R3F + Drei) 대신 MapLibre 전체 화면 지도를 쓴다. 나머지 결정(앱 3개, rewrites, 폴링, 공통 코드)은 그대로다.
+
 ## 배경
 
 프론트엔드는 Vercel 무료 플랜에, 백엔드는 Azure AKS에 둔다. 도메인은 구입하지 않는다. 재발급 토큰을 `SameSite=Strict` 쿠키로 쓰려면 화면과 API가 같은 사이트여야 한다. 관광지 지도처럼 사용자가 직접 다루는 3D와 인터랙티브 화면을 만들 계획이다. 명절 대기 화면은 오픈 순간 가장 많은 사람이 동시에 연다.

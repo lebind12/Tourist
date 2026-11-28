@@ -1,0 +1,15 @@
+...@theme
+(** -> **)[*].style: {italic: false; font-size: 20; font-color: "#1e1e1e"}
+direction: down
+landing: 랜딩 · 녹화한 지도 비행 영상 · 검색창 {class: ui}
+map: 전체 화면 지도 · MapLibre · 점토 색 · 지형 {class: area
+  grid-columns: 1
+  lp: 왼쪽 패널 · 교통편 검색 · 경로 {class: ui}
+  pins: 지도 · 관광지 · 묶음 핀 · 가격 핀 · 경관 말풍선 {class: ui}
+  rp: 오른쪽 패널 · 숙소 목록 · 상세 탭 {class: ui}
+}
+cart: 장바구니 · 지도 없는 정적 페이지 · 대안은 2D 지도 {class: ui}
+tiles: OpenFreeMap 타일 · 지형 DEM · Vercel 밖 {class: external}
+landing -> map: 관광지 선택 후 지도 불러오기
+map -> cart: 담기 → 장바구니 버튼
+tiles -> map: 타일 조각

@@ -14,7 +14,7 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/planning/2026-11-27-service-pla
 ## 설계 근거
 
 - 서비스 기획: [docs/planning/2026-11-27-service-planning.md](../planning/2026-11-27-service-planning.md)
-- ADR: [0002](../adr/0002-booking-backend-framework.md) 프레임워크, [0003](../adr/0003-holiday-booking-isolation.md)·[0004](../adr/0004-holiday-sales.md) 명절 분리·판매, [0005](../adr/0005-server-stages.md) 서버 단계, [0006](../adr/0006-auth-tokens.md) 인증, [0007](../adr/0007-outbox-events.md) 일정·이벤트, [0008](../adr/0008-holiday-queue.md) 대기열, [0009](../adr/0009-lodging-overload.md) 과부하 보호, [0010](../adr/0010-payment-unknown.md) 결제 복구, [0011](../adr/0011-support-llm.md) 상담, [0012](../adr/0012-frontend-apps.md) 프론트엔드, [0013](../adr/0013-infra-deploy.md) 인프라, [0014](../adr/0014-load-tests.md) 시험
+- ADR: [0002](../adr/0002-booking-backend-framework.md) 프레임워크, [0003](../adr/0003-holiday-booking-isolation.md)·[0004](../adr/0004-holiday-sales.md) 명절 분리·판매, [0005](../adr/0005-server-stages.md) 서버 단계, [0006](../adr/0006-auth-tokens.md) 인증, [0007](../adr/0007-outbox-events.md) 일정·이벤트, [0008](../adr/0008-holiday-queue.md) 대기열, [0009](../adr/0009-lodging-overload.md) 과부하 보호, [0010](../adr/0010-payment-unknown.md) 결제 복구, [0011](../adr/0011-support-llm.md) 상담, [0012](../adr/0012-frontend-apps.md) 프론트엔드, [0013](../adr/0013-infra-deploy.md) 인프라, [0014](../adr/0014-load-tests.md) 시험, [0015](../adr/0015-map-screen.md) 지도 화면, [0016](../adr/0016-cart.md) 장바구니
 
 ## 화면 먼저, 계약으로 연결
 
@@ -70,7 +70,7 @@ T11 관측과 T12 인프라는 T03 이후 기능 계획과 병렬로 진행할 �
 - [x] 디자인 탐색 목업(`prototypes/design/`): 서비스 앱 A1~A9 승인(2026-11-29, T042), 명절 앱 B 승인(T027), 관리 앱 C 보류
 - [x] 3D·캔버스 화면 결정: 전체 화면 지도(MapLibre, 점토 색, 지형, 3D 건물 없음), 랜딩은 녹화 영상, 대기열 관제는 Canvas 2D
 - [x] 서비스 기획 개정(2026-11-29): 장바구니, 예약 시작 시 홀드, 대안 추천, 리뷰, 로그인 시점, 제주 제외
-- [ ] 지도 기술 결정 ADR(ADR 0012의 R3F 결정 보완)과 장바구니 전환 ADR(ADR 0007 보완)
+- [x] 지도 방식 [ADR 0015](../adr/0015-map-screen.md)(ADR 0012 보완), 장바구니 [ADR 0016](../adr/0016-cart.md)(ADR 0007 일부 대체)
 - [ ] 디자인 토큰·글꼴·공통 UI 부품 추출(목업 → `frontend/src/common/`)
 - [ ] 기능별 계약 초안: 회원(완료), 관광(T04), 숙소·리뷰, 교통, 장바구니·내 예약·알림, 대기열, 상담, 관리
 - [ ] `frontend/` 본 화면: 랜딩·로그인 패널·회원가입·오류, 전체 화면 지도(관광지·숙소·교통 패널, 묶음 핀, 장바구니 애니메이션), 장바구니(대안 추천), 내 예약·상세·취소, 알림, 상담 위젯 / 명절 앱 / 관리 앱 — MSW 목업 모드로 목업 승인 화면과 같게

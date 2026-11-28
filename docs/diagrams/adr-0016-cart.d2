@@ -1,0 +1,19 @@
+...@theme
+(** -> **)[*].style: {italic: false; font-size: 20; font-color: "#1e1e1e"}
+direction: down
+before: 이전 · 여행(프로젝트) {class: area-warm
+  grid-columns: 1
+  trip: 여행 · 이름 · 기간 · 인원 · 출발지 · 진행률 {class: ui}
+  lock: 확정 예약이 있으면 날짜 · 인원 잠금 {class: hot}
+  hold1: 좌석 · 객실을 고르는 순간 홀드 {class: hot}
+}
+after: 개정 · 장바구니 + 내 예약 {class: area
+  grid-columns: 1
+  cart: 장바구니 하나 · 항목마다 날짜 · 인원 {class: ui}
+  start: 예약하기 누를 때 홀드 · 마감이면 대안 {class: module}
+  mine: 내 예약 · 예정 · 지난 · 상태 배지 {class: ui}
+}
+member: 회원 스키마 · 장바구니 · 예약 표시 행 {class: store}
+events: 아웃박스 → Kafka · 예약 상태 변경 {class: server}
+before -> after: 2026-11-29 목업 승인
+events -> member: 상태 반영 · 알림
