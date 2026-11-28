@@ -9,8 +9,10 @@ from .http import PublicApi, PublicApiError
 from .normalize.attractions import normalize_attractions, read_jsonl
 from .normalize.crowd import normalize_crowd, statutory_district
 from .normalize.festivals import normalize_festivals
+from .normalize.lodgings import normalize_lodgings
 from .quota import QuotaPaused, seoul_today
 from .sources.bigdata import collect_forecasts, collect_visitors
+from .sources.license import import_csv
 from .sources.tourapi import collect_tourapi
 
 app = typer.Typer(no_args_is_help=True)
@@ -43,6 +45,22 @@ def tourapi(data_dir: Path = DATA_DIR, areas: str = "all-except-jeju", refresh: 
         raise typer.BadParameter("Expected all-except-jeju", param_hint="--areas")
     with collection_session(data_dir) as api:
         collect_tourapi(api, seoul_today(), refresh=refresh, legacy_codes=legacy_codes)
+
+
+@collect.command("tourapi-lodgings")
+def tourapi_lodgings(data_dir: Path = DATA_DIR, refresh: bool = False, legacy_codes: bool = False):
+    with collection_session(data_dir) as api:
+        collect_tourapi(api, seoul_today(), refresh=refresh, legacy_codes=legacy_codes, lodgings_only=True)
+
+
+@collect.command("license")
+def license_csv(files: list[Path], data_dir: Path = DATA_DIR):
+    for source in files:
+        try:
+            path = import_csv(source, data_dir / "raw/license")
+        except (OSError, ValueError) as error:
+            raise typer.BadParameter(str(error)) from None
+        typer.echo(path)
 
 
 @collect.command("bigdata")
@@ -81,6 +99,14 @@ def crowd(data_dir: Path = DATA_DIR, raw_dir: Path | None = None):
     output = data_dir / "normalized"
     show_stats(normalize_crowd(raw_dir or data_dir / "raw/bigdata",
                               output / "attractions.jsonl", output))
+
+
+@normalize.command("lodgings")
+def lodgings(data_dir: Path = DATA_DIR, raw_dir: Path | None = None,
+             license_dir: Path | None = None):
+    show_stats(normalize_lodgings(raw_dir or data_dir / "raw/tourapi",
+                                 license_dir or data_dir / "raw/license",
+                                 data_dir / "normalized"))
 
 
 def main() -> None:

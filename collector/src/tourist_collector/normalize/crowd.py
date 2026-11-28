@@ -1,16 +1,16 @@
-import re
-import unicodedata
 from collections import Counter, defaultdict
 from datetime import date
 from pathlib import Path
 
 from ..sources.bigdata import FORECAST_OPERATION
 from ..sources.tourapi import operation_rows
-from .attractions import distance_m, location_error, read_jsonl, write_jsonl
-
-
-def normalized_name(value: str) -> str:
-    return re.sub(r"[\s()]", "", unicodedata.normalize("NFKC", value)).casefold()
+from .attractions import (
+    distance_m,
+    location_error,
+    normalized_name,
+    read_jsonl,
+    write_jsonl,
+)
 
 
 def statutory_district(attraction: dict) -> str | None:

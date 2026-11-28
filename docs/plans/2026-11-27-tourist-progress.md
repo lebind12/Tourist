@@ -314,8 +314,8 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 |---|---|---|---|---|---|---|---|
 | 1 | 수집기 뼈대·원본 보관·사용량 장부 | Codex gpt-6.2-sol | – | 구현 완료 | 4358ab5 | – | 2026-11-29-T001 |
 | 2 | 관광지·축제 | Codex gpt-6.2-sol | – | 구현 완료 | d429121 | – | 2026-11-29-T001 |
-| 3 | 혼잡 예측 | Codex gpt-6.2-sol | – | 구현 완료 | `feat(t04): 혼잡 예측 수집과 관광지 연결` | – | 2026-11-29-T001 |
-| 4 | 숙소·인허가·좌표 변환 | Codex gpt-6.2-sol | – | 대기 | – | – | – |
+| 3 | 혼잡 예측 | Codex gpt-6.2-sol | – | 구현 완료 | 88c96ed | – | 2026-11-29-T001 |
+| 4 | 숙소·인허가·좌표 변환 | Codex gpt-6.2-sol | – | 구현 완료 | `feat(t04): 숙소 수집과 인허가 보강` | – | 2026-11-29-T001 |
 | 5 | 역·터미널·시각표 | Codex gpt-6.2-sol | – | 대기 | – | – | – |
 | 6 | 경로 모양 | Codex gpt-6.2-sol | – | 대기 | – | – | – |
 | 7 | 스키마·적재기 | Codex gpt-6.2-sol | – | 대기 | – | – | – |
@@ -362,6 +362,19 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 |---|---|
 | [관광지 집중률 예측](https://www.data.go.kr/data/15128555/openapi.do) `TatsCnctrRateService/tatsCnctrRatedList` | `areaCd`, `signguCd`, 선택 `tAtsNm`. 응답 `baseYmd`, `areaCd/Nm`, `signguCd/Nm`, `tAtsNm`, `cnctrRate`. 참고 매뉴얼 v4.1의 코드표에서 부산 26, 해운대구 26350, 사하구 26380을 확인했다. |
 | [지역별 방문자수](https://www.data.go.kr/data/15101972/openapi.do) `DataLabService/metcoRegnVisitrDDList`, `locgoRegnVisitrDDList` | `startYmd/endYmd`. 응답 `baseYmd`, `areaCode/areaNm` 또는 `signguCode/signguNm`, `daywkDivCd/Nm`, `touDivCd/Nm`, `touNum`. 첨부 활용매뉴얼에서 `_type=json`을 확인했다. |
+
+#### Task 4 · 2026-11-29 · Codex
+
+- 한 일: `collect tourapi-lodgings`로 TourAPI 콘텐츠 유형 32를 수집하고 `collect license`로 내려받은 CSV를 보관한다. `normalize lodgings`는 영업 중인 인허가만 EPSG:5174에서 변환한 뒤 이름 및 100m 거리 조건으로 합친다. TourAPI의 기존 필드와 ID를 보존한다.
+- 계획과 달라진 점과 이유: 공공데이터포털이 안내한 LOCALDATA 파일 서비스 상세 URL은 이 환경에서 HTTP 403을 반환했다. 공식 다운로드 후 압축을 푼 CSV를 입력으로 받으며 서울 열린데이터광장에 공개된 숙박업·관광숙박업 컬럼으로 표본을 만들었다. 개방자치단체코드는 TourAPI 지역코드와 체계가 달라 인허가 단독 행의 지역·시군구는 비워 둔다.
+- 테스트 결과: 최초 `uv run pytest -q` → 정제 모듈 미구현으로 수집 오류 1건. EPSG 5191과 기준점 투영을 교차 확인한 뒤 `uv run pytest` → `22 passed`. `uv run ruff check` → `All checks passed!`. 서울교통공사 시청역·을지로3가역 공개 WGS84 좌표를 EPSG 5191 Molodensky–Badekas 식과 Proj4js 투영으로 독립 계산한 고정 입력의 오차는 각각 0.005512m, 0.005442m였다. [공개 역 좌표](https://www.data.go.kr/data/15099316/fileData.do), [EPSG 변환 5191](https://epsg.io/5174-5191)
+- 확인 필요: 전국 다운로드 파일의 실제 인코딩·헤더가 표본과 같은지, 신규 관리번호·행정구역 코드 매핑의 범위. 기준점 평면좌표는 공개 WGS84 좌표로 별도 계산했으므로 실제 인허가 원본의 위치 정확도는 별도 확인이 필요하다.
+- 다음 Task에 넘길 것: `lodgings.jsonl`의 출처 ID, 분류, 주소, 좌표와 지역코드. 지원 유형은 호텔·모텔·펜션·게스트하우스·기타다.
+
+| 원천 | 명세와 분류 |
+|---|---|
+| [TourAPI](https://www.data.go.kr/data/15101578/openapi.do) | `areaBasedList2`의 `contentTypeId=32`로 수집하며 `searchStay2` 원본도 정제할 수 있다. `lclsSystm3`의 `AC010100/AC030100/AC040100/AC060100/AC060200`을 호텔/펜션/모텔/게스트하우스/게스트하우스로 분류하고 나머지는 이름으로 판정한다. |
+| [숙박업](https://www.data.go.kr/data/15155657/standard.do), [관광숙박업](https://www.data.go.kr/data/15155090/openapi.do) | EPSG:5174. [숙박업 CSV 표본 컬럼](https://data.seoul.go.kr/dataList/OA-17445/S/1/datasetView.do), [관광숙박업 CSV 표본 컬럼](https://data.seoul.go.kr/dataList/OA-16043/S/1/datasetView.do). 관리번호, 사업장명, 영업·상세상태, 주소, 좌표정보(X/Y), 위생업태명·관광숙박업상세명·문화체육업종명을 읽는다. 호텔, 모텔·여관, 펜션, 게스트하우스·호스텔을 업태와 이름의 키워드로 분류한다. |
 
 ### 계획 단위 마감
 

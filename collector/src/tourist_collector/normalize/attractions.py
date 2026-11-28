@@ -1,4 +1,6 @@
 import json
+import re
+import unicodedata
 from collections import Counter
 from collections.abc import Iterable, Iterator
 from datetime import datetime
@@ -8,6 +10,10 @@ from pathlib import Path
 from ..quota import atomic_write
 from ..sources.tourapi import ATTRACTION_TYPES, operation_rows
 from .themes import DEFAULT_THEMES, load_themes, themes_for
+
+
+def normalized_name(value: str) -> str:
+    return re.sub(r"[\s()]", "", unicodedata.normalize("NFKC", value)).casefold()
 
 
 def text(value) -> str | None:

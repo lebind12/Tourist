@@ -78,7 +78,7 @@ def collect_pages(api: PublicApi, source: str, command: str, initial: list[dict]
 
 
 def collect_tourapi(api: PublicApi, day: date, *, refresh: bool = False,
-                    legacy_codes: bool = False) -> None:
+                    legacy_codes: bool = False, lodgings_only: bool = False) -> None:
     code_operation = "areaCode2" if legacy_codes else "ldongCode2"
     area_parameter = "areaCode" if legacy_codes else "lDongRegnCd"
     jeju = "39" if legacy_codes else "50"
@@ -93,12 +93,16 @@ def collect_tourapi(api: PublicApi, day: date, *, refresh: bool = False,
                 if area == jeju:
                     continue
                 area_filter = {area_parameter: area}
+                if lodgings_only:
+                    yield page_job("areaBasedList2", **area_filter, contentTypeId="32")
+                    continue
                 yield page_job(code_operation, **code_params, **area_filter)
                 for kind in ATTRACTION_TYPES:
                     yield page_job("areaBasedList2", **area_filter, contentTypeId=kind)
                 yield page_job("searchFestival2", **area_filter, eventStartDate=job["event_start_date"])
             elif (
-                operation in {"areaBasedList2", "searchFestival2"}
+                not lodgings_only
+                and operation in {"areaBasedList2", "searchFestival2"}
                 and row.get("contentid")
                 and str(row.get("areacode")) != "39"
                 and str(row.get("lDongRegnCd")) != "50"
@@ -106,5 +110,7 @@ def collect_tourapi(api: PublicApi, day: date, *, refresh: bool = False,
                 yield {"operation": "detailCommon2", "params": {"contentId": str(row["contentid"])}}
 
     root = {**page_job(code_operation, **code_params), "event_start_date": day.strftime("%Y%m%d")}
-    command = "collect tourapi --legacy-codes" if legacy_codes else "collect tourapi"
+    command = "collect tourapi-lodgings" if lodgings_only else "collect tourapi"
+    if legacy_codes:
+        command += " --legacy-codes"
     collect_pages(api, "tourapi", command, [root], refresh=refresh, expand=expand)

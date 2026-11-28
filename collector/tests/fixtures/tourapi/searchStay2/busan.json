@@ -1,0 +1,28 @@
+{
+  "response": {
+    "header": {"resultCode": "0000", "resultMsg": "OK"},
+    "body": {
+      "items": {
+        "item": [
+          {
+            "contentid": "3001", "contenttypeid": "32", "title": "해운대 샘플호텔",
+            "mapx": "129.16038412", "mapy": "35.15869821", "addr1": "",
+            "firstimage": "https://example.test/lodging/3001.jpg",
+            "lDongRegnCd": "26", "lDongSignguCd": "350"
+          },
+          {
+            "contentid": "3002", "contenttypeid": "32", "title": "표본 독립 펜션",
+            "mapx": "129.167008", "mapy": "35.160001", "addr1": "부산광역시 해운대구 표본길 9",
+            "firstimage": "", "lDongRegnCd": "26", "lDongSignguCd": "350"
+          },
+          {
+            "contentid": "3003", "contenttypeid": "32", "title": "제주 표본 호텔",
+            "mapx": "126.5", "mapy": "33.5", "addr1": "제주특별자치도 제주시",
+            "firstimage": "", "lDongRegnCd": "50", "lDongSignguCd": "110"
+          }
+        ]
+      },
+      "numOfRows": 100, "pageNo": 1, "totalCount": 3
+    }
+  }
+}
