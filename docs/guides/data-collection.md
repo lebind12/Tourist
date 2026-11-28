@@ -83,6 +83,31 @@ uv run tourist-collector generate
 - OSM 추출본은 로컬에 보관한다. 버스는 OSRM 도로 경로를 사용하며 성공 응답은 재사용한다. 시연 서버를 쓰기 곤란한 환경에서는 `shapes build --offline`으로 버스의 직선 대체를 쓸 수 있다. 철도 그래프가 연결되지 않을 때도 직선이며 `approximate=true`로 보인다.
 - 적재는 출처 식별자로 삽입·갱신한다. 원천에서 사라진 숙소·관광지·시각표는 적재로 삭제되지 않는다. 적재나 생성이 작업 중간에 실패하면 같은 데이터로 다시 실행한다. 생성 로그의 `committed`는 해당 서비스의 7일 구간이 커밋되었다는 뜻이다.
 
+## 전국 수집 하루 실행과 macOS 예약
+
+저장소 루트에서 `collector/scripts/daily-collect.sh`를 실행한다. 스크립트는 `deploy/local/.env`를 읽고 위 순서대로 실행한다. `uv`가 PATH에 없으면 미리 설치된 `collector/.venv`의 수집기를 사용한다. 정제 중간 결과는 혼잡·숙소 상세·경로 수집에도 사용된다. TAGO 첫 실행 때 서울 기준 다음 날을 7일 시각표의 시작일로 저장하고, 한도 중단 뒤에도 같은 날짜를 사용한다.
+
+- 인허가 CSV는 `collector/data/inputs/lodgings.csv`에 두거나 `TOURIST_LICENSE_CSV`에 절대 경로를 지정한다. 전국 파일은 공개 다운로드 페이지의 전국 파일 옵션으로 받는다. 좌표 보강 CSV는 `collector/data/inputs/stations.csv`에 두거나 `TOURIST_STATION_COORDINATES`에 절대 경로를 지정한다. 예약 실행에도 적용할 경로는 `.env`에 넣는다. 각 파일에 도달했을 때 파일이 없거나 비어 있으면 해당 단계 이름과 함께 오류를 기록한다. [숙박업 공개 다운로드](https://file.localdata.go.kr/file/lodgings/info)
+- 완료한 단계는 `collector/data/state/national/`의 표시로 건너뛴다. CLI가 코드 75를 반환하면 그날 전체 실행을 성공 코드 0으로 마치고, 다음 서울 날짜에 수집기의 체크포인트에서 이어받는다. 같은 서울 날짜에 다시 실행하면 한도 중단 상태를 유지한다. 오류는 해당 단계와 종료 코드를 기록하고 스크립트가 1을 반환한다.
+- 최종 적재에는 실행 중인 Docker와 JDK 21이 필요하다. 스크립트가 일반 로컬 Compose의 PostgreSQL을 시작하고 Flyway를 실행한 뒤 전체 적재와 가상 재고 생성을 마친다. 최종 표시는 `collector/data/state/national-done`이다. 개별 단계의 로컬 결과를 수동으로 지우기 전에 해당 단계 표시와 후속 표시도 함께 확인한다.
+- 일별 출력은 서울 날짜의 `collector/data/logs/YYYY-MM-DD.log`, 소스별 호출 시도 수와 이어받기 상태는 `collector/data/state/quota.json`에서 본다.
+
+제공한 plist는 현재 작업 공간의 절대 경로를 사용하며 macOS 현지 시각 매일 00:20에 실행한다. 서울 날짜의 한도 초기화 직후에 실행하려면 Mac 시간대를 서울로 맞춘다. 설치를 결정한 뒤 작업 공간 루트에서 아래 명령을 실행한다.
+
+```sh
+agent="$HOME/Library/LaunchAgents/dev.tourist.collect.plist"
+mkdir -p "$HOME/Library/LaunchAgents" collector/data/logs
+cp collector/scripts/dev.tourist.collect.plist "$agent"
+launchctl bootstrap "gui/$(id -u)" "$agent"
+```
+
+예약을 해제하려면 아래 명령을 실행한다. 수집 장부와 완료 표시는 작업 공간의 데이터 디렉터리에 남는다.
+
+```sh
+launchctl bootout "gui/$(id -u)/dev.tourist.collect"
+rm "$HOME/Library/LaunchAgents/dev.tourist.collect.plist"
+```
+
 ## 호출 한도와 소요 일수
 
 `data/state/quota.json`은 서울 날짜·소스별 시도 건수와 아직 남은 작업을 저장한다. 기본 한도는 TourAPI·빅데이터·TAGO·인허가 API 각각 하루 1,000회이며, 95%인 950회까지 시도한다. 철도와 고속버스는 같은 TAGO 한도, 관광지와 숙소 상세는 같은 TourAPI 한도를 쓴다.
@@ -103,6 +128,8 @@ TAGO의 탐색 고정 비용은 철도 도시 목록 1회, 철도 도시별 역 
 기본 한도에서 소스가 겹쳐 진행되면 약 24일, 순차 실행이면 약 27일을 잡는다. TourAPI의 24일은 상세의 실패를 포함한다. 상세가 숙소당 4회로 끝나면 TourAPI 예상은 20일이다. 관광 밀집도와 추가 페이지에 따라 실제 소요가 달라지므로 첫날 장부와 목록 건수로 다시 추산한다. 파일 다운로드·OSRM·적재 시간은 별도다.
 
 운영계정은 포털의 서비스별 활용사례 등록과 트래픽 증가 신청 절차를 따르고, 승인된 일 한도를 확인한 뒤 수집기 설정도 그 한도에 맞춘다. 현재 CLI 기본 한도는 1,000회다. 예를 들어 세 소스에 하루 10,000회가 승인되고 수집기도 그 값으로 실행하면 95%인 9,500회 기준으로 TourAPI 약 3일, 빅데이터 1일, TAGO 1일이다. 약 3일(겹쳐 실행) 또는 5일(순차 실행)이며 승인 대기 기간은 별도다. [국문 관광정보](https://www.data.go.kr/data/15101578/openapi.do), [관광지 집중률 예측](https://www.data.go.kr/data/15128555/openapi.do), [TAGO 열차정보](https://www.data.go.kr/data/15098552/openapi.do), [TAGO 고속버스정보](https://www.data.go.kr/data/15098522/openapi.do)
+
+2026-11-29 첫 전국 실행에서 TourAPI 950회에 도달했다. 이전 확인 29회를 장부에 합산했고 이날 전국 실행은 921회를 사용했다. 저장된 관광지 공통 상세 요청은 17,685건으로, 이 단계만 남은 기간이 최소 19일이다. 숙소 4,140곳과 숙소당 상세 4~5회를 기존과 같이 가정하면, 남은 TourAPI가 약 37~41일이고 빅데이터와 TAGO를 순서대로 처리하는 날까지 합쳐 약 37~44일이다. 숙소 목록·추가 페이지·재시도 건수에 따라 다시 계산한다.
 
 ## 매일 작업과 좌석 데이터
 
