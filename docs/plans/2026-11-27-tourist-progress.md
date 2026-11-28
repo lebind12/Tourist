@@ -312,12 +312,12 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 
 | Task | 내용 | 구현 워커 | 검토 워커 | 상태 | 커밋 | 검토 보고서 | 대화 번호 |
 |---|---|---|---|---|---|---|---|
-| 1 | 수집기 뼈대·원본 보관·사용량 장부 | Codex gpt-6.2-sol | – | 구현 완료 | 4358ab5 | 검토 1: With fixes(Sonnet, dispatch ctx_91c1c0697bda), 반영 커밋 `ae42ffc` | 2026-11-29-T001 |
-| 2 | 관광지·축제 | Codex gpt-6.2-sol | – | 구현 완료 | d429121 | 검토 1: With fixes(Sonnet, dispatch ctx_91c1c0697bda), 반영 커밋 `ae42ffc` | 2026-11-29-T001 |
-| 3 | 혼잡 예측 | Codex gpt-6.2-sol | – | 구현 완료 | 88c96ed | 검토 1: With fixes(Sonnet, dispatch ctx_91c1c0697bda), 반영 커밋 `ae42ffc` | 2026-11-29-T001 |
-| 4 | 숙소·인허가·좌표 변환 | Codex gpt-6.2-sol | – | 구현 완료 | 2ec1ace | 검토 1: With fixes(Sonnet, dispatch ctx_91c1c0697bda), 반영 커밋 `ae42ffc` | 2026-11-29-T001 |
-| 5 | 역·터미널·시각표 | Codex gpt-6.2-sol | – | 구현 완료 | c201d1b | 검토 1: With fixes(Sonnet, dispatch ctx_91c1c0697bda), 반영 커밋 `ae42ffc` | 2026-11-29-T001 |
-| 6 | 경로 모양 | Codex gpt-6.2-sol | – | 구현 완료 | 0f52c6c | 검토 1: With fixes(Sonnet, dispatch ctx_91c1c0697bda), 반영 커밋 `ae42ffc` | 2026-11-29-T001 |
+| 1 | 수집기 뼈대·원본 보관·사용량 장부 | Codex gpt-6.2-sol | – | 구현 완료 | 4358ab5 | 검토 1: With fixes(Sonnet, dispatch ctx_91c1c0697bda), 반영 커밋 `ae42ffc` / 재검토: With fixes(ctx_7c386935f5e8), 반영 커밋 `ca0cc16` | 2026-11-29-T001 |
+| 2 | 관광지·축제 | Codex gpt-6.2-sol | – | 구현 완료 | d429121 | 검토 1: With fixes(Sonnet, dispatch ctx_91c1c0697bda), 반영 커밋 `ae42ffc` / 재검토: With fixes(ctx_7c386935f5e8), 반영 커밋 `ca0cc16` | 2026-11-29-T001 |
+| 3 | 혼잡 예측 | Codex gpt-6.2-sol | – | 구현 완료 | 88c96ed | 검토 1: With fixes(Sonnet, dispatch ctx_91c1c0697bda), 반영 커밋 `ae42ffc` / 재검토: With fixes(ctx_7c386935f5e8), 반영 커밋 `ca0cc16` | 2026-11-29-T001 |
+| 4 | 숙소·인허가·좌표 변환 | Codex gpt-6.2-sol | – | 구현 완료 | 2ec1ace | 검토 1: With fixes(Sonnet, dispatch ctx_91c1c0697bda), 반영 커밋 `ae42ffc` / 재검토: With fixes(ctx_7c386935f5e8), 반영 커밋 `ca0cc16` | 2026-11-29-T001 |
+| 5 | 역·터미널·시각표 | Codex gpt-6.2-sol | – | 구현 완료 | c201d1b | 검토 1: With fixes(Sonnet, dispatch ctx_91c1c0697bda), 반영 커밋 `ae42ffc` / 재검토: With fixes(ctx_7c386935f5e8), 반영 커밋 `ca0cc16` | 2026-11-29-T001 |
+| 6 | 경로 모양 | Codex gpt-6.2-sol | – | 구현 완료 | 0f52c6c | 검토 1: With fixes(Sonnet, dispatch ctx_91c1c0697bda), 반영 커밋 `ae42ffc` / 재검토: With fixes(ctx_7c386935f5e8), 반영 커밋 `ca0cc16` | 2026-11-29-T001 |
 | 7 | 스키마·적재기 | Codex gpt-6.2-sol | – | 구현 완료 | 2f15fe0 | – | 2026-11-29-T004 |
 | 8 | 가상 재고·좌석·매일 작업 | Codex gpt-6.2-sol | – | 구현 완료 | `feat(t04): 가상 재고·좌석 생성과 매일 작업` | – | 2026-11-29-T004 |
 | 9 | 관광 조회 계약·백엔드 | Codex gpt-6.2-sol | – | 대기 | – | – | – |
@@ -429,6 +429,19 @@ Sonnet 검토 1은 With fixes였고 Important 1건과 Minor 7건을 확인했다
 | Minor 7 · 체크포인트 저장 비용 | 목록 전체 저장은 유지했다. |
 
 - 검증 — 수정 전 회귀 시험 7건이 실패했다. 최종 `uv run pytest -q`에서 47개 통과, `uv run ruff check`에서 `All checks passed!`. 수집과 OSRM은 모의 응답으로 검증했다.
+
+#### Task 1~6 재검토 반영 · 2026-11-29
+
+| 지적 | 검증과 반영 |
+| --- | --- |
+| Important · 다일 수집 | 여러 날에 걸쳐 모의 응답을 수집하니 날짜 변경마다 이어받기가 끊기고 축제 요청이 늘어났다. 축제 시작일을 입력 해시에서 제외하고 실행 첫날 값을 대기 작업에 보관한다. 지역 코드 목록의 다음 페이지에서 발견한 지역도 같은 시작일을 쓴다. 완료 후 새 수집은 새 실행 날짜부터 조회한다. |
+| Minor 1 · 새 입력과 캐시 | 입력 변경 후 캐시를 재사용하는 동안 `--refresh`가 무시된다고 경고한다. 같은 작업을 다시 이어받을 때도 `--refresh`를 지정하면 경고한다. |
+| Minor 2 · OSRM 손상 캐시 | gzip 본문에서 `zlib.error`가 나면 경로를 재요청하고 성공 응답으로 캐시를 교체한다. |
+| Minor 3 · 직접 요청의 한도 | 이어받기 정보 없이 직접 호출하면 로컬 95% 한도와 HTTP 429 모두에서 중단하고 빈 체크포인트를 만들지 않는다. HTTP 429 요청은 장부에 집계한다. |
+| Minor 4 · 좌표 기준점 | 선택 항목으로 기존 시험을 유지했다. 부산 기준점 시험은 서비스와 같은 좌표계 가정을 사용하므로 그 가정을 별도로 검증하는 자료는 아니다. |
+
+- 적용 전 저장된 관광지·축제 체크포인트는 날짜를 포함한 이전 해시 형식이므로 업그레이드 뒤 처음 실행할 때 입력 변경 경로를 거쳐 캐시에서 다시 진행한다.
+- 검증 — 수정 전 대상 시험 7건이 실패했다. 최종 `uv run pytest -q`에서 `65 passed in 6.95s`, `uv run ruff check`에서 `All checks passed!`를 확인했다. 외부 API는 모의 응답으로 검증했다.
 
 #### Task 7 · 2026-11-29 · Codex
 
