@@ -1,0 +1,231 @@
+openapi: 3.0.3
+info:
+  title: Tourist Support Trace
+  version: 0.1.0
+servers:
+  - url: /
+security:
+  - SupportTraceBearer: []
+x-sse-event:
+  type: object
+  required: [type, traceId]
+  properties:
+    type: { type: string, enum: [start, stage, done] }
+    traceId: { type: string, format: uuid }
+    stage: { $ref: '#/components/schemas/SupportTraceStage' }
+paths:
+  /admin/support-traces:
+    get:
+      operationId: listSupportTraces
+      summary: List recent support turns with optional conversation or message filters
+      parameters:
+        - in: query
+          name: conversationId
+          schema: { type: string }
+        - in: query
+          name: messageId
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Trace summaries. Demo admins see conversation traces and masked questions.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/SupportTraceSummary' }
+              example: { items: [] }
+        '401': { $ref: '#/components/responses/TraceUnauthorized' }
+  /admin/support-traces/{traceId}:
+    get:
+      operationId: readSupportTrace
+      summary: Read a turn and its recorded stages
+      parameters:
+        - $ref: '#/components/parameters/TraceId'
+      responses:
+        '200':
+          description: A completed trace.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SupportTraceDetail' }
+              example:
+                id: 7d4758c5-89b4-4560-8e35-234c32c1a5d1
+                source: conversation
+                createdAt: '2026-11-29T02:00:00Z'
+                conversationId: '1042'
+                messageId: null
+                question: null
+                stages: []
+        '401': { $ref: '#/components/responses/TraceUnauthorized' }
+        '404': { $ref: '#/components/responses/TraceNotFound' }
+  /admin/support-lab/runs:
+    post:
+      operationId: runSupportLab
+      summary: Run a question and stream trace stages
+      description: Requires an owner token or the explicitly enabled local loopback lab.
+      security:
+        - SupportTraceBearer: []
+        - {}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SupportLabRequest' }
+      responses:
+        '200':
+          description: SSE data frames containing SupportTraceEvent JSON in order.
+          content:
+            text/event-stream:
+              schema: { type: string }
+              example: |
+                data: {"type":"start","traceId":"7d4758c5-89b4-4560-8e35-234c32c1a5d1"}
+
+                data: {"type":"done","traceId":"7d4758c5-89b4-4560-8e35-234c32c1a5d1"}
+        '401': { $ref: '#/components/responses/TraceUnauthorized' }
+        '403': { $ref: '#/components/responses/TraceLabForbidden' }
+  /admin/support-lab/runs/{traceId}/evaluation-question:
+    put:
+      operationId: saveSupportLabQuestion
+      summary: Save a lab run as an evaluation draft
+      security:
+        - SupportTraceBearer: []
+        - {}
+      parameters:
+        - $ref: '#/components/parameters/TraceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [expected, articles]
+              properties:
+                expected: { type: string, minLength: 1, maxLength: 1000 }
+                articles:
+                  type: array
+                  maxItems: 15
+                  items: { type: string, pattern: '^\d+\.\d+$' }
+      responses:
+        '200':
+          description: Draft saved for the specified lab run.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [traceId]
+                properties:
+                  traceId: { type: string, format: uuid }
+              example: { traceId: 7d4758c5-89b4-4560-8e35-234c32c1a5d1 }
+        '401': { $ref: '#/components/responses/TraceUnauthorized' }
+        '403': { $ref: '#/components/responses/TraceLabForbidden' }
+        '404': { $ref: '#/components/responses/TraceNotFound' }
+components:
+  securitySchemes:
+    SupportTraceBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    TraceId:
+      name: traceId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  responses:
+    TraceUnauthorized:
+      description: Admin authentication required.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/SupportTraceProblem' }
+          example: { type: 'about:blank', title: Unauthorized, status: 401, code: ADMIN_AUTH_REQUIRED }
+    TraceLabForbidden:
+      description: Owner or local development lab access required.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/SupportTraceProblem' }
+          example: { type: 'about:blank', title: Forbidden, status: 403, code: LAB_ACCESS_REQUIRED }
+    TraceNotFound:
+      description: The trace is absent or outside the caller's scope.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/SupportTraceProblem' }
+          example: { type: 'about:blank', title: Not Found, status: 404, code: TRACE_NOT_FOUND }
+  schemas:
+    SupportTraceProblem:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        code: { type: string }
+    SupportTraceSummary:
+      type: object
+      required: [id, source, createdAt, conversationId, messageId, question]
+      properties:
+        id: { type: string, format: uuid }
+        source: { type: string, enum: [conversation, lab, evaluation] }
+        createdAt: { type: string, format: date-time }
+        conversationId: { type: string, nullable: true }
+        messageId: { type: string, format: uuid, nullable: true }
+        question: { type: string, nullable: true }
+    SupportTraceDetail:
+      allOf:
+        - $ref: '#/components/schemas/SupportTraceSummary'
+        - type: object
+          required: [stages]
+          properties:
+            stages:
+              type: array
+              items: { $ref: '#/components/schemas/SupportTraceStage' }
+    SupportTraceStage:
+      type: object
+      required: [name, status, durationMs, summary]
+      properties:
+        name: { type: string, enum: [embedding, search, prompt, model, tool, grounding, outcome] }
+        status: { type: string, enum: [ok, skipped, failed, error] }
+        durationMs: { type: integer, minimum: 0 }
+        summary:
+          type: object
+          additionalProperties: true
+          properties:
+            rankings:
+              type: array
+              items:
+                type: object
+                required: [rank, number, title, score]
+                properties:
+                  rank: { type: integer, minimum: 1 }
+                  number: { type: string }
+                  title: { type: string }
+                  score: { type: number, nullable: true }
+            inputTokens: { type: integer, minimum: 0 }
+            outputTokens: { type: integer, minimum: 0 }
+            thoughtTokens: { type: integer, minimum: 0 }
+            calls: { type: integer, minimum: 0 }
+            citationNumbers:
+              type: array
+              items: { type: string }
+        details:
+          description: Inputs and outputs. Omitted for public admin accounts.
+          type: object
+          additionalProperties: true
+    SupportLabRequest:
+      type: object
+      additionalProperties: false
+      required: [question]
+      properties:
+        question: { type: string, minLength: 1, maxLength: 2000 }
+        settings:
+          type: object
+          additionalProperties: false
+          properties:
+            k: { type: integer, minimum: 1, maximum: 15, default: 5 }
+            temperature: { type: number, minimum: 0, maximum: 2, nullable: true }
+            maxOutputTokens: { type: integer, minimum: 256, maximum: 8192, default: 1024 }
+            thinkingLevel: { type: string, enum: [LOW, MEDIUM, HIGH], default: LOW }
+            blocking: { type: boolean, default: false }

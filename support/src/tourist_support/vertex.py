@@ -6,6 +6,7 @@ from google import auth, genai
 from google.genai import errors, types
 
 from .regulations import DIMENSIONS, vector_literal
+from .traces import RunOptions, model_observation, run_options
 
 
 class ModelUnavailable(Exception):
@@ -50,8 +51,13 @@ class Vertex:
         await asyncio.to_thread(self._embedding.close)
 
     async def embed(self, text: str, *, document: bool = False) -> list[float]:
+        attempts = 0
+
         async def request():
+            nonlocal attempts
+            attempts += 1
             self.calls.embedding += 1
+            model_observation(calls=attempts)
             result = await self.embedding.models.embed_content(
                 model="gemini-embedding-001", contents=text,
                 config=types.EmbedContentConfig(
@@ -66,17 +72,37 @@ class Vertex:
         return await self._retry(request)
 
     async def generate(self, prompt: str, schema: dict | None = None) -> str:
+        options = run_options.get() or RunOptions()
         config = types.GenerateContentConfig(
-            seed=1042, max_output_tokens=8192 if schema is None else 1024,
-            thinking_config=types.ThinkingConfig(thinking_level="LOW"),
+            seed=1042, max_output_tokens=8192 if schema is None else options.max_output_tokens,
+            temperature=options.temperature,
+            thinking_config=types.ThinkingConfig(
+                thinking_level=options.thinking_level, include_thoughts=schema is not None,
+            ),
             response_mime_type="application/json" if schema else "text/plain",
             response_json_schema=schema,
         )
+        attempts = 0
 
         async def request():
+            nonlocal attempts
+            attempts += 1
             self.calls.generation += 1
-            result = await self.generation.models.generate_content(
-                model="gemini-3.5-flash", contents=prompt, config=config,
+            model_observation(calls=attempts)
+            params = {"model": "gemini-3.5-flash", "contents": prompt, "config": config}
+            if options.blocking:
+                result = self._generation.models.generate_content(**params)
+            else:
+                result = await self.generation.models.generate_content(**params)
+            first = result.candidates[0] if result.candidates else None
+            parts = first.content.parts if first and first.content else []
+            usage = result.usage_metadata
+            model_observation(
+                thoughtSummary="\n".join(part.text for part in parts or [] if part.thought and part.text),
+                inputTokens=usage.prompt_token_count or 0 if usage else 0,
+                outputTokens=usage.candidates_token_count or 0 if usage else 0,
+                thoughtTokens=usage.thoughts_token_count or 0 if usage else 0,
+                finishReason=first.finish_reason.value if first and first.finish_reason else None,
             )
             if not result.text:
                 raise ModelUnavailable("Vertex 응답이 비어 있습니다")

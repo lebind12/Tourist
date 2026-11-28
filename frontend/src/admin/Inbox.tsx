@@ -1,5 +1,6 @@
 import { ArrowUpRight, Bot, CheckCircle2, Clock3, Headphones, Inbox as InboxIcon, Send, Ticket, ThumbsDown, ThumbsUp, UserRound, UserRoundPlus } from "lucide-react";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { Link } from "react-router";
 import { clock, readAdmin, type AdminApi, type AdminSchemas, useAdminData } from "./data";
 import { Drawer, LoadNotice, PageTitle, Tag } from "./parts";
 
@@ -30,6 +31,7 @@ function Bubble({ row }: { row: Message }) {
         {row.reaction === "LIKE" && <span aria-label="좋아요"><ThumbsUp size={14} /></span>}
         {row.reaction === "DISLIKE" && <span aria-label="싫어요" className="ops-downvote"><ThumbsDown size={14} /></span>}
       </div>}
+      {row.role === "BOT" && <Link className="ops-text-button" to={`/admin/support-traces?messageId=${encodeURIComponent(row.id)}`}>추적 보기</Link>}
       {row.reservationId && <div className="ops-reservation-mini"><Ticket size={14} aria-hidden /> 관련 예약 {row.reservationId}</div>}
     </div>
   </div>;

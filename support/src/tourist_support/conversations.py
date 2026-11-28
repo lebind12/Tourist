@@ -8,6 +8,7 @@ from asyncpg import Connection, Pool, Record
 from .auth import Member
 from .rag import Answer
 from .regulations import Article
+from .traces import Trace, scrub
 
 Reaction = Literal["LIKE", "DISLIKE"]
 
@@ -70,7 +71,7 @@ class Conversations:
     async def create(self, owner: UUID, customer: str, topic: str) -> dict:
         row = await self.pool.fetchrow(
             "INSERT INTO support.conversation (owner_id, customer, topic) VALUES ($1,$2,$3) RETURNING *",
-            owner, customer, topic,
+            owner, scrub(customer), scrub(topic),
         )
         return conversation(row)
 
@@ -84,6 +85,7 @@ class Conversations:
             return await self._history(conn, cid)
 
     async def send(self, cid: int, member: Member, text: str) -> list[dict]:
+        text = scrub(text)
         async with self.pool.acquire() as conn, conn.transaction():
             row = await self._fetch(conn, cid, member.id, lock=True)
             if row["status"] == "RESOLVED":
@@ -95,17 +97,28 @@ class Conversations:
             if row["status"] == "BOT":
                 previous_text = previous["text"] if previous else ""
                 repeated = prior_bot is not None and normalized(previous_text) == normalized(text)
-                if repeated:
-                    await self._handoff(conn, row, "같은 질문 반복", text)
-                else:
-                    answer = await self.rag.answer(text, member.token, previous_text)
-                    if answer.kind == "handoff":
-                        await self._handoff(conn, row, "사용자 요청", previous_text or row["topic"])
+                trace = Trace("conversation", text)
+                mid = None
+                with trace.turn():
+                    reason = None
+                    if repeated:
+                        answer = Answer("handoff", "")
+                        reason = "같은 질문 반복"
+                        await self._handoff(conn, row, reason, text)
                     else:
-                        bot_text = answer.text if prior_bot else f"{answer.text}\n\n{self.rag.notice}"
-                        row = await self._append(conn, row, "BOT", "Tourist 챗봇", bot_text, answer)
-                        if answer.kind == "fallback" and prior_bot and prior_bot["answer_kind"] == "fallback":
-                            await self._handoff(conn, row, "연속 근거 없음", text)
+                        answer = await self.rag.answer(text, member.token, previous_text)
+                        if answer.kind == "handoff":
+                            reason = "사용자 요청"
+                            await self._handoff(conn, row, reason, previous_text or row["topic"])
+                        else:
+                            mid = uuid4()
+                            bot_text = answer.text if prior_bot else f"{answer.text}\n\n{self.rag.notice}"
+                            row = await self._append(conn, row, "BOT", "Tourist 챗봇", bot_text, answer, mid=mid)
+                            if answer.kind == "fallback" and prior_bot and prior_bot["answer_kind"] == "fallback":
+                                reason = "연속 근거 없음"
+                                await self._handoff(conn, row, reason, text)
+                    trace.finish(answer.kind, answer.text, reason, answer.citations)
+                    await trace.save(conn, cid, mid)
             return await self._history(conn, cid)
 
     async def react(self, cid: int, owner: UUID, message_id: str, reaction: Reaction | None) -> dict:
@@ -197,19 +210,19 @@ class Conversations:
         return [message(row) for row in rows]
 
     async def _append(self, conn: Connection, row: Record, role: str, author: str, text: str,
-                      answer: Answer | None = None) -> Record:
+                      answer: Answer | None = None, *, mid: UUID | None = None) -> Record:
         await conn.execute(
             """INSERT INTO support.message
                  (id, conversation_id, position, role, author, text, citations, reservation, answer_kind)
                VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)""",
-            uuid4(), row["id"], row["message_count"] + 1, role, author, text,
+            mid or uuid4(), row["id"], row["message_count"] + 1, role, author, scrub(text),
             json.dumps([citation(article) for article in answer.citations] if answer else []),
             answer.reservation.model_dump_json() if answer and answer.reservation else None,
             answer.kind if answer else None,
         )
         await conn.execute(
             "UPDATE support.conversation SET message_count=message_count+1,last_message=$2 WHERE id=$1",
-            row["id"], text,
+            row["id"], scrub(text),
         )
         return await self._touch(conn, row["id"])
 

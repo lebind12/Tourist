@@ -80,3 +80,16 @@ async def test_reservation_lookup_only_reads_with_original_token():
         assert own.reservation.id == "R-2291"
         assert "확인 화면" in own.text
         assert own.citations[0].number == "1.4"
+
+
+def test_grounding_accepts_korean_clock_notation():
+    from tourist_support.rag import Decision, grounded_citations
+
+    article = Article("4.2", "명절 승차권 취소", "출발 2일 전 23:59까지는 무료다.", None)
+    decision = Decision.model_validate({
+        "kind": "answer", "text": "출발 2일 전 23시 59분까지 무료예요.",
+        "evidence": [{"article": article.number, "quote": article.text}],
+    })
+    detail = {}
+    assert grounded_citations(decision, [article], detail, "무료 마감은 언제예요?") == (article,)
+    assert detail["numbersMatch"]

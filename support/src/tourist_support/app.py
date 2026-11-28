@@ -9,6 +9,7 @@ from typing import Annotated
 import httpx
 from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
@@ -18,6 +19,8 @@ from .rag import Rag
 from .regulations import load_company
 from .reservations import Reservations
 from .storage import RegulationStore
+from .trace_routes import router as trace_router
+from .traces import enable_otlp
 from .vertex import Vertex
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -37,6 +40,7 @@ async def lifespan(app: FastAPI):
         yield
         return
 
+    enable_otlp()
     booking_url = os.getenv("SUPPORT_BOOKING_URL", "http://127.0.0.1:8080")
     jwks = os.getenv("SUPPORT_JWKS_URL", booking_url + "/member/.well-known/jwks.json")
     company = load_company(Path(os.getenv("SUPPORT_COMPANY_FILE", ROOT / "config/company.yaml")))
@@ -115,6 +119,13 @@ def problem(status: int, code: str, headers=None) -> JSONResponse:
 def create_app(runtime: Runtime | None = None) -> FastAPI:
     app = FastAPI(lifespan=lifespan)
     app.state.runtime = runtime
+    origins = os.getenv("SUPPORT_TRACE_ORIGINS", "http://127.0.0.1:5173,http://localhost:5173")
+    app.state.trace_origins = tuple(part.strip() for part in origins.split(",") if part.strip())
+    app.add_middleware(
+        CORSMiddleware, allow_origins=app.state.trace_origins, allow_methods=["GET", "POST", "PUT"],
+        allow_headers=["Authorization", "Content-Type"],
+    )
+    app.include_router(trace_router)
 
     @app.exception_handler(SupportError)
     async def handle_support_error(_, exc):

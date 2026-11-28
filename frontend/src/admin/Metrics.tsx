@@ -1,6 +1,7 @@
 import { ArrowUpRight, CalendarDays, ChevronRight, ThumbsDown, ThumbsUp } from "lucide-react";
 import { useCallback, useState } from "react";
 import { Chart } from "./Chart";
+import { Link } from "react-router";
 import { clock, int, percent, readAdmin, type AdminApi, type AdminSchemas, useAdminData } from "./data";
 import { CardTitle, Drawer, LoadNotice, PageTitle, Tag } from "./parts";
 
@@ -26,6 +27,7 @@ export function Metrics({ api }: { api: AdminApi }) {
       <p className="ops-drawer-intro"><Tag tone="coral">싫어요</Tag> 대화 #{selected.item.conversationId}</p>
       <dl className="ops-answer"><dt>질문</dt><dd>{selected.item.question || "질문 원문이 없어요."}</dd>
         <dt>챗봇 답변 원문</dt><dd>{selected.item.message.text}</dd><dt>근거 조항</dt><dd><Citations rows={selected.item.message.citations} /></dd></dl>
+      <Link className="ops-text-button" to={`/admin/support-traces?messageId=${encodeURIComponent(selected.item.message.id)}`}>추적 보기</Link>
     </Drawer>}
   </>;
 }

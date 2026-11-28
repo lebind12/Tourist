@@ -7,6 +7,7 @@ from pathlib import Path
 import asyncpg
 
 from .regulations import Article, vector_literal
+from .traces import model_observation
 
 SQL = Path(__file__).with_name("sql")
 EMBEDDING_VERSION = "gemini-embedding-001:768:RETRIEVAL_DOCUMENT"
@@ -67,7 +68,7 @@ class RegulationStore:
         async with self.pool.acquire() as conn, conn.transaction():
             await conn.execute("SET LOCAL hnsw.iterative_scan = strict_order")
             rows = await conn.fetch(
-                """SELECT a.number, a.title, a.text, a.scope
+                """SELECT a.number, a.title, a.text, a.scope, 1 - (a.embedding <=> $1::text::vector) AS score
                    FROM support.regulation_article a
                    JOIN support.regulation_active active ON a.version = active.version
                    WHERE a.scope IS NULL OR ($3 AND a.scope = 'cart')
@@ -76,4 +77,8 @@ class RegulationStore:
                 limit,
                 include_cart,
             )
-        return [Article(**row) for row in rows]
+        model_observation(rankings=[
+            {"rank": rank, "number": row["number"], "title": row["title"], "score": row["score"]}
+            for rank, row in enumerate(rows, start=1)
+        ])
+        return [Article(row["number"], row["title"], row["text"], row["scope"]) for row in rows]

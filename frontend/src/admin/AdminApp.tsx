@@ -1,4 +1,4 @@
-import { Activity, ArrowDown, ArrowRight, Bot, CalendarDays, Copy, CreditCard, Gauge, Headphones, Radio, ShieldCheck, UserRound, Waves } from "lucide-react";
+import { Activity, ArrowDown, ArrowRight, Bot, CalendarDays, Copy, CreditCard, FlaskConical, Gauge, Headphones, Radio, ShieldCheck, UserRound, Waves, Workflow } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from "react-router";
 import { createApiClient } from "../api/client";
@@ -9,6 +9,8 @@ import { QueueMonitor } from "./QueueMonitor";
 import { Events, Payments } from "./Operations";
 import { Traffic } from "./Traffic";
 import { Tag } from "./parts";
+import { SupportLab, TraceExplorer } from "./SupportTrace";
+import { localLab } from "./trace-api";
 
 type Session = AdminSchemas["AdminSession"];
 const anonymous = createApiClient();
@@ -28,6 +30,8 @@ const liveScreens = new Set(["/admin/inbox", "/admin/queue", "/admin/bot-metrics
 const navigation = [
   { path: "/admin/inbox", label: "상담함", Icon: Headphones },
   { path: "/admin/bot-metrics", label: "챗봇 지표", Icon: Bot },
+  { path: "/admin/support-traces", label: "LLM 추적", Icon: Workflow },
+  { path: "/admin/support-lab", label: "질의 실험실", Icon: FlaskConical },
   { path: "/admin/queue", label: "대기열 관제", Icon: Gauge },
   { path: "/admin/payments", label: "결제·대사", Icon: CreditCard },
   { path: "/admin/events", label: "행사 관리", Icon: CalendarDays },
@@ -111,10 +115,16 @@ export function AdminApp() {
     return client;
   }, [token]);
 
+  if (!session && localLab && pathname === "/admin/support-lab") {
+    return <div className="ops-layout">
+      <aside className="ops-nav"><Brand /></aside>
+      <main className="ops-main"><div className="ops-content"><SupportLab /></div></main>
+    </div>;
+  }
   if (!session) return <Login expired={expired} onLogin={(next) => { setExpired(false); setSession({ session: next, expiresAt: Date.now() + next.expiresIn * 1000 }); }} />;
   return <div className="ops-layout">
     <aside className="ops-nav"><Brand />
-      <nav aria-label="관리 메뉴">{navigation.map(({ path, label, Icon }) =>
+      <nav aria-label="관리 메뉴">{navigation.filter(({ path }) => path !== "/admin/support-lab" || session.role === "OWNER" || localLab).map(({ path, label, Icon }) =>
         <NavLink key={path} to={path} end><Icon size={18} aria-hidden />{label}</NavLink>)}</nav>
       <footer><Waves size={17} aria-hidden /><div><strong>Tourist 운영 환경</strong><small>데모 데이터</small></div></footer>
     </aside>
@@ -129,6 +139,9 @@ export function AdminApp() {
       <div className="ops-content"><Routes>
         <Route path="/admin/inbox" element={<Inbox api={api} name={session.displayName} />} />
         <Route path="/admin/bot-metrics" element={<Metrics api={api} />} />
+        <Route path="/admin/support-traces" element={<TraceExplorer token={session.accessToken} />} />
+        {(session.role === "OWNER" || localLab) &&
+          <Route path="/admin/support-lab" element={<SupportLab token={session.accessToken} />} />}
         <Route path="/admin/queue" element={<QueueMonitor api={api} />} />
         <Route path="/admin/payments" element={<Payments api={api} />} />
         <Route path="/admin/events" element={<Events api={api} role={session.role} />} />
