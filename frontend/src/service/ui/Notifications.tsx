@@ -27,7 +27,7 @@ export function Notifications({ memberId, revision, onGuest }: { memberId?: stri
       if (!request.signal.aborted) { setFeed(data); setError(!data); }
     }).catch(() => { if (!request.signal.aborted) setError(true); });
     return () => request.abort();
-  }, [memberId, revision, open]);
+  }, [memberId, revision]);
 
   useEffect(() => () => readFlight.current?.abort(), []);
 

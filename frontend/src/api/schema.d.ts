@@ -1187,6 +1187,8 @@ export interface components {
             /** @enum {string} */
             kind: "LODGING";
             selection: components["schemas"]["LodgingSelection"];
+            /** @description WGS84 longitude followed by latitude. */
+            point: number[];
         };
         CartTransportItem: {
             id: string;
@@ -1200,10 +1202,13 @@ export interface components {
             /** @enum {string} */
             kind: "TRANSPORT";
             selection: components["schemas"]["TransportSelection"];
+            routeId: string;
         };
         CartItem: components["schemas"]["CartLodgingItem"] | components["schemas"]["CartTransportItem"];
         CartItems: {
             items: components["schemas"]["CartItem"][];
+            /** @description Shows the optional one-shot failure control when this server supports it. */
+            demoCanFailNext?: boolean;
         };
         CartStartReady: {
             /** @enum {string} */
@@ -2970,9 +2975,14 @@ export interface operations {
                      *           "useAt": "2027-01-29T15:00:00+09:00",
                      *           "addedPrice": 184000,
                      *           "currentPrice": 196000,
-                     *           "past": false
+                     *           "past": false,
+                     *           "point": [
+                     *             129.15865,
+                     *             35.1614
+                     *           ]
                      *         }
-                     *       ]
+                     *       ],
+                     *       "demoCanFailNext": true
                      *     }
                      */
                     "application/json": components["schemas"]["CartItems"];
@@ -3032,7 +3042,11 @@ export interface operations {
                      *       "useAt": "2027-01-29T15:00:00+09:00",
                      *       "addedPrice": 184000,
                      *       "currentPrice": 196000,
-                     *       "past": false
+                     *       "past": false,
+                     *       "point": [
+                     *         129.15865,
+                     *         35.1614
+                     *       ]
                      *     }
                      */
                     "application/json": components["schemas"]["CartItem"];
@@ -3128,7 +3142,11 @@ export interface operations {
                      *       "useAt": "2027-01-29T15:00:00+09:00",
                      *       "addedPrice": 184000,
                      *       "currentPrice": 196000,
-                     *       "past": false
+                     *       "past": false,
+                     *       "point": [
+                     *         129.15865,
+                     *         35.1614
+                     *       ]
                      *     }
                      */
                     "application/json": components["schemas"]["CartItem"];

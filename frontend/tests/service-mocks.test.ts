@@ -116,7 +116,9 @@ it("isolates carts per account, reports current price, rejects duplicates and st
   const add = (body: unknown) => call<Schemas["CartItem"]>("cart", items, "post", 201, { token, body });
   const first = await add({ kind: "LODGING", selection: stay });
   const second = await add({ kind: "TRANSPORT", selection: ride });
-  expect(first).toMatchObject({ addedPrice: 184000, currentPrice: 184000 });
+  expect(first).toMatchObject({ addedPrice: 184000, currentPrice: 184000, point: [129.15865, 35.1614] });
+  expect(second).toMatchObject({ routeId: "seoul-busan" });
+  expect((await cart())).toMatchObject({ demoCanFailNext: true });
   expect((await cart()).items.find(({ id }) => id === first.id)?.currentPrice).toBe(196000);
   expect((await call<Schemas["CartItems"]>("cart", items, "get", 200, { token: other })).items).toEqual([]);
   await call("cart", items, "post", 409, { token, body: { kind: "LODGING", selection: stay }, code: "DUPLICATE_ITEM" });

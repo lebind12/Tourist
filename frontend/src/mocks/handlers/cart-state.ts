@@ -104,9 +104,15 @@ export function itemKey(draft: Draft) {
 }
 
 export function newItem(draft: Draft, id: string = crypto.randomUUID()): Item {
-  const offer = draft.kind === "LODGING" ? roomOffer(draft.selection) : tripOffer(draft.selection);
-  return { ...draft, id, title: offer.title, detail: offer.detail, useAt: offer.startsAt,
-    addedPrice: offer.price, currentPrice: offer.price, past: Date.parse(offer.startsAt) <= Date.now() };
+  function fields({ title, detail, startsAt, price }: ReturnType<typeof roomOffer> | ReturnType<typeof tripOffer>) {
+    return { id, title, detail, useAt: startsAt, addedPrice: price, currentPrice: price, past: Date.parse(startsAt) <= Date.now() };
+  }
+  if (draft.kind === "LODGING") {
+    const offer = roomOffer(draft.selection);
+    return { ...draft, ...fields(offer), point: offer.point };
+  }
+  const offer = tripOffer(draft.selection);
+  return { ...draft, ...fields(offer), routeId: offer.routeId };
 }
 
 export function currentItem(item: Item): Item {

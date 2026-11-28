@@ -350,9 +350,9 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 | 1 | 디자인 토큰·공통 부품 | Codex gpt-6.2-sol | – | 구현 완료, 검토 대기 | `7053e30` | – | 2026-11-29-T001 |
 | 2 | 서비스 앱 계약·목업 응답 | Codex gpt-6.2-sol | – | 구현 완료, 검토 대기 | `9310a2e` | – | 2026-11-29-T001 |
 | 3 | 명절·상담·관리 계약·목업 응답 | Codex gpt-6.2-sol | – | 구현 완료, 검토 대기 | `a4da1be` | – | 2026-11-29-T001 |
-| 4 | 서비스 앱 셸 | Codex gpt-6.2-sol | – | 구현 완료, 검토 대기 | `feat(t02): 서비스 앱 랜딩·로그인 패널·회원가입·오류 화면` | – | 2026-11-29-T002 |
+| 4 | 서비스 앱 셸 | Codex gpt-6.2-sol | – | 구현 완료, 검토 대기 | `b31416e` | – | 2026-11-29-T002 |
 | 5 | 지도 화면(T04 병합 뒤) | – | – | 대기 | – | – | – |
-| 6 | 장바구니·내 예약·알림 | – | – | 대기 | – | – | – |
+| 6 | 장바구니·내 예약·알림 | Codex gpt-6.2-sol | – | 구현 완료, 검토 대기 | `feat(t02): 장바구니·대안 추천·내 예약·알림 화면` | – | 2026-11-29-T002 |
 | 7 | 상담 위젯 | – | – | 대기 | – | – | – |
 | 8 | 관리 앱 | – | – | 대기 | – | – | – |
 | 9 | 명절 앱 | – | – | 대기 | – | – | – |
@@ -414,3 +414,10 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 - 계획과 달라진 점과 이유: 목업의 아이디 입력·사전 중복 확인 대신 T03 계약의 이메일과 가입 응답 409를 사용한다. 체험 계정 전환 메뉴는 기존 가입으로 연결된다. 계정 ID나 체험 기록을 이전하려면 별도 인증 계약이 필요하다. 로그인 뒤 검색어와 추천 선택을 `/?q=`에 보존하며 지도 이동은 Task 5에서 연결한다. 동작 줄이기 설정의 화면에는 포스터가 보인다.
 - 시험 결과: 최초 Playwright에서 랜딩 제목을 찾지 못했다. 구현 후 프론트엔드 시험 68개와 Playwright 세 시나리오, 타입 검사, 빌드, 계약 린트가 통과했다.
 - 캡처: [로그인 패널](../assets/captures/2026-11-29/T002/manual/t02-shell/after/a6-login-drop.png), [약관](../assets/captures/2026-11-29/T002/manual/t02-shell/after/a6-signup-terms.png), [보호 주소](../assets/captures/2026-11-29/T002/manual/t02-shell/after/a6-auth-required.png), [환영](../assets/captures/2026-11-29/T002/manual/t02-shell/after/a7-welcome-countdown.png). 같은 폴더에 명절 카드, 정보 오류, 404·서버 오류·만료도 남겼다.
+
+#### Task 6 · 2026-11-29 · Codex
+
+- 한 일: 장바구니의 날짜 순서·가격 변동·지난 항목, 예약 시작 결과와 대안 교체, 내 예약 목록·상세·취소, 알림 읽음과 상세 이동을 연결했다. 비교 지도와 예약 위치는 같은 2D MapLibre 부품으로 표시한다.
+- 계획과 달라진 점과 이유: 장바구니 경로의 `point`·`routeId`를 원래 항목의 지도 표시에 사용하고, API가 `demoCanFailNext`를 줄 때만 실패 스위치를 표시한다. 시험은 체험 계정의 장바구니에 API로 담은 다음 진행한다. 만료의 [다시 찾기] 링크는 검색어와 항목 ID를 넘기고, 지도를 여는 동작은 Task 5에서 연결한다. 캡처의 후보와 알림 개수는 목업 데이터 상태에 따라 달라질 수 있다.
+- 시험 결과: 구현 전 내 예약 카드를 찾지 못했고 계약 시험에서 원래 항목 좌표가 빠져 실패했다. 구현 후 프론트엔드 시험 68개와 Playwright 두 시나리오, 타입 검사, 빌드, 계약 린트가 통과했다. Vite는 지도를 열 때 내려받는 MapLibre 청크 크기를 경고한다.
+- 캡처: [숙소 대안](../assets/captures/2026-11-29/T002/manual/t02-bookings/after/a9-cart-fail-any-lodging.png), [교통 대안](../assets/captures/2026-11-29/T002/manual/t02-bookings/after/a9-cart-fail-any-transport.png), [내 예약](../assets/captures/2026-11-29/T002/manual/t02-bookings/after/a7-reservations-upcoming.png), [예약 상세](../assets/captures/2026-11-29/T002/manual/t02-bookings/after/a7-reservation-detail.png), [취소 확인](../assets/captures/2026-11-29/T002/manual/t02-bookings/after/a7-cancel-modal.png), [알림](../assets/captures/2026-11-29/T002/manual/t02-bookings/after/a7-notifications.png). 같은 폴더에 실패 스위치, 지난 예약과 취소 완료를 남겼다.

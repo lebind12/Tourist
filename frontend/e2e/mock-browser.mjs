@@ -11,7 +11,7 @@ export async function mockBrowser(t, options = {}) {
     root: resolve(import.meta.dirname, ".."),
     cacheDir,
     logLevel: "error",
-    server: { host: "127.0.0.1", port: 0, hmr: false },
+    server: { host: "127.0.0.1", port: 0, strictPort: false, hmr: false },
   });
   t.after(async () => {
     await server.close();

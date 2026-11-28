@@ -2,11 +2,14 @@ import { CircleAlert, Compass } from "lucide-react";
 import { BrowserRouter, Link, Route, Routes } from "react-router";
 import { Button } from "../common/ui";
 import { App } from "./App";
+import { CartPage } from "./bookings/CartPage";
+import { ReservationPage, ReservationsPage } from "./bookings/ReservationPages";
 import { HomePage } from "./pages/HomePage";
 import { AccessPage, LoginPage, RequireMember } from "./pages/LoginPage";
 import { MePage } from "./pages/MePage";
 import { SignupPage } from "./pages/SignupPage";
 import { ShoreArt } from "./ui/ServiceBrand";
+import "./bookings/bookings.css";
 
 function ProblemPage({ server = false }: { server?: boolean }) {
   const Icon = server ? CircleAlert : Compass;
@@ -27,9 +30,9 @@ export function ServiceRoutes() {
     <Route path="login" element={<LoginPage />} />
     <Route path="signup" element={<SignupPage />} />
     <Route path="me" element={<MePage />} />
-    <Route path="cart" element={<RequireMember name="장바구니"><h1 className="service-loading">장바구니</h1></RequireMember>} />
-    <Route path="reservations" element={<RequireMember name="내 예약"><h1 className="service-loading">내 예약</h1></RequireMember>} />
-    <Route path="reservations/:reservationId" element={<RequireMember name="예약 상세"><h1 className="service-loading">예약 상세</h1></RequireMember>} />
+    <Route path="cart" element={<RequireMember name="장바구니"><CartPage /></RequireMember>} />
+    <Route path="reservations" element={<RequireMember name="내 예약"><ReservationsPage /></RequireMember>} />
+    <Route path="reservations/:reservationId" element={<RequireMember name="예약 상세"><ReservationPage /></RequireMember>} />
     <Route path="expired" element={<AccessPage expired />} />
     <Route path="error" element={<ProblemPage server />} />
     <Route path="*" element={<ProblemPage />} />

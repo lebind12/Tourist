@@ -35,6 +35,8 @@ paths:
                     addedPrice: 184000
                     currentPrice: 196000
                     past: false
+                    point: [129.15865, 35.1614]
+                demoCanFailNext: true
         "401":
           description: Unauthorized
           content:
@@ -79,6 +81,7 @@ paths:
                 addedPrice: 184000
                 currentPrice: 196000
                 past: false
+                point: [129.15865, 35.1614]
         "400":
           description: Bad Request
           content:
@@ -153,6 +156,7 @@ paths:
                 addedPrice: 184000
                 currentPrice: 196000
                 past: false
+                point: [129.15865, 35.1614]
         "400":
           description: Bad Request
           content:
@@ -724,6 +728,7 @@ components:
         - past
         - kind
         - selection
+        - point
       properties:
         id:
           type: string
@@ -749,6 +754,13 @@ components:
             - LODGING
         selection:
           $ref: ./lodging.yaml#/components/schemas/LodgingSelection
+        point:
+          type: array
+          minItems: 2
+          maxItems: 2
+          description: WGS84 longitude followed by latitude.
+          items:
+            type: number
     CartTransportItem:
       type: object
       additionalProperties: false
@@ -762,6 +774,7 @@ components:
         - past
         - kind
         - selection
+        - routeId
       properties:
         id:
           type: string
@@ -787,6 +800,9 @@ components:
             - TRANSPORT
         selection:
           $ref: ./transport.yaml#/components/schemas/TransportSelection
+        routeId:
+          type: string
+          minLength: 1
     CartItem:
       oneOf:
         - $ref: "#/components/schemas/CartLodgingItem"
@@ -801,6 +817,9 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/CartItem"
+        demoCanFailNext:
+          type: boolean
+          description: Shows the optional one-shot failure control when this server supports it.
     CartStartReady:
       type: object
       additionalProperties: false

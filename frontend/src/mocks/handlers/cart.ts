@@ -49,7 +49,7 @@ function bookingResult(state: CartState, item: Schemas["CartItem"], forceFailure
 export const cartHandlers = [
   http.get(path + "/items", memberOnly((_, state) => {
     const items = [...state.items.values()].map(currentItem).sort((a, b) => a.useAt.localeCompare(b.useAt));
-    return HttpResponse.json({ items } satisfies Schemas["CartItems"]);
+    return HttpResponse.json({ items, demoCanFailNext: true } satisfies Schemas["CartItems"]);
   })),
   http.post(path + "/items", memberOnly(async ({ request }, state) => {
     const draft = cartDraft(await requestObject(request));
