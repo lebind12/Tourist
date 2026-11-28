@@ -1,0 +1,430 @@
+openapi: 3.0.3
+info:
+  title: Tourist Transport API
+  version: 0.1.0
+servers:
+  - url: /
+security: []
+paths:
+  /transport/stops:
+    get:
+      operationId: searchTransportStops
+      summary: Search railway stations and bus terminals
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: mode
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - RAIL
+              - BUS
+      responses:
+        "200":
+          description: Search railway stations and bus terminals.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransportStops"
+              example:
+                items:
+                  - id: seoul
+                    name: 서울역
+                    mode: RAIL
+                    point:
+                      - 126.9707
+                      - 37.5547
+  /transport/trips:
+    get:
+      operationId: searchTransportTrips
+      summary: Search scheduled departures and fares
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: to
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: date
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: passengers
+          in: query
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 8
+      responses:
+        "200":
+          description: Search scheduled departures and fares.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransportTrips"
+              example:
+                items:
+                  - id: ktx-101
+                    routeId: seoul-busan
+                    vehicle: KTX
+                    mode: RAIL
+                    from: seoul
+                    to: busan
+                    departureAt: 2027-01-29T08:00:00+09:00
+                    arrivalAt: 2027-01-29T10:41:00+09:00
+                    minutes: 161
+                    grades:
+                      - code: STANDARD
+                        name: 일반실
+                        fare: 59800
+                        remaining: 8
+                      - code: FIRST
+                        name: 특실
+                        fare: 77800
+                        remaining: 3
+        "400":
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/TransportProblem"
+              example:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                code: INVALID_SEARCH
+  /transport/routes/{routeId}:
+    get:
+      operationId: getTransportRoute
+      summary: Read a route line for the map
+      parameters:
+        - name: routeId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        "200":
+          description: Read a route line for the map.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransportRoute"
+              example:
+                id: seoul-busan
+                approximate: true
+                geometry:
+                  type: LineString
+                  coordinates:
+                    - - 126.9707
+                      - 37.5547
+                    - - 129.0413
+                      - 35.1152
+        "404":
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/TransportProblem"
+              example:
+                type: about:blank
+                title: Not Found
+                status: 404
+                code: ROUTE_NOT_FOUND
+  /transport/alternatives:
+    post:
+      operationId: findTransportAlternatives
+      summary: Find up to three replacement departures in priority order
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TransportSelection"
+      responses:
+        "200":
+          description: Find up to three replacement departures in priority order.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransportAlternatives"
+              example:
+                items:
+                  - step: NEARBY_TIME
+                    selection:
+                      tripId: ktx-107
+                      date: 2027-01-29
+                      grade: STANDARD
+                      passengers: 2
+                    title: KTX 서울역 → 부산역
+                    detail: 09:35 · 일반실
+                    totalPrice: 119600
+                    routeId: seoul-busan
+        "400":
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/TransportProblem"
+              example:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                code: INVALID_SELECTION
+components:
+  schemas:
+    TransportStop:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - mode
+        - point
+      properties:
+        id:
+          type: string
+          minLength: 1
+        name:
+          type: string
+        mode:
+          type: string
+          enum:
+            - RAIL
+            - BUS
+        point:
+          type: array
+          items:
+            type: number
+          minItems: 2
+          maxItems: 2
+          description: WGS84 longitude followed by latitude.
+    TransportStops:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/TransportStop"
+    TransportGrade:
+      type: object
+      additionalProperties: false
+      required:
+        - code
+        - name
+        - fare
+        - remaining
+      properties:
+        code:
+          type: string
+          enum:
+            - STANDARD
+            - FIRST
+        name:
+          type: string
+        fare:
+          type: integer
+          minimum: 0
+        remaining:
+          type: integer
+          minimum: 0
+    TransportTrip:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - routeId
+        - vehicle
+        - mode
+        - from
+        - to
+        - departureAt
+        - arrivalAt
+        - minutes
+        - grades
+      properties:
+        id:
+          type: string
+          minLength: 1
+        routeId:
+          type: string
+          minLength: 1
+        vehicle:
+          type: string
+        mode:
+          type: string
+          enum:
+            - RAIL
+            - BUS
+        from:
+          type: string
+          minLength: 1
+        to:
+          type: string
+          minLength: 1
+        departureAt:
+          type: string
+          format: date-time
+        arrivalAt:
+          type: string
+          format: date-time
+        minutes:
+          type: integer
+          minimum: 0
+        grades:
+          type: array
+          items:
+            $ref: "#/components/schemas/TransportGrade"
+    TransportTrips:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/TransportTrip"
+    TransportLineString:
+      type: object
+      additionalProperties: false
+      required:
+        - type
+        - coordinates
+      properties:
+        type:
+          type: string
+          enum:
+            - LineString
+        coordinates:
+          type: array
+          items:
+            type: array
+            items:
+              type: number
+            minItems: 2
+            maxItems: 2
+            description: WGS84 longitude followed by latitude.
+          minItems: 2
+    TransportRoute:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - approximate
+        - geometry
+      properties:
+        id:
+          type: string
+          minLength: 1
+        approximate:
+          type: boolean
+        geometry:
+          $ref: "#/components/schemas/TransportLineString"
+    TransportSelection:
+      type: object
+      additionalProperties: false
+      required:
+        - tripId
+        - date
+        - grade
+        - passengers
+      properties:
+        tripId:
+          type: string
+          minLength: 1
+        date:
+          type: string
+          format: date
+        grade:
+          type: string
+          enum:
+            - STANDARD
+            - FIRST
+        passengers:
+          type: integer
+          minimum: 1
+          maximum: 8
+    TransportAlternative:
+      type: object
+      additionalProperties: false
+      required:
+        - step
+        - selection
+        - title
+        - detail
+        - totalPrice
+        - routeId
+      properties:
+        step:
+          type: string
+          enum:
+            - NEARBY_TIME
+            - OTHER_ROUTE
+            - OTHER_DATE
+        selection:
+          $ref: "#/components/schemas/TransportSelection"
+        title:
+          type: string
+        detail:
+          type: string
+        totalPrice:
+          type: integer
+          minimum: 0
+        routeId:
+          type: string
+          minLength: 1
+    TransportAlternatives:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/TransportAlternative"
+          maxItems: 3
+    TransportProblem:
+      type: object
+      additionalProperties: false
+      required:
+        - type
+        - title
+        - status
+        - code
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+        code:
+          type: string
+          enum:
+            - INVALID_SEARCH
+            - ROUTE_NOT_FOUND
+            - INVALID_SELECTION
+        detail:
+          type: string

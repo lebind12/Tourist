@@ -1,0 +1,1136 @@
+openapi: 3.0.3
+info:
+  title: Tourist Cart API
+  version: 0.1.0
+servers:
+  - url: /
+security: []
+paths:
+  /cart/items:
+    get:
+      operationId: listCartItems
+      summary: List the signed-in member cart ordered by use time
+      security:
+        - TouristMemberBearer: []
+      responses:
+        "200":
+          description: List the signed-in member cart ordered by use time.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CartItems"
+              example:
+                items:
+                  - id: item-1
+                    kind: LODGING
+                    selection:
+                      lodgingId: coast
+                      roomId: basic
+                      checkIn: 2027-01-29
+                      checkOut: 2027-01-31
+                      guests: 2
+                    title: 해운대 물결호텔 (가상)
+                    detail: 디럭스 트윈
+                    useAt: 2027-01-29T15:00:00+09:00
+                    addedPrice: 184000
+                    currentPrice: 196000
+                    past: false
+        "401":
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CartProblem"
+              example:
+                type: about:blank
+                title: Unauthorized
+                status: 401
+                code: INVALID_TOKEN
+    post:
+      operationId: addCartItem
+      summary: Add an item without holding inventory
+      security:
+        - TouristMemberBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CartDraft"
+      responses:
+        "201":
+          description: Add an item without holding inventory.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CartItem"
+              example:
+                id: item-1
+                kind: LODGING
+                selection:
+                  lodgingId: coast
+                  roomId: basic
+                  checkIn: 2027-01-29
+                  checkOut: 2027-01-31
+                  guests: 2
+                title: 해운대 물결호텔 (가상)
+                detail: 디럭스 트윈
+                useAt: 2027-01-29T15:00:00+09:00
+                addedPrice: 184000
+                currentPrice: 196000
+                past: false
+        "400":
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CartProblem"
+              example:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                code: INVALID_ITEM
+        "401":
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CartProblem"
+              example:
+                type: about:blank
+                title: Unauthorized
+                status: 401
+                code: INVALID_TOKEN
+        "409":
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CartProblem"
+              example:
+                type: about:blank
+                title: Conflict
+                status: 409
+                code: DUPLICATE_ITEM
+  /cart/items/{itemId}:
+    put:
+      operationId: replaceCartItem
+      summary: Replace a cart item with the chosen alternative
+      parameters:
+        - name: itemId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      security:
+        - TouristMemberBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CartDraft"
+      responses:
+        "200":
+          description: Replace a cart item with the chosen alternative.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CartItem"
+              example:
+                id: item-1
+                kind: LODGING
+                selection:
+                  lodgingId: coast
+                  roomId: basic
+                  checkIn: 2027-01-29
+                  checkOut: 2027-01-31
+                  guests: 2
+                title: 해운대 물결호텔 (가상)
+                detail: 디럭스 트윈
+                useAt: 2027-01-29T15:00:00+09:00
+                addedPrice: 184000
+                currentPrice: 196000
+                past: false
+        "400":
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CartProblem"
+              example:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                code: INVALID_ITEM
+        "401":
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CartProblem"
+              example:
+                type: about:blank
+                title: Unauthorized
+                status: 401
+                code: INVALID_TOKEN
+        "404":
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CartProblem"
+              example:
+                type: about:blank
+                title: Not Found
+                status: 404
+                code: ITEM_NOT_FOUND
+        "409":
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CartProblem"
+              example:
+                type: about:blank
+                title: Conflict
+                status: 409
+                code: DUPLICATE_ITEM
+    delete:
+      operationId: removeCartItem
+      summary: Remove one cart item
+      parameters:
+        - name: itemId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      security:
+        - TouristMemberBearer: []
+      responses:
+        "204":
+          description: Completed.
+        "401":
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CartProblem"
+              example:
+                type: about:blank
+                title: Unauthorized
+                status: 401
+                code: INVALID_TOKEN
+        "404":
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CartProblem"
+              example:
+                type: about:blank
+                title: Not Found
+                status: 404
+                code: ITEM_NOT_FOUND
+  /cart/items/{itemId}/start:
+    post:
+      operationId: startCartBooking
+      summary: Start booking exactly one cart item
+      description: The mock returns a success notice or alternatives. The booking and payment lifecycle starts here
+        in T05.
+      parameters:
+        - name: itemId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: demo
+          in: query
+          required: false
+          description: Mock-only one-request failure control.
+          schema:
+            type: string
+            enum:
+              - fail-next
+      security:
+        - TouristMemberBearer: []
+      responses:
+        "200":
+          description: Start booking exactly one cart item.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CartStartResult"
+              example:
+                outcome: SOLD_OUT
+                kind: LODGING
+                message: 방금 마감됐어요
+                alternatives:
+                  items:
+                    - step: SAME_PROPERTY
+                      selection:
+                        lodgingId: coast
+                        roomId: view
+                        checkIn: 2027-01-29
+                        checkOut: 2027-01-31
+                        guests: 2
+                      title: 해운대 물결호텔 (가상)
+                      detail: 오션뷰 더블
+                      totalPrice: 232000
+                      point:
+                        - 129.15865
+                        - 35.1614
+        "401":
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CartProblem"
+              example:
+                type: about:blank
+                title: Unauthorized
+                status: 401
+                code: INVALID_TOKEN
+        "404":
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CartProblem"
+              example:
+                type: about:blank
+                title: Not Found
+                status: 404
+                code: ITEM_NOT_FOUND
+        "409":
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CartProblem"
+              example:
+                type: about:blank
+                title: Conflict
+                status: 409
+                code: ITEM_IN_PAST
+  /cart/reservations:
+    get:
+      operationId: listCartReservations
+      summary: List member reservations by period
+      parameters:
+        - name: period
+          in: query
+          required: true
+          schema:
+            type: string
+            enum:
+              - UPCOMING
+              - PAST
+      security:
+        - TouristMemberBearer: []
+      responses:
+        "200":
+          description: List member reservations by period.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CartReservations"
+              example:
+                items:
+                  - id: R-2291
+                    kind: HOLIDAY
+                    status: CONFIRMED
+                    title: 설 KTX 서울 → 부산
+                    detail: 일반실 · 5호차 8A, 8B
+                    party: 2매
+                    startsAt: 2027-01-27T08:00:00+09:00
+                    endsAt: 2027-01-27T10:41:00+09:00
+                    paidAt: 2027-01-10T10:08:00+09:00
+                    amount: 119600
+                    routeId: seoul-busan
+                    selection:
+                      tripId: ktx-101
+                      date: 2027-01-27
+                      grade: STANDARD
+                      passengers: 2
+        "400":
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CartProblem"
+              example:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                code: INVALID_PERIOD
+        "401":
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CartProblem"
+              example:
+                type: about:blank
+                title: Unauthorized
+                status: 401
+                code: INVALID_TOKEN
+  /cart/reservations/{reservationId}:
+    get:
+      operationId: getCartReservation
+      summary: Read one reservation owned by the member
+      parameters:
+        - name: reservationId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      security:
+        - TouristMemberBearer: []
+      responses:
+        "200":
+          description: Read one reservation owned by the member.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CartReservation"
+              example:
+                id: R-2291
+                kind: HOLIDAY
+                status: CONFIRMED
+                title: 설 KTX 서울 → 부산
+                detail: 일반실 · 5호차 8A, 8B
+                party: 2매
+                startsAt: 2027-01-27T08:00:00+09:00
+                endsAt: 2027-01-27T10:41:00+09:00
+                paidAt: 2027-01-10T10:08:00+09:00
+                amount: 119600
+                routeId: seoul-busan
+                selection:
+                  tripId: ktx-101
+                  date: 2027-01-27
+                  grade: STANDARD
+                  passengers: 2
+        "401":
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CartProblem"
+              example:
+                type: about:blank
+                title: Unauthorized
+                status: 401
+                code: INVALID_TOKEN
+        "404":
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CartProblem"
+              example:
+                type: about:blank
+                title: Not Found
+                status: 404
+                code: RESERVATION_NOT_FOUND
+  /cart/reservations/{reservationId}/cancellation-quote:
+    get:
+      operationId: quoteCartCancellation
+      summary: Calculate cancellation fee and refund
+      parameters:
+        - name: reservationId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      security:
+        - TouristMemberBearer: []
+      responses:
+        "200":
+          description: Calculate cancellation fee and refund.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CartCancellationQuote"
+              example:
+                reservationId: R-2291
+                originalAmount: 119600
+                feeRate: 10
+                feeAmount: 11960
+                refundAmount: 107640
+                policy:
+                  article: 규정 4.2 명절 승차권 취소
+                  rules:
+                    - when: 출발 1일 전부터 출발 전까지
+                      terms: 수수료 10%
+        "401":
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CartProblem"
+              example:
+                type: about:blank
+                title: Unauthorized
+                status: 401
+                code: INVALID_TOKEN
+        "404":
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CartProblem"
+              example:
+                type: about:blank
+                title: Not Found
+                status: 404
+                code: RESERVATION_NOT_FOUND
+        "409":
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CartProblem"
+              example:
+                type: about:blank
+                title: Conflict
+                status: 409
+                code: NOT_CANCELLABLE
+  /cart/reservations/{reservationId}/cancellation:
+    post:
+      operationId: cancelCartReservation
+      summary: Cancel a confirmed reservation
+      parameters:
+        - name: reservationId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      security:
+        - TouristMemberBearer: []
+      responses:
+        "200":
+          description: Cancel a confirmed reservation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CartCancellation"
+              example:
+                reservation:
+                  id: R-2291
+                  kind: HOLIDAY
+                  status: CANCELLED
+                  title: 설 KTX 서울 → 부산
+                  detail: 일반실 · 5호차 8A, 8B
+                  party: 2매
+                  startsAt: 2027-01-27T08:00:00+09:00
+                  endsAt: 2027-01-27T10:41:00+09:00
+                  paidAt: 2027-01-10T10:08:00+09:00
+                  amount: 119600
+                  routeId: seoul-busan
+                  selection:
+                    tripId: ktx-101
+                    date: 2027-01-27
+                    grade: STANDARD
+                    passengers: 2
+                quote:
+                  reservationId: R-2291
+                  originalAmount: 119600
+                  feeRate: 10
+                  feeAmount: 11960
+                  refundAmount: 107640
+                  policy:
+                    article: 규정 4.2 명절 승차권 취소
+                    rules:
+                      - when: 출발 1일 전부터 출발 전까지
+                        terms: 수수료 10%
+        "401":
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CartProblem"
+              example:
+                type: about:blank
+                title: Unauthorized
+                status: 401
+                code: INVALID_TOKEN
+        "404":
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CartProblem"
+              example:
+                type: about:blank
+                title: Not Found
+                status: 404
+                code: RESERVATION_NOT_FOUND
+        "409":
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CartProblem"
+              example:
+                type: about:blank
+                title: Conflict
+                status: 409
+                code: NOT_CANCELLABLE
+  /cart/notifications:
+    get:
+      operationId: listCartNotifications
+      summary: List member notifications
+      security:
+        - TouristMemberBearer: []
+      responses:
+        "200":
+          description: List member notifications.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CartNotifications"
+              example:
+                items:
+                  - id: notice-1
+                    kind: CANCELLED
+                    title: 예약이 취소됐어요
+                    body: 환불 금액은 ₩107,640이에요.
+                    createdAt: 2027-01-26T12:00:00+09:00
+                    read: false
+                    reservationId: R-2291
+                unreadCount: 1
+        "401":
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CartProblem"
+              example:
+                type: about:blank
+                title: Unauthorized
+                status: 401
+                code: INVALID_TOKEN
+  /cart/notifications/{notificationId}/read:
+    put:
+      operationId: readCartNotification
+      summary: Mark a notification read
+      parameters:
+        - name: notificationId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      security:
+        - TouristMemberBearer: []
+      responses:
+        "204":
+          description: Completed.
+        "401":
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CartProblem"
+              example:
+                type: about:blank
+                title: Unauthorized
+                status: 401
+                code: INVALID_TOKEN
+        "404":
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CartProblem"
+              example:
+                type: about:blank
+                title: Not Found
+                status: 404
+                code: NOTIFICATION_NOT_FOUND
+  /cart/notifications/read:
+    put:
+      operationId: readAllCartNotifications
+      summary: Mark all notifications read
+      security:
+        - TouristMemberBearer: []
+      responses:
+        "204":
+          description: Completed.
+        "401":
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CartProblem"
+              example:
+                type: about:blank
+                title: Unauthorized
+                status: 401
+                code: INVALID_TOKEN
+components:
+  securitySchemes:
+    TouristMemberBearer:
+      type: http
+      scheme: bearer
+  schemas:
+    CartLodgingDraft:
+      type: object
+      additionalProperties: false
+      required:
+        - kind
+        - selection
+      properties:
+        kind:
+          type: string
+          enum:
+            - LODGING
+        selection:
+          $ref: ./lodging.yaml#/components/schemas/LodgingSelection
+    CartTransportDraft:
+      type: object
+      additionalProperties: false
+      required:
+        - kind
+        - selection
+      properties:
+        kind:
+          type: string
+          enum:
+            - TRANSPORT
+        selection:
+          $ref: ./transport.yaml#/components/schemas/TransportSelection
+    CartDraft:
+      oneOf:
+        - $ref: "#/components/schemas/CartLodgingDraft"
+        - $ref: "#/components/schemas/CartTransportDraft"
+    CartLodgingItem:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - title
+        - detail
+        - useAt
+        - addedPrice
+        - currentPrice
+        - past
+        - kind
+        - selection
+      properties:
+        id:
+          type: string
+          minLength: 1
+        title:
+          type: string
+        detail:
+          type: string
+        useAt:
+          type: string
+          format: date-time
+        addedPrice:
+          type: integer
+          minimum: 0
+        currentPrice:
+          type: integer
+          minimum: 0
+        past:
+          type: boolean
+        kind:
+          type: string
+          enum:
+            - LODGING
+        selection:
+          $ref: ./lodging.yaml#/components/schemas/LodgingSelection
+    CartTransportItem:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - title
+        - detail
+        - useAt
+        - addedPrice
+        - currentPrice
+        - past
+        - kind
+        - selection
+      properties:
+        id:
+          type: string
+          minLength: 1
+        title:
+          type: string
+        detail:
+          type: string
+        useAt:
+          type: string
+          format: date-time
+        addedPrice:
+          type: integer
+          minimum: 0
+        currentPrice:
+          type: integer
+          minimum: 0
+        past:
+          type: boolean
+        kind:
+          type: string
+          enum:
+            - TRANSPORT
+        selection:
+          $ref: ./transport.yaml#/components/schemas/TransportSelection
+    CartItem:
+      oneOf:
+        - $ref: "#/components/schemas/CartLodgingItem"
+        - $ref: "#/components/schemas/CartTransportItem"
+    CartItems:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CartItem"
+    CartStartReady:
+      type: object
+      additionalProperties: false
+      required:
+        - outcome
+        - itemId
+        - message
+      properties:
+        outcome:
+          type: string
+          enum:
+            - READY
+        itemId:
+          type: string
+          minLength: 1
+        message:
+          type: string
+    CartLodgingSoldOut:
+      type: object
+      additionalProperties: false
+      required:
+        - outcome
+        - kind
+        - message
+        - alternatives
+      properties:
+        outcome:
+          type: string
+          enum:
+            - SOLD_OUT
+        kind:
+          type: string
+          enum:
+            - LODGING
+        message:
+          type: string
+        alternatives:
+          $ref: ./lodging.yaml#/components/schemas/LodgingAlternatives
+    CartTransportSoldOut:
+      type: object
+      additionalProperties: false
+      required:
+        - outcome
+        - kind
+        - message
+        - alternatives
+      properties:
+        outcome:
+          type: string
+          enum:
+            - SOLD_OUT
+        kind:
+          type: string
+          enum:
+            - TRANSPORT
+        message:
+          type: string
+        alternatives:
+          $ref: ./transport.yaml#/components/schemas/TransportAlternatives
+    CartStartResult:
+      oneOf:
+        - $ref: "#/components/schemas/CartStartReady"
+        - $ref: "#/components/schemas/CartLodgingSoldOut"
+        - $ref: "#/components/schemas/CartTransportSoldOut"
+    CartLodgingReservation:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - status
+        - title
+        - detail
+        - party
+        - startsAt
+        - endsAt
+        - paidAt
+        - amount
+        - kind
+        - point
+        - selection
+      properties:
+        id:
+          type: string
+          minLength: 1
+        status:
+          type: string
+          enum:
+            - CONFIRMED
+            - PAYMENT_CHECKING
+            - EXPIRED
+            - CANCELLED
+        title:
+          type: string
+        detail:
+          type: string
+        party:
+          type: string
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+        paidAt:
+          type: string
+          format: date-time
+          nullable: true
+        amount:
+          type: integer
+          minimum: 0
+        kind:
+          type: string
+          enum:
+            - LODGING
+        point:
+          type: array
+          items:
+            type: number
+          minItems: 2
+          maxItems: 2
+          description: WGS84 longitude followed by latitude.
+        selection:
+          $ref: ./lodging.yaml#/components/schemas/LodgingSelection
+    CartTransportReservation:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - status
+        - title
+        - detail
+        - party
+        - startsAt
+        - endsAt
+        - paidAt
+        - amount
+        - kind
+        - routeId
+        - selection
+      properties:
+        id:
+          type: string
+          minLength: 1
+        status:
+          type: string
+          enum:
+            - CONFIRMED
+            - PAYMENT_CHECKING
+            - EXPIRED
+            - CANCELLED
+        title:
+          type: string
+        detail:
+          type: string
+        party:
+          type: string
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+        paidAt:
+          type: string
+          format: date-time
+          nullable: true
+        amount:
+          type: integer
+          minimum: 0
+        kind:
+          type: string
+          enum:
+            - TRANSPORT
+            - HOLIDAY
+        routeId:
+          type: string
+          minLength: 1
+        selection:
+          $ref: ./transport.yaml#/components/schemas/TransportSelection
+    CartReservation:
+      oneOf:
+        - $ref: "#/components/schemas/CartLodgingReservation"
+        - $ref: "#/components/schemas/CartTransportReservation"
+    CartReservations:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CartReservation"
+    CartCancellationPolicy:
+      type: object
+      additionalProperties: false
+      required:
+        - article
+        - rules
+      properties:
+        article:
+          type: string
+        rules:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              - when
+              - terms
+            properties:
+              when:
+                type: string
+              terms:
+                type: string
+    CartCancellationQuote:
+      type: object
+      additionalProperties: false
+      required:
+        - reservationId
+        - originalAmount
+        - feeRate
+        - feeAmount
+        - refundAmount
+        - policy
+      properties:
+        reservationId:
+          type: string
+          minLength: 1
+        originalAmount:
+          type: integer
+          minimum: 0
+        feeRate:
+          type: integer
+          minimum: 0
+          maximum: 100
+        feeAmount:
+          type: integer
+          minimum: 0
+        refundAmount:
+          type: integer
+          minimum: 0
+        policy:
+          $ref: "#/components/schemas/CartCancellationPolicy"
+    CartCancellation:
+      type: object
+      additionalProperties: false
+      required:
+        - reservation
+        - quote
+      properties:
+        reservation:
+          $ref: "#/components/schemas/CartReservation"
+        quote:
+          $ref: "#/components/schemas/CartCancellationQuote"
+    CartNotification:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - kind
+        - title
+        - body
+        - createdAt
+        - read
+      properties:
+        id:
+          type: string
+          minLength: 1
+        kind:
+          type: string
+          enum:
+            - EXPIRED
+            - PAYMENT
+            - CANCELLED
+            - HOLIDAY
+        title:
+          type: string
+        body:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        read:
+          type: boolean
+        reservationId:
+          type: string
+          minLength: 1
+    CartNotifications:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+        - unreadCount
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CartNotification"
+        unreadCount:
+          type: integer
+          minimum: 0
+    CartProblem:
+      type: object
+      additionalProperties: false
+      required:
+        - type
+        - title
+        - status
+        - code
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+        code:
+          type: string
+          enum:
+            - INVALID_TOKEN
+            - INVALID_ITEM
+            - DUPLICATE_ITEM
+            - ITEM_NOT_FOUND
+            - ITEM_IN_PAST
+            - INVALID_PERIOD
+            - RESERVATION_NOT_FOUND
+            - NOT_CANCELLABLE
+            - NOTIFICATION_NOT_FOUND
+        detail:
+          type: string

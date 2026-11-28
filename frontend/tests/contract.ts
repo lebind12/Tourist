@@ -25,6 +25,14 @@ export async function responseValidator(
   closeObjects(schema, new WeakSet());
   return new Ajv()
     .addKeyword("example")
+    .addFormat("date", { validate: (value: string) => {
+      const parsed = new Date(value);
+      return /^\d{4}-\d{2}-\d{2}$/.test(value)
+        && Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+    } })
+    .addFormat("date-time", { validate: (value: string) =>
+      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value)
+        && Number.isFinite(Date.parse(value)) })
     .addFormat("uuid", /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i)
     .compile(schema);
 }
