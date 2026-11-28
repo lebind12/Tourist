@@ -4,4 +4,6 @@ plugins {
 
 dependencies {
     implementation(project(":shared"))
+    implementation(platform(libs.spring.boot.bom))
+    implementation(libs.spring.boot.jdbc)
 }
