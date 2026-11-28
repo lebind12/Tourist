@@ -349,8 +349,8 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 |---|---|---|---|---|---|---|---|
 | 1 | 디자인 토큰·공통 부품 | Codex gpt-6.2-sol | – | 구현 완료, 검토 대기 | `7053e30` | – | 2026-11-29-T001 |
 | 2 | 서비스 앱 계약·목업 응답 | Codex gpt-6.2-sol | – | 구현 완료, 검토 대기 | `9310a2e` | – | 2026-11-29-T001 |
-| 3 | 명절·상담·관리 계약·목업 응답 | Codex gpt-6.2-sol | – | 구현 완료, 검토 대기 | `feat(t02): 명절·상담·관리 계약 초안과 목업 응답` | – | 2026-11-29-T001 |
-| 4 | 서비스 앱 셸 | – | – | 대기 | – | – | – |
+| 3 | 명절·상담·관리 계약·목업 응답 | Codex gpt-6.2-sol | – | 구현 완료, 검토 대기 | `a4da1be` | – | 2026-11-29-T001 |
+| 4 | 서비스 앱 셸 | Codex gpt-6.2-sol | – | 구현 완료, 검토 대기 | `feat(t02): 서비스 앱 랜딩·로그인 패널·회원가입·오류 화면` | – | 2026-11-29-T002 |
 | 5 | 지도 화면(T04 병합 뒤) | – | – | 대기 | – | – | – |
 | 6 | 장바구니·내 예약·알림 | – | – | 대기 | – | – | – |
 | 7 | 상담 위젯 | – | – | 대기 | – | – | – |
@@ -407,3 +407,10 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 | `holiday.yaml` | `/holiday/events`, `/holiday/events/{eventId}`, `/holiday/events/{eventId}/queue-tickets`, `/holiday/events/{eventId}/queue-tickets/{ticketId}`, `/holiday/events/{eventId}/queue-tickets/{ticketId}/admission`, `/holiday/events/{eventId}/trips`, `/holiday/events/{eventId}/trips/{tripId}/seats`, `/holiday/events/{eventId}/trips/{tripId}/hold` |
 | `support.yaml` | `/support/conversations`, `/support/conversations/{conversationId}`, `/support/conversations/{conversationId}/messages`, `/support/conversations/{conversationId}/messages/{messageId}/reaction` |
 | `admin.yaml` | `/admin/auth/login`, `/admin/support/conversations`, `/admin/support/conversations/{conversationId}`, `/admin/support/conversations/{conversationId}/assignment`, `/admin/support/conversations/{conversationId}/messages`, `/admin/support/conversations/{conversationId}/resolution`, `/admin/bot-metrics`, `/admin/queue`, `/admin/payments`, `/admin/events`, `/admin/events/{eventId}`, `/admin/traffic/runs`, `/admin/traffic/runs/current`, `/admin/traffic/runs/{runId}` |
+
+#### Task 4 · 2026-11-29 · Codex
+
+- 한 일: 랜딩 영상과 포스터, 로그인 패널, 회원가입 3단계, 보호 주소 복귀, 오류 화면, 명절 알림 카드와 헤더를 구현했다.
+- 계획과 달라진 점과 이유: 목업의 아이디 입력·사전 중복 확인 대신 T03 계약의 이메일과 가입 응답 409를 사용한다. 체험 계정 전환 메뉴는 기존 가입으로 연결된다. 계정 ID나 체험 기록을 이전하려면 별도 인증 계약이 필요하다. 로그인 뒤 검색어와 추천 선택을 `/?q=`에 보존하며 지도 이동은 Task 5에서 연결한다. 동작 줄이기 설정의 화면에는 포스터가 보인다.
+- 시험 결과: 최초 Playwright에서 랜딩 제목을 찾지 못했다. 구현 후 프론트엔드 시험 68개와 Playwright 세 시나리오, 타입 검사, 빌드, 계약 린트가 통과했다.
+- 캡처: [로그인 패널](../assets/captures/2026-11-29/T002/manual/t02-shell/after/a6-login-drop.png), [약관](../assets/captures/2026-11-29/T002/manual/t02-shell/after/a6-signup-terms.png), [보호 주소](../assets/captures/2026-11-29/T002/manual/t02-shell/after/a6-auth-required.png), [환영](../assets/captures/2026-11-29/T002/manual/t02-shell/after/a7-welcome-countdown.png). 같은 폴더에 명절 카드, 정보 오류, 404·서버 오류·만료도 남겼다.

@@ -1,54 +1,37 @@
-import { useEffect, useState } from "react";
-import { BrowserRouter, Route, Routes } from "react-router";
-import { createApiClient } from "../api/client";
+import { CircleAlert, Compass } from "lucide-react";
+import { BrowserRouter, Link, Route, Routes } from "react-router";
+import { Button } from "../common/ui";
 import { App } from "./App";
-import { LoginPage } from "./pages/LoginPage";
+import { HomePage } from "./pages/HomePage";
+import { AccessPage, LoginPage, RequireMember } from "./pages/LoginPage";
 import { MePage } from "./pages/MePage";
 import { SignupPage } from "./pages/SignupPage";
+import { ShoreArt } from "./ui/ServiceBrand";
 
-const api = createApiClient();
-
-function HomePage() {
-  const [message, setMessage] = useState<string>();
-
-  useEffect(() => {
-    const request = new AbortController();
-
-    async function loadPing() {
-      try {
-        const { data } = await api.GET("/system/ping", { signal: request.signal });
-        if (!request.signal.aborted) {
-          setMessage(data ? `${data.service}: ${data.status}` : "서비스 상태를 확인할 수 없습니다.");
-        }
-      } catch {
-        if (!request.signal.aborted) {
-          setMessage("서비스 상태를 확인할 수 없습니다.");
-        }
-      }
-    }
-
-    void loadPing();
-    return () => request.abort();
-  }, []);
-
-  return <>
-    <h1>Tourist</h1>
-    {message && <p role="status">{message}</p>}
-  </>;
+function ProblemPage({ server = false }: { server?: boolean }) {
+  const Icon = server ? CircleAlert : Compass;
+  return <section className="service-card service-problem"><ShoreArt /><div>
+    <span className="service-symbol"><Icon size={21} aria-hidden /></span>
+    <h1>{server ? "잠시 문제가 생겼어요" : "길을 잃었어요"}</h1>
+    <p>{server ? "페이지를 불러오는 중에 문제가 생겼어요." : "주소가 바뀌었거나 페이지가 사라졌어요."}</p>
+    <div className="service-problem-actions">
+      {server && <Button onClick={() => window.location.reload()}>다시 시도</Button>}
+      <Link className="service-text-link" to="/">메인으로</Link>
+    </div>
+  </div></section>;
 }
 
 export function ServiceRoutes() {
-  return (
-    <BrowserRouter>
-      <Routes>
-        <Route element={<App />}>
-          <Route index element={<HomePage />} />
-          <Route path="login" element={<LoginPage />} />
-          <Route path="signup" element={<SignupPage />} />
-          <Route path="me" element={<MePage />} />
-          <Route path="*" element={<HomePage />} />
-        </Route>
-      </Routes>
-    </BrowserRouter>
-  );
+  return <BrowserRouter><Routes><Route element={<App />}>
+    <Route index element={<HomePage />} />
+    <Route path="login" element={<LoginPage />} />
+    <Route path="signup" element={<SignupPage />} />
+    <Route path="me" element={<MePage />} />
+    <Route path="cart" element={<RequireMember name="장바구니"><h1 className="service-loading">장바구니</h1></RequireMember>} />
+    <Route path="reservations" element={<RequireMember name="내 예약"><h1 className="service-loading">내 예약</h1></RequireMember>} />
+    <Route path="reservations/:reservationId" element={<RequireMember name="예약 상세"><h1 className="service-loading">예약 상세</h1></RequireMember>} />
+    <Route path="expired" element={<AccessPage expired />} />
+    <Route path="error" element={<ProblemPage server />} />
+    <Route path="*" element={<ProblemPage />} />
+  </Route></Routes></BrowserRouter>;
 }
