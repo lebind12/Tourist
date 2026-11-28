@@ -15,3 +15,5 @@ deploy/local/keys/
 *.tfstate
 *.tfstate.*
 .terraform/
+
+data/
