@@ -10,12 +10,11 @@ resource "azurerm_kubernetes_cluster" "tourist" {
   dns_prefix          = var.name_prefix
   sku_tier            = "Free"
   kubernetes_version  = var.kubernetes_version
-  oidc_issuer_enabled = true
 
   default_node_pool {
     name                         = "system"
     vm_size                      = var.system_node_vm_size
-    node_count                   = 1
+    node_count                   = var.system_node_count
     only_critical_addons_enabled = true
     temporary_name_for_rotation  = "systemtmp"
     os_sku                       = "AzureLinux"

@@ -87,7 +87,7 @@ resource "azurerm_linux_virtual_machine" "loadtest" {
     publisher = "Canonical"
     offer     = "ubuntu-24_04-lts"
     sku       = "server"
-    version   = "latest"
+    version   = "24.04.202611170"
   }
 
   depends_on = [azurerm_network_interface_security_group_association.loadtest]

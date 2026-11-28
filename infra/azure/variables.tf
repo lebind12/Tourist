@@ -12,11 +12,21 @@ variable "location" {
 variable "name_prefix" {
   description = "Regionally unique prefix, also used as the public API DNS label"
   type        = string
-  default     = "tourist"
 
   validation {
     condition     = can(regex("^[a-z][a-z0-9-]{1,22}[a-z0-9]$", var.name_prefix))
     error_message = "Use 3–24 lowercase letters, digits or hyphens, starting with a letter and ending with a letter or digit."
+  }
+}
+
+variable "system_node_count" {
+  description = "Dedicated AKS system pool size"
+  type        = number
+  default     = 1
+
+  validation {
+    condition     = contains([1, 2], var.system_node_count)
+    error_message = "Use one or two system nodes within the regional vCPU quota."
   }
 }
 
@@ -60,8 +70,8 @@ variable "service_node_max_count" {
   default     = 4
 
   validation {
-    condition     = var.service_node_max_count >= var.service_node_min_count && floor(var.service_node_max_count) == var.service_node_max_count
-    error_message = "Service pool maximum must be an integer at least as large as its minimum."
+    condition     = var.service_node_max_count >= var.service_node_min_count && var.service_node_max_count <= 4 && floor(var.service_node_max_count) == var.service_node_max_count
+    error_message = "Service pool maximum must be an integer between its minimum and four."
   }
 }
 
@@ -81,7 +91,7 @@ variable "loadtest" {
   default = null
 
   validation {
-    condition     = var.loadtest == null || try(cidrnetmask(var.loadtest.ssh_source_cidr) != "0.0.0.0", false)
-    error_message = "Provide a restricted IPv4 CIDR for SSH."
+    condition     = var.loadtest == null || try(cidrnetmask(var.loadtest.ssh_source_cidr) == "255.255.255.255", false)
+    error_message = "Allow SSH from a single IPv4 address (/32)."
   }
 }

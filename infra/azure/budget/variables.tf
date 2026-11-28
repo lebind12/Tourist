@@ -12,7 +12,11 @@ variable "adopt_existing_budget" {
 variable "amount" {
   description = "Alert amount in the subscription billing currency"
   type        = number
-  default     = 267530
+
+  validation {
+    condition     = var.amount > 0
+    error_message = "The budget alert amount must be positive."
+  }
 }
 
 variable "start_date" {

@@ -1,3 +1,5 @@
 subscription_id = "00000000-0000-0000-0000-000000000000"
+# Replace with the actual Azure budget amount in the billing currency.
+amount          = 100
 start_date      = "2026-11-01T00:00:00Z"
 end_date        = "2027-10-31T00:00:00Z"
