@@ -74,3 +74,19 @@ OpenTelemetry 표준 지표는 원래 이름을 사용한다. 업무 지표는 `
 `priority`와 `result`는 코드에 선언된 유한한 값만 쓴다. Kafka 지연은 파티션별 지연을 소비자 그룹과 토픽으로 집계한다. 자동 생성된 토픽명이나 소비자 ID는 라벨로 만들지 않는다. 예약·결제·사용자·세션·요청·추적 ID, 원본 URL·쿼리, 좌석 번호, 자유 텍스트, 자격 증명은 지표 라벨에서 제외한다.
 
 무료 플랜의 기준은 시계열 1만 개, 월 50 GB, 보존 14일이다. 예상 시계열은 대상 인스턴스 수와 각 라벨의 값 개수를 곱해 지표별로 합산한다. 예를 들어 인스턴스 4개에 유한 버킷 경계 10개인 히스토그램을 추가하면 `+Inf`, `_sum`, `_count`까지 4 × 13 = 52개가 필요하다. 여기에 값이 3개인 라벨을 추가하면 156개가 된다. 런타임 기본 지표와 `target_info`도 합산한다. 월 전송량은 신호별 평균 레코드 크기 × 초당 전송 건수 × 월간 가동 초로 추산하고 Grafana Cloud 사용량에서 확인한다.
+
+## 대시보드 반영
+
+대시보드 원본은 [deploy/observability/dashboards](../../deploy/observability/dashboards/)에 있다. 업로더를 인자 없이 실행하면 로컬 JSON을 검사하고 반영할 UID와 제목을 출력한다.
+
+```sh
+python3 deploy/observability/upload-dashboards.py
+```
+
+사용자 확인 뒤 Grafana에 반영한다. 저장소 루트의 `.env`에 Grafana 인스턴스 주소 `GRAFANA_DASHBOARD_URL`과 대상 폴더의 대시보드 생성·수정 권한이 있는 서비스 계정 토큰 `GRAFANA_DASHBOARD_TOKEN`을 넣는다. 특정 폴더에 반영할 때는 `GRAFANA_FOLDER_UID`도 넣는다. 폴더를 비워 두면 Grafana의 최상위 폴더를 사용한다.
+
+```sh
+python3 deploy/observability/upload-dashboards.py --apply
+```
+
+같은 UID가 있으면 저장소의 JSON으로 갱신한다. Grafana에서 대시보드를 연 뒤 **Prometheus** 메뉴에서 스택의 Prometheus 데이터 소스를 선택한다. 패널 제목의 **구현 예정** 표시는 실제 계측기 이름과 데이터가 확인되면 제거한다.

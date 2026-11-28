@@ -39,8 +39,10 @@ related: [docs/plans/2026-11-27-tourist-roadmap.md, docs/adr/0013-infra-deploy.m
 검증(2026-11-29). Java 에이전트 v2.33.1의 SHA-256을 확인했고 손상된 다운로드를 거부했다. 세 서버의 상태 HTTP 응답은 200이었다. 격리한 수집기에서 네 서비스의 추적·지표, Java 앱 로그와 Python 표준 로깅 시험 메시지를 확인했다. 데이터 수집 CLI는 시험용 PostgreSQL에 표본을 적재했다.
 
 ### Task 3: 대시보드 코드
-- [ ] `deploy/observability/dashboards/*.json` 다섯 개(숙소 보호, 대기열, Kafka 지연, 상담 루프 지연, 결제 대사) — 지표 이름은 Task 2 규칙 기준, 아직 없는 지표는 패널에 "구현 예정" 표시. Grafana API로 올리는 스크립트(토큰은 `.env`, 실행은 사용자 확인 뒤).
-- [ ] 커밋 `feat(t11): 관측 대시보드 코드`.
+- [x] `deploy/observability/dashboards/*.json` 다섯 개(숙소 보호, 대기열, Kafka 지연, 상담 루프 지연, 결제 대사) — 지표 이름은 Task 2 규칙 기준, 아직 없는 지표는 패널에 "구현 예정" 표시. Grafana API로 올리는 스크립트(토큰은 `.env`, 실행은 사용자 확인 뒤).
+- [x] 커밋 `feat(t11): 관측 대시보드 코드`.
+
+검증(2026-11-29). 로컬 Grafana 12.3에서 파일로 프로비저닝한 대시보드 5개를 API에서 HTTP 200으로 읽었다. Prometheus가 패널 쿼리 9개를 모두 받아들였다. 업로더의 기본 실행은 UID와 제목을 출력했다. Cloud 업로드는 사용자 확인 뒤 진행한다.
 
 ### Task 4: 실제 지표 연결 확인 (2단계)
 - [ ] 기능 계획 병합 뒤 로컬에서 각 대시보드에 데이터가 보이는지 확인, 캡처, 진행 기록.
