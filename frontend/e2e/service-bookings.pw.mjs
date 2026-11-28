@@ -48,6 +48,9 @@ test("cart compares nearby alternatives, replaces one item and shows the booking
   const sections = page.getByRole("article");
   await sections.first().waitFor();
   assert.match(await sections.first().innerText(), /이용 날짜가 지났어요/);
+  await page.reload();
+  await sections.first().waitFor();
+  assert.equal(await sections.count(), 4);
   assert.equal(await sections.first().getByRole("button", { name: "예약하기" }).count(), 0);
   await page.getByText(/담을 때와 달라졌어요/).waitFor();
   await page.getByRole("switch", { name: /다음 예약 실패/ }).click();

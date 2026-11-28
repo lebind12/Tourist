@@ -5,6 +5,8 @@ info:
 servers:
   - url: /
 security: []
+x-websocket-message:
+  $ref: "#/components/schemas/SupportSocketEvent"
 paths:
   /support/conversations:
     get:
@@ -562,7 +564,7 @@ components:
             - null
           nullable: true
     SupportSocketEvent:
-      description: Future WebSocket payload. The mock uses REST.
+      description: Documentation schema for a future WebSocket payload. The current API uses REST.
       oneOf:
         - $ref: "#/components/schemas/SupportSocketMessage"
         - $ref: "#/components/schemas/SupportSocketStatus"

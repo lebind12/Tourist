@@ -658,8 +658,8 @@ components:
             $ref: "#/components/schemas/HolidayRoute"
         maxSeats:
           type: integer
-          minimum: 4
-          maximum: 4
+          description: A single holiday booking can claim up to four seats.
+          enum: [4]
     HolidayEvents:
       type: object
       additionalProperties: false

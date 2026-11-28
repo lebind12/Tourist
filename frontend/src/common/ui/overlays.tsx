@@ -1,6 +1,8 @@
 import { X } from "lucide-react";
+import { motion } from "motion/react";
 import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
 import { Button } from "./controls";
+import { immediateTransition, panelSpring, useReducedMotionPreference } from "../design/motion";
 
 type FrameProps = { title: ReactNode; footer?: ReactNode; children: ReactNode };
 
@@ -9,14 +11,17 @@ export function Panel({ side, title, footer, children, onClose }: FrameProps & {
   onClose?: () => void;
 }) {
   const titleId = useId();
-  return <aside aria-labelledby={titleId} data-side={side} className="ui-panel">
+  const reduced = useReducedMotionPreference();
+  return <motion.aside aria-labelledby={titleId} data-side={side} className="ui-panel" data-motion={reduced ? "instant" : "animated"}
+    initial={reduced ? false : { x: side === "left" ? "-100%" : "100%" }} animate={{ x: 0 }}
+    transition={reduced ? immediateTransition : panelSpring}>
     <header className="ui-frame-header">
       <h2 id={titleId}>{title}</h2>
       {onClose && <CloseButton onClick={onClose} />}
     </header>
     <div className="ui-frame-body">{children}</div>
     {footer && <footer className="ui-frame-footer">{footer}</footer>}
-  </aside>;
+  </motion.aside>;
 }
 
 type OverlayProps = FrameProps & { open: boolean; onClose: () => void };
@@ -33,6 +38,7 @@ function Overlay({ variant, title, open, onClose, children, footer }: OverlayPro
   variant: "modal" | "sheet";
 }) {
   const titleId = useId();
+  const reduced = useReducedMotionPreference();
   const ref = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
     const dialog = ref.current;
@@ -44,6 +50,7 @@ function Overlay({ variant, title, open, onClose, children, footer }: OverlayPro
   return <dialog
     ref={ref}
     aria-labelledby={titleId}
+    data-motion={reduced || variant === "modal" ? "instant" : "animated"}
     className={`ui-dialog ui-${variant}`}
     onCancel={(event) => {
       event.preventDefault();
@@ -53,14 +60,16 @@ function Overlay({ variant, title, open, onClose, children, footer }: OverlayPro
       if (event.target === event.currentTarget) onClose();
     }}
   >
-    <div className="ui-dialog-frame">
+    <motion.div className="ui-dialog-frame" initial={variant === "sheet" && !reduced ? { y: "100%" } : false}
+      animate={{ y: variant === "sheet" && !open && !reduced ? "100%" : 0 }}
+      transition={reduced ? immediateTransition : panelSpring}>
       <header className="ui-frame-header">
         <h2 id={titleId}>{title}</h2>
         <CloseButton onClick={onClose} />
       </header>
       <div className="ui-frame-body">{children}</div>
       {footer && <footer className="ui-frame-footer">{footer}</footer>}
-    </div>
+    </motion.div>
   </dialog>;
 }
 

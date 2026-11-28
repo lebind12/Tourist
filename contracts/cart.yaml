@@ -51,6 +51,7 @@ paths:
     post:
       operationId: addCartItem
       summary: Add an item without holding inventory
+      description: Adding past-dated items is allowed. Starting a booking for such an item returns 409 ITEM_IN_PAST.
       security:
         - TouristMemberBearer: []
       requestBody:
@@ -243,7 +244,7 @@ paths:
       operationId: startCartBooking
       summary: Start booking exactly one cart item
       description: The mock returns a success notice or alternatives. The booking and payment lifecycle starts here
-        in T05.
+        in T05. Items whose start time has passed return 409 ITEM_IN_PAST.
       parameters:
         - name: itemId
           in: path

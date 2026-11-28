@@ -42,7 +42,7 @@ function initial() {
   return { nextId: 1042, records };
 }
 
-export const supportStore = sharedMockState("support", initial);
+export const supportStore = sharedMockState("support", 2, initial);
 export const resetSupportMock = supportStore.reset;
 
 type State = ReturnType<typeof initial>;
@@ -103,7 +103,7 @@ export function recordMemberMessage(record: SupportRecord, member: Member, text:
   append(record, "MEMBER", member.displayName, text);
   const thread = record.conversation;
   if (thread.status !== "BOT") return;
-  const reservation = cartState(member.id).reservations.get("R-2291");
+  const reservation = cartState(member.id).reservations["R-2291"];
 
   if (/상담원.*연결/.test(text)) {
     thread.status = "WAITING_AGENT";

@@ -347,9 +347,9 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 
 | Task | 내용 | 구현 워커 | 검토 워커 | 상태 | 커밋 | 검토 보고서 | 대화 번호 |
 |---|---|---|---|---|---|---|---|
-| 1 | 디자인 토큰·공통 부품 | Codex gpt-6.2-sol | – | 구현 완료, 검토 대기 | `7053e30` | – | 2026-11-29-T001 |
-| 2 | 서비스 앱 계약·목업 응답 | Codex gpt-6.2-sol | – | 구현 완료, 검토 대기 | `9310a2e` | – | 2026-11-29-T001 |
-| 3 | 명절·상담·관리 계약·목업 응답 | Codex gpt-6.2-sol | – | 구현 완료, 검토 대기 | `a4da1be` | – | 2026-11-29-T001 |
+| 1 | 디자인 토큰·공통 부품 | Codex gpt-6.2-sol | Claude Sonnet | 검토 1 반영 | `7053e30` | 검토 1: With fixes(Sonnet, ctx_575be2da110a), 반영 커밋 「fix(t02): 검토 1 반영 — 움직임 줄이기 시험과 목업 상태 유지」 | 2026-11-29-T001, 2026-11-29-T003 |
+| 2 | 서비스 앱 계약·목업 응답 | Codex gpt-6.2-sol | Claude Sonnet | 검토 1 반영 | `9310a2e` | 검토 1: With fixes(Sonnet, ctx_575be2da110a), 반영 커밋 「fix(t02): 검토 1 반영 — 움직임 줄이기 시험과 목업 상태 유지」 | 2026-11-29-T001, 2026-11-29-T003 |
+| 3 | 명절·상담·관리 계약·목업 응답 | Codex gpt-6.2-sol | Claude Sonnet | 검토 1 반영 | `a4da1be` | 검토 1: With fixes(Sonnet, ctx_575be2da110a), 반영 커밋 「fix(t02): 검토 1 반영 — 움직임 줄이기 시험과 목업 상태 유지」 | 2026-11-29-T001, 2026-11-29-T003 |
 | 4 | 서비스 앱 셸 | Codex gpt-6.2-sol | – | 구현 완료, 검토 대기 | `b31416e` | – | 2026-11-29-T002 |
 | 5 | 지도 화면(T04 병합 뒤) | – | – | 대기 | – | – | – |
 | 6 | 장바구니·내 예약·알림 | Codex gpt-6.2-sol | – | 구현 완료, 검토 대기 | `179f2a5` | – | 2026-11-29-T002 |
@@ -407,6 +407,12 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 | `holiday.yaml` | `/holiday/events`, `/holiday/events/{eventId}`, `/holiday/events/{eventId}/queue-tickets`, `/holiday/events/{eventId}/queue-tickets/{ticketId}`, `/holiday/events/{eventId}/queue-tickets/{ticketId}/admission`, `/holiday/events/{eventId}/trips`, `/holiday/events/{eventId}/trips/{tripId}/seats`, `/holiday/events/{eventId}/trips/{tripId}/hold` |
 | `support.yaml` | `/support/conversations`, `/support/conversations/{conversationId}`, `/support/conversations/{conversationId}/messages`, `/support/conversations/{conversationId}/messages/{messageId}/reaction` |
 | `admin.yaml` | `/admin/auth/login`, `/admin/support/conversations`, `/admin/support/conversations/{conversationId}`, `/admin/support/conversations/{conversationId}/assignment`, `/admin/support/conversations/{conversationId}/messages`, `/admin/support/conversations/{conversationId}/resolution`, `/admin/bot-metrics`, `/admin/queue`, `/admin/payments`, `/admin/events`, `/admin/events/{eventId}`, `/admin/traffic/runs`, `/admin/traffic/runs/current`, `/admin/traffic/runs/{runId}` |
+
+#### 검토 1 반영 · 2026-11-29 · Codex
+
+- 움직임 줄이기 설정에 따라 패널과 시트가 즉시 열린다. 패널 폭 420px, 사진 비율 16:9, 장바구니 비행 0.68초와 스프링 수치를 시험으로 고정했다.
+- 장바구니·예약·알림과 숙소 리뷰 상태를 브라우저 출처의 저장소에 기록한다. 손상되거나 버전이 다른 스냅샷은 초기화한다. 장바구니가 새로고침 뒤 유지되는지 Playwright에서 검증한다.
+- WebSocket 문서용 스키마 하나를 린트 예외로 표시했다. 상담 반응 미선택은 이미 nullable이어서 null 저장 시험을 추가했다. 명절 매수 상한, 지난 날짜 담기와 예약 시작 409, 글꼴 대체 이유를 명시했다.
 
 #### Task 4 · 2026-11-29 · Codex
 

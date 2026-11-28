@@ -3,12 +3,14 @@ import { canReview } from "./cart-state";
 import { attractions, lodgingAlternatives, lodgingSelection, properties, propertiesById, propertyCard, propertyDetail, stayDates } from "./lodging-state";
 import { isInteger, mockMember, problem, requestObject, type Schemas } from "./mock-http";
 
+import { sharedMockState } from "./shared-mock-state";
+
 type Review = Schemas["LodgingReview"];
 type Card = Schemas["LodgingCard"];
 const path = "*/api/lodging";
-const submitted = new Map<string, { lodgingId: string; review: Review }>();
+const submitted = sharedMockState("lodging-reviews", 1, () => ({ reviews: [] as { key: string; lodgingId: string; review: Review }[] }));
 
-export function resetLodgingMock() { submitted.clear(); }
+export const resetLodgingMock = submitted.reset;
 
 function generated(lodgingId: string): Review {
   const property = propertiesById.get(lodgingId)!;
@@ -73,8 +75,8 @@ export const lodgingHandlers = [
   http.get(path + "/properties/:lodgingId/reviews", ({ params }) => {
     const id = String(params.lodgingId);
     if (!propertiesById.has(id)) return problem(404, "LODGING_NOT_FOUND");
-    const reviews = [...submitted.values()].filter((record) => record.lodgingId === id)
-      .map(({ review }) => review).reverse();
+    const reviews = submitted.read((state) => state.reviews.filter((record) => record.lodgingId === id)
+      .map(({ review }) => review).reverse());
     const count = reviews.length;
     const average = count ? reviews.reduce((sum, review) => sum + review.rating, 0) / count : null;
     return HttpResponse.json({ items: [...reviews, generated(id)], summary: { count, average } } satisfies Schemas["LodgingReviews"]);
@@ -92,11 +94,13 @@ export const lodgingHandlers = [
       || !comment || [...comment].length > 1000) return problem(400, "INVALID_REVIEW");
     if (!canReview(member.id, lodgingId, body.reservationId)) return problem(403, "COMPLETED_STAY_REQUIRED");
     const key = member.id + ":" + body.reservationId;
-    if (submitted.has(key)) return problem(409, "REVIEW_EXISTS");
     const review: Review = { id: crypto.randomUUID(), source: "MEMBER", author: member.displayName,
       rating: body.rating, comment, createdAt: new Date().toISOString() };
-    submitted.set(key, { lodgingId, review });
-    return HttpResponse.json(review, { status: 201 });
+    return submitted.update((state) => {
+      if (state.reviews.some((entry) => entry.key === key)) return problem(409, "REVIEW_EXISTS");
+      state.reviews.push({ key, lodgingId, review });
+      return HttpResponse.json(review, { status: 201 });
+    });
   }),
   http.post(path + "/alternatives", async ({ request }) => {
     const selection = lodgingSelection(await requestObject(request));

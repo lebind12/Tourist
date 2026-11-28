@@ -7,3 +7,4 @@
 .tabular-numbers {
   font-variant-numeric: tabular-nums;
 }
+/* Inter is used when installed. The following system fonts provide Latin and Korean fallbacks. */

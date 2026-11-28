@@ -1,5 +1,6 @@
 import { atSeoul, daysBetween, isString, shiftDate, today, type Schemas } from "./mock-http";
 import { lodgingSelection, roomOffer } from "./lodging-state";
+import { sharedMockState } from "./shared-mock-state";
 import { transportSelection, tripOffer } from "./transport-state";
 
 type Draft = Schemas["CartDraft"];
@@ -8,13 +9,13 @@ type Reservation = Schemas["CartReservation"];
 type Notification = Schemas["CartNotification"];
 
 type CartState = {
-  items: Map<string, Item>;
-  reservations: Map<string, Reservation>;
-  notifications: Map<string, Notification>;
-  confirmedAlternatives: Set<string>;
+  items: Record<string, Item>;
+  reservations: Record<string, Reservation>;
+  notifications: Record<string, Notification>;
+  confirmedAlternatives: string[];
 };
 
-const states = new Map<string, CartState>();
+const store = sharedMockState("cart", 1, () => ({ members: {} as Record<string, CartState> }));
 const won = new Intl.NumberFormat("ko-KR");
 
 function seedReservations(): Reservation[] {
@@ -65,19 +66,24 @@ function seedNotices(): Notification[] {
   ];
 }
 
-export function cartState(memberId: string): CartState {
-  const existing = states.get(memberId);
-  if (existing) return existing;
-  const state: CartState = {
-    items: new Map(), reservations: new Map(seedReservations().map((row) => [row.id, row])),
-    notifications: new Map(seedNotices().map((row) => [row.id, row])),
-    confirmedAlternatives: new Set(),
+function seedCart(): CartState {
+  return {
+    items: {},
+    reservations: Object.fromEntries(seedReservations().map((row) => [row.id, row])),
+    notifications: Object.fromEntries(seedNotices().map((row) => [row.id, row])),
+    confirmedAlternatives: [],
   };
-  states.set(memberId, state);
-  return state;
 }
 
-export function resetCartMock() { states.clear(); }
+export function cartState(memberId: string): CartState {
+  return store.read(({ members }) => members[memberId] ?? seedCart());
+}
+
+export function updateMemberCart<R>(memberId: string, operation: (state: CartState) => R) {
+  return store.update(({ members }) => operation(members[memberId] ??= seedCart()));
+}
+
+export const resetCartMock = store.reset;
 
 export function cartDraft(body: Record<string, unknown> | null): Draft | null {
   if (!body || Object.keys(body).length !== 2 || typeof body.selection !== "object"
@@ -128,7 +134,7 @@ export function isPastReservation(reservation: Reservation) {
 
 export function canReview(memberId: string, lodgingId: string, reservationId: unknown) {
   if (!isString(reservationId)) return false;
-  const reservation = cartState(memberId).reservations.get(reservationId);
+  const reservation = cartState(memberId).reservations[reservationId];
   return reservation?.kind === "LODGING" && reservation.status === "CONFIRMED"
     && reservation.selection.lodgingId === lodgingId && Date.parse(reservation.endsAt) <= Date.now();
 }
@@ -183,11 +189,11 @@ export function cancellationQuote(reservation: Reservation): Schemas["CartCancel
 export function cancelReservation(state: CartState, original: Reservation): Schemas["CartCancellation"] {
   const quote = cancellationQuote(original);
   const reservation = { ...original, status: "CANCELLED" } as const;
-  state.reservations.set(reservation.id, reservation);
+  state.reservations[reservation.id] = reservation;
   const id = crypto.randomUUID();
-  state.notifications.set(id, {
+  state.notifications[id] = {
     id, kind: "CANCELLED", title: "예약이 취소됐어요", body: "환불 금액은 ₩" + won.format(quote.refundAmount) + "이에요.",
     createdAt: new Date().toISOString(), read: false, reservationId: reservation.id,
-  });
+  };
   return { reservation, quote };
 }

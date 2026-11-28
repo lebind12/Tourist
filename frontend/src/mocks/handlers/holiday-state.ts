@@ -36,7 +36,7 @@ function initial() {
   };
 }
 
-export const holidayStore = sharedMockState("holiday", initial);
+export const holidayStore = sharedMockState("holiday", 2, initial);
 export const resetHolidayMock = holidayStore.reset;
 export type HolidayState = ReturnType<typeof initial>;
 const iso = (time: number) => new Date(time).toISOString();

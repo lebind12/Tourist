@@ -187,6 +187,8 @@ it("runs conversation #1042 from member message through citation, reaction, hand
   const reactionUrl = url + "/messages/" + bot.id + "/reaction";
   await call("support", reaction, "put", 400, { token, url: reactionUrl, body: {}, code: "INVALID_REQUEST" });
   await call("support", reaction, "put", 404, { token: other, url: reactionUrl, body: { reaction: "DISLIKE" }, code: "MESSAGE_NOT_FOUND" });
+  const cleared = await call<S["SupportMessage"]>("support", reaction, "put", 200, { token, url: reactionUrl, body: { reaction: null } });
+  expect(cleared.reaction).toBeNull();
   await call("support", messages + "/{messageId}/reaction", "put", 200, {
     token, url: url + "/messages/" + bot.id + "/reaction", body: { reaction: "DISLIKE" },
   });

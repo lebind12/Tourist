@@ -259,7 +259,10 @@ export interface paths {
         /** List the signed-in member cart ordered by use time */
         get: operations["listCartItems"];
         put?: never;
-        /** Add an item without holding inventory */
+        /**
+         * Add an item without holding inventory
+         * @description Adding past-dated items is allowed. Starting a booking for such an item returns 409 ITEM_IN_PAST.
+         */
         post: operations["addCartItem"];
         delete?: never;
         options?: never;
@@ -296,7 +299,7 @@ export interface paths {
         put?: never;
         /**
          * Start booking exactly one cart item
-         * @description The mock returns a success notice or alternatives. The booking and payment lifecycle starts here in T05.
+         * @description The mock returns a success notice or alternatives. The booking and payment lifecycle starts here in T05. Items whose start time has passed return 409 ITEM_IN_PAST.
          */
         post: operations["startCartBooking"];
         delete?: never;
@@ -1162,7 +1165,11 @@ export interface components {
             /** Format: date */
             travelTo: string;
             routes: components["schemas"]["HolidayRoute"][];
-            maxSeats: number;
+            /**
+             * @description A single holiday booking can claim up to four seats.
+             * @enum {integer}
+             */
+            maxSeats: 4;
         };
         CartLodgingDraft: {
             /** @enum {string} */
@@ -1612,7 +1619,7 @@ export interface components {
             /** @enum {string|null} */
             reaction: "LIKE" | "DISLIKE" | null;
         };
-        /** @description Future WebSocket payload. The mock uses REST. */
+        /** @description Documentation schema for a future WebSocket payload. The current API uses REST. */
         SupportSocketEvent: components["schemas"]["SupportSocketMessage"] | components["schemas"]["SupportSocketStatus"];
         SupportSocketMessage: {
             /** @enum {string} */
