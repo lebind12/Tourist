@@ -6,3 +6,12 @@ management:
     web:
       exposure:
         include: health
+spring:
+  data:
+    redis:
+      port: ${TOURIST_REDIS_PORT:6379}
+      timeout: 2s
+
+tourist:
+  queue:
+    ticket-secret: ${TOURIST_QUEUE_TICKET_SECRET:}

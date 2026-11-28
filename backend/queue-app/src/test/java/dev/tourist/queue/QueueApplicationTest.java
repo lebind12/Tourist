@@ -15,7 +15,11 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.boot.test.context.SpringBootTest.WebEnvironment.RANDOM_PORT;
 
-@SpringBootTest(classes = QueueApplication.class, webEnvironment = RANDOM_PORT)
+@SpringBootTest(classes = QueueApplication.class, webEnvironment = RANDOM_PORT,
+        properties = {
+                "tourist.queue.ticket-secret=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+                "management.health.redis.enabled=false"
+        })
 class QueueApplicationTest {
 
     @LocalServerPort

@@ -4,6 +4,7 @@ archunit = "1.5.1"
 swagger-validator = "3.0.0"
 nimbus = "10.10"
 bouncycastle = "1.85"
+blockhound = "1.0.18.RELEASE"
 
 [libraries]
 archunit-junit = { module = "com.tngtech.archunit:archunit-junit6", version.ref = "archunit" }
@@ -23,6 +24,10 @@ junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
 postgresql-jdbc = { module = "org.postgresql:postgresql" }
 testcontainers-postgresql = { module = "org.testcontainers:testcontainers-postgresql" }
 swagger-validator-mockmvc = { module = "com.atlassian.oai:swagger-request-validator-mockmvc", version.ref = "swagger-validator" }
+swagger-validator-core = { module = "com.atlassian.oai:swagger-request-validator-core", version.ref = "swagger-validator" }
+spring-boot-redis-reactive = { module = "org.springframework.boot:spring-boot-starter-data-redis-reactive" }
+testcontainers-core = { module = "org.testcontainers:testcontainers" }
+blockhound = { module = "io.projectreactor.tools:blockhound", version.ref = "blockhound" }
 
 [plugins]
 spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }
