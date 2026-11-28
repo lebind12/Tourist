@@ -6,6 +6,7 @@ from pathlib import Path
 
 from pyproj import Transformer
 
+from ..config import PROJECT
 from ..http import PublicApi
 from ..quota import atomic_write
 from .tourapi import collect_pages, operation_rows, page_job
@@ -37,7 +38,11 @@ LICENSE_CSV_FIELDS = set(LICENSE_API_FIELDS.values()) | {
     "좌표정보(X)(EPSG5174)", "좌표정보(Y)(EPSG5174)",
     "관광숙박업상세명", "문화체육업종명", "최종수정시점",
 }
-LICENSE_REGIONS = {"3330000": ("26", "350"), "3340000": ("26", "380")}
+with (PROJECT / "config/license-regions.csv").open(encoding="utf-8", newline="") as region_file:
+    LICENSE_REGIONS = {
+        row["organization_code"]: (row["area_code"], row["sigungu_code"])
+        for row in csv.DictReader(region_file)
+    }
 
 
 def collect_license(api: PublicApi, districts: list[str], *, refresh: bool = False) -> None:

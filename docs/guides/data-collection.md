@@ -78,7 +78,7 @@ uv run tourist-collector generate
 ```
 
 - TAGO 명령의 날짜를 실제로 조회할 주의 시작일로 바꾼다. 같은 값으로 정제한다. `--coordinates`는 내부 CSV 형식 `kind,source_id,lat,lng,city_code`다. 열차·터미널 ID와 이름을 해당 공공 좌표 자료에 연결한다. 좌표가 없는 역이나 터미널은 연결·시각표에서 제외되고 건수가 출력된다. [국가철도공단 철도역 정보](https://www.data.go.kr/data/15067652/fileData.do), [전국환승센터표준데이터](https://www.data.go.kr/data/15034541/standard.do)
-- 인허가 CSV는 CP949와 UTF-8을 받아 필요한 열만 보존한다. 실제 지역 파일의 `최종수정시점`과 API의 `최종수정일자`는 중복 정리에 사용한다. 해운대구·사하구 외 기관 코드를 법정동 코드로 연결하는 작업은 추가 확인이 필요하다.
+- 인허가 CSV는 CP949와 UTF-8을 받아 필요한 열만 보존한다. 실제 지역 파일의 `최종수정시점`과 API의 `최종수정일자`는 중복 정리에 사용한다. 전국 기관 코드와 시군구 연결은 아래 입력 파일 설명을 따른다.
 - 숙소 상세는 TourAPI 숙소별로 소개·객실 반복정보·이미지·공통 상세를 수집한다. 원천에 없는 값은 비어 있을 수 있다. 이후 기본 숙소만 다시 적재해도 이전 상세값을 보존한다.
 - OSM 추출본은 로컬에 보관한다. 버스는 OSRM 도로 경로를 사용하며 성공 응답은 재사용한다. 시연 서버를 쓰기 곤란한 환경에서는 `shapes build --offline`으로 버스의 직선 대체를 쓸 수 있다. 철도 그래프가 연결되지 않을 때도 직선이며 `approximate=true`로 보인다.
 - 적재는 출처 식별자로 삽입·갱신한다. 원천에서 사라진 숙소·관광지·시각표는 적재로 삭제되지 않는다. 적재나 생성이 작업 중간에 실패하면 같은 데이터로 다시 실행한다. 생성 로그의 `committed`는 해당 서비스의 7일 구간이 커밋되었다는 뜻이다.
@@ -107,6 +107,22 @@ launchctl bootstrap "gui/$(id -u)" "$agent"
 launchctl bootout "gui/$(id -u)/dev.tourist.collect"
 rm "$HOME/Library/LaunchAgents/dev.tourist.collect.plist"
 ```
+
+### 전국 입력 파일의 좌표와 지역 코드
+
+- 인허가 파일 `collector/data/inputs/lodgings.csv`는 CP949 또는 UTF-8 CSV를 사용한다. `collect license`가 만들 UTF-8 원본 보관본에는 허용 열만 남는다. `config/license-regions.csv`는 지역별 인허가 기관 코드와 시군구 코드를 연결한다. 2026-11-29 전국 파일의 230개 기관 코드를 행정표준코드의 기관 전체자료에서 찾아 전체기관명이 같은 현존 법정동 코드와 연결했다. 제주 기관 코드는 주소가 비어 있어도 제외한다. 세종은 실제 TourAPI 응답과 같이 36110으로 저장한다. [기관코드 전체자료](https://www.code.go.kr/stdcode/orgCodeL.do), [법정동 코드 전체자료](https://www.code.go.kr/stdcode/regCodeL.do)
+- 철도와 버스 목록이 `collector/data/raw/tago_rail/`, `collector/data/raw/tago_bus/`에 있는 상태에서 아래 명령으로 `collector/data/inputs/stations.csv`를 다시 만든다. 공급자 좌표 원본 두 파일은 `collector/data/inputs/raw/`에 둔다. 스크립트는 공급자 ID를 보존하고, 같은 이름을 여러 철도 도시 코드가 쓰면 시도를 대조한다. 여러 위치로 갈리는 이름은 미연결로 기록하고 노선 설정의 미연결 이름·ID도 출력한다. [국가철도공단 철도역 정보](https://www.data.go.kr/data/15067652/fileData.do), [전국대중교통환승센터표준데이터](https://www.data.go.kr/data/15034541/standard.do)
+- 환승센터·철도역 CSV에서 좌표가 빠진 곳은 설치된 Geofabrik 대한민국 추출본의 철도역과 버스터미널 지점으로 보강한다. 지도 자료는 OpenStreetMap 기여자 제공, ODbL이다. `shapes download-osm`으로 추출본을 확보하고 경로 생성 단계에서 재사용한다. [Geofabrik 대한민국 추출본](https://download.geofabrik.de/asia/south-korea.html), [OpenStreetMap 저작권](https://www.openstreetmap.org/copyright)
+
+```sh
+cd collector
+uv run tourist-collector shapes download-osm
+uv run python scripts/build-station-coordinates.py
+```
+
+2026-11-29 실행에서 TAGO 철도역 349곳 중 299곳, 고속버스 터미널 457곳 중 154곳을 연결했다. 노선 설정에서 TAGO ID를 확인한 곳에는 모두 좌표가 있다. 노선 설정의 대전복합·동대구·전주·청주는 TAGO ID를 별도로 확인해야 한다.
+
+미연결 역·터미널을 추가로 확인하려면 국가교통DB의 **대중교통 GTFS 기반정보(2025년 3월 기준) 정차지정보** 또는 **교통망 GIS DB → 대중교통 → 시외버스·철도**의 노드 자료를 검토한다. 국가교통DB 신청 절차가 있으며, 정차지 식별자는 TAGO ID와 따로 대조해야 한다. [GTFS 자료 안내](https://www.ktdb.go.kr/www/selectBbsNttView.do?bbsNo=2&key=45&nttNo=3825), [교통분석자료 신청](https://ktdb.go.kr/www/newAddPbldataReqstData.do?clTy=1&key=202)
 
 ## 호출 한도와 소요 일수
 

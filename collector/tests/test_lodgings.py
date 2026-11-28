@@ -46,6 +46,21 @@ def test_lodgings_enrich_tourapi_with_active_local_licenses(tmp_path):
     assert rows["fixture-tourist-1"]["type"] == "게스트하우스"
 
 
+def test_national_license_uses_organization_codes_and_excludes_jeju_even_without_an_address(tmp_path):
+    licenses = tmp_path / "license"
+    licenses.mkdir()
+    fields = ["개방자치단체코드", "관리번호", "사업장명", "영업상태코드", "좌표정보(X)", "좌표정보(Y)"]
+    with (licenses / "lodgings.csv").open("w", encoding="cp949", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(fields)
+        writer.writerow(["3000000", "seoul", "서울 테스트 호텔", "01", 197757.5702, 451256.9329])
+        writer.writerow(["6510000", "jeju", "제주 테스트 호텔", "01", 197757.5702, 451256.9329])
+    stats = normalize_lodgings(tmp_path / "no-tourapi", licenses, tmp_path)
+    assert stats == {"written": 1, "merged": 0, "jeju": 1}
+    [lodging] = read_jsonl(tmp_path / "lodgings.jsonl")
+    assert (lodging["source_id"], lodging["area_code"], lodging["sigungu_code"]) == ("seoul", "11", "110")
+
+
 def test_license_import_accepts_korean_encoded_csv(tmp_path):
     source = tmp_path / "출처.csv"
     lines = (FIXTURES / "license/lodgings.csv").read_text().splitlines()

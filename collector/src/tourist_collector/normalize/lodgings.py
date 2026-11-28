@@ -74,11 +74,11 @@ def _license_row(item: dict, stats: Counter) -> dict | None:
         lat, lng = to_wgs84(x, y)
     except (TypeError, ValueError):
         lat = lng = None
-    error = location_error(lat, lng, address=address)
+    area, district = LICENSE_REGIONS.get(text(item.get("개방자치단체코드")), (None, None))
+    error = location_error(lat, lng, area, address)
     if error:
         stats[error] += 1
         return None
-    area, district = LICENSE_REGIONS.get(text(item.get("개방자치단체코드")), (None, None))
     return {
         "source": "license", "source_id": source_id, "name": name,
         "type": lodging_type(item.get("관광숙박업상세명"), item.get("위생업태명"),

@@ -30,7 +30,7 @@ def plain_overview(value) -> str | None:
 
 
 def location_error(lat, lng, area=None, address=None) -> str | None:
-    if str(area) == "39" or (address and address.startswith("제주")):
+    if str(area) in {"39", "50"} or (address and address.startswith("제주")):
         return "jeju"
     try:
         lat, lng = float(lat), float(lng)
