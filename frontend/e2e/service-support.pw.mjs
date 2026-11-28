@@ -43,6 +43,20 @@ test("conversation 1042 moves from chatbot to an agent in the same browser", asy
   await chat.getByText(/상담원 연결을 기다리고 있어요/).scrollIntoViewIfNeeded();
   await capture(page, "a7-chat-handoff");
 
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", { configurable: true, value: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  let hiddenPolls = 0;
+  function countPoll(request) {
+    if (request.method() === "GET" && request.url().includes("/api/support/conversations/1042")) hiddenPolls++;
+  }
+  page.on("request", countPoll);
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 2200)));
+  assert.equal(hiddenPolls, 0);
+  page.off("request", countPoll);
+  await page.evaluate(() => Reflect.deleteProperty(document, "hidden"));
+
   const admin = await context.newPage();
   await admin.goto("/admin");
   await admin.getByRole("heading", { name: "Tourist 관리" }).waitFor();
@@ -65,6 +79,7 @@ test("conversation 1042 moves from chatbot to an agent in the same browser", asy
     return { state: ticket.conversation.status, agent: assigned.agent };
   });
   assert.deepEqual(response, { state: "WAITING_AGENT", agent: "민지" });
+  await page.bringToFront();
   await chat.getByText(/상담원 민지예요/).waitFor();
   await chat.getByText("상담 중", { exact: true }).waitFor();
   await chat.getByText(/상담원 민지예요/).scrollIntoViewIfNeeded();
@@ -72,6 +87,7 @@ test("conversation 1042 moves from chatbot to an agent in the same browser", asy
   await typeMessage("네 확인 부탁드려요");
   await chat.getByText("네 확인 부탁드려요", { exact: true }).waitFor();
   await admin.evaluate(() => globalThis.resolveDemoConversation());
+  await page.bringToFront();
   await chat.getByText("상담은 어떠셨나요?").waitFor();
   await chat.getByRole("button", { name: "좋았어요" }).click();
   await chat.getByRole("button", { name: "좋았어요", pressed: true }).waitFor();

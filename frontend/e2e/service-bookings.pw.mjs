@@ -98,6 +98,7 @@ test("reservations reflect cancellation, preserve refund details and open from a
   const listed = page.getByRole("article").filter({ hasText: "R-2291" });
   await listed.waitFor();
   await page.getByText("결제 확인 중", { exact: true }).waitFor();
+  await page.getByText(/결제 결과가 확정되면 취소할 수 있어요/).waitFor();
   await page.getByRole("link", { name: "다시 찾기" }).waitFor();
   await capture(page, "a7-reservations-upcoming");
   await page.getByRole("tab", { name: /지난/ }).click();

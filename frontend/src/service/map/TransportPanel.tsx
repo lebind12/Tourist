@@ -1,3 +1,4 @@
+import { useIsPresent } from "motion/react";
 import { Search, TrainFront } from "lucide-react";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Panel } from "../../common/ui";
@@ -15,13 +16,13 @@ function StopField({ label, selected, onChange }: { label: string; selected?: St
   const [error, setError] = useState("");
   const id = useId();
   useEffect(() => {
-    if (!open) return;
+    if (!open || !query.trim() || selected?.name === query) { setOptions([]); return; }
     const controller = new AbortController();
     setOptions([]);
     setError("");
     const timer = setTimeout(() => {
-      void stopMatches(selected?.name === query ? "" : query, controller.signal).then((items) => {
-        if (!controller.signal.aborted) setOptions(items.slice(0, 8));
+      void stopMatches(query, controller.signal).then((items) => {
+        if (!controller.signal.aborted) setOptions(items);
       }).catch((error: unknown) => {
         if (!controller.signal.aborted) setError(errorMessage(error, "정류장을 검색하지 못했어요."));
       });
@@ -43,7 +44,7 @@ function StopField({ label, selected, onChange }: { label: string; selected?: St
       aria-controls={open && options.length ? id : undefined}
       onFocus={() => setOpen(true)} onChange={(event) => {
         setQuery(event.currentTarget.value); onChange(); setOpen(true); keys.reset();
-      }} onKeyDown={(event) => { keys.keys(event); if (event.key === "Escape") setOpen(false); }} />
+      }} onKeyDown={(event) => { keys.keys(event); if (event.key === "Escape" && open) { event.stopPropagation(); setOpen(false); } }} />
     {open && options.length > 0 && <Suggestions id={id} choices={options} active={keys.active} choose={choose}
       keyFor={(option) => option.id} labelFor={(option) => option.name} />}
     {error && <p role="status">{error}</p>}
@@ -85,6 +86,8 @@ export function TransportPanel({ close, onRoute, onHighlight, cart }: {
   const [waiting, setWaiting] = useState(false);
   const active = useRef<AbortController>(null);
   const form = useId();
+  const present = useIsPresent();
+  useEffect(() => { if (!present) active.current?.abort(); }, [present]);
 
   useEffect(() => () => active.current?.abort(), []);
 

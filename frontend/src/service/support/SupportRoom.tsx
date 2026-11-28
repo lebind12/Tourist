@@ -57,16 +57,18 @@ export function SupportRoom({ initial, memberId, onBack, onConversation, onCance
     const controller = new AbortController();
     let pollInProgress = false;
     function poll() {
-      if (busyRequest.current || pollInProgress) return;
+      if (document.hidden || busyRequest.current || pollInProgress) return;
       pollInProgress = true;
       void sync(controller.signal).finally(() => { pollInProgress = false; });
     }
     poll();
     const interval = window.setInterval(poll, pollMs);
+    document.addEventListener("visibilitychange", poll);
     return () => {
       controller.abort();
       busyRequest.current?.abort();
       window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", poll);
     };
   }, [sync]);
 

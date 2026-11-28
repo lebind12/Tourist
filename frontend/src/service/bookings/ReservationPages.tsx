@@ -23,7 +23,7 @@ async function loadReservations(signal: AbortSignal) {
 }
 
 function ReservationHint({ status }: Pick<Reservation, "status">) {
-  if (status === "PAYMENT_CHECKING") return <p className="reservation-hint"><Clock3 size={13} aria-hidden />결제 결과를 확인하고 있어요. 자리는 유지돼요.</p>;
+  if (status === "PAYMENT_CHECKING") return <p className="reservation-hint"><Clock3 size={13} aria-hidden />결제 결과를 확인하고 있어요. 자리는 유지돼요. 결제 결과가 확정되면 취소할 수 있어요.</p>;
   if (status === "EXPIRED") return <p className="reservation-hint"><Clock3 size={13} aria-hidden />결제 시간이 지나 풀렸어요.</p>;
   return null;
 }

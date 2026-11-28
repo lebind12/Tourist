@@ -1,8 +1,9 @@
 import { ArrowLeft, BedDouble, CalendarDays, MapPin, SlidersHorizontal } from "lucide-react";
-import { useCallback, useState, type FormEvent } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { Badge, EmptyImage, Panel, PhotoSlider, Tabs } from "../../common/ui";
 import { bookingApi, requestData, shortDate, useBookingData, won } from "../bookings/data";
 import { useMember } from "../session";
+import { useService } from "../state";
 import { stayDetail, stayReviews } from "./api";
 import { AddToPlan, type MapCart } from "./CartDock";
 import { Counter } from "./MapFields";
@@ -22,7 +23,7 @@ function StayPeriod({ values, setValues, clear = false }: { values: StayDates; s
       <CalendarDays size={15} aria-hidden />{nights ? shortDate(checkIn) + "–" + shortDate(checkOut) + " · " + nights + "박" : "체크인·체크아웃"}
     </button>
     <Counter label="인원" value={guests} suffix="명" onChange={(guests) => setValues({ ...values, guests })} />
-    {open && <div className="map-date-fields" onKeyDown={(event) => { if (event.key === "Escape") setOpen(false); }}>
+    {open && <div className="map-date-fields" onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); setOpen(false); } }}>
       <label>체크인<input type="date" value={checkIn} onChange={(event) => {
         const value = event.target.value;
         const next = value && (checkOut > value ? checkOut : dateOffset(value, 2));
@@ -75,12 +76,12 @@ function StayFiltersForm({ values, onChange }: { values: StayFilters; onChange: 
 }
 
 function StayCard({ property, active, onHover, onSelect }: {
-  property: Stay; active: boolean; onHover: (id?: string) => void; onSelect: (id: string) => void;
+  property: Stay; active: boolean; onHover: (id?: string) => void; onSelect: (id: string, trigger: HTMLElement) => void;
 }) {
   const [failed, setFailed] = useState(false);
   return <button type="button" className="map-stay-card" data-highlighted={active}
     onMouseEnter={() => onHover(property.id)} onMouseLeave={() => onHover()}
-    onFocus={() => onHover(property.id)} onBlur={() => onHover()} onClick={() => onSelect(property.id)}>
+    onFocus={() => onHover(property.id)} onBlur={() => onHover()} onClick={(event) => onSelect(property.id, event.currentTarget)}>
     <div className="map-card-photo">{property.photo && !failed
       ? <img src={property.photo.url} alt={property.photo.alt} loading="lazy" onError={() => setFailed(true)} /> : <EmptyImage />}</div>
     <span className="map-card-copy"><span>
@@ -99,27 +100,36 @@ export type LodgingPanelProps = {
 };
 export function LodgingPanel(props: LodgingPanelProps) {
   const { name, filters, items, result, hovered, selected, onSelect, onHover, onFilter, close } = props;
-  if (selected) return <StayDetails key={selected} id={selected} filters={filters} close={close}
-    back={() => onSelect()} cart={props.cart} />;
-  return <Panel title={<><small><BedDouble size={14} aria-hidden />{name}</small>주변 숙소</>} side="right" onClose={close}>
-    <StayFiltersForm values={filters} onChange={onFilter} />
-    <div className="map-stay-list">
-      {result.loading && <p role="status">숙소를 불러오는 중이에요.</p>}
-      {result.error && <p role="status">{result.error} <button className="service-text-link" onClick={props.retry}>다시 시도</button></p>}
-      {!result.loading && !result.error && <p className="map-result-count">숙소 {result.total}곳</p>}
-      {!items.length && !result.loading && !result.error && <p>조건에 맞는 숙소가 없어요.</p>}
-      {items.map((item) => <StayCard key={item.id} property={item} active={hovered === item.id} onHover={onHover} onSelect={onSelect} />)}
-      {result.total > props.pageSize && <nav className="map-pages" aria-label="숙소 목록 페이지">
-        <button type="button" disabled={filters.page <= 1} onClick={() => onFilter({ ...filters, page: filters.page - 1 })}>이전</button>
-        <span>{filters.page} / {Math.ceil(result.total / props.pageSize)}</span>
-        <button type="button" disabled={filters.page * props.pageSize >= result.total} onClick={() => onFilter({ ...filters, page: filters.page + 1 })}>다음</button>
-      </nav>}
+  const selectedCard = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (!selected) {
+      selectedCard.current?.focus({ preventScroll: true });
+      selectedCard.current = null;
+    }
+  }, [selected]);
+  return <Panel title={selected
+    ? <button className="service-text-link" type="button" onClick={() => onSelect()}><ArrowLeft size={14} aria-hidden /> 목록</button>
+    : <><small><BedDouble size={14} aria-hidden />{name}</small>주변 숙소</>} side="right" focusKey={selected ?? "list"} onClose={close}>
+    <div hidden={Boolean(selected)}>
+      <StayFiltersForm values={filters} onChange={onFilter} />
+      <div className="map-stay-list">
+        {result.loading && <p role="status">숙소를 불러오는 중이에요.</p>}
+        {result.error && <p role="status">{result.error} <button className="service-text-link" onClick={props.retry}>다시 시도</button></p>}
+        {!result.loading && !result.error && <p className="map-result-count">숙소 {result.total}곳</p>}
+        {!items.length && !result.loading && !result.error && <p>조건에 맞는 숙소가 없어요.</p>}
+        {items.map((item) => <StayCard key={item.id} property={item} active={hovered === item.id} onHover={onHover} onSelect={(id, trigger) => { selectedCard.current = trigger; onSelect(id); }} />)}
+        {result.total > props.pageSize && <nav className="map-pages" aria-label="숙소 목록 페이지">
+          <button type="button" disabled={filters.page <= 1} onClick={() => onFilter({ ...filters, page: filters.page - 1 })}>이전</button>
+          <span>{filters.page} / {Math.ceil(result.total / props.pageSize)}</span>
+          <button type="button" disabled={filters.page * props.pageSize >= result.total} onClick={() => onFilter({ ...filters, page: filters.page + 1 })}>다음</button>
+        </nav>}
+      </div>
     </div>
+    {selected && <StayDetails key={selected} id={selected} filters={filters} cart={props.cart} />}
   </Panel>;
 }
 
-function StayDetails({ id, filters, close, back, cart }: { id: string; filters: StayFilters; close: () => void;
-  back: () => void; cart: MapCart }) {
+function StayDetails({ id, filters, cart }: { id: string; filters: StayFilters; cart: MapCart }) {
   const [dates, setDates] = useState<StayDates>(() => {
     const checkIn = filters.checkIn || defaultVisit();
     return { checkIn, checkOut: filters.checkOut || dateOffset(checkIn, 2), guests: filters.guests };
@@ -132,9 +142,34 @@ function StayDetails({ id, filters, close, back, cart }: { id: string; filters: 
   const room = rooms.find((entry) => entry.id === roomId) ?? rooms[0];
   const draft = room && dates.checkIn && dates.checkOut
     ? { kind: "LODGING" as const, selection: { lodgingId: id, roomId: room.id, ...dates } } : undefined;
-  return <Panel side="right" title={<button className="service-text-link" type="button" onClick={back}>
-    <ArrowLeft size={14} aria-hidden /> 목록</button>} onClose={close}
-    footer={<>
+  return <div className="map-stay-detail-view">
+    <div className="map-stay-detail-scroll">
+      {result.state === "loading" && <p className="map-panel-message" role="status">숙소를 불러오는 중이에요.</p>}
+      {result.state === "error" && <p className="map-panel-message" role="status">{result.message} <button type="button" onClick={retry}>다시 시도</button></p>}
+      {detail && <div className="map-stay-detail">
+        <PhotoSlider photos={detail.photos.map(({ url, alt }) => ({ src: url, alt }))} label="유형 예시 사진" />
+        <h2>{detail.name}</h2>
+        <p className="map-distance"><MapPin size={14} aria-hidden /> {labels[detail.type]} · 직선 {detail.distanceMeters.toLocaleString("ko-KR")}m</p>
+        <Tabs label="숙소 상세" tabs={[
+          { id: "info", label: "숙소 정보", content: <section>
+            <h3>숙소 소개</h3><p>{detail.description}</p>
+            <h3>객실 종류</h3>
+            <div className="map-rooms">{rooms.map((entry) => <button key={entry.id} type="button" aria-pressed={entry.id === room?.id}
+              onClick={() => setRoomId(entry.id)}><strong>{entry.name}</strong><span>{won(entry.nightlyPrice)} <small>/ 1박</small></span>
+              <small>최대 {entry.capacity}명</small></button>)}</div>
+            {!!detail.facilities.length && <><h3>편의시설</h3><p>{detail.facilities.join(" · ")}</p></>}
+          </section> },
+          { id: "reviews", label: "리뷰", content: <StayReviewList id={id} /> },
+          { id: "checkin", label: "체크인", content: <section>
+            <h3>입실과 퇴실</h3><dl className="map-checkin-times"><div><dt>체크인</dt><dd>{detail.checkIn.from}부터</dd></div>
+            <div><dt>체크아웃</dt><dd>{detail.checkIn.checkOutBy}까지</dd></div></dl><p>{detail.checkIn.instructions}</p>
+            <h3>주차와 이용 수칙</h3><p>{detail.checkIn.parking}</p>
+            <h3>취소·환불</h3><p>{detail.cancellationSummary}</p>
+          </section> },
+        ]} />
+      </div>}
+    </div>
+    <footer className="ui-frame-footer">
       <StayPeriod values={dates} setValues={setDates} />
       <label className="map-room-select">객실<select aria-label="객실" value={room?.id ?? ""} disabled={!room}
         onChange={(event) => setRoomId(event.currentTarget.value)}>
@@ -143,38 +178,15 @@ function StayDetails({ id, filters, close, back, cart }: { id: string; filters: 
       </select></label>
       <div className="map-purchase"><span><small>{detail?.nights ? detail.nights + "박 총액" : "1박 요금"}</small>
         <strong>{room ? won(room.totalPrice ?? room.nightlyPrice) : "—"}</strong></span><AddToPlan cart={cart} draft={draft} /></div>
-    </>}>
-    {result.state === "loading" && <p className="map-panel-message" role="status">숙소를 불러오는 중이에요.</p>}
-    {result.state === "error" && <p className="map-panel-message" role="status">{result.message} <button type="button" onClick={retry}>다시 시도</button></p>}
-    {detail && <div className="map-stay-detail">
-      <PhotoSlider photos={detail.photos.map(({ url, alt }) => ({ src: url, alt }))} label="유형 예시 사진" />
-      <h2>{detail.name}</h2>
-      <p className="map-distance"><MapPin size={14} aria-hidden /> {labels[detail.type]} · 직선 {detail.distanceMeters.toLocaleString("ko-KR")}m</p>
-      <Tabs label="숙소 상세" tabs={[
-        { id: "info", label: "숙소 정보", content: <section>
-          <h3>숙소 소개</h3><p>{detail.description}</p>
-          <h3>객실 종류</h3>
-          <div className="map-rooms">{rooms.map((entry) => <button key={entry.id} type="button" aria-pressed={entry.id === room?.id}
-            onClick={() => setRoomId(entry.id)}><strong>{entry.name}</strong><span>{won(entry.nightlyPrice)} <small>/ 1박</small></span>
-            <small>최대 {entry.capacity}명</small></button>)}</div>
-          {!!detail.facilities.length && <><h3>편의시설</h3><p>{detail.facilities.join(" · ")}</p></>}
-        </section> },
-        { id: "reviews", label: "리뷰", content: <StayReviewList id={id} /> },
-        { id: "checkin", label: "체크인", content: <section>
-          <h3>입실과 퇴실</h3><dl className="map-checkin-times"><div><dt>체크인</dt><dd>{detail.checkIn.from}부터</dd></div>
-          <div><dt>체크아웃</dt><dd>{detail.checkIn.checkOutBy}까지</dd></div></dl><p>{detail.checkIn.instructions}</p>
-          <h3>주차와 이용 수칙</h3><p>{detail.checkIn.parking}</p>
-          <h3>취소·환불</h3><p>{detail.cancellationSummary}</p>
-        </section> },
-      ]} />
-    </div>}
-  </Panel>;
+    </footer>
+  </div>;
 }
 
 function StayReviewList({ id }: { id: string }) {
   const load = useCallback((signal: AbortSignal) => stayReviews(id, signal), [id]);
   const { result, retry } = useBookingData(load);
   const member = useMember();
+  const { openLogin } = useService();
   const [editing, setEditing] = useState(false);
   const [sort, setSort] = useState<"latest" | "rating">("latest");
   const [handled, setHandled] = useState<string[]>([]);
@@ -187,7 +199,10 @@ function StayReviewList({ id }: { id: string }) {
   return <section className="map-stay-reviews">
     {items.some(({ source }) => source === "GENERATED") && <p className="map-review-note">데모용 생성 리뷰는 공개 시설 정보를 바탕으로 작성했어요. 평균 별점과 리뷰 수는 실제 이용자 리뷰로 집계해요.</p>}
     <header><h3>{summary.average === null ? "등록된 실제 리뷰가 아직 없어요" : "평균 " + summary.average.toFixed(1) + " · " + summary.count + "개"}</h3>
-      <button type="button" className="service-text-link" disabled={!member} onClick={() => { setEditing(!editing); setNotice(""); }}>
+      <button type="button" className="service-text-link" onClick={() => {
+        if (!member) { openLogin(() => setEditing(true)); return; }
+        setEditing(!editing); setNotice("");
+      }}>
         {editing ? "리뷰 작성 닫기" : "리뷰 쓰기"}</button></header>
     {notice && <p role="status">{notice}</p>}
     {editing && member && <ReviewForm key={member.id} id={id} handled={handled} onSaved={(reservationId) => {

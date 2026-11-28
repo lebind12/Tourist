@@ -1,8 +1,9 @@
+import { AnimatePresence } from "motion/react";
 import { BedDouble, MapPin as PinIcon, TrainFront, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "react-router";
 import { useBookingData, won } from "../bookings/data";
-import { attractionDetail, routeDetail, searchAttractions, stayDetail, stayResults, stopMatches, tourPins } from "./api";
+import { attractionDetail, routeDetail, searchAttractions, stayDetail, stayResults, nearbyStops, tourPins } from "./api";
 import { AttractionSearch } from "./AttractionSearch";
 import { CartDock, useMapCart } from "./CartDock";
 import { LodgingPanel } from "./LodgingPanel";
@@ -12,7 +13,7 @@ import { initialFilters, pinMode, point, tourPoint, viewportQuery, type Attracti
 import { TransportPanel, type RouteSelection } from "./TransportPanel";
 import "./map.css";
 
-function AttractionCard({ place, onStays }: { place: AttractionDetail; onStays: () => void }) {
+function AttractionCard({ place, onStays }: { place: AttractionDetail; onStays: (trigger: HTMLElement) => void }) {
   const [expanded, setExpanded] = useState(false);
   const forecast = place.crowdForecast?.[0];
   return <div className="map-attraction">
@@ -28,7 +29,7 @@ function AttractionCard({ place, onStays }: { place: AttractionDetail; onStays: 
       {!!place.nearestStations.length && <ul>{place.nearestStations.map((stop) => <li key={stop.sourceId}>
         {stop.name ?? stop.sourceId} · {stop.kind === "rail" ? "철도역" : "버스"} {(stop.distanceM / 1000).toFixed(1)}km
       </li>)}</ul>}
-      <button type="button" className="service-text-link" onClick={onStays}>주변 숙소 보기</button>
+      <button type="button" className="service-text-link" onClick={(event) => onStays(event.currentTarget)}>주변 숙소 보기</button>
     </div>}
   </div>;
 }
@@ -37,6 +38,24 @@ function cameraFor(place: Attraction, revision: number): CameraTarget {
   const coastal = place.name.replace(/\s/g, "") === "해운대해수욕장";
   return { id: place.id + "-" + revision, center: coastal ? [place.lng + 0.00197, place.lat - 0.000334] : tourPoint(place),
     zoom: 14.9, bearing: coastal ? 154 : place.name.includes("감천") ? -21 : 0 };
+}
+
+function usePanelReturn(open: boolean) {
+  const trigger = useRef<HTMLElement>(null);
+  const fallback = useRef<HTMLButtonElement>(null);
+  const restoring = useRef(false);
+  useLayoutEffect(() => {
+    if (open || !restoring.current) return;
+    restoring.current = false;
+    if (trigger.current?.isConnected) trigger.current.focus({ preventScroll: true });
+    if (document.activeElement !== trigger.current) fallback.current?.focus({ preventScroll: true });
+    trigger.current = null;
+  }, [open]);
+  return {
+    fallback,
+    remember: (element: HTMLElement) => { trigger.current = element; },
+    restore: () => { restoring.current = true; },
+  };
 }
 
 export default function MapPage() {
@@ -50,6 +69,8 @@ export default function MapPage() {
   const [stayId, setStayId] = useState<string | undefined>(linkedStay);
   const [hovered, setHovered] = useState<string>();
   const [transport, setTransport] = useState(false);
+  const lodgingFocus = usePanelReturn(lodging);
+  const transportFocus = usePanelReturn(transport);
   const [route, setRoute] = useState<RouteSelection>();
   const [showLinkedRoute, setShowLinkedRoute] = useState(Boolean(linkedRoute));
   const [highlight, setHighlight] = useState(false);
@@ -82,18 +103,24 @@ export default function MapPage() {
   const bounded = view && viewportQuery(view.bounds);
   const bounds = bounded ? [bounded.minLng, bounded.minLat, bounded.maxLng, bounded.maxLat].map((n) => n.toFixed(6)).join(",") : undefined;
   const locationKey = place ? String(place.id) : bounds;
+  const showStays = mode !== "tour" || lodging;
   const stay = useBookingData(useCallback((signal) => {
-    if (!locationKey || mode === "tour" && !lodging) return Promise.resolve({ items: [], total: 0, page: 1, limit: 20 });
+    if (!locationKey || !showStays) return Promise.resolve({ items: [], total: 0, page: 1, limit: 20 });
     return stayResults(place ? { attractionId: locationKey } : { bounds: locationKey }, filters, signal);
-  }, [locationKey, place, filters, mode, lodging]));
+  }, [locationKey, place, filters, showStays]));
   const stays = stay.result.state === "ready" ? stay.result.data : { items: [], total: 0, page: 1, limit: 20 };
   const scope = mode === "tour" || !place ? view?.bounds : undefined;
   const arrivals = useBookingData(useCallback((signal) => scope ? tourPins(scope, signal) : Promise.resolve([]), [scope]));
-  const stops = useBookingData(useCallback((signal) => mode === "tour" ? Promise.resolve([]) : stopMatches("", signal), [mode]));
+  const stationHints = mode !== "tour" ? place?.nearestStations : undefined;
+  const stops = useBookingData(useCallback((signal) =>
+    stationHints ? nearbyStops(stationHints, signal) : Promise.resolve([]), [stationHints]));
 
   const pins = useMemo(() => {
     const rows: MapPin[] = [];
-    if (arrivals.result.state === "ready" && (mode === "tour" || !place)) {
+    if (mode === "tour" && route && place) {
+      rows.push({ id: "tour-" + place.id, kind: "tour", point: tourPoint(place), label: place.name,
+        attractionId: place.id, routeTarget: true });
+    } else if (arrivals.result.state === "ready" && (mode === "tour" || !place)) {
       for (const item of arrivals.result.data) rows.push({
         id: "tour-" + item.id, kind: "tour", point: tourPoint(item), label: item.name, attractionId: item.id,
       });
@@ -130,13 +157,20 @@ export default function MapPage() {
     setRevision((n) => n + 1);
     setParams({ q: item.name, attractionId: String(item.id) });
   }
-  function openLodging(id?: string) { setLodging(true); setStayId(id); }
-  function closeLodging() { setLodging(false); setStayId(undefined); setHovered(undefined); }
-  function closeTransport() { setTransport(false); setRoute(undefined); setHighlight(false); setEdge(false); }
-  function onPin(pin: MapPin) {
-    if (pin.kind === "stay") openLodging(pin.propertyId);
+  function openLodging(trigger: HTMLElement, id?: string) {
+    if (!lodging) lodgingFocus.remember(trigger);
+    setLodging(true); setStayId(id);
+  }
+  function openTransport(trigger: HTMLElement) {
+    if (!transport) transportFocus.remember(trigger);
+    setTransport(true);
+  }
+  function closeLodging() { lodgingFocus.restore(); setLodging(false); setStayId(undefined); setHovered(undefined); }
+  function closeTransport() { transportFocus.restore(); setTransport(false); setRoute(undefined); setHighlight(false); setEdge(false); }
+  function onPin(pin: MapPin, trigger: HTMLElement) {
+    if (pin.kind === "stay") openLodging(trigger, pin.propertyId);
     else if (pin.kind === "tour") choose({ id: pin.attractionId, name: pin.label });
-    else setTransport(true);
+    else openTransport(trigger);
   }
   const onViewport = useCallback((bounds: Viewport, zoom: number) => setView({ bounds, zoom }), []);
 
@@ -144,27 +178,27 @@ export default function MapPage() {
     <MapCanvas target={target} route={displayedRoute} routeHighlighted={highlight} transportOpen={transport}
       stayOpen={lodging} pins={pins} hovered={hovered ?? stayId} onPin={onPin} onPinHover={setHovered} onViewport={onViewport} />
     <AttractionSearch name={place?.name ?? query} onChoose={choose} />
-    {!transport && place && <AttractionCard key={place.id} place={place} onStays={() => openLodging()} />}
+    {!transport && place && <AttractionCard key={place.id} place={place} onStays={openLodging} />}
     {detail.result.state === "error" && <p className="map-attraction map-panel-message" role="status">
       {detail.result.message} <button type="button" onClick={detail.retry}>다시 시도</button></p>}
     {!place && !linkedStay && !linkedRoute && query && detail.result.state === "ready" && <p className="map-attraction map-panel-message" role="status">관광지를 찾지 못했어요.</p>}
     {arrivals.result.state === "error" && mode === "tour" && <p className="map-bounds-error" role="status">{arrivals.result.message}
       <button type="button" onClick={arrivals.retry}>다시 시도</button></p>}
-    {!lodging && <button className="map-lodging-trigger" type="button" onClick={() => openLodging()}>
+    {!lodging && <button ref={lodgingFocus.fallback} className="map-lodging-trigger" type="button" onClick={(event) => openLodging(event.currentTarget)}>
       <BedDouble size={16} aria-hidden /> 숙소 목록
     </button>}
-    {!transport && <button className="map-transport-edge" data-edge={edge} type="button" aria-label="교통편 검색"
-      onClick={() => setTransport(true)}><span>교통편 검색</span><TrainFront size={15} aria-hidden /></button>}
+    {!transport && <button ref={transportFocus.fallback} className="map-transport-edge" data-edge={edge} type="button" aria-label="교통편 검색"
+      onClick={(event) => openTransport(event.currentTarget)}><span>교통편 검색</span><TrainFront size={15} aria-hidden /></button>}
     {displayedRoute && <div className="map-route-legend">
       {route?.straight ? "직선거리" : displayedRoute.approximate ? "개략 경로" : "이동 경로"}
       {showLinkedRoute && !route && <button type="button" aria-label="경로 닫기" onClick={() => setShowLinkedRoute(false)}><X size={14} aria-hidden /></button>}
     </div>}
-    {lodging && <LodgingPanel name={place?.name ?? "지도 범위"} selected={stayId} hovered={hovered}
+    <AnimatePresence>{lodging && <LodgingPanel name={place?.name ?? "지도 범위"} selected={stayId} hovered={hovered}
       onSelect={(id) => setStayId(id)} onHover={setHovered} filters={filters} onFilter={setFilters} items={stays.items}
       pageSize={stays.limit} retry={stay.retry} result={{ total: stays.total, loading: stay.result.state === "loading",
-        error: stay.result.state === "error" ? stay.result.message : undefined }} close={closeLodging} cart={cart} />}
-    {transport && <TransportPanel close={closeTransport} onRoute={(value) => { setRoute(value); setShowLinkedRoute(false); }}
-      onHighlight={setHighlight} cart={cart} />}
+        error: stay.result.state === "error" ? stay.result.message : undefined }} close={closeLodging} cart={cart} />}</AnimatePresence>
+    <AnimatePresence>{transport && <TransportPanel close={closeTransport} onRoute={(value) => { setRoute(value); setShowLinkedRoute(false); }}
+      onHighlight={setHighlight} cart={cart} />}</AnimatePresence>
     <CartDock {...cart} />
   </section>;
 }

@@ -15,6 +15,7 @@ export function Notifications({ memberId, revision, onGuest }: { memberId?: stri
   const [feed, setFeed] = useState<Feed>();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState(false);
+  const [readError, setReadError] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const panel = useId();
@@ -44,6 +45,7 @@ export function Notifications({ memberId, revision, onGuest }: { memberId?: stri
     if (readFlight.current) return;
     const request = new AbortController();
     readFlight.current = request;
+    setReadError(false);
     try {
       const { response } = id
         ? await api.PUT("/cart/notifications/{notificationId}/read", { params: { path: { notificationId: id } }, signal: request.signal })
@@ -56,7 +58,7 @@ export function Notifications({ memberId, revision, onGuest }: { memberId?: stri
         return { items, unreadCount: items.filter((item) => !item.read).length };
       });
     } catch {
-      if (!request.signal.aborted) setError(true);
+      if (!request.signal.aborted) setReadError(true);
     } finally {
       readFlight.current = null;
     }
@@ -72,6 +74,7 @@ export function Notifications({ memberId, revision, onGuest }: { memberId?: stri
     </button>
     {open && <section className="service-popover notification-panel" id={panel} aria-label="알림 목록">
       <header><strong>알림</strong><Button variant="text" onClick={() => void markRead()} disabled={!unread}>모두 읽음</Button></header>
+      {readError && <p className="notification-empty" role="alert">읽음 상태를 저장하지 못했어요. 다시 시도해 주세요.</p>}
       {error ? <p className="notification-empty" role="alert">알림을 불러오지 못했어요.</p>
         : !feed ? <p className="notification-empty" role="status">알림을 불러오고 있어요.</p>
         : !feed.items.length ? <p className="notification-empty">새 알림이 없어요.</p>

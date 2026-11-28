@@ -4,7 +4,7 @@ import { Link, useSearchParams } from "react-router";
 import { Button, Toast } from "../../common/ui";
 import { BookingMap, type MapMark } from "./BookingMap";
 import {
-  bookingApi, clockLabel, requestData, shortDate, useBookingData, won, type CartDraft, type CartItem, type CartResult,
+  bookingApi, clockLabel, RequestFailure, requestFailure, requestData, shortDate, useBookingData, won, type CartDraft, type CartItem, type CartResult,
 } from "./data";
 
 type SoldOut = Extract<CartResult, { outcome: "SOLD_OUT" }>;
@@ -118,7 +118,7 @@ export function CartPage() {
     setPending(true);
     setError("");
     try { await work(); }
-    catch { setError("요청을 처리하지 못했어요. 다시 시도해 주세요."); }
+    catch (failure) { setError(failure instanceof RequestFailure ? failure.message : "요청을 처리하지 못했어요. 다시 시도해 주세요."); }
     finally { setPending(false); }
   }
 
@@ -155,8 +155,8 @@ export function CartPage() {
 
   function remove(item: CartItem) {
     void act(async () => {
-      const { response } = await bookingApi.DELETE("/cart/items/{itemId}", { params: { path: { itemId: item.id } } });
-      if (!response.ok) throw new Error("remove item");
+      const result = await bookingApi.DELETE("/cart/items/{itemId}", { params: { path: { itemId: item.id } } });
+      if (!result.response.ok) throw requestFailure(result, "항목을 빼지 못했어요. 다시 시도해 주세요.");
       data.update({ ...cart, items: items.filter((entry) => entry.id !== item.id) });
       if (flow.state !== "idle" && flow.itemId === item.id) setFlow({ state: "idle" });
     });

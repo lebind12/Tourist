@@ -19,9 +19,24 @@ export class RequestFailure extends Error {
   constructor(readonly status: number, message: string) { super(message); }
 }
 
-export function requestData<T>({ data, response }: { data?: T; response: Response }, message: string): T {
-  if (data === undefined) throw new RequestFailure(response.status, message);
-  return data;
+const cartErrors: Partial<Record<Schemas["CartProblem"]["code"], string>> = {
+  DUPLICATE_ITEM: "이미 담긴 항목이에요.",
+  ITEM_IN_PAST: "이용 날짜가 지난 항목은 예약을 시작할 수 없어요.",
+  ITEM_NOT_FOUND: "장바구니 항목을 찾을 수 없어요. 목록을 다시 확인해 주세요.",
+  RESERVATION_NOT_FOUND: "예약을 찾을 수 없어요. 내 예약 목록을 다시 확인해 주세요.",
+  NOT_CANCELLABLE: "지금은 취소할 수 없는 예약이에요. 예약 상태를 확인해 주세요.",
+};
+
+export function requestFailure({ error, response }: { error?: unknown; response: Response }, fallback: string) {
+  const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
+  const message = typeof code === "string" && Object.hasOwn(cartErrors, code)
+    ? cartErrors[code as Schemas["CartProblem"]["code"]] : undefined;
+  return new RequestFailure(response.status, message ?? fallback);
+}
+
+export function requestData<T>(result: { data?: T; error?: unknown; response: Response }, message: string): T {
+  if (result.data === undefined) throw requestFailure(result, message);
+  return result.data;
 }
 
 type Resource<T> =

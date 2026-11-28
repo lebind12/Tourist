@@ -255,7 +255,7 @@ paths:
         - name: demo
           in: query
           required: false
-          description: Mock-only one-request failure control.
+          description: One-request failure control. The server processes this parameter only when its demo flag is enabled and it advertises demoCanFailNext. Other servers ignore it.
           schema:
             type: string
             enum:

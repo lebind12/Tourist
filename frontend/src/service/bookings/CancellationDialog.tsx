@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { Button, Modal } from "../../common/ui";
-import { bookingApi, requestData, useBookingData, won, type Cancellation, type Reservation } from "./data";
+import { bookingApi, RequestFailure, requestData, useBookingData, won, type Cancellation, type Reservation } from "./data";
 
 export function CancellationDialog({ reservation, onClose, onCancelled }: {
   reservation: Reservation; onClose: () => void; onCancelled: (result: Cancellation) => void;
@@ -22,8 +22,8 @@ export function CancellationDialog({ reservation, onClose, onCancelled }: {
         params: { path: { reservationId: reservation.id } },
       }), "예약을 취소하지 못했어요.");
       onCancelled(data);
-    } catch {
-      setError("예약을 취소하지 못했어요. 다시 시도해 주세요.");
+    } catch (failure) {
+      setError(failure instanceof RequestFailure ? failure.message : "예약을 취소하지 못했어요. 다시 시도해 주세요.");
     } finally {
       setPending(false);
     }

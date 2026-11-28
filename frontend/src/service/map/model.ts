@@ -22,7 +22,7 @@ export type StayFilters = StayDates & {
 };
 
 export type MapPin = { id: string; point: Point; label: string } & (
-  | { kind: "tour"; attractionId: number; detail?: string }
+  | { kind: "tour"; attractionId: number; detail?: string; routeTarget?: boolean }
   | { kind: "stay"; propertyId: string; price?: string }
   | { kind: "stop" }
 );

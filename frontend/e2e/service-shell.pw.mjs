@@ -4,9 +4,14 @@ import { capture, mockBrowser } from "./mock-browser.mjs";
 
 test("landing defers search for trial login, hides the holiday card and restores focus on dismissal", async (t) => {
   const { page, context } = await mockBrowser(t, { reducedMotion: "reduce" });
+  const events = page.waitForResponse((response) => response.url().endsWith("/api/holiday/events") && response.ok());
   await page.goto("/");
   await page.getByRole("heading", { name: "어디로 떠나 볼까요?" }).waitFor();
   assert.equal(await page.locator("video").count(), 0);
+  const { items } = await (await events).json();
+  const holiday = page.getByRole("complementary", { name: items.find((item) => item.status === "OPEN").name });
+  await holiday.waitFor();
+  assert.equal(await holiday.locator("time").getAttribute("datetime"), items.find((item) => item.status === "OPEN").opensAt);
   await capture(page, "a6-holiday-card");
   await page.getByRole("searchbox").click();
   const login = page.getByRole("dialog");
@@ -30,6 +35,8 @@ test("landing defers search for trial login, hides the holiday card and restores
   await page.getByRole("button", { name: "체험 계정" }).click();
   await page.getByRole("link", { name: "정식 회원으로 전환" }).click();
   await page.getByRole("heading", { name: "약관에 동의해 주세요" }).waitFor();
+  await page.getByText("체험 계정 기록은 아직 옮겨지지 않아요(데모).").waitFor();
+  await capture(page, "signup-trial-notice");
 });
 
 test("signup requires both consents, presents a conflict and counts down to the landing", async (t) => {

@@ -121,7 +121,7 @@ export function CartDock({ count, flight, finishFlight, status }: Pick<MapCart, 
       initial={animation ? { y: 30, opacity: 0, scale: 0.88 } : false} animate={{ y: 0, opacity: 1, scale: 1 }}
       transition={animation?.entry ?? immediateTransition}>
       <Link ref={scope} className="map-cart-dock" to="/cart" aria-label={"장바구니 " + count + "개"}>
-        <ShoppingBasket size={19} aria-hidden /> 장바구니 <span className="map-dock-count">{count}</span>
+        <ShoppingBasket size={23} aria-hidden /><span className="map-dock-count" aria-hidden>{count}</span>
       </Link>
     </motion.div>}
     {flight && animation && <div key={flight.id} ref={token} className="map-cart-flight" aria-hidden

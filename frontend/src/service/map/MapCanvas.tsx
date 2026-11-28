@@ -1,12 +1,12 @@
 import { BedDouble, MapPin as PinIcon, TrainFront } from "lucide-react";
-import { LngLatBounds, Map as LibreMap, Marker, NavigationControl, type GeoJSONSource, type MapMouseEvent, type StyleSpecification } from "maplibre-gl";
+import { LngLatBounds, Map as LibreMap, Marker, NavigationControl, type GeoJSONSource, type MapMouseEvent } from "maplibre-gl";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import Supercluster from "supercluster";
 import "../../common/map/maplibre";
 import { useReducedMotionPreference } from "../../common/design/motion";
 import { coincidentPoints, point, type MapPin, type Point, type Route, type Viewport } from "./model";
-import { clayStyle, tileStyle } from "./theme";
+import { clayStyle, loadTileStyle } from "./theme";
 
 export type CameraTarget = { id: string | number; center: Point; zoom: number; bearing?: number };
 type Props = {
@@ -17,7 +17,7 @@ type Props = {
   stayOpen: boolean;
   pins: MapPin[];
   hovered?: string;
-  onPin: (pin: MapPin) => void;
+  onPin: (pin: MapPin, trigger: HTMLElement) => void;
   onPinHover: (id?: string) => void;
   onViewport: (viewport: Viewport, zoom: number) => void;
 };
@@ -44,6 +44,7 @@ export function MapCanvas({ target, route, routeHighlighted, transportOpen, stay
   const [ready, setReady] = useState(false);
   const [idle, setIdle] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [tileError, setTileError] = useState(false);
   const [retry, setRetry] = useState(0);
   const [zoom, setZoom] = useState(14.9);
   const reduced = useReducedMotionPreference();
@@ -59,12 +60,11 @@ export function MapCanvas({ target, route, routeHighlighted, transportOpen, stay
     const controller = new AbortController();
     let instance: LibreMap | undefined;
     setFailed(false);
+    setTileError(false);
     setReady(false);
     setIdle(false);
     async function initialize(container: HTMLDivElement) {
-      const response = await fetch(tileStyle, { signal: controller.signal });
-      if (!response.ok) throw new Error("Tile style unavailable");
-      const style = await response.json() as StyleSpecification;
+      const style = await loadTileStyle(controller.signal);
       if (controller.signal.aborted) return;
       const desktop = !matchMedia("(max-width: 720px)").matches;
       const arrival = latest.current.target;
@@ -82,6 +82,7 @@ export function MapCanvas({ target, route, routeHighlighted, transportOpen, stay
         setZoom(view.getZoom());
         latest.current.onViewport(mapViewport(view), view.getZoom());
       };
+      view.on("error", () => { if (!controller.signal.aborted) setTileError(true); });
       view.on("moveend", report);
       view.on("movestart", () => setIdle(false));
       view.on("idle", () => setIdle(true));
@@ -166,6 +167,7 @@ export function MapCanvas({ target, route, routeHighlighted, transportOpen, stay
     data-map-idle={idle} data-zoom={zoom.toFixed(2)}>
     <div className="map-canvas" ref={host} />
     {map && <Pins map={map} pins={pins} zoom={zoom} hovered={hovered} onPin={onPin} onPinHover={onPinHover} />}
+    {tileError && !failed && <p className="map-tile-warning" role="status">일부 지도 타일 또는 지형을 불러오지 못했어요.</p>}
     {failed && <div className="map-canvas-error" role="status">바탕 지도를 불러오지 못했어요.
       <button type="button" onClick={() => setRetry((n) => n + 1)}>다시 시도</button></div>}
   </div>;
@@ -214,30 +216,37 @@ function Pins({ map, pins, zoom, hovered, onPin, onPinHover }: {
     const Icon = first.kind === "stay" ? BedDouble : first.kind === "stop" ? TrainFront : PinIcon;
     return <MapMarker key={key} map={map} coordinates={coordinates}>
       <div className="map-marker-wrap" data-highlighted={active} data-pin-kind={first.kind}
+        data-route-target={first.kind === "tour" && first.routeTarget === true}
         onMouseEnter={() => onPinHover(first.kind === "stay" && choices.length === 1 ? first.propertyId : undefined)}
         onMouseLeave={() => onPinHover()}>
         <button type="button" className={choices.length > 1 ? "map-marker map-cluster" : "map-marker"}
           aria-label={choices.length > 1 ? "같은 위치 " + choices.length + "곳" : first.label}
-          aria-expanded={choices.length > 1 || first.kind === "tour" && first.detail ? expanded === key : undefined}
+          aria-description={first.kind === "tour" ? first.detail : undefined}
+          aria-expanded={choices.length > 1 ? expanded === key : undefined}
           onKeyDown={(event) => { if (event.key === "Escape") setExpanded(undefined); }}
           onClick={(event) => {
             event.stopPropagation();
-            if (choices.length > 1 || first.kind === "tour" && first.detail) {
+            if (choices.length > 1) {
               setExpanded((previous) => previous === key ? undefined : key);
-            } else onPin(first);
+            } else onPin(first, event.currentTarget);
           }}>
           {choices.length > 1 ? choices.length : first.kind === "stay" && first.price ? first.price
-            : <><Icon size={14} aria-hidden />{first.kind !== "stay" && first.label}</>}
+            : <><Icon size={14} aria-hidden /><span>{first.kind !== "stay" && first.label}{first.kind === "tour" && first.detail
+              && <small className="map-scenic-description" title={first.detail}>{first.detail}</small>}</span></>}
         </button>
         {expanded === key && <div className="map-pin-popover" onKeyDown={(event) => {
           if (event.key === "Escape") { setExpanded(undefined); event.currentTarget.previousElementSibling instanceof HTMLElement
             && event.currentTarget.previousElementSibling.focus(); }
         }}>
-          {choices.map((pin) => <button key={pin.id} type="button" onClick={() => { setExpanded(undefined); onPin(pin); }}
+          {choices.map((pin) => <button key={pin.id} type="button" onClick={(event) => {
+            const opener = event.currentTarget.parentElement?.previousElementSibling;
+            setExpanded(undefined);
+            onPin(pin, opener instanceof HTMLElement ? opener : event.currentTarget);
+          }}
             onFocus={() => onPinHover(pin.kind === "stay" ? pin.propertyId : undefined)} onBlur={() => onPinHover()}>
             {pin.label}{pin.kind === "stay" && pin.price && " · " + pin.price}
           </button>)}
-          {first.kind === "tour" && first.detail && choices.length === 1 && <p>{first.detail}</p>}
+
         </div>}
       </div>
     </MapMarker>;

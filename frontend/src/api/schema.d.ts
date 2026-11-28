@@ -3464,7 +3464,7 @@ export interface operations {
     startCartBooking: {
         parameters: {
             query?: {
-                /** @description Mock-only one-request failure control. */
+                /** @description One-request failure control. The server processes this parameter only when its demo flag is enabled and it advertises demoCanFailNext. Other servers ignore it. */
                 demo?: "fail-next";
             };
             header?: never;

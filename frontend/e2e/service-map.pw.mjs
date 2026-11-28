@@ -163,3 +163,74 @@ test("completed-stay reviews persist and generated ratings stay out of the avera
   await review.getByText("해변이 가까웠어요.", { exact: true }).waitFor();
   await review.getByText("평균 5.0 · 1개", { exact: true }).waitFor();
 });
+
+test("returns focus from animated panels to the edge trigger, list card and surviving map control", async (t) => {
+  const { page } = await mockBrowser(t, { reducedMotion: "no-preference" });
+  await page.goto("/?q=해운대해수욕장");
+  const edge = page.getByRole("button", { name: "교통편 검색", exact: true });
+  await page.getByRole("button", { name: "숙소 목록", exact: true }).focus();
+  await page.keyboard.press("Tab");
+  await edge.and(page.locator(":focus")).waitFor();
+  await page.keyboard.press("Enter");
+  const left = page.getByRole("complementary", { name: /가는 교통편/ });
+  await left.locator("h2:focus").waitFor();
+  assert.equal(await left.getAttribute("data-motion"), "animated");
+  await page.keyboard.press("Escape");
+  await edge.and(page.locator(":focus")).waitFor();
+  const opener = page.getByRole("button", { name: "숙소 목록", exact: true });
+  await opener.press("Enter");
+  const right = page.getByRole("complementary", { name: /주변 숙소/ });
+  await right.locator("h2:focus").waitFor();
+  const initial = await right.elementHandle();
+  const card = right.getByRole("button", { name: /해운대 물결호텔/ });
+  await card.press("Enter");
+  const detail = page.getByRole("complementary", { name: "목록", exact: true });
+  await detail.locator("h2:focus").waitFor();
+  assert.equal(await detail.evaluate((node, same) => node === same, initial), true);
+  await detail.getByRole("button", { name: "목록", exact: true }).press("Enter");
+  await card.and(page.locator(":focus")).waitFor();
+  await page.keyboard.press("Escape");
+  await opener.and(page.locator(":focus")).waitFor();
+
+  const coordinate = page.getByRole("button", { name: "같은 위치 3곳" });
+  await coordinate.press("Enter");
+  await page.locator(".map-pin-popover").getByRole("button", { name: /해운대 모래정원/ }).press("Enter");
+  await detail.locator("h2:focus").waitFor();
+  await page.keyboard.press("Escape");
+  await coordinate.and(page.locator(":focus")).waitFor();
+
+  await coordinate.press("Enter");
+  await page.locator(".map-pin-popover").getByRole("button", { name: /해운대 모래정원/ }).press("Enter");
+  await detail.locator("h2:focus").waitFor();
+  const zoomOut = page.getByRole("button", { name: "지도 축소", exact: true });
+  await zoomOut.click();
+  await zoomOut.click();
+  await coordinate.waitFor({ state: "hidden" });
+  await detail.getByRole("heading", { name: "목록", exact: true }).press("Escape");
+  await opener.and(page.locator(":focus")).waitFor();
+  await opener.press("Enter");
+  await card.press("Enter");
+  await detail.getByRole("tab", { name: "리뷰" }).press("Enter");
+  const writeReview = detail.getByRole("button", { name: "리뷰 쓰기", exact: true });
+  await writeReview.press("Enter");
+  await page.getByRole("dialog").locator("input:focus").waitFor();
+  await page.keyboard.press("Escape");
+  await writeReview.and(page.locator(":focus")).waitFor();
+});
+
+test("announces DEM tile failures once while map actions remain usable", async (t) => {
+  const { page, context } = await mockBrowser(t, { reducedMotion: "reduce" });
+  let failedTiles = 0;
+  await context.route(/elevation-tiles-prod\/terrarium\//, (tile) => {
+    failedTiles++;
+    return tile.fulfill({ status: 503, headers: { "Access-Control-Allow-Origin": "*" } });
+  });
+  await page.goto("/?q=해운대해수욕장");
+  const warning = page.getByText("일부 지도 타일 또는 지형을 불러오지 못했어요.", { exact: true });
+  await warning.waitFor().catch((error) => { throw new Error("Intercepted DEM tiles: " + failedTiles, { cause: error }); });
+  assert.ok(failedTiles > 0);
+  const opener = page.getByRole("button", { name: "숙소 목록", exact: true });
+  await opener.press("Enter");
+  await page.getByRole("complementary", { name: /주변 숙소/ }).getByRole("button", { name: /해운대 물결호텔/ }).waitFor();
+  assert.equal(await warning.count(), 1);
+});

@@ -1,22 +1,31 @@
 import { X } from "lucide-react";
-import { motion } from "motion/react";
+import { motion, useIsPresent } from "motion/react";
 import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
 import { Button } from "./controls";
 import { immediateTransition, panelSpring, useReducedMotionPreference } from "../design/motion";
 
 type FrameProps = { title: ReactNode; footer?: ReactNode; children: ReactNode };
 
-export function Panel({ side, title, footer, children, onClose }: FrameProps & {
+export function Panel({ side, title, footer, children, onClose, focusKey }: FrameProps & {
   side: "left" | "right";
   onClose?: () => void;
+  focusKey?: string;
 }) {
   const titleId = useId();
   const reduced = useReducedMotionPreference();
+  const present = useIsPresent();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const offscreen = { x: side === "left" ? "-100%" : "100%" };
+  useLayoutEffect(() => { if (present) heading.current?.focus({ preventScroll: true }); }, [present, focusKey]);
   return <motion.aside aria-labelledby={titleId} data-side={side} className="ui-panel" data-motion={reduced ? "instant" : "animated"}
-    initial={reduced ? false : { x: side === "left" ? "-100%" : "100%" }} animate={{ x: 0 }}
+    inert={!present}
+    onKeyDown={(event) => {
+      if (event.key === "Escape" && !event.defaultPrevented && onClose) { event.stopPropagation(); onClose(); }
+    }}
+    initial={reduced ? false : offscreen} animate={{ x: 0 }} exit={reduced ? { x: 0 } : offscreen}
     transition={reduced ? immediateTransition : panelSpring}>
     <header className="ui-frame-header">
-      <h2 id={titleId}>{title}</h2>
+      <h2 id={titleId} ref={heading} tabIndex={-1}>{title}</h2>
       {onClose && <CloseButton onClick={onClose} />}
     </header>
     <div className="ui-frame-body">{children}</div>

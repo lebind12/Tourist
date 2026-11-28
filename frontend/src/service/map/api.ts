@@ -1,6 +1,6 @@
 import { createApiClient } from "../../api/client";
 import { RequestFailure, requestData } from "../bookings/data";
-import { stayDates, viewportQuery, type StayDates, type StayFilters, type Viewport } from "./model";
+import { stayDates, viewportQuery, type AttractionDetail, type StayDates, type Stop, type StayFilters, type Viewport } from "./model";
 
 const api = createApiClient();
 
@@ -47,8 +47,21 @@ export async function stayReviews(lodgingId: string, signal: AbortSignal) {
     "리뷰를 불러오지 못했어요.");
 }
 
-export async function stopMatches(q: string, signal: AbortSignal) {
-  return requestData(await api.GET("/transport/stops", { params: { query: { q } }, signal }), "정류장을 불러오지 못했어요.").items;
+export async function stopMatches(q: string, signal: AbortSignal, mode?: Stop["mode"]) {
+  const term = q.trim();
+  if (!term) return [];
+  return requestData(await api.GET("/transport/stops", { params: { query: { q: term, mode } }, signal }),
+    "정류장을 불러오지 못했어요.").items.slice(0, 8);
+}
+
+export async function nearbyStops(stations: AttractionDetail["nearestStations"], signal: AbortSignal) {
+  const nearest = stations.filter((station) => station.name?.trim()).slice(0, 3);
+  const matches = await Promise.all(nearest.map(async ({ name, kind }) => {
+    const stops = await stopMatches(name ?? "", signal, kind === "rail" ? "RAIL" : "BUS");
+    // The tourism and transport contracts use different identifiers.
+    return stops.find((stop) => stop.name === name) ?? stops[0];
+  }));
+  return [...new Map(matches.flatMap((stop) => stop ? [[stop.id, stop] as const] : [])).values()];
 }
 
 export async function tripResults(query: { from: string; to: string; date: string; passengers: number }, signal: AbortSignal) {

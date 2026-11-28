@@ -134,3 +134,5 @@ body { margin: 0; }
   .service-login-copy > .service-icon-button { top: -92px; }
   .service-card { margin-top: 32px; }
 }
+
+.signup-trial-note { margin-top: 12px !important; padding: 9px 12px; border-radius: 8px; background: var(--color-warning); color: var(--color-warning-text); font-size: 13px; }
