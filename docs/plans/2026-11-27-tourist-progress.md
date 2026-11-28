@@ -312,12 +312,12 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 
 | Task | 내용 | 구현 워커 | 검토 워커 | 상태 | 커밋 | 검토 보고서 | 대화 번호 |
 |---|---|---|---|---|---|---|---|
-| 1 | 수집기 뼈대·원본 보관·사용량 장부 | Codex gpt-6.2-sol | – | 구현 완료 | 4358ab5 | – | 2026-11-29-T001 |
-| 2 | 관광지·축제 | Codex gpt-6.2-sol | – | 구현 완료 | d429121 | – | 2026-11-29-T001 |
-| 3 | 혼잡 예측 | Codex gpt-6.2-sol | – | 구현 완료 | 88c96ed | – | 2026-11-29-T001 |
-| 4 | 숙소·인허가·좌표 변환 | Codex gpt-6.2-sol | – | 구현 완료 | 2ec1ace | – | 2026-11-29-T001 |
-| 5 | 역·터미널·시각표 | Codex gpt-6.2-sol | – | 구현 완료 | c201d1b | – | 2026-11-29-T001 |
-| 6 | 경로 모양 | Codex gpt-6.2-sol | – | 구현 완료 | 0f52c6c | – | 2026-11-29-T001 |
+| 1 | 수집기 뼈대·원본 보관·사용량 장부 | Codex gpt-6.2-sol | – | 구현 완료 | 4358ab5 | 검토 1: With fixes(Sonnet, dispatch ctx_91c1c0697bda), 반영 커밋 `ae42ffc` | 2026-11-29-T001 |
+| 2 | 관광지·축제 | Codex gpt-6.2-sol | – | 구현 완료 | d429121 | 검토 1: With fixes(Sonnet, dispatch ctx_91c1c0697bda), 반영 커밋 `ae42ffc` | 2026-11-29-T001 |
+| 3 | 혼잡 예측 | Codex gpt-6.2-sol | – | 구현 완료 | 88c96ed | 검토 1: With fixes(Sonnet, dispatch ctx_91c1c0697bda), 반영 커밋 `ae42ffc` | 2026-11-29-T001 |
+| 4 | 숙소·인허가·좌표 변환 | Codex gpt-6.2-sol | – | 구현 완료 | 2ec1ace | 검토 1: With fixes(Sonnet, dispatch ctx_91c1c0697bda), 반영 커밋 `ae42ffc` | 2026-11-29-T001 |
+| 5 | 역·터미널·시각표 | Codex gpt-6.2-sol | – | 구현 완료 | c201d1b | 검토 1: With fixes(Sonnet, dispatch ctx_91c1c0697bda), 반영 커밋 `ae42ffc` | 2026-11-29-T001 |
+| 6 | 경로 모양 | Codex gpt-6.2-sol | – | 구현 완료 | 0f52c6c | 검토 1: With fixes(Sonnet, dispatch ctx_91c1c0697bda), 반영 커밋 `ae42ffc` | 2026-11-29-T001 |
 | 7 | 스키마·적재기 | Codex gpt-6.2-sol | – | 대기 | – | – | – |
 | 8 | 가상 재고·좌석·매일 작업 | Codex gpt-6.2-sol | – | 대기 | – | – | – |
 | 9 | 관광 조회 계약·백엔드 | Codex gpt-6.2-sol | – | 대기 | – | – | – |
@@ -413,6 +413,22 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 - 인증 및 표본: 확인 대상에서 승인 오류가 발생하지 않았다. 실제 JSON은 `collector/tests/fixtures/<source>/real/`에 필요한 행과 필드만 보관했다. 페이지의 원래 메타데이터는 보존했다. 인허가 행은 객실 단위 항목과 전화번호를 제외한 숙박시설로 제한했다.
 - 검증: 실제 표본 회귀 시험에서 변경 전 6개 실패를 확인했다. 변경 후 키를 빈 값으로 덮어쓴 `uv run pytest -q`에서 39개 통과, `uv run ruff check`에서 `All checks passed!`. 표본, 임시 원본, 장부에 키 원문과 URL 인코딩 형태가 없는지 검사했다.
 - 남은 항목: 구분류 지원 종료 시점, 방문자수 공개 지연, 관광지 좌표 보강과 전국 일치율, 별도 인허가 CSV 및 나머지 행정코드 대조, 서울·부산 외 TAGO 운행 범위·좌표, 전국 OSM 연결률·OSRM 경로는 추가 확인이 필요하다.
+
+#### Task 1~6 검토 1 반영 · 2026-11-29
+
+Sonnet 검토 1은 With fixes였고 Important 1건과 Minor 7건을 확인했다. 수정 커밋은 `ae42ffc`이다.
+
+| 지적 | 확인 및 반영 결과 |
+|---|---|
+| Important 1 · 이어받기 입력 | 작업 목록과 빅데이터 관광지 파일 스냅샷의 SHA-256을 체크포인트에 저장한다. 구역, 파일 또는 행사 시작일이 바뀌면 경고하고 새 목록을 만든다. 해시가 없는 이전 체크포인트도 같은 방식으로 처리한다. 변경된 입력의 수집이 끝날 때까지 기존 원본을 재사용한다. |
+| Minor 1·2 · 서버 한도와 종료 코드 | HTTP 429 및 API 코드 22에서 실패한 페이지를 장부에 남기고 종료 코드 75로 멈춘다. `tourist-collector collect --help`에 완료 0, 수집 오류 1, 한도 75를 표시한다. |
+| Minor 3 · 좌표 기준점 | 해운대역과 부산기상관측소의 공개 WGS84 좌표를 EPSG 5191과 Proj4js로 독립 투영해 고정 입력으로 추가했다. 계산 오차는 각각 0.0047m, 0.0048m로 두 지점 모두 10m 이내였다. [해운대역 좌표](https://www.data.go.kr/data/15041166/fileData.do), [부산기상관측소 좌표](https://data.kma.go.kr/resources/contents/main/201704_member_join_process.pdf) |
+| Minor 4 · 인허가 CSV | CSV를 가져올 때 API와 같은 용도의 허용 열만 UTF-8로 보관한다. CSV의 기존 주소·좌표 열 이름과 숙박업 분류 열을 허용하며 대표자명·전화번호는 제외한다. |
+| Minor 5 · OSRM | 기존에도 실행을 다시 하면 임시 실패를 재시도했다. 이번에 방향·좌표·OSRM 주소로 구분한 성공 응답 원본을 `data/raw/osrm/`에 저장했다. 직선 대체 결과는 다음 실행에서 다시 시도한다. |
+| Minor 6 · Git 무시 범위 | 기존 줄 뒤에 예외와 정확한 경로를 추가했다. `git check-ignore`로 `collector/data/`만 무시되고 구체적인 `frontend/src/data/`와 루트 `data/` 경로는 추적할 수 있음을 확인했다. |
+| Minor 7 · 체크포인트 저장 비용 | 목록 전체 저장은 유지했다. |
+
+- 검증 — 수정 전 회귀 시험 7건이 실패했다. 최종 `uv run pytest -q`에서 47개 통과, `uv run ruff check`에서 `All checks passed!`. 수집과 OSRM은 모의 응답으로 검증했다.
 
 ### 계획 단위 마감
 
