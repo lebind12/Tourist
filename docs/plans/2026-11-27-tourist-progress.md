@@ -315,8 +315,8 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 | 1 | 수집기 뼈대·원본 보관·사용량 장부 | Codex gpt-6.2-sol | – | 구현 완료 | 4358ab5 | – | 2026-11-29-T001 |
 | 2 | 관광지·축제 | Codex gpt-6.2-sol | – | 구현 완료 | d429121 | – | 2026-11-29-T001 |
 | 3 | 혼잡 예측 | Codex gpt-6.2-sol | – | 구현 완료 | 88c96ed | – | 2026-11-29-T001 |
-| 4 | 숙소·인허가·좌표 변환 | Codex gpt-6.2-sol | – | 구현 완료 | `feat(t04): 숙소 수집과 인허가 보강` | – | 2026-11-29-T001 |
-| 5 | 역·터미널·시각표 | Codex gpt-6.2-sol | – | 대기 | – | – | – |
+| 4 | 숙소·인허가·좌표 변환 | Codex gpt-6.2-sol | – | 구현 완료 | 2ec1ace | – | 2026-11-29-T001 |
+| 5 | 역·터미널·시각표 | Codex gpt-6.2-sol | – | 구현 완료 | `feat(t04): 역·터미널·시각표 수집과 관광지 연결` | – | 2026-11-29-T001 |
 | 6 | 경로 모양 | Codex gpt-6.2-sol | – | 대기 | – | – | – |
 | 7 | 스키마·적재기 | Codex gpt-6.2-sol | – | 대기 | – | – | – |
 | 8 | 가상 재고·좌석·매일 작업 | Codex gpt-6.2-sol | – | 대기 | – | – | – |
@@ -375,6 +375,20 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 |---|---|
 | [TourAPI](https://www.data.go.kr/data/15101578/openapi.do) | `areaBasedList2`의 `contentTypeId=32`로 수집하며 `searchStay2` 원본도 정제할 수 있다. `lclsSystm3`의 `AC010100/AC030100/AC040100/AC060100/AC060200`을 호텔/펜션/모텔/게스트하우스/게스트하우스로 분류하고 나머지는 이름으로 판정한다. |
 | [숙박업](https://www.data.go.kr/data/15155657/standard.do), [관광숙박업](https://www.data.go.kr/data/15155090/openapi.do) | EPSG:5174. [숙박업 CSV 표본 컬럼](https://data.seoul.go.kr/dataList/OA-17445/S/1/datasetView.do), [관광숙박업 CSV 표본 컬럼](https://data.seoul.go.kr/dataList/OA-16043/S/1/datasetView.do). 관리번호, 사업장명, 영업·상세상태, 주소, 좌표정보(X/Y), 위생업태명·관광숙박업상세명·문화체육업종명을 읽는다. 호텔, 모텔·여관, 펜션, 게스트하우스·호스텔을 업태와 이름의 키워드로 분류한다. |
+
+#### Task 5 · 2026-11-29 · Codex
+
+- 한 일: `collect tago-rail`, `collect tago-bus`로 양방향 노선의 날짜별 원본을 수집한다. `normalize transport`로 역·터미널, 요일 시각표, 관광지당 최대 철도역 2곳·터미널 1곳(각 30km 이내)을 출력한다.
+- 계획과 달라진 점과 이유: TAGO 시각표는 요일이 아닌 날짜별 응답이므로 시작일을 고정해 7일치를 합치고 ISO 요일(월=1, 일=7)을 기록한다. 날짜까지 포함한 동일 명령으로 이어받는다. 응답에 출발·도착 ID가 없으므로 키를 제외한 요청 파라미터를 원본 옆 `.request.json`에 기록한다. 버스의 `number`는 운영 차량 번호가 아니라 명세에 있는 노선 ID다.
+- 테스트 결과: 최초 `uv run pytest -q` → 모듈 미구현으로 수집 오류 1건. 구현 후 `uv run pytest` → `26 passed`. `uv run ruff check` → `All checks passed!`. 표본에서 요청 32건을 날짜를 넘겨 중복 없이 처리했다.
+- 확인 필요: 실제 TAGO 노선별 응답 제공 범위, 역·터미널 ID/이름 변형 및 SRT·고속버스 일부 노선의 운행 여부. 버스 시각표는 한 주 표본에서 관측한 운행 요일이며 공휴일 변동은 확인해야 한다.
+- 다음 Task에 넘길 것: 양방향 `config/routes.yaml`, `stations.jsonl`의 출처 역 ID, 좌표와 노선 이름 해석 함수, `timetables.jsonl`, `attraction_stations.jsonl`.
+
+| 원천 | 명세 및 좌표 보강 |
+|---|---|
+| [TAGO 열차정보](https://www.data.go.kr/data/15098552/openapi.do) | `TrainInfo/GetCtyCodeList` → `citycode/cityname`. `GetCtyAcctoTrainSttnList(cityCode)` → `nodeid/nodename`. `GetStrtpntAlocFndTrainInfo(depPlaceId, arrPlaceId, depPlandTime)` → 열차 번호·등급·시각·일반 운임. 좌표는 [국가철도공단 철도역 정보](https://www.data.go.kr/data/15067652/fileData.do)의 역이름·위도좌표·경도좌표를 도시/이름으로 확인 후 TAGO ID에 연결한다. |
+| [TAGO 고속버스정보](https://www.data.go.kr/data/15098522/openapi.do) | `ExpBusInfo/GetExpBusTrminlList` → `terminalId/terminalNm`. `GetStrtpntAlocFndExpbusInfo(depTerminalId, arrTerminalId, depPlandTime)` → `routeId`, `gradeNm`, `depPlandTime/arrPlandTime`(가이드 예시 12자리), `charge`. 도시코드 목록은 터미널과 직접 연결되지 않는다. [환승센터 표준데이터](https://www.data.go.kr/data/15034541/standard.do) 또는 지자체 시설 데이터에서 터미널 명칭과 좌표를 확인해 TAGO ID에 매핑한다. |
+| 좌표 파일 | `kind,source_id,lat,lng,city_code` CSV는 내부 보강 형식이다. `--coordinates`로 받은 좌표가 없거나 부적합하면 정제 역·터미널과 그 시각표를 제외하고 건수를 보고한다. |
 
 ### 계획 단위 마감
 

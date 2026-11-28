@@ -1,0 +1,26 @@
+{
+  "response": {
+    "header": {
+      "resultCode": "00",
+      "resultMsg": "NORMAL SERVICE"
+    },
+    "body": {
+      "items": {
+        "item": [
+          {
+            "trainno": 101,
+            "traingradename": "KTX",
+            "depplandtime": 20261130090000,
+            "arrplandtime": 20261130114700,
+            "depplacename": "서울",
+            "arrplacename": "부산",
+            "adultcharge": 59800
+          }
+        ]
+      },
+      "pageNo": 1,
+      "numOfRows": 100,
+      "totalCount": 1
+    }
+  }
+}

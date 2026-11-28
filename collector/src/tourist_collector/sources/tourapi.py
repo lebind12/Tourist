@@ -20,19 +20,25 @@ def response_items(payload: dict) -> list[dict]:
     return [rows] if isinstance(rows, dict) else rows
 
 
-def response_pages(root: Path, operation: str) -> Iterator[dict]:
+def response_records(root: Path, operation: str) -> Iterator[tuple[dict, dict]]:
     directory = root / operation
     if not directory.is_dir():
         return
     for path in sorted(directory.iterdir()):
         if path.name.endswith(".json.gz"):
-            yield json.loads(gzip.decompress(path.read_bytes()))
-        elif path.suffix == ".json":
-            yield json.loads(path.read_bytes())
+            raw = gzip.decompress(path.read_bytes())
+        elif path.suffix == ".json" and not path.name.endswith(".request.json"):
+            raw = path.read_bytes()
+        else:
+            continue
+        name = path.name.removesuffix(".gz").removesuffix(".json")
+        meta = path.with_name(f"{name}.request.json")
+        params = json.loads(meta.read_bytes()) if meta.is_file() else {}
+        yield params, json.loads(raw)
 
 
 def operation_rows(root: Path, operation: str) -> Iterator[dict]:
-    for page in response_pages(root, operation):
+    for _, page in response_records(root, operation):
         yield from response_items(page)
 
 
@@ -51,7 +57,7 @@ def next_page(job: dict, payload: dict) -> dict | None:
 
 
 def collect_pages(api: PublicApi, source: str, command: str, initial: list[dict], *,
-                  refresh: bool = False,
+                  refresh: bool = False, record_request: bool = False,
                   expand: Callable[[dict, dict], Iterable[dict]] | None = None) -> None:
     quota_source = quota_group(source)
     cursor = api.ledger.checkpoint(quota_source, command)
@@ -61,7 +67,7 @@ def collect_pages(api: PublicApi, source: str, command: str, initial: list[dict]
         job = jobs[0]
         params = job["params"]
         payload = api.get(
-            source, job["operation"], params, refresh=refresh,
+            source, job["operation"], params, refresh=refresh, record_request=record_request,
             checkpoint=Checkpoint(command, params.get("pageNo", 1), jobs),
         )
         jobs.pop(0)

@@ -1,6 +1,7 @@
 from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
+from typing import Annotated
 
 import typer
 
@@ -10,9 +11,13 @@ from .normalize.attractions import normalize_attractions, read_jsonl
 from .normalize.crowd import normalize_crowd, statutory_district
 from .normalize.festivals import normalize_festivals
 from .normalize.lodgings import normalize_lodgings
+from .normalize.stations import normalize_stations
+from .normalize.timetables import normalize_timetables
 from .quota import QuotaPaused, seoul_today
 from .sources.bigdata import collect_forecasts, collect_visitors
 from .sources.license import import_csv
+from .sources.tago_bus import collect_bus
+from .sources.tago_rail import DEFAULT_ROUTES, collect_rail, load_routes
 from .sources.tourapi import collect_tourapi
 
 app = typer.Typer(no_args_is_help=True)
@@ -80,6 +85,22 @@ def bigdata_visitors(start: str, end: str, data_dir: Path = DATA_DIR, refresh: b
         collect_visitors(api, date.fromisoformat(start), date.fromisoformat(end), refresh=refresh)
 
 
+@collect.command("tago-rail")
+def tago_rail(start: str, data_dir: Path = DATA_DIR, routes: Path = DEFAULT_ROUTES, refresh: bool = False):
+    with collection_session(data_dir) as api:
+        missing = collect_rail(api, date.fromisoformat(start), load_routes(routes), refresh=refresh)
+        if missing:
+            typer.echo("Unresolved rail stations: " + ", ".join(missing), err=True)
+
+
+@collect.command("tago-bus")
+def tago_bus(start: str, data_dir: Path = DATA_DIR, routes: Path = DEFAULT_ROUTES, refresh: bool = False):
+    with collection_session(data_dir) as api:
+        missing = collect_bus(api, date.fromisoformat(start), load_routes(routes), refresh=refresh)
+        if missing:
+            typer.echo("Unresolved bus terminals: " + ", ".join(missing), err=True)
+
+
 def show_stats(stats: dict[str, int]) -> None:
     typer.echo(", ".join(f"{reason}={count}" for reason, count in sorted(stats.items())))
 
@@ -107,6 +128,19 @@ def lodgings(data_dir: Path = DATA_DIR, raw_dir: Path | None = None,
     show_stats(normalize_lodgings(raw_dir or data_dir / "raw/tourapi",
                                  license_dir or data_dir / "raw/license",
                                  data_dir / "normalized"))
+
+
+@normalize.command("transport")
+def transport(start: str, coordinates: Annotated[list[Path], typer.Option()], data_dir: Path = DATA_DIR,
+              raw_dir: Path | None = None):
+    output = data_dir / "normalized"
+    raw = raw_dir or data_dir / "raw"
+    try:
+        day = date.fromisoformat(start)
+        show_stats(normalize_stations(raw, coordinates, output / "attractions.jsonl", output))
+        show_stats(normalize_timetables(raw, output / "stations.jsonl", output, day))
+    except (OSError, ValueError) as error:
+        raise typer.BadParameter(str(error)) from None
 
 
 def main() -> None:

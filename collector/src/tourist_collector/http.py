@@ -96,7 +96,8 @@ class PublicApi:
         self.transport.close()
 
     def get(self, source: str, operation: str, params: dict | None = None, *,
-            refresh: bool = False, checkpoint: Checkpoint | None = None) -> dict:
+            refresh: bool = False, checkpoint: Checkpoint | None = None,
+            record_request: bool = False) -> dict:
         if not re.fullmatch(r"[a-zA-Z0-9_]+", operation):
             raise ValueError("Invalid operation name")
         base = BASE_URLS[source]
@@ -107,8 +108,11 @@ class PublicApi:
         key = self.settings.service_key
         digest = hashlib.sha256(json.dumps(query, sort_keys=True).encode()).hexdigest()
         path = self.settings.data_dir / "raw" / source / operation / f"{digest}.json.gz"
+        metadata = path.with_name(f"{digest}.request.json")
         with file_lock(path.with_suffix(".lock")):
             if path.is_file() and not refresh:
+                if record_request and not metadata.is_file():
+                    atomic_write(metadata, json.dumps(_redact(query, key)).encode())
                 return json.loads(gzip.decompress(path.read_bytes()))
             if not key:
                 raise PublicApiError("DATA_GO_KR_SERVICE_KEY is required for uncached requests")
@@ -116,6 +120,8 @@ class PublicApi:
             cursor = checkpoint or Checkpoint(f"{source} {operation}", int(query.get("pageNo", 1)), [])
             url = httpx.URL(f"{base}/{operation}", params={**query, "serviceKey": key})
             body = self._request(url, key, group, cursor)
+            if record_request:
+                atomic_write(metadata, json.dumps(_redact(query, key)).encode())
             atomic_write(path, gzip.compress(json.dumps(body, ensure_ascii=False).encode(), mtime=0))
             return body
 
