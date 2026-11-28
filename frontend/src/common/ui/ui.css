@@ -1,0 +1,197 @@
+.ui-button,
+.ui-tab-list > button {
+  font: inherit;
+  cursor: pointer;
+}
+
+.ui-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  min-height: 36px;
+  padding: 0 var(--space-md);
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius-control);
+  background: var(--color-accent);
+  color: var(--color-action-text);
+  font-size: 13px;
+  font-weight: 750;
+}
+
+.ui-button:not(:disabled):hover { background: var(--color-accent-strong); }
+.ui-button:disabled { opacity: 0.45; cursor: default; }
+.ui-button[data-variant="secondary"],
+.ui-button[data-variant="text"] {
+  color: var(--color-accent-strong);
+  border-color: var(--color-line);
+  background: var(--color-surface);
+}
+.ui-button[data-variant="text"] { background: transparent; border-color: transparent; }
+.ui-button[data-variant="danger"] {
+  color: var(--color-coral-text);
+  border-color: var(--color-coral);
+  background: var(--color-surface);
+}
+.ui-button:is([data-variant="secondary"], [data-variant="text"], [data-variant="danger"]):not(:disabled):hover,
+.ui-chip[aria-pressed="true"] { background: var(--color-accent-soft); }
+.ui-chip { border-radius: var(--radius-pill); }
+
+:is(.ui-button, .ui-tab-list > button, .ui-photo-dots > button, .ui-swipe-area):focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 3px;
+}
+
+.ui-tab-list {
+  display: flex;
+  gap: var(--space-xs);
+  border-bottom: 1px solid var(--color-line);
+}
+.ui-tab-list > button {
+  flex: 1;
+  padding: var(--space-sm);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--color-muted);
+}
+.ui-tab-list > button[aria-selected="true"] {
+  color: var(--color-accent-strong);
+  border-bottom-color: var(--color-accent);
+  font-weight: 750;
+}
+.ui-swipe-area { touch-action: pan-y pinch-zoom; }
+
+.ui-panel, .ui-dialog {
+  box-sizing: border-box;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: var(--shadow-panel);
+}
+.ui-panel, .ui-dialog-frame { display: flex; flex-direction: column; }
+.ui-panel {
+  position: fixed;
+  z-index: 5;
+  inset-block: var(--header-height) var(--panel-inset);
+  width: min(var(--panel-width), 31vw);
+}
+.ui-panel[data-side="left"] { left: var(--panel-inset); }
+.ui-panel[data-side="right"] { right: var(--panel-inset); }
+.ui-frame-header, .ui-frame-footer { flex: none; padding: var(--space-md) var(--space-lg); }
+.ui-frame-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  border-bottom: 1px solid var(--color-line);
+}
+.ui-frame-header h2 { margin: 0; color: var(--color-accent-strong); font-size: 20px; }
+.ui-frame-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.ui-frame-footer {
+  border-top: 1px solid var(--color-line);
+  background: var(--color-surface-raised);
+  border-radius: 0 0 var(--radius-panel) var(--radius-panel);
+}
+.ui-dialog {
+  max-width: min(480px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  box-shadow: var(--shadow-dialog);
+}
+.ui-dialog::backdrop { background: var(--overlay); }
+.ui-dialog-frame { max-height: inherit; }
+.ui-dialog .ui-frame-body { padding: var(--space-lg); }
+.ui-sheet {
+  inset: auto 0 0;
+  width: 100%;
+  max-width: none;
+  max-height: var(--sheet-height);
+  margin: 0;
+  border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+}
+.ui-sheet .ui-frame-footer { border-radius: 0; }
+
+.ui-toast {
+  position: fixed;
+  z-index: 20;
+  bottom: 104px;
+  left: 50%;
+  translate: -50% 0;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 10px var(--space-lg);
+  border-radius: var(--radius-control);
+  background: var(--color-accent-strong);
+  color: var(--color-action-text);
+  box-shadow: var(--shadow-panel);
+  font-size: 13px;
+}
+
+.ui-gallery, .ui-empty-image {
+  aspect-ratio: var(--photo-ratio);
+  border-radius: var(--radius-control);
+  background: var(--color-accent-soft);
+}
+.ui-gallery { position: relative; overflow: hidden; margin: 0; }
+.ui-gallery img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.ui-empty-image {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  color: var(--color-muted);
+}
+.ui-gallery figcaption {
+  position: absolute;
+  inset: var(--space-sm) auto auto var(--space-sm);
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  font-size: 11px;
+}
+.ui-gallery :is(.ui-photo-prev, .ui-photo-next) {
+  position: absolute;
+  top: 50%;
+  translate: 0 -50%;
+  border-radius: 50%;
+  min-height: 34px;
+  width: 34px;
+  padding: 0;
+}
+.ui-photo-prev { left: var(--space-sm); }
+.ui-photo-next { right: var(--space-sm); }
+.ui-photo-dots {
+  position: absolute;
+  bottom: var(--space-sm);
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+}
+.ui-photo-dots > button { width: 24px; height: 24px; padding: 0; border: 0; background: transparent; cursor: pointer; }
+.ui-photo-dots > button::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-muted);
+}
+.ui-photo-dots > button[aria-current="true"]::after { background: var(--color-accent); width: 12px; border-radius: 4px; }
+
+.ui-price { color: var(--color-accent-strong); font-weight: 750; white-space: nowrap; }
+.ui-badge {
+  display: inline-block;
+  padding: 2px var(--space-xs);
+  border-radius: var(--space-xs);
+  color: var(--color-muted);
+  background: var(--color-surface-raised);
+  font-size: 11px;
+  font-weight: 750;
+}
+.ui-badge[data-tone="mint"] { color: var(--color-mint-text); background: var(--color-mint); }
+.ui-badge[data-tone="accent"] { color: var(--color-accent-strong); background: var(--color-accent-soft); }
+.ui-badge[data-tone="warning"] { color: var(--color-warning-text); background: var(--color-warning); }

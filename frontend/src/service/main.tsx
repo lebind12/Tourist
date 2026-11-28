@@ -1,4 +1,6 @@
 import { createRoot } from "react-dom/client";
+import "../common/design/tokens.css";
+import "../common/design/fonts.css";
 import { startMocking } from "../mocks";
 import { ServiceRoutes } from "./routes";
 

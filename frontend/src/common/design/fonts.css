@@ -1,0 +1,9 @@
+:root {
+  --font-sans: Inter, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+  font-family: var(--font-sans);
+  font-synthesis: none;
+}
+
+.tabular-numbers {
+  font-variant-numeric: tabular-nums;
+}
