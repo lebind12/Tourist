@@ -18,6 +18,7 @@ from .conversations import Conversations, Reaction, SupportError
 from .rag import Rag
 from .regulations import load_company
 from .reservations import Reservations
+from .socket_routes import socket_router
 from .storage import RegulationStore
 from .trace_routes import router as trace_router
 from .traces import enable_otlp
@@ -121,11 +122,14 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
     app.state.runtime = runtime
     origins = os.getenv("SUPPORT_TRACE_ORIGINS", "http://127.0.0.1:5173,http://localhost:5173")
     app.state.trace_origins = tuple(part.strip() for part in origins.split(",") if part.strip())
+    socket_origins = os.getenv("SUPPORT_SOCKET_ORIGINS", "http://127.0.0.1:5173,http://localhost:5173")
+    app.state.socket_origins = frozenset(part.strip() for part in socket_origins.split(",") if part.strip())
     app.add_middleware(
-        CORSMiddleware, allow_origins=app.state.trace_origins, allow_methods=["GET", "POST", "PUT"],
+        CORSMiddleware, allow_origins=list(set(app.state.trace_origins) | app.state.socket_origins), allow_methods=["GET", "POST", "PUT"],
         allow_headers=["Authorization", "Content-Type"],
     )
     app.include_router(trace_router)
+    app.include_router(socket_router(Identity, conversation_id))
 
     @app.exception_handler(SupportError)
     async def handle_support_error(_, exc):

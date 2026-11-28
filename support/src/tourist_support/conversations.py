@@ -144,6 +144,7 @@ class Conversations:
                     reaction, mid,
                 )
                 row = await self._touch(conn, cid)
+                await self._event(conn, row)
                 if row["status"] == "BOT" and reaction == "DISLIKE" and await conn.fetchval(
                     "SELECT count(*) FROM support.message WHERE conversation_id=$1 AND reaction='DISLIKE'", cid,
                 ) >= 2:
@@ -160,13 +161,17 @@ class Conversations:
                 "UPDATE support.conversation SET status='ASSIGNED', agent_id=$2, agent=$3 WHERE id=$1",
                 cid, agent_id, name,
             )
-            return conversation(await self._touch(conn, cid))
+            row = await self._touch(conn, cid)
+            await self._event(conn, row)
+            return conversation(row)
 
     async def resolve(self, cid: int, agent_id: UUID) -> dict:
         async with self.pool.acquire() as conn, conn.transaction():
             await self._assigned(conn, cid, agent_id)
             await conn.execute("UPDATE support.conversation SET status='RESOLVED' WHERE id=$1", cid)
-            return conversation(await self._touch(conn, cid))
+            row = await self._touch(conn, cid)
+            await self._event(conn, row)
+            return conversation(row)
 
     async def reply(self, cid: int, agent_id: UUID, text: str) -> list[dict]:
         async with self.pool.acquire() as conn, conn.transaction():
@@ -211,10 +216,10 @@ class Conversations:
 
     async def _append(self, conn: Connection, row: Record, role: str, author: str, text: str,
                       answer: Answer | None = None, *, mid: UUID | None = None) -> Record:
-        await conn.execute(
+        created = await conn.fetchrow(
             """INSERT INTO support.message
                  (id, conversation_id, position, role, author, text, citations, reservation, answer_kind)
-               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)""",
+               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *""",
             mid or uuid4(), row["id"], row["message_count"] + 1, role, author, scrub(text),
             json.dumps([citation(article) for article in answer.citations] if answer else []),
             answer.reservation.model_dump_json() if answer and answer.reservation else None,
@@ -224,7 +229,9 @@ class Conversations:
             "UPDATE support.conversation SET message_count=message_count+1,last_message=$2 WHERE id=$1",
             row["id"], scrub(text),
         )
-        return await self._touch(conn, row["id"])
+        updated = await self._touch(conn, row["id"])
+        await self._event(conn, updated, created)
+        return updated
 
     async def _handoff(self, conn: Connection, row: Record, reason: str, summary: str):
         reservation = await conn.fetchval(
@@ -241,4 +248,17 @@ class Conversations:
             "UPDATE support.conversation SET status='WAITING_AGENT', handoff=$2 WHERE id=$1",
             row["id"], json.dumps(context),
         )
-        await self._touch(conn, row["id"])
+        changed = await self._touch(conn, row["id"])
+        await self._event(conn, changed)
+
+    @staticmethod
+    async def _event(conn: Connection, row: Record, entry: Record | None = None):
+        payload = {"conversationId": str(row["id"]), "revision": row["revision"]}
+        if entry is None:
+            payload.update(type="CONVERSATION_UPDATED", conversation=conversation(row))
+        else:
+            payload.update(type="MESSAGE_CREATED", message=message(entry))
+        await conn.execute(
+            "INSERT INTO support.socket_event VALUES ($1,$2,$3)",
+            row["id"], row["revision"], json.dumps(payload, default=datetime.isoformat, ensure_ascii=False),
+        )
