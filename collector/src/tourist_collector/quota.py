@@ -43,6 +43,8 @@ class Checkpoint:
     command: str
     page: int
     remaining: list
+    input_digest: str | None = None
+    reuse_cache: bool = False
 
 
 class QuotaPaused(RuntimeError):
@@ -76,6 +78,12 @@ class QuotaLedger:
                 self._write(state)
                 raise QuotaPaused(f"{source} daily quota reached on {day}; resume at page {checkpoint.page}")
             usage[source] = count + 1
+            self._write(state)
+
+    def save_checkpoint(self, source: str, checkpoint: Checkpoint) -> None:
+        with file_lock(self.path.with_suffix(".lock")):
+            state = self._read()
+            state["checkpoints"].setdefault(source, {})[checkpoint.command] = asdict(checkpoint)
             self._write(state)
 
     def used(self, source: str, day: date) -> int:

@@ -137,3 +137,27 @@ def test_shapes_cli_operates_offline_on_small_osm(tmp_path):
     assert "approximate=2" in result.output
     assert "rail: 테스트 미등록역" in result.output
     assert (tmp_path / "normalized/route_shapes.geojson").is_file()
+
+
+def test_osrm_cache_replays_success_but_retries_straight_line_fallback(tmp_path):
+    raw = (FIXTURE / "road-route.json").read_bytes()
+    calls = []
+
+    def reply(request):
+        calls.append(request.url.path)
+        if len(calls) == 1:
+            return httpx.Response(503)
+        return httpx.Response(200, content=raw)
+
+    start, end = (37.50646, 127.005055), (35.283374, 129.095747)
+    cache = tmp_path / "raw/osrm"
+    with httpx.Client(transport=httpx.MockTransport(reply)) as client:
+        assert bus_shape(OsrmClient(client, cache_dir=cache), start, end).approximate
+        assert not list(cache.glob("*.json.gz"))
+        recovered = bus_shape(OsrmClient(client, cache_dir=cache), start, end)
+        assert not recovered.approximate
+        assert bus_shape(OsrmClient(client, cache_dir=cache), start, end) == recovered
+        assert len(calls) == 2
+        assert len(list(cache.glob("*.json.gz"))) == 1
+        bus_shape(OsrmClient(client, cache_dir=cache), end, start)
+        assert len(calls) == 3

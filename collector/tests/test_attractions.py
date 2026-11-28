@@ -45,7 +45,7 @@ def test_normalize_attractions_and_festivals_preserves_source_ids_and_reports_ex
     )
 
 
-def test_collect_resumes_queued_work_without_collecting_jeju(tmp_path):
+def test_collect_restarts_for_changed_festival_day_without_collecting_jeju(tmp_path, caplog):
     calls = []
     day = date(2026, 11, 29)
 
@@ -88,8 +88,9 @@ def test_collect_resumes_queued_work_without_collecting_jeju(tmp_path):
     }
     assert sum(op == "detailCommon2" for op, _ in calls) == 13
     assert {params["eventStartDate"] for op, params in calls if op == "searchFestival2"} == {
-        "20261129",
+        "20261129", "20261130", "20261201",
     }
+    assert "inputs changed" in caplog.text
 
 
 @pytest.mark.parametrize("dataset", ["attractions", "festivals"])

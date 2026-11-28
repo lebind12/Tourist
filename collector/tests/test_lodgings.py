@@ -1,3 +1,4 @@
+import csv
 from datetime import date
 from pathlib import Path
 
@@ -16,12 +17,17 @@ from tourist_collector.sources.tourapi import collect_tourapi
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
-# Seoul Metro WGS84 reference points projected independently with EPSG operation 5191.
+# Published WGS84 points projected independently with EPSG operation 5191 and Proj4js.
 @pytest.mark.parametrize(("x", "y", "station"), [
     (197757.5702, 451256.9329, (37.563590, 126.975407)),
     (199203.5558, 451556.5499, (37.566292, 126.991773)),
+    # Busan Metro Haeundae station. https://www.data.go.kr/data/15041166/fileData.do
+    (396603.5650, 187060.0535, (35.163518, 129.158584)),
+    # KMA Busan observation site WGS84.
+    # https://data.kma.go.kr/resources/contents/main/201704_member_join_process.pdf
+    (385196.3094, 180292.6454, (35.104722, 129.031944)),
 ])
-def test_epsg5174_matches_published_station_coordinates(x, y, station):
+def test_epsg5174_matches_published_reference_coordinates(x, y, station):
     assert distance_m(to_wgs84(x, y), station) < 10
 
 
@@ -42,13 +48,21 @@ def test_lodgings_enrich_tourapi_with_active_local_licenses(tmp_path):
 
 def test_license_import_accepts_korean_encoded_csv(tmp_path):
     source = tmp_path / "출처.csv"
-    source.write_bytes((FIXTURES / "license/lodgings.csv").read_text().encode("cp949"))
+    lines = (FIXTURES / "license/lodgings.csv").read_text().splitlines()
+    csv_text = "\n".join([lines[0] + ",대표자명,전화번호", *(
+        line + ",홍길동,010-0000-0000" for line in lines[1:]
+    )]) + "\n"
+    source.write_bytes(csv_text.encode("cp949"))
     runner = CliRunner()
     for _ in range(2):
         result = runner.invoke(app, ["collect", "license", str(source), "--data-dir", str(tmp_path)])
         assert result.exit_code == 0, result.output
     files = list((tmp_path / "raw/license").glob("*.csv"))
-    assert len(files) == 1 and files[0].read_bytes() == source.read_bytes()
+    [archived] = files
+    with archived.open(encoding="utf-8", newline="") as imported:
+        assert list(csv.DictReader(imported)) == list(csv.DictReader(lines))
+    assert "홍길동" not in archived.read_text()
+    assert "010-0000-0000" not in archived.read_text()
     result = runner.invoke(app, [
         "normalize", "lodgings", "--data-dir", str(tmp_path), "--raw-dir", str(FIXTURES / "tourapi"),
     ])

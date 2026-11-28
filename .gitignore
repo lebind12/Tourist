@@ -17,3 +17,7 @@ deploy/local/keys/
 .terraform/
 
 data/
+
+# Scope the earlier data/ rule to the collector output.
+!**/data/
+/collector/data/

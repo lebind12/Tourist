@@ -3,13 +3,14 @@ import hashlib
 import json
 import re
 import time
+from contextlib import suppress
 from urllib.parse import quote, quote_plus
 from xml.etree import ElementTree
 
 import httpx
 
 from .config import Settings
-from .quota import Checkpoint, QuotaLedger, atomic_write, file_lock
+from .quota import Checkpoint, QuotaLedger, QuotaPaused, atomic_write, file_lock
 
 BASE_URLS = {
     "bigdata": "https://apis.data.go.kr/B551011/TatsCnctrRateService",
@@ -65,10 +66,12 @@ def _decode(response: httpx.Response, source: str) -> dict:
             raise PublicApiError("invalid response body") from None
         for node in root.iter():
             if node.tag.rsplit("}", 1)[-1] in {"returnReasonCode", "resultCode"}:
-                code = node.text or ""
+                code = (node.text or "").strip()
                 break
         else:
             code = "unknown"
+        if code == "22":
+            raise QuotaPaused("XML response code 22") from None
         raise PublicApiError(f"XML response (code {code})") from None
 
     if not isinstance(payload, dict):
@@ -76,6 +79,8 @@ def _decode(response: httpx.Response, source: str) -> dict:
     envelope = payload.get("response", payload)
     header = envelope.get("header", {}) if isinstance(envelope, dict) else {}
     code = str(header.get("resultCode", "")) if isinstance(header, dict) else ""
+    if code == "22":
+        raise QuotaPaused("data API result code 22")
     if code not in ({"0"} if source == "license" else {"0000", "00"}):
         raise PublicApiError(f"data API result code {code or 'missing'}")
     return payload
@@ -136,6 +141,7 @@ class PublicApi:
             return body
 
     def _request(self, url: httpx.URL, key: str, source: str, cursor: Checkpoint) -> dict:
+        server_limit = None
         for attempt in range(4):
             if attempt:
                 self.sleep(2 ** (attempt - 1))
@@ -148,16 +154,25 @@ class PublicApi:
             try:
                 response = self.transport.handle_request(request)
                 try:
+                    if response.status_code == 429:
+                        raise QuotaPaused("HTTP 429")
                     if response.status_code >= 500:
                         retry = True
                         reason = f"HTTP {response.status_code}"
                     elif response.status_code >= 300:
+                        if response.status_code >= 400:
+                            response.read()
+                            with suppress(PublicApiError):
+                                _decode(response, source)
                         reason = f"HTTP {response.status_code}"
                     else:
                         response.read()
                         return _redact(_decode(response, source), key)
                 finally:
                     response.close()
+            except QuotaPaused as error:
+                server_limit = str(error)
+                break
             except httpx.RequestError as error:
                 retry = True
                 reason = type(error).__name__
@@ -165,4 +180,7 @@ class PublicApi:
                 reason = str(error)
             if not retry:
                 break
+        if server_limit:
+            self.ledger.save_checkpoint(source, cursor)
+            raise QuotaPaused(f"{source} server quota reached ({server_limit}); resume at page {cursor.page}")
         raise PublicApiError(f"{mask(str(url), key)}: {mask(reason, key)}")

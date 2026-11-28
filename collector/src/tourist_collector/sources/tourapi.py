@@ -1,5 +1,7 @@
 import gzip
+import hashlib
 import json
+import logging
 from collections.abc import Callable, Iterable, Iterator
 from datetime import date
 from pathlib import Path
@@ -9,6 +11,7 @@ from ..quota import Checkpoint
 
 ATTRACTION_TYPES = ("12", "14", "28")
 PAGE_SIZE = 100
+LOGGER = logging.getLogger(__name__)
 
 
 def response_items(payload: dict) -> list[dict]:
@@ -61,17 +64,27 @@ def next_page(job: dict, payload: dict) -> dict | None:
 
 def collect_pages(api: PublicApi, source: str, command: str, initial: list[dict], *,
                   refresh: bool = False, record_request: bool = False,
+                  input_digest: str | None = None,
                   expand: Callable[[dict, dict], Iterable[dict]] | None = None) -> None:
     quota_source = quota_group(source)
     cursor = api.ledger.checkpoint(quota_source, command)
-    jobs = cursor.remaining if cursor is not None else initial.copy()
+    digest = hashlib.sha256(json.dumps([initial, input_digest], sort_keys=True).encode()).hexdigest()
+    if cursor is None:
+        jobs, reuse_cache = initial.copy(), False
+    elif cursor.input_digest == digest:
+        jobs, reuse_cache = cursor.remaining, cursor.reuse_cache
+    else:
+        LOGGER.warning("%s inputs changed since the checkpoint; restarting with cached responses", command)
+        api.ledger.clear_checkpoint(quota_source, command)
+        jobs, reuse_cache = initial.copy(), True
     queued = {json.dumps(job, sort_keys=True) for job in jobs}
     while jobs:
         job = jobs[0]
         params = job["params"]
         payload = api.get(
-            source, job["operation"], params, refresh=refresh, record_request=record_request,
-            checkpoint=Checkpoint(command, params.get("pageNo", 1), jobs),
+            source, job["operation"], params, refresh=refresh and not reuse_cache,
+            record_request=record_request,
+            checkpoint=Checkpoint(command, params.get("pageNo", 1), jobs, digest, reuse_cache),
         )
         jobs.pop(0)
         following_page = next_page(job, payload)
@@ -118,7 +131,9 @@ def collect_tourapi(api: PublicApi, day: date, *, refresh: bool = False,
             ):
                 yield {"operation": "detailCommon2", "params": {"contentId": str(row["contentid"])}}
 
-    root = {**page_job(code_operation, **code_params), "event_start_date": day.strftime("%Y%m%d")}
+    root = page_job(code_operation, **code_params)
+    if not lodgings_only:
+        root["event_start_date"] = day.strftime("%Y%m%d")
     command = "collect tourapi-lodgings" if lodgings_only else "collect tourapi"
     if legacy_codes:
         command += " --legacy-codes"

@@ -32,6 +32,11 @@ LICENSE_API_FIELDS = {
     "SNTTN_BZSTAT_NM": "위생업태명",
     "LAST_MDFCN_PNT": "최종수정일자",
 }
+LICENSE_CSV_FIELDS = set(LICENSE_API_FIELDS.values()) | {
+    "소재지도로명주소", "소재지지번주소", "소재지전체주소",
+    "좌표정보(X)(EPSG5174)", "좌표정보(Y)(EPSG5174)",
+    "관광숙박업상세명", "문화체육업종명",
+}
 LICENSE_REGIONS = {"3330000": ("26", "350"), "3340000": ("26", "380")}
 
 
@@ -76,7 +81,8 @@ def to_wgs84(x: float, y: float) -> tuple[float, float]:
     return lat, lng
 
 
-def _csv_rows(path: Path, raw: bytes) -> Iterator[dict]:
+def _csv_reader(path: Path) -> csv.DictReader:
+    raw = path.read_bytes()
     try:
         contents = raw.decode("utf-8-sig")
     except UnicodeDecodeError:
@@ -86,16 +92,19 @@ def _csv_rows(path: Path, raw: bytes) -> Iterator[dict]:
     if any(not alternatives.intersection(columns) for alternatives in REQUIRED):
         raise ValueError(f"{path.name}: required LOCALDATA CSV columns are missing")
     reader.fieldnames = columns
-    yield from reader
+    return reader
 
 
 def import_csv(source: Path, destination: Path) -> Path:
     if source.suffix.lower() != ".csv":
         raise ValueError("Expected an extracted LOCALDATA CSV file")
-    data = source.read_bytes()
-    rows = _csv_rows(source, data)
-    next(rows, None)
-    rows.close()
+    reader = _csv_reader(source)
+    fields = [field for field in reader.fieldnames if field in LICENSE_CSV_FIELDS]
+    output = StringIO(newline="")
+    writer = csv.DictWriter(output, fields, extrasaction="ignore")
+    writer.writeheader()
+    writer.writerows(reader)
+    data = output.getvalue().encode("utf-8")
     path = destination / source.name
     if not path.is_file() or path.read_bytes() != data:
         atomic_write(path, data)
@@ -105,6 +114,6 @@ def import_csv(source: Path, destination: Path) -> Path:
 def license_rows(directory: Path) -> Iterator[dict]:
     for path in sorted(directory.glob("*")):
         if path.is_file() and path.suffix.lower() == ".csv":
-            yield from _csv_rows(path, path.read_bytes())
+            yield from _csv_reader(path)
     for row in operation_rows(directory, LICENSE_OPERATION):
         yield {label: row.get(field) for field, label in LICENSE_API_FIELDS.items()}

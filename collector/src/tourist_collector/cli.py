@@ -1,3 +1,5 @@
+import hashlib
+import json
 from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
@@ -8,7 +10,7 @@ import typer
 
 from .config import PROJECT, Settings
 from .http import PublicApi, PublicApiError
-from .normalize.attractions import normalize_attractions, read_jsonl
+from .normalize.attractions import normalize_attractions
 from .normalize.crowd import normalize_crowd, statutory_district
 from .normalize.festivals import normalize_festivals
 from .normalize.lodgings import normalize_lodgings
@@ -25,7 +27,10 @@ from .sources.tago_rail import DEFAULT_ROUTES, collect_rail, load_routes
 from .sources.tourapi import collect_tourapi
 
 app = typer.Typer(no_args_is_help=True)
-collect = typer.Typer(no_args_is_help=True)
+collect = typer.Typer(
+    no_args_is_help=True,
+    epilog="Exit codes: 0 completed, 1 collection error, 75 quota paused. Rerun to resume.",
+)
 normalize = typer.Typer(no_args_is_help=True)
 shapes = typer.Typer(no_args_is_help=True)
 app.add_typer(collect, name="collect")
@@ -43,7 +48,8 @@ def collection_session(data_dir: Path):
         with PublicApi(Settings.load(data_dir)) as api:
             yield api
     except QuotaPaused as error:
-        typer.echo(str(error))
+        typer.echo(str(error), err=True)
+        raise typer.Exit(75) from None
     except (PublicApiError, ValueError) as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(1) from None
@@ -83,13 +89,17 @@ def license_api(district: Annotated[list[str], typer.Option()], data_dir: Path =
 
 @collect.command("bigdata")
 def bigdata(data_dir: Path = DATA_DIR, district: list[str] | None = None, refresh: bool = False):
+    input_digest = None
     if district is None:
         path = data_dir / "normalized/attractions.jsonl"
         if not path.is_file():
             raise typer.BadParameter("Normalize attractions or supply --district")
-        district = [code for row in read_jsonl(path) if (code := statutory_district(row))]
+        snapshot = path.read_bytes()
+        input_digest = hashlib.sha256(snapshot).hexdigest()
+        rows = (json.loads(line) for line in snapshot.splitlines() if line.strip())
+        district = [code for row in rows if (code := statutory_district(row))]
     with collection_session(data_dir) as api:
-        collect_forecasts(api, district, refresh=refresh)
+        collect_forecasts(api, district, refresh=refresh, input_digest=input_digest)
 
 
 @collect.command("bigdata-visitors")
@@ -174,7 +184,7 @@ def route_shapes(data_dir: Path = DATA_DIR, routes: Path = DEFAULT_ROUTES,
     extract = osm_file or data_dir / "raw/osm" / OSM_FILENAME
     try:
         with httpx.Client(timeout=20) as client:
-            osrm = None if offline else OsrmClient(client, osrm_url)
+            osrm = None if offline else OsrmClient(client, osrm_url, cache_dir=data_dir / "raw/osrm")
             stats = build_shapes(output / "stations.jsonl", routes, output / "route_shapes.geojson",
                                  extract, osrm)
     except (OSError, RuntimeError, ValueError) as error:
