@@ -1,5 +1,6 @@
 import { CircleAlert, Compass } from "lucide-react";
-import { BrowserRouter, Link, Route, Routes } from "react-router";
+import { lazy, Suspense } from "react";
+import { BrowserRouter, Link, Route, Routes, useSearchParams } from "react-router";
 import { Button } from "../common/ui";
 import { App } from "./App";
 import { CartPage } from "./bookings/CartPage";
@@ -24,9 +25,17 @@ function ProblemPage({ server = false }: { server?: boolean }) {
   </div></section>;
 }
 
+const MapPage = lazy(() => import("./map/MapPage"));
+
+function Home() {
+  const [params] = useSearchParams();
+  if (!params.get("q") && !params.get("attractionId") && !params.get("lodgingId") && !params.get("routeId")) return <HomePage />;
+  return <Suspense fallback={<p className="service-map-loading" role="status">여행 지도를 준비하고 있어요.</p>}><MapPage /></Suspense>;
+}
+
 export function ServiceRoutes() {
   return <BrowserRouter><Routes><Route element={<App />}>
-    <Route index element={<HomePage />} />
+    <Route index element={<Home />} />
     <Route path="login" element={<LoginPage />} />
     <Route path="signup" element={<SignupPage />} />
     <Route path="me" element={<MePage />} />

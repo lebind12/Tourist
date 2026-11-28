@@ -1,0 +1,170 @@
+import { BedDouble, MapPin as PinIcon, TrainFront, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useLocation, useSearchParams } from "react-router";
+import { useBookingData, won } from "../bookings/data";
+import { attractionDetail, routeDetail, searchAttractions, stayDetail, stayResults, stopMatches, tourPins } from "./api";
+import { AttractionSearch } from "./AttractionSearch";
+import { CartDock, useMapCart } from "./CartDock";
+import { LodgingPanel } from "./LodgingPanel";
+import { MapCanvas, type CameraTarget } from "./MapCanvas";
+import { initialFilters, pinMode, point, tourPoint, viewportQuery, type Attraction, type AttractionDetail,
+  type MapPin, type Viewport } from "./model";
+import { TransportPanel, type RouteSelection } from "./TransportPanel";
+import "./map.css";
+
+function AttractionCard({ place, onStays }: { place: AttractionDetail; onStays: () => void }) {
+  const [expanded, setExpanded] = useState(false);
+  const forecast = place.crowdForecast?.[0];
+  return <div className="map-attraction">
+    <button type="button" className="map-attraction-toggle" aria-expanded={expanded} aria-label={place.name}
+      onClick={() => setExpanded(!expanded)}>
+      <PinIcon size={15} aria-hidden />
+      <span><strong>{place.name}</strong><small>{place.address}
+        {forecast && <> · {forecast.date.slice(5).replace("-", "/")} 혼잡 예측 {forecast.level} {Math.round(forecast.rate)}%</>}</small></span>
+    </button>
+    {expanded && <div className="map-attraction-detail">
+      {place.imageUrl && <img src={place.imageUrl} alt={place.name} />}
+      {place.overview && <p>{place.overview}</p>}
+      {!!place.nearestStations.length && <ul>{place.nearestStations.map((stop) => <li key={stop.sourceId}>
+        {stop.name ?? stop.sourceId} · {stop.kind === "rail" ? "철도역" : "버스"} {(stop.distanceM / 1000).toFixed(1)}km
+      </li>)}</ul>}
+      <button type="button" className="service-text-link" onClick={onStays}>주변 숙소 보기</button>
+    </div>}
+  </div>;
+}
+
+function cameraFor(place: Attraction, revision: number): CameraTarget {
+  const coastal = place.name.replace(/\s/g, "") === "해운대해수욕장";
+  return { id: place.id + "-" + revision, center: coastal ? [place.lng + 0.00197, place.lat - 0.000334] : tourPoint(place),
+    zoom: 14.9, bearing: coastal ? 154 : place.name.includes("감천") ? -21 : 0 };
+}
+
+export default function MapPage() {
+  const [params, setParams] = useSearchParams();
+  const location = useLocation();
+  const query = params.get("q") ?? "";
+  const explicitId = Number(params.get("attractionId")) || undefined;
+  const linkedStay = params.get("lodgingId") ?? undefined;
+  const linkedRoute = params.get("routeId") ?? undefined;
+  const [lodging, setLodging] = useState(linkedStay !== undefined);
+  const [stayId, setStayId] = useState<string | undefined>(linkedStay);
+  const [hovered, setHovered] = useState<string>();
+  const [transport, setTransport] = useState(false);
+  const [route, setRoute] = useState<RouteSelection>();
+  const [showLinkedRoute, setShowLinkedRoute] = useState(Boolean(linkedRoute));
+  const [highlight, setHighlight] = useState(false);
+  const [edge, setEdge] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const [view, setView] = useState<{ bounds: Viewport; zoom: number }>();
+  const [filters, setFilters] = useState(initialFilters);
+  const cart = useMapCart(location.pathname + location.search);
+
+  const loadAttraction = useCallback(async (signal: AbortSignal) => {
+    if (linkedRoute || linkedStay || !query && !explicitId) return undefined;
+    const id = explicitId ?? (await searchAttractions(query, signal))[0]?.id;
+    return id ? attractionDetail(id, signal) : undefined;
+  }, [explicitId, query, linkedStay, linkedRoute]);
+  const detail = useBookingData(loadAttraction);
+  const place = detail.result.state === "ready" ? detail.result.data : undefined;
+  const linkedProperty = useBookingData(useCallback((signal) =>
+    linkedStay ? stayDetail(linkedStay, { checkIn: "", checkOut: "", guests: 1 }, signal) : Promise.resolve(undefined), [linkedStay]));
+  const linkedLine = useBookingData(useCallback((signal) =>
+    linkedRoute ? routeDetail(linkedRoute, signal) : Promise.resolve(undefined), [linkedRoute]));
+  const displayedRoute = route?.route ?? (showLinkedRoute && linkedLine.result.state === "ready" ? linkedLine.result.data : undefined);
+
+  const target = useMemo(() => {
+    if (place) return cameraFor(place, revision);
+    if (linkedProperty.result.state !== "ready" || !linkedProperty.result.data) return undefined;
+    return { id: linkedProperty.result.data.id, center: point(linkedProperty.result.data.point), zoom: 14.9 };
+  }, [place, linkedProperty.result, revision]);
+
+  const mode = pinMode(view?.zoom ?? 14.9);
+  const bounded = view && viewportQuery(view.bounds);
+  const bounds = bounded ? [bounded.minLng, bounded.minLat, bounded.maxLng, bounded.maxLat].map((n) => n.toFixed(6)).join(",") : undefined;
+  const locationKey = place ? String(place.id) : bounds;
+  const stay = useBookingData(useCallback((signal) => {
+    if (!locationKey || mode === "tour" && !lodging) return Promise.resolve({ items: [], total: 0, page: 1, limit: 20 });
+    return stayResults(place ? { attractionId: locationKey } : { bounds: locationKey }, filters, signal);
+  }, [locationKey, place, filters, mode, lodging]));
+  const stays = stay.result.state === "ready" ? stay.result.data : { items: [], total: 0, page: 1, limit: 20 };
+  const scope = mode === "tour" || !place ? view?.bounds : undefined;
+  const arrivals = useBookingData(useCallback((signal) => scope ? tourPins(scope, signal) : Promise.resolve([]), [scope]));
+  const stops = useBookingData(useCallback((signal) => mode === "tour" ? Promise.resolve([]) : stopMatches("", signal), [mode]));
+
+  const pins = useMemo(() => {
+    const rows: MapPin[] = [];
+    if (arrivals.result.state === "ready" && (mode === "tour" || !place)) {
+      for (const item of arrivals.result.data) rows.push({
+        id: "tour-" + item.id, kind: "tour", point: tourPoint(item), label: item.name, attractionId: item.id,
+      });
+    }
+    if (mode !== "tour" && stay.result.state === "ready") for (const property of stay.result.data.items) {
+      const total = property.totalPrice;
+      const price = total === null ? "₩" + Math.round(property.nightlyPrice / 1000) + "k~" : won(total);
+      rows.push({ id: "stay-" + property.id, kind: "stay", propertyId: property.id, label: property.name,
+        point: point(property.point), price: mode === "detail" ? price : undefined });
+    }
+    if (mode === "detail" && place) for (const item of place.nearbyAttractions) rows.push({
+      id: "tour-" + item.id, kind: "tour", point: tourPoint(item), label: item.name,
+      attractionId: item.id, detail: item.description,
+    });
+    if (mode !== "tour" && stops.result.state === "ready") for (const item of stops.result.data) {
+      if (route?.from.id === item.id || route?.to.id === item.id) continue;
+      rows.push({ id: "stop-" + item.id, kind: "stop", point: point(item.point), label: item.name });
+    }
+    if (route) for (const item of [route.from, route.to]) rows.push({
+      id: "stop-" + item.id, kind: "stop", point: point(item.point), label: item.name,
+    });
+    return rows;
+  }, [arrivals.result, mode, place, route, stay.result, stops.result]);
+
+  useEffect(() => {
+    const detect = (event: MouseEvent) => setEdge(event.clientX <= window.innerWidth * 0.05);
+    window.addEventListener("mousemove", detect, { passive: true });
+    return () => window.removeEventListener("mousemove", detect);
+  }, []);
+
+  function choose(item: { id: number; name: string }) {
+    setLodging(false); setStayId(undefined); setHovered(undefined); setFilters(initialFilters());
+    setTransport(false); setRoute(undefined); setHighlight(false); setShowLinkedRoute(false);
+    setRevision((n) => n + 1);
+    setParams({ q: item.name, attractionId: String(item.id) });
+  }
+  function openLodging(id?: string) { setLodging(true); setStayId(id); }
+  function closeLodging() { setLodging(false); setStayId(undefined); setHovered(undefined); }
+  function closeTransport() { setTransport(false); setRoute(undefined); setHighlight(false); setEdge(false); }
+  function onPin(pin: MapPin) {
+    if (pin.kind === "stay") openLodging(pin.propertyId);
+    else if (pin.kind === "tour") choose({ id: pin.attractionId, name: pin.label });
+    else setTransport(true);
+  }
+  const onViewport = useCallback((bounds: Viewport, zoom: number) => setView({ bounds, zoom }), []);
+
+  return <section className="map-screen" aria-label="여행 지도" data-right-open={lodging} data-left-open={transport}>
+    <MapCanvas target={target} route={displayedRoute} routeHighlighted={highlight} transportOpen={transport}
+      stayOpen={lodging} pins={pins} hovered={hovered ?? stayId} onPin={onPin} onPinHover={setHovered} onViewport={onViewport} />
+    <AttractionSearch name={place?.name ?? query} onChoose={choose} />
+    {!transport && place && <AttractionCard key={place.id} place={place} onStays={() => openLodging()} />}
+    {detail.result.state === "error" && <p className="map-attraction map-panel-message" role="status">
+      {detail.result.message} <button type="button" onClick={detail.retry}>다시 시도</button></p>}
+    {!place && !linkedStay && !linkedRoute && query && detail.result.state === "ready" && <p className="map-attraction map-panel-message" role="status">관광지를 찾지 못했어요.</p>}
+    {arrivals.result.state === "error" && mode === "tour" && <p className="map-bounds-error" role="status">{arrivals.result.message}
+      <button type="button" onClick={arrivals.retry}>다시 시도</button></p>}
+    {!lodging && <button className="map-lodging-trigger" type="button" onClick={() => openLodging()}>
+      <BedDouble size={16} aria-hidden /> 숙소 목록
+    </button>}
+    {!transport && <button className="map-transport-edge" data-edge={edge} type="button" aria-label="교통편 검색"
+      onClick={() => setTransport(true)}><span>교통편 검색</span><TrainFront size={15} aria-hidden /></button>}
+    {displayedRoute && <div className="map-route-legend">
+      {route?.straight ? "직선거리" : displayedRoute.approximate ? "개략 경로" : "이동 경로"}
+      {showLinkedRoute && !route && <button type="button" aria-label="경로 닫기" onClick={() => setShowLinkedRoute(false)}><X size={14} aria-hidden /></button>}
+    </div>}
+    {lodging && <LodgingPanel name={place?.name ?? "지도 범위"} selected={stayId} hovered={hovered}
+      onSelect={(id) => setStayId(id)} onHover={setHovered} filters={filters} onFilter={setFilters} items={stays.items}
+      pageSize={stays.limit} retry={stay.retry} result={{ total: stays.total, loading: stay.result.state === "loading",
+        error: stay.result.state === "error" ? stay.result.message : undefined }} close={closeLodging} cart={cart} />}
+    {transport && <TransportPanel close={closeTransport} onRoute={(value) => { setRoute(value); setShowLinkedRoute(false); }}
+      onHighlight={setHighlight} cart={cart} />}
+    <CartDock {...cart} />
+  </section>;
+}

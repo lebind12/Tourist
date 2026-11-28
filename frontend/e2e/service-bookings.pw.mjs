@@ -10,17 +10,19 @@ async function signIn(page, path) {
   return accessToken;
 }
 
-async function addItems(page, token, items) {
-  const statuses = await page.evaluate(async ({ token, items }) => {
-    const statuses = [];
-    for (const item of items) {
-      const response = await fetch("/api/cart/items", { method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: "Bearer " + token }, body: JSON.stringify(item) });
-      statuses.push(response.status);
-    }
-    return statuses;
-  }, { token, items });
-  assert.deepEqual(statuses, items.map(() => 201));
+async function addStay(page, name, { checkIn, checkOut, guests, room = "basic" }) {
+  const list = page.getByRole("complementary", { name: /주변 숙소/ });
+  await list.getByRole("button", { name }).click();
+  const detail = page.getByRole("complementary", { name: "목록", exact: true });
+  await detail.getByRole("button", { name: /· \d+박$/ }).click();
+  await detail.locator(".map-date-fields").getByLabel("체크인", { exact: true }).fill(checkIn);
+  await detail.locator(".map-date-fields").getByLabel("체크아웃", { exact: true }).fill(checkOut);
+  await detail.getByRole("button", { name: "날짜 선택 닫기" }).click();
+  for (let count = 1; count < guests; count++) await detail.getByRole("button", { name: "인원 늘리기" }).click();
+  await detail.getByLabel("객실", { exact: true }).selectOption(room);
+  await detail.getByRole("button", { name: "일정에 담기", exact: true }).click();
+  await detail.getByRole("button", { name: /담김/ }).waitFor();
+  await detail.getByRole("button", { name: "목록", exact: true }).click();
 }
 
 async function captureMap(page, name) {
@@ -34,17 +36,28 @@ async function captureMap(page, name) {
 test("cart compares nearby alternatives, replaces one item and shows the booking-start result", async (t) => {
   const { page } = await mockBrowser(t);
   await page.clock.setFixedTime(new Date("2026-12-23T12:00:00+09:00"));
-  const token = await signIn(page, "/cart");
+  await signIn(page, "/cart");
   await page.getByRole("heading", { name: "장바구니" }).waitFor();
-  await addItems(page, token, [
-    { kind: "LODGING", selection: { lodgingId: "sunrise", roomId: "view", checkIn: "2026-12-24", checkOut: "2026-12-26", guests: 1 } },
-    { kind: "TRANSPORT", selection: { tripId: "ktx-101", date: "2026-12-25", grade: "STANDARD", passengers: 1 } },
-    { kind: "LODGING", selection: { lodgingId: "coast", roomId: "basic", checkIn: "2026-12-26", checkOut: "2026-12-28", guests: 2 } },
-    { kind: "LODGING", selection: { lodgingId: "village-roof", roomId: "basic", checkIn: "2026-12-20", checkOut: "2026-12-21", guests: 1 } },
-  ]);
   await page.getByRole("link", { name: "Tourist 메인으로" }).click();
-  await page.getByRole("button", { name: "체험 계정" }).click();
-  await page.getByRole("link", { name: "장바구니" }).click();
+  await page.getByRole("button", { name: /해운대 82%/ }).click();
+  await page.getByRole("button", { name: "숙소 목록" }).click();
+  await addStay(page, /미포 해맞이 스테이/, { checkIn: "2026-12-24", checkOut: "2026-12-26", guests: 1, room: "view" });
+  await addStay(page, /해운대 물결호텔/, { checkIn: "2026-12-26", checkOut: "2026-12-28", guests: 2 });
+  await page.getByRole("button", { name: "교통편 검색" }).click();
+  const transportPanel = page.getByRole("complementary", { name: /가는 교통편/ });
+  await transportPanel.getByLabel("출발지", { exact: true }).fill("서울역");
+  await transportPanel.getByRole("button", { name: "서울역", exact: true }).click();
+  await transportPanel.getByLabel("도착지", { exact: true }).fill("부산역");
+  await transportPanel.getByRole("button", { name: "부산역", exact: true }).click();
+  await transportPanel.getByLabel("출발 날짜").fill("2026-12-25");
+  await transportPanel.getByRole("button", { name: "검색", exact: true }).click();
+  await transportPanel.getByRole("article").first().getByRole("button", { name: "일정에 담기", exact: true }).click();
+  await transportPanel.getByRole("button", { name: "닫기", exact: true }).click();
+  await page.getByRole("searchbox").fill("감천");
+  await page.getByRole("button", { name: "부산 감천문화마을", exact: true }).click();
+  await page.getByRole("button", { name: "숙소 목록" }).click();
+  await addStay(page, /감천 지붕빛 스테이/, { checkIn: "2026-12-20", checkOut: "2026-12-21", guests: 1 });
+  await page.getByRole("link", { name: "장바구니 4개" }).click();
   const sections = page.getByRole("article");
   await sections.first().waitFor();
   assert.match(await sections.first().innerText(), /이용 날짜가 지났어요/);

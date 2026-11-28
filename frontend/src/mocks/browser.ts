@@ -7,6 +7,7 @@ import { lodgingHandlers } from "./handlers/lodging";
 import { transportHandlers } from "./handlers/transport";
 import { holidayHandlers } from "./handlers/holiday";
 import { supportHandlers } from "./handlers/support";
+import { tourHandlers } from "./handlers/tour";
 import { adminHandlers } from "./handlers/admin";
 
 const refreshFailureHandlers = import.meta.env.VITE_MOCK_REFRESH_503 === "true"
@@ -15,6 +16,6 @@ const refreshFailureHandlers = import.meta.env.VITE_MOCK_REFRESH_503 === "true"
 
 export const worker = setupWorker(
   ...refreshFailureHandlers, ...systemHandlers, ...memberAuthHandlers,
-  ...lodgingHandlers, ...transportHandlers, ...cartHandlers,
+  ...tourHandlers, ...lodgingHandlers, ...transportHandlers, ...cartHandlers,
   ...holidayHandlers, ...supportHandlers, ...adminHandlers,
 );

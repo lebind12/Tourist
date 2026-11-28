@@ -1,0 +1,165 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { capture, mockBrowser } from "./mock-browser.mjs";
+
+async function captureMap(page, name) {
+  if (!process.env.TOURIST_E2E_CAPTURES) return;
+  await page.locator('[data-map-idle="true"]').waitFor({ timeout: 20_000 });
+  await page.waitForFunction(() => {
+    const photo = document.querySelector(".ui-gallery img");
+    return !photo || photo.complete && photo.naturalWidth > 0;
+  });
+  await capture(page, name);
+}
+
+test("searches the map, explores lodging, adds both kinds of items, and changes attractions", async (t) => {
+  const { page } = await mockBrowser(t);
+  const pageErrors = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  await page.clock.setFixedTime(new Date("2026-12-23T12:00:00+09:00"));
+  await page.goto("/");
+  await page.getByRole("button", { name: /해운대 82%/ }).click();
+  await page.getByRole("button", { name: /체험 계정으로/ }).click();
+  const map = page.getByRole("region", { name: "여행 지도" });
+  await map.waitFor();
+  await page.getByRole("button", { name: "해운대해수욕장", exact: true }).waitFor();
+  await page.locator('[data-map-ready="true"][data-zoom="14.90"]').waitFor();
+  assert.equal(await page.getByRole("link", { name: /^장바구니/ }).count(), 0);
+  await page.mouse.move(3, 450);
+  await captureMap(page, "a8-edge-hover");
+  await page.getByRole("button", { name: "숙소 목록" }).click();
+  const lodging = page.getByRole("complementary", { name: /주변 숙소/ });
+  await lodging.getByRole("button", { name: /해운대 물결호텔/ }).waitFor();
+  await page.waitForFunction(() => {
+    const panel = document.querySelector('.ui-panel[data-side="right"]');
+    return panel && Math.abs(panel.getBoundingClientRect().right - (innerWidth - 18)) < 1;
+  });
+  await captureMap(page, "a9-list-card-layout");
+  await lodging.getByRole("button", { name: "체크인·체크아웃", exact: true }).click();
+  await lodging.getByLabel("체크인", { exact: true }).fill("2026-12-24");
+  await lodging.getByRole("button", { name: "날짜 선택 닫기", exact: true }).click();
+  await lodging.getByRole("button", { name: /해운대 물결호텔.*2박 총액/ }).waitFor();
+  await captureMap(page, "a9-list-card-layout-dates");
+  await lodging.getByRole("button", { name: "호텔", exact: true }).click();
+  await lodging.getByRole("button", { name: /해운대 물결호텔/ }).click();
+  const details = page.getByRole("tablist", { name: "숙소 상세" });
+  await details.waitFor();
+  await page.getByRole("button", { name: "다음 사진" }).click();
+  await captureMap(page, "a9-photo-slider");
+  await page.getByRole("button", { name: "이전 사진" }).click();
+  await captureMap(page, "a9-detail-info");
+  await details.getByRole("tab", { name: "리뷰" }).click();
+  await page.getByText(/Tourist 데모/).waitFor();
+  await captureMap(page, "a9-detail-reviews");
+  await details.getByRole("tab", { name: "체크인" }).click();
+  await captureMap(page, "a9-detail-checkin");
+  const addStay = page.getByRole("button", { name: "일정에 담기", exact: true });
+  await addStay.click();
+  await page.getByRole("button", { name: /담김/ }).waitFor();
+  await page.getByRole("link", { name: "장바구니 1개" }).waitFor();
+  await page.getByRole("button", { name: /담김/ }).click();
+  await addStay.waitFor();
+  await page.getByRole("link", { name: "장바구니 1개" }).waitFor({ state: "hidden" });
+  await addStay.click();
+  await page.getByRole("link", { name: "장바구니 1개" }).waitFor();
+  await page.getByRole("button", { name: "교통편 검색" }).click();
+  const transport = page.getByRole("complementary", { name: /가는 교통편/ });
+  await transport.getByLabel("출발지", { exact: true }).fill("서울");
+  await transport.getByRole("button", { name: "서울역", exact: true }).click();
+  await transport.getByLabel("도착지", { exact: true }).fill("부산역");
+  await transport.getByRole("button", { name: "부산역", exact: true }).click();
+  await transport.getByLabel("출발 날짜").fill("2026-12-25");
+  const viewportPins = page.waitForResponse((response) => response.url().includes("/tour/attractions/in-bounds?") && response.ok());
+  const resultSet = page.waitForResponse((response) => response.url().includes("/transport/trips?") && response.ok());
+  await transport.getByRole("button", { name: "검색", exact: true }).click();
+  await resultSet;
+  await transport.getByText(/잔여 8석/).waitFor();
+  await page.locator('[data-route="active"]').waitFor();
+  await page.waitForFunction(() => Number(document.querySelector(".map-viewport")?.dataset.zoom) < 11);
+  const bounds = new URL((await viewportPins).url()).searchParams;
+  assert.equal(bounds.get("limit"), "100");
+  assert.ok(Number(bounds.get("minLat")) < Number(bounds.get("maxLat")));
+  await transport.getByRole("article").first().hover();
+  await captureMap(page, "a8-both-panels");
+  await page.getByRole("complementary", { name: "목록", exact: true }).getByRole("button", { name: "닫기", exact: true }).click();
+  const shiftedRoute = page.waitForResponse((response) => response.url().includes("/transport/routes/") && response.ok());
+  await transport.getByRole("button", { name: "검색", exact: true }).click();
+  await shiftedRoute;
+  if (process.env.TOURIST_E2E_CAPTURES) {
+    await page.locator('[data-map-idle="false"]').waitFor();
+    await captureMap(page, "a8-left-transport");
+  }
+  await transport.getByRole("button", { name: "일정에 담기", exact: true }).first().click();
+  await page.getByRole("link", { name: "장바구니 2개" }).waitFor();
+  await transport.getByRole("button", { name: "닫기", exact: true }).click();
+  await page.locator('[data-zoom="14.90"]').waitFor();
+  const query = page.getByRole("searchbox", { name: "관광지 검색" });
+  await query.fill("감천");
+  await page.getByRole("button", { name: "부산 감천문화마을", exact: true }).click();
+  await page.getByRole("button", { name: "부산 감천문화마을", exact: true }).waitFor();
+  assert.equal(await query.inputValue(), "부산 감천문화마을");
+  await page.getByRole("button", { name: "숙소 목록" }).click();
+  await lodging.getByRole("button", { name: /감천 지붕빛/ }).click();
+  await addStay.click();
+  await page.getByRole("link", { name: "장바구니 3개" }).click();
+  const articles = page.getByRole("article");
+  await articles.filter({ hasText: "감천 지붕빛" }).waitFor();
+  assert.equal(await articles.count(), 3);
+  await page.reload();
+  await articles.filter({ hasText: "해운대 물결호텔" }).waitFor();
+  assert.equal(await articles.count(), 3);
+  assert.deepEqual(pageErrors, []);
+});
+
+test("honors reduced motion and opens exact-position choices from the keyboard", async (t) => {
+  const { page } = await mockBrowser(t, { reducedMotion: "reduce" });
+  await page.clock.setFixedTime(new Date("2026-12-23T12:00:00+09:00"));
+  await page.goto("/");
+  await page.getByRole("button", { name: /해운대 82%/ }).click();
+  await page.getByRole("button", { name: /체험 계정으로/ }).click();
+  const clustered = page.getByRole("button", { name: "같은 위치 3곳" });
+  await clustered.press("Enter");
+  const popover = page.locator(".map-pin-popover");
+  await popover.getByRole("button", { name: /해운대 모래정원/ }).waitFor();
+  await page.keyboard.press("Escape");
+  await popover.waitFor({ state: "hidden" });
+  const edge = page.getByRole("button", { name: "교통편 검색" });
+  await edge.press("Enter");
+  const transport = page.getByRole("complementary", { name: /가는 교통편/ });
+  assert.equal(await transport.getAttribute("data-motion"), "instant");
+  assert.equal(await transport.getByLabel("출발지", { exact: true }).inputValue(), "");
+  assert.equal(await transport.getByLabel("도착지", { exact: true }).inputValue(), "");
+  await transport.getByRole("button", { name: "닫기", exact: true }).click();
+  await page.getByRole("button", { name: "숙소 목록" }).click();
+  await page.getByRole("complementary", { name: /주변 숙소/ }).getByRole("button", { name: /해운대 물결호텔/ }).click();
+  await page.getByRole("button", { name: "일정에 담기", exact: true }).click();
+  await page.getByRole("link", { name: "장바구니 1개" }).waitFor();
+  assert.equal(await page.locator(".map-cart-flight").count(), 0);
+});
+
+test("completed-stay reviews persist and generated ratings stay out of the average", async (t) => {
+  const { page } = await mockBrowser(t, { reducedMotion: "reduce" });
+  await page.clock.setFixedTime(new Date("2026-12-23T12:00:00+09:00"));
+  await page.goto("/");
+  await page.getByRole("button", { name: /해운대 82%/ }).click();
+  await page.getByRole("button", { name: /체험 계정으로/ }).click();
+  const review = page.getByRole("tabpanel", { name: "리뷰" });
+  async function showReviews() {
+    await page.getByRole("button", { name: "숙소 목록" }).click();
+    await page.getByRole("complementary", { name: /주변 숙소/ }).getByRole("button", { name: /해운대 물결호텔/ }).click();
+    await page.getByRole("tab", { name: "리뷰" }).click();
+  }
+  await showReviews();
+  await review.getByText("등록된 실제 리뷰가 아직 없어요").waitFor();
+  await review.getByText("데모용 생성 리뷰", { exact: true }).waitFor();
+  await review.getByRole("button", { name: "리뷰 쓰기" }).click();
+  await review.getByLabel("이용 완료 예약", { exact: true }).selectOption("R-2234");
+  await review.getByLabel("별점", { exact: true }).selectOption("5");
+  await review.getByLabel("리뷰 내용", { exact: true }).fill("해변이 가까웠어요.");
+  await review.getByRole("button", { name: "리뷰 등록" }).click();
+  await review.getByText("평균 5.0 · 1개", { exact: true }).waitFor();
+  await page.reload();
+  await showReviews();
+  await review.getByText("해변이 가까웠어요.", { exact: true }).waitFor();
+  await review.getByText("평균 5.0 · 1개", { exact: true }).waitFor();
+});

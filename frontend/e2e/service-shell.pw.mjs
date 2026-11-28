@@ -19,7 +19,8 @@ test("landing defers search for trial login, hides the holiday card and restores
   await page.getByRole("button", { name: /감천문화마을/ }).click();
   await login.getByRole("button", { name: /체험 계정으로/ }).click();
   await page.waitForURL(/\?q=/);
-  assert.equal(await page.getByRole("searchbox").inputValue(), "감천문화마을");
+  await page.waitForFunction(() => document.querySelector('input[aria-label="관광지 검색"]')?.value === "부산 감천문화마을");
+  await page.getByRole("link", { name: "Tourist 메인으로" }).click();
   await page.getByRole("button", { name: "3일간 보이지 않기" }).click();
   await page.reload();
   await page.getByRole("searchbox").waitFor();

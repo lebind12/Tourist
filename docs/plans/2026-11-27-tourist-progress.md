@@ -529,7 +529,7 @@ GET /tour/recommendations?kind=quiet → 200, 5곳, 첫 항목 아미산 전망�
 | 2 | 서비스 앱 계약·목업 응답 | Codex gpt-6.2-sol | Claude Sonnet | 검토 1 반영 | `9310a2e` | 검토 1: With fixes(Sonnet, ctx_575be2da110a), 반영 커밋 `c28fc43` | 2026-11-29-T001, 2026-11-29-T003 |
 | 3 | 명절·상담·관리 계약·목업 응답 | Codex gpt-6.2-sol | Claude Sonnet | 검토 1 반영 | `a4da1be` | 검토 1: With fixes(Sonnet, ctx_575be2da110a), 반영 커밋 `c28fc43` | 2026-11-29-T001, 2026-11-29-T003 |
 | 4 | 서비스 앱 셸 | Codex gpt-6.2-sol | – | 구현 완료, 검토 대기 | `b31416e` | – | 2026-11-29-T002 |
-| 5 | 지도 화면(T04 병합 뒤) | – | – | 대기 | – | – | – |
+| 5 | 지도 화면(T04 병합 뒤) | Codex gpt-6.2-sol | – | 구현 완료, 검토 대기 | `feat(t02): 전체 화면 지도와 숙소·교통 패널` | – | 2026-11-29-T003 |
 | 6 | 장바구니·내 예약·알림 | Codex gpt-6.2-sol | – | 구현 완료, 검토 대기 | `179f2a5` | – | 2026-11-29-T002 |
 | 7 | 상담 위젯 | Codex gpt-6.2-sol | – | 구현 완료, 검토 대기 | `feat(t02): 상담 위젯` | – | 2026-11-29-T002 |
 | 8 | 관리 앱 | – | – | 대기 | – | – | – |
@@ -599,10 +599,20 @@ GET /tour/recommendations?kind=quiet → 200, 5곳, 첫 항목 아미산 전망�
 - 시험 결과: 최초 Playwright에서 랜딩 제목을 찾지 못했다. 구현 후 프론트엔드 시험 68개와 Playwright 세 시나리오, 타입 검사, 빌드, 계약 린트가 통과했다.
 - 캡처: [로그인 패널](../assets/captures/2026-11-29/T002/manual/t02-shell/after/a6-login-drop.png), [약관](../assets/captures/2026-11-29/T002/manual/t02-shell/after/a6-signup-terms.png), [보호 주소](../assets/captures/2026-11-29/T002/manual/t02-shell/after/a6-auth-required.png), [환영](../assets/captures/2026-11-29/T002/manual/t02-shell/after/a7-welcome-countdown.png). 같은 폴더에 명절 카드, 정보 오류, 404·서버 오류·만료도 남겼다.
 
+#### Task 5 · 2026-11-29 · Codex
+
+- T04가 들어간 main을 `c8739b0`에서 병합했다. 개발 일지와 진행 기록 양쪽 내용을 보존하고 합쳐진 계약에서 타입을 재생성했다. 타입 검사, 프론트엔드 시험 89개, 빌드, 계약 린트가 통과했다. 검토 1 수정 `c28fc43`에서는 프론트엔드 시험 75개와 예약 Playwright 2개가 통과했다.
+- 관광지 선택 후 MapLibre를 불러온다. PC에는 DEM 음영, 모바일에는 평면 지도를 표시한다. 줌 11 미만에서 화면 범위 안 관광지를 T04의 거리순 응답대로 최대 100개 표시한다. 중간 확대에서는 Supercluster 묶음과 역, 가까운 확대에서는 가격과 경관 이름·설명을 표시한다. 한 좌표의 숙소는 선택 팝오버를 공유한다.
+- 숙소 목록 필터와 카드·핀 강조, 사진·정보·리뷰·체크인 탭, 교통 조회와 경로 강조를 연결했다. 교통 검색을 닫으면 검색 전 카메라로 돌아간다. 숙소·교통 항목은 실제 장바구니 API를 거쳐 담고 같은 선택을 다시 누르면 뺀다. 움직임 줄이기 설정은 비행·퐁당을 생략한다.
+- 목업과의 차이 — 해운대 시점은 승인 목업의 중심·줌·기울기·방향을 기준으로 재현했다. 바탕 지도는 OpenFreeMap과 Mapzen DEM을 쓰므로 해안 수심 띠, 라벨 위치와 음영이 다르다. 관광지 설명·혼잡과 운행 시각은 계약 응답을 쓴다. 해운대·감천 숙소 매핑은 목업 안에서만 보정했다. 관광지 카드에는 계약의 단일 `imageUrl`을 사용한다. 이후 관광지 사진을 넘겨 보는 화면이 필요하면 T04와 사진 목록 필드 추가를 논의한다.
+- 검증 결과 — 프론트엔드 시험 92개와 Playwright 서비스 흐름 10개가 통과했다. 타입 검사, 빌드, 계약 린트도 통과했다. Playwright는 줌 범위 요청, 교통 검색 뒤 카메라 복원, 지도에서 두 종류 담기와 중복 제거, 키보드 팝오버, 움직임 줄이기, 실제 리뷰와 새로고침 뒤 유지를 확인했다.
+- 지도 전용 JS는 화면 75.04 kB(gzip 27.66 kB), MapLibre 공통 1,088.62 kB(gzip 301.71 kB), Worker 553.25 kB(gzip 162.42 kB). 세 진입점에는 지도 리소스가 선로딩되지 않는다. 큰 MapLibre 청크는 Vite가 빌드 중 경고한다.
+- 캡처와 비교 — [A8·A9 화면 비교](../changes/2026-11-29-T003-t02-map.md). 장바구니 대안 시연도 지도에서 담는 절차로 교체했다. 독립 검토와 사용자 직접 확인은 다음 단계다.
+
 #### Task 6 · 2026-11-29 · Codex
 
 - 한 일: 장바구니의 날짜 순서·가격 변동·지난 항목, 예약 시작 결과와 대안 교체, 내 예약 목록·상세·취소, 알림 읽음과 상세 이동을 연결했다. 비교 지도와 예약 위치는 같은 2D MapLibre 부품으로 표시한다.
-- 계획과 달라진 점과 이유: 장바구니 경로의 `point`·`routeId`를 원래 항목의 지도 표시에 사용하고, API가 `demoCanFailNext`를 줄 때만 실패 스위치를 표시한다. 시험은 체험 계정의 장바구니에 API로 담은 다음 진행한다. 만료의 [다시 찾기] 링크는 검색어와 항목 ID를 넘기고, 지도를 여는 동작은 Task 5에서 연결한다. 캡처의 후보와 알림 개수는 목업 데이터 상태에 따라 달라질 수 있다.
+- 계획과 달라진 점과 이유: 장바구니 경로의 `point`·`routeId`를 원래 항목의 지도 표시에 사용하고, API가 `demoCanFailNext`를 줄 때만 실패 스위치를 표시한다. 초기 시험은 장바구니 준비용 API를 썼다. Task 5 이후에는 지도에서 숙소와 교통편을 담은 뒤 같은 장바구니 흐름을 검증한다. 만료의 [다시 찾기] 링크는 검색어와 항목 ID를 넘기고, Task 5에서 [다시 찾기]로 숙소 상세 또는 교통 경로를 연다. 캡처의 후보와 알림 개수는 목업 데이터 상태에 따라 달라질 수 있다.
 - 시험 결과: 구현 전 내 예약 카드를 찾지 못했고 계약 시험에서 원래 항목 좌표가 빠져 실패했다. 구현 후 프론트엔드 시험 68개와 Playwright 두 시나리오, 타입 검사, 빌드, 계약 린트가 통과했다. Vite는 지도를 열 때 내려받는 MapLibre 청크 크기를 경고한다.
 - 캡처: [숙소 대안](../assets/captures/2026-11-29/T002/manual/t02-bookings/after/a9-cart-fail-any-lodging.png), [교통 대안](../assets/captures/2026-11-29/T002/manual/t02-bookings/after/a9-cart-fail-any-transport.png), [내 예약](../assets/captures/2026-11-29/T002/manual/t02-bookings/after/a7-reservations-upcoming.png), [예약 상세](../assets/captures/2026-11-29/T002/manual/t02-bookings/after/a7-reservation-detail.png), [취소 확인](../assets/captures/2026-11-29/T002/manual/t02-bookings/after/a7-cancel-modal.png), [알림](../assets/captures/2026-11-29/T002/manual/t02-bookings/after/a7-notifications.png). 같은 폴더에 실패 스위치, 지난 예약과 취소 완료를 남겼다.
 

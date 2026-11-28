@@ -1,0 +1,76 @@
+import type { components } from "../../api/schema";
+import type { CartDraft } from "../bookings/data";
+
+type Schemas = components["schemas"];
+export type Point = [number, number];
+export type Viewport = [west: number, south: number, east: number, north: number];
+export type Attraction = Schemas["TourAttraction"];
+export type AttractionDetail = Schemas["TourAttractionDetail"];
+export type Stay = Schemas["LodgingCard"];
+export type StayDetail = Schemas["LodgingDetail"];
+export type Stop = Schemas["TransportStop"];
+export type Trip = Schemas["TransportTrip"];
+export type Route = Schemas["TransportRoute"];
+export type StayDates = { checkIn: string; checkOut: string; guests: number };
+export type StayFilters = StayDates & {
+  minNightlyPrice?: number;
+  maxNightlyPrice?: number;
+  type?: Stay["type"];
+  maxDistanceMeters?: number;
+  sort: "DISTANCE" | "PRICE_ASC" | "PRICE_DESC";
+  page: number;
+};
+
+export type MapPin = { id: string; point: Point; label: string } & (
+  | { kind: "tour"; attractionId: number; detail?: string }
+  | { kind: "stay"; propertyId: string; price?: string }
+  | { kind: "stop" }
+);
+
+export function pinMode(zoom: number) { return zoom < 11 ? "tour" : zoom < 13.5 ? "cluster" : "detail"; }
+
+export function viewportQuery([west, south, east, north]: Viewport) {
+  const minLng = Math.max(-180, west);
+  const maxLng = Math.min(180, east);
+  const minLat = Math.max(-90, south);
+  const maxLat = Math.min(90, north);
+  if (minLng >= maxLng || minLat >= maxLat) return undefined;
+  return { minLng, minLat, maxLng, maxLat, limit: 100 };
+}
+
+export const point = ([lng, lat]: number[]): Point => [lng, lat];
+export const tourPoint = ({ lng, lat }: Attraction): Point => [lng, lat];
+
+export function coincidentPoints(pins: MapPin[]) {
+  const groups = new Map<string, { point: Point; pins: MapPin[] }>();
+  for (const pin of pins) {
+    const key = pin.point.join(",");
+    const group = groups.get(key);
+    if (group) group.pins.push(pin);
+    else groups.set(key, { point: pin.point, pins: [pin] });
+  }
+  return [...groups.values()];
+}
+
+export function cartKey(draft: CartDraft) {
+  if (draft.kind === "LODGING") {
+    const { lodgingId, roomId, checkIn, checkOut } = draft.selection;
+    return JSON.stringify([draft.kind, lodgingId, roomId, checkIn, checkOut]);
+  }
+  const { tripId, date, grade } = draft.selection;
+  return JSON.stringify([draft.kind, tripId, date, grade]);
+}
+
+const seoulDay = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" });
+export function dateOffset(date: string, days: number) {
+  const time = new Date(date + "T00:00:00Z");
+  time.setUTCDate(time.getUTCDate() + days);
+  return time.toISOString().slice(0, 10);
+}
+export function initialFilters(): StayFilters {
+  return { checkIn: "", checkOut: "", guests: 1, sort: "DISTANCE", page: 1 };
+}
+export function defaultVisit() { return dateOffset(seoulDay.format(new Date()), 1); }
+export function stayDates({ checkIn, checkOut, guests }: StayDates) {
+  return { checkIn: checkIn || undefined, checkOut: checkOut || undefined, guests };
+}

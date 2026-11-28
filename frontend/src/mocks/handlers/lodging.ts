@@ -41,7 +41,8 @@ const sorting = {
 export const lodgingHandlers = [
   http.get(path + "/properties", ({ request }) => {
     const query = new URL(request.url).searchParams;
-    const attraction = query.get("attractionId");
+    const attractionId = query.get("attractionId");
+    const attraction = attractionId === "1" ? "haeundae" : attractionId === "2" ? "gamcheon" : attractionId;
     const bounds = viewport(query.get("bounds"));
     const dates = stayDates(query);
     const page = Number(query.get("page") ?? 1);

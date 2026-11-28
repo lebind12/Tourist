@@ -1,11 +1,8 @@
-import { LngLatBounds, Map as MapView, setWorkerUrl, type GeoJSONSource } from "maplibre-gl";
-import mapWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
+import { LngLatBounds, Map as MapView, type GeoJSONSource } from "maplibre-gl";
+import "../../common/map/maplibre";
 import type { FeatureCollection } from "geojson";
 import { useEffect, useRef, useState } from "react";
 import type { DrawnMark } from "./BookingMap";
-import "maplibre-gl/dist/maplibre-gl.css";
-
-setWorkerUrl(mapWorkerUrl);
 
 function mapData(marks: DrawnMark[], selected?: string): FeatureCollection {
   const features: FeatureCollection["features"] = [];

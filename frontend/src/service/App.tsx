@@ -59,6 +59,7 @@ export function App() {
   const [hiddenHoliday, setHiddenHoliday] = useState(() => document.cookie.split("; ").includes(holidayCookie + "=1"));
   const [revision, setRevision] = useState(0);
   const home = location.pathname === "/";
+  const map = home && ["q", "attractionId", "lodgingId", "routeId"].some((key) => new URLSearchParams(location.search).get(key));
   const gated = /^\/(cart|reservations|me)(\/|$)/.test(location.pathname);
   const staticFrame = !home && (!gated || !member);
 
@@ -77,10 +78,10 @@ export function App() {
 
   const context: ServiceContext = { openLogin, refreshNotifications: () => setRevision((value) => value + 1) };
   const headerLogin = () => home ? openLogin() : navigate("/login", { state: { returnTo: location.pathname + location.search } });
-  return <div className={"service-shell" + (home ? " service-landing" : "")}>
+  return <div className={"service-shell" + (map ? " service-map" : home ? " service-landing" : "")}>
     <ServiceHeader staticFrame={staticFrame} revision={revision} onLogin={headerLogin} />
     <main className="service-content"><Outlet context={context} /></main>
-    {home && !hiddenHoliday && !login && <HolidayCard dismiss={(persist) => {
+    {home && !map && !hiddenHoliday && !login && <HolidayCard dismiss={(persist) => {
       if (persist) document.cookie = holidayCookie + "=1; max-age=259200; path=/; SameSite=Lax";
       setHiddenHoliday(true);
     }} />}
