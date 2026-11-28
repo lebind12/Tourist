@@ -12,6 +12,7 @@ import com.atlassian.oai.validator.OpenApiInteractionValidator;
 import com.atlassian.oai.validator.model.Request;
 import com.atlassian.oai.validator.model.SimpleResponse;
 import dev.tourist.queue.QueueApplication;
+import dev.tourist.queue.QueueTestKeys;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -54,6 +55,7 @@ abstract class QueueRedisTest {
 
     @DynamicPropertySource
     static void redis(DynamicPropertyRegistry registry) {
+        QueueTestKeys.register(registry);
         registry.add("spring.data.redis.host", REDIS::getHost);
         registry.add("spring.data.redis.port", () -> REDIS.getMappedPort(6379));
         registry.add("tourist.queue.ticket-secret", () -> TEST_SECRET);

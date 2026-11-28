@@ -14,6 +14,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
 @Service
 final class QueueService {
@@ -77,7 +78,7 @@ final class QueueService {
 
     Mono<Admission> admit(String eventId, String encoded) {
         var ticket = codec.decode(eventId, encoded);
-        return store.admit(eventId, ticket.sequence(), clock.instant()).map(result -> {
+        return store.admit(eventId, ticket.sequence(), clock.instant()).publishOn(Schedulers.boundedElastic()).map(result -> {
             if (result == 0) {
                 throw QueueFailure.NOT_YOUR_TURN.rejection();
             }

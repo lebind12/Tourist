@@ -15,3 +15,7 @@ spring:
 tourist:
   queue:
     ticket-secret: ${TOURIST_QUEUE_TICKET_SECRET:}
+    signing:
+      key-id: ${TOURIST_QUEUE_JWT_KID:}
+      private-key-path: ${TOURIST_QUEUE_JWT_PRIVATE_KEY_PATH:}
+      public-key-path: ${TOURIST_QUEUE_JWT_PUBLIC_KEY_PATH:}
