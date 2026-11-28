@@ -44,13 +44,14 @@ def generate_reviews(settings: DbSettings) -> dict[str, int]:
             for index, comment in enumerate(_public_comments(address, lat, lng, check_in, facilities)[:count]):
                 key = f"{SEED}:{source}:{source_id}:{index}"
                 seed = stable_seed(key)
-                rows.append((uuid5(NAMESPACE_URL, key), lodging_id, 1 + seed % 5, comment,
+                rows.append((uuid5(NAMESPACE_URL, key), lodging_id, 4, comment,
                              FIRST_DATE + timedelta(days=seed % 28)))
         with conn.cursor() as cursor:
             cursor.executemany("""
                 INSERT INTO lodging.review (id, lodging_id, rating, body, created_at, generated, author)
                 VALUES (%s, %s, %s, %s, %s, true, 'Tourist 데모')
-                ON CONFLICT (id) DO UPDATE SET body = EXCLUDED.body
-                WHERE lodging.review.generated AND lodging.review.body IS DISTINCT FROM EXCLUDED.body
+                ON CONFLICT (id) DO UPDATE SET body = EXCLUDED.body, rating = EXCLUDED.rating
+                WHERE lodging.review.generated AND
+                    (lodging.review.body, lodging.review.rating) IS DISTINCT FROM (EXCLUDED.body, EXCLUDED.rating)
             """, rows)
             return {"generated_reviews_changed": cursor.rowcount}

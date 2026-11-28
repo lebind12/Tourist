@@ -21,7 +21,7 @@ paths:
         - name: bounds
           in: query
           required: false
-          description: Viewport bounds as west,south,east,north.
+          description: Viewport bounds as west,south,east,north. Each axis may span at most two degrees.
           schema:
             type: string
             pattern: ^-?[0-9.]+,-?[0-9.]+,-?[0-9.]+,-?[0-9.]+$
@@ -142,6 +142,13 @@ paths:
           schema:
             type: string
             minLength: 1
+        - name: attractionId
+          in: query
+          required: false
+          description: Known attraction ID used to calculate straight-line distance. An unknown ID returns 400.
+          schema:
+            type: string
+            minLength: 1
         - name: checkIn
           in: query
           required: false
@@ -176,7 +183,6 @@ paths:
                 point:
                   - 129.15865
                   - 35.1614
-                distanceMeters: 87
                 nightlyPrice: 92000
                 totalPrice: 184000
                 nights: 2
@@ -357,6 +363,7 @@ paths:
     post:
       operationId: findLodgingAlternatives
       summary: Find up to three replacement stays in priority order
+      description: The nearby-property step offers only stays whose total price differs by at most 30% from the original stay. The step is omitted when no such stay is available.
       requestBody:
         required: true
         content:
@@ -964,7 +971,6 @@ components:
         - name
         - type
         - point
-        - distanceMeters
         - nightlyPrice
         - totalPrice
         - nights
@@ -998,6 +1004,7 @@ components:
         distanceMeters:
           type: integer
           minimum: 0
+          description: Straight-line distance from the requested attraction in meters. Omitted when attractionId is absent.
         nightlyPrice:
           type: integer
           minimum: 0

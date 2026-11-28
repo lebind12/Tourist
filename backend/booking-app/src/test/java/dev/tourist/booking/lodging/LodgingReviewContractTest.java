@@ -10,6 +10,7 @@ import dev.tourist.booking.BookingApplication;
 import dev.tourist.booking.PostgresIntegrationTest;
 import dev.tourist.lodging.api.ReviewReservations;
 import dev.tourist.lodging.api.ReviewReservations.Stay;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,6 +27,7 @@ import org.springframework.web.context.WebApplicationContext;
 import tools.jackson.databind.json.JsonMapper;
 
 import static dev.tourist.booking.lodging.LodgingContractTest.checkResponse;
+import static dev.tourist.booking.lodging.LodgingContractTest.expectContractCoverage;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -42,6 +44,11 @@ class LodgingReviewContractTest extends PostgresIntegrationTest {
     private MockMvc mvc;
     private long lodging;
     private String reviews;
+
+    @AfterAll
+    static void coversReviewContract() {
+        expectContractCoverage("/lodging/properties/{lodgingId}/reviews");
+    }
 
     @BeforeEach
     void setup() {
@@ -71,6 +78,18 @@ class LodgingReviewContractTest extends PostgresIntegrationTest {
                 .content("""
                         {"reservationId":"R-1","rating":5,"comment":"위치가 좋았어요."}
                         """), 401).andExpect(jsonPath("$.code").value("INVALID_TOKEN"));
+    }
+
+    @Test
+    void rejectsReviewCreationForAnUnknownProperty() throws Exception {
+        Member member = trial();
+        checkResponse(mvc, post("/lodging/properties/" + Long.MAX_VALUE + "/reviews")
+                .header("Authorization", "Bearer " + member.token())
+                .contentType("application/json")
+                .content("""
+                        {"reservationId":"R-1","rating":5,"comment":"위치가 좋았어요."}
+                        """), 404)
+                .andExpect(jsonPath("$.code").value("LODGING_NOT_FOUND"));
     }
 
     @Test

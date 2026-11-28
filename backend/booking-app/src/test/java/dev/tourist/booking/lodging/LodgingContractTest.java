@@ -5,12 +5,17 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Arrays;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import com.atlassian.oai.validator.OpenApiInteractionValidator;
 import com.atlassian.oai.validator.model.Request;
 import com.atlassian.oai.validator.model.SimpleResponse;
 import dev.tourist.booking.BookingApplication;
 import dev.tourist.booking.PostgresIntegrationTest;
+import io.swagger.v3.parser.OpenAPIV3Parser;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,6 +31,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.WebApplicationContext;
+import org.springframework.web.servlet.HandlerMapping;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -42,15 +48,22 @@ class LodgingContractTest extends PostgresIntegrationTest {
             .toUri().toString();
     private static final OpenApiInteractionValidator VALIDATOR =
             OpenApiInteractionValidator.createForSpecificationUrl(CONTRACT).build();
+    private static final Set<ResponseCase> EXERCISED = ConcurrentHashMap.newKeySet();
 
     @Autowired private WebApplicationContext context;
     @Autowired private JdbcClient jdbc;
     private MockMvc mvc;
     private long petHotel;
     private long grandHotel;
+    private long nearbyRoom;
     private long beach;
     private long soldOutRoom;
     private long twinRoom;
+
+    @AfterAll
+    static void coversCatalogContract() {
+        expectContractCoverage(PROPERTIES, PROPERTIES + "/{lodgingId}", "/lodging/alternatives");
+    }
 
     @BeforeEach
     void seedSample() throws Exception {
@@ -86,7 +99,7 @@ class LodgingContractTest extends PostgresIntegrationTest {
         grandHotel = id("SELECT id FROM lodging.lodging WHERE source_id = '2818890'");
         soldOutRoom = addRoom(petHotel, "basic", 2, 90_000);
         twinRoom = addRoom(petHotel, "twin", 3, 95_000);
-        long nearbyRoom = addRoom(grandHotel, "basic", 3, 110_000);
+        nearbyRoom = addRoom(grandHotel, "basic", 3, 110_000);
         jdbc.sql("""
                 INSERT INTO lodging.room_rate (room_type_id, date, rate) VALUES
                     (:sold, '2026-12-01', 90000), (:sold, '2026-12-02', 90000), (:sold, '2026-12-03', 90000),
@@ -140,6 +153,48 @@ class LodgingContractTest extends PostgresIntegrationTest {
     }
 
     @Test
+    void detailIncludesDistanceOnlyWithAKnownAttraction() throws Exception {
+        String path = PROPERTIES + "/" + petHotel;
+        check(get(path).param("attractionId", String.valueOf(beach)), 200)
+                .andExpect(jsonPath("$.distanceMeters").value(652));
+        check(get(path), 200).andExpect(jsonPath("$.distanceMeters").doesNotHaveJsonPath());
+        check(get(path).param("attractionId", "9999999"), 400)
+                .andExpect(jsonPath("$.code").value("INVALID_SEARCH"));
+        check(get(path).param("guests", "99"), 400)
+                .andExpect(jsonPath("$.code").value("INVALID_SEARCH"));
+    }
+
+    @Test
+    void normalizesWhitespaceInPublicDescriptions() throws Exception {
+        jdbc.sql("UPDATE lodging.lodging SET overview = :overview WHERE id = :id")
+                .param("overview", "<b>해변</b>\n\t 산책\u2003 코스")
+                .param("id", petHotel).update();
+        check(get(PROPERTIES + "/" + petHotel), 200)
+                .andExpect(jsonPath("$.description").value("해변 산책 코스"));
+    }
+
+    @Test
+    void acceptsExactlyTwoDegreesButRejectsWiderOrTallerViewports() throws Exception {
+        check(get(PROPERTIES).param("bounds", "128.1,34.1,130.1,36.1"), 200);
+        check(get(PROPERTIES).param("bounds", "128.1,34.1,130.100001,36.1"), 400)
+                .andExpect(jsonPath("$.code").value("INVALID_SEARCH"));
+        check(get(PROPERTIES).param("bounds", "128.1,34.1,130.1,36.100001"), 400)
+                .andExpect(jsonPath("$.code").value("INVALID_SEARCH"));
+    }
+
+    @Test
+    void attractionSearchRetainsPropertiesOnTheRoundedRadiusBoundary() throws Exception {
+        String attractionId = String.valueOf(beach);
+        check(get(PROPERTIES).param("attractionId", attractionId).param("type", "MOTEL")
+                .param("maxDistanceMeters", "652"), 200)
+                .andExpect(jsonPath("$.items[0].id").value(String.valueOf(petHotel)))
+                .andExpect(jsonPath("$.items[0].distanceMeters").value(652));
+        check(get(PROPERTIES).param("attractionId", attractionId).param("type", "MOTEL")
+                .param("maxDistanceMeters", "651"), 200)
+                .andExpect(jsonPath("$.items").isEmpty());
+    }
+
+    @Test
     void readsSampleDetailsAndReturnsOnlyEligibleDatedRooms() throws Exception {
         check(dates(get(PROPERTIES + "/" + petHotel)), 200)
                 .andExpect(jsonPath("$.name").value("더펫텔프리미엄스위트"))
@@ -169,6 +224,26 @@ class LodgingContractTest extends PostgresIntegrationTest {
                 .andExpect(jsonPath("$.items[2].selection.checkIn").value("2026-12-02"))
                 .andExpect(jsonPath("$.items[2].selection.checkOut").value("2026-12-04"))
                 .andExpect(jsonPath("$.items[2].totalPrice").value(180000));
+    }
+
+    @Test
+    void nearbyAlternativeRequiresATotalWithinThirtyPercentOfTheOriginal() throws Exception {
+        var request = post("/lodging/alternatives").contentType("application/json").content("""
+                {"lodgingId":"%s","roomId":"%s","checkIn":"2026-12-01","checkOut":"2026-12-03","guests":2}
+                """.formatted(petHotel, soldOutRoom));
+        for (int rate : new int[]{63_000, 117_000}) {
+            jdbc.sql("UPDATE lodging.room_rate SET rate = :rate WHERE room_type_id = :id")
+                    .param("rate", rate).param("id", nearbyRoom).update();
+            check(request, 200).andExpect(jsonPath("$.items[1].step").value("NEARBY_PROPERTY"))
+                    .andExpect(jsonPath("$.items[1].totalPrice").value(2 * rate));
+        }
+        for (int rate : new int[]{62_999, 117_001}) {
+            jdbc.sql("UPDATE lodging.room_rate SET rate = :rate WHERE room_type_id = :id")
+                    .param("rate", rate).param("id", nearbyRoom).update();
+            check(request, 200).andExpect(jsonPath("$.items.length()").value(2))
+                    .andExpect(jsonPath("$.items[0].step").value("SAME_PROPERTY"))
+                    .andExpect(jsonPath("$.items[1].step").value("OTHER_DATE"));
+        }
     }
 
     @Test
@@ -242,7 +317,22 @@ class LodgingContractTest extends PostgresIntegrationTest {
             var input = exchange.getRequest();
             var report = VALIDATOR.validateResponse(input.getRequestURI(), Request.Method.valueOf(input.getMethod()), body);
             assertThat(report.getMessages()).isEmpty();
+            String route = (String) input.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
+            EXERCISED.add(new ResponseCase(route, input.getMethod(), Integer.toString(response.getStatus())));
         });
+    }
+
+    static void expectContractCoverage(String... routes) {
+        var paths = new OpenAPIV3Parser().read(CONTRACT).getPaths();
+        var missing = Arrays.stream(routes).flatMap(route -> paths.get(route).readOperationsMap().entrySet()
+                .stream().flatMap(operation -> operation.getValue().getResponses().keySet().stream()
+                        .map(status -> new ResponseCase(route, operation.getKey().name(), status))))
+                .filter(response -> !EXERCISED.contains(response))
+                .toList();
+        assertThat(missing).as("Declared lodging responses without a validated MockMvc exchange").isEmpty();
+    }
+
+    private record ResponseCase(String route, String method, String status) {
     }
 
     @TestConfiguration
