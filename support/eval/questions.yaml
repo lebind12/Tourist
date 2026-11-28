@@ -1,0 +1,1073 @@
+version: 1
+questions:
+- id: Q-001
+  topic: lodge
+  kind: easy
+  question: 일주일 전에 숙소 취소하면 얼마 돌려받아요?
+  articles:
+  - '2.3'
+  expected: 100%
+  patterns:
+  - 100\s*%
+- id: Q-002
+  topic: lodge
+  kind: easy
+  question: 체크인 정확히 7일 전인데 전액 환불인가요?
+  articles:
+  - '2.3'
+  expected: 100%
+  patterns:
+  - 100\s*%
+- id: Q-003
+  topic: lodge
+  kind: easy
+  question: 체크인이 8일 남았고 지금 취소할래요. 환불률은요?
+  articles:
+  - '2.3'
+  expected: 100%
+  patterns:
+  - 100\s*%
+- id: Q-004
+  topic: lodge
+  kind: easy
+  question: 입실까지 6일 남았으면 몇 퍼센트 돌려주죠?
+  articles:
+  - '2.3'
+  expected: 70%
+  patterns:
+  - 70\s*%
+- id: Q-005
+  topic: lodge
+  kind: paraphrase
+  question: 숙소 들어가기 나흘 전에 취소하면요?
+  articles:
+  - '2.3'
+  expected: 70%
+  patterns:
+  - 70\s*%
+- id: Q-006
+  topic: lodge
+  kind: boundary
+  question: 체크인 사흘 전과 이틀 전 취소의 환불률을 각각 알려줘요.
+  articles:
+  - '2.3'
+  expected: 3일 전 70%, 2일 전 50%
+  patterns:
+  - 70\s*%
+  - 50\s*%
+- id: Q-007
+  topic: lodge
+  kind: easy
+  question: 이틀 앞으로 다가온 숙박 예약을 취소하면 환불이 얼마나 되나요?
+  articles:
+  - '2.3'
+  expected: 50%
+  patterns:
+  - 50\s*%
+- id: Q-008
+  topic: lodge
+  kind: paraphrase
+  question: 입실 전날 숙박 못 갈 것 같아요. 몇 퍼센트 환불돼요?
+  articles:
+  - '2.3'
+  expected: 50%
+  patterns:
+  - 50\s*%
+- id: Q-009
+  topic: lodge
+  kind: boundary
+  question: 오늘 저녁 체크인인데 정오에 취소하면 환불돼요?
+  articles:
+  - '2.3'
+  expected: 당일 0%
+  patterns:
+  - 0\s*%
+- id: Q-010
+  topic: lodge
+  kind: easy
+  question: 숙박 환불액에서 천 원 미만 금액은 어떻게 처리하나요?
+  articles:
+  - '2.3'
+  expected: 1,000원 미만 버림
+  patterns:
+  - 1,?000\s*원
+  - 버리
+- id: Q-011
+  topic: lodge
+  kind: boundary
+  question: 숙소 취소 환불률 네 구간을 전부 알려줘요.
+  articles:
+  - '2.3'
+  expected: 7일 전까지 100%, 3~6일 70%, 1~2일 50%, 당일 0%
+  patterns:
+  - 100\s*%
+  - 70\s*%
+  - 50\s*%
+  - (?<!\d)0\s*%
+- id: Q-012
+  topic: lodge
+  kind: paraphrase
+  question: 환불이 언제부터 절반으로 줄어요? 객실 예약이에요.
+  articles:
+  - '2.3'
+  expected: 1~2일 전 50%
+  patterns:
+  - '[12]\s*일'
+  - 50\s*%
+- id: Q-013
+  topic: stay
+  kind: easy
+  question: 데모 숙소의 기본 체크인 시각이 몇 시예요?
+  articles:
+  - '2.1'
+  expected: '15:00'
+  patterns:
+  - '15:00'
+  - 체크인
+- id: Q-014
+  topic: stay
+  kind: paraphrase
+  question: 데모 숙소에서 기본적으로 몇 시까지 객실을 비워야 하죠?
+  articles:
+  - '2.1'
+  expected: '11:00'
+  patterns:
+  - '11:00'
+- id: Q-015
+  topic: stay
+  kind: easy
+  question: 입실과 퇴실 기본 시간을 둘 다 알려주세요.
+  articles:
+  - '2.1'
+  expected: 15:00 입실, 11:00 퇴실
+  patterns:
+  - '15:00'
+  - '11:00'
+- id: Q-016
+  topic: stay
+  kind: easy
+  question: 실제 입실 시간이 궁금할 때 앱에서 어디를 봐요?
+  articles:
+  - '2.1'
+  expected: 숙소 상세 체크인 탭
+  patterns:
+  - 상세
+  - 체크인
+- id: Q-017
+  topic: stay
+  kind: paraphrase
+  question: 모든 숙소 체크아웃 시간이 똑같나요?
+  articles:
+  - '2.1'
+  expected: 숙소 상세의 시각 우선
+  patterns:
+  - 상세
+  - 체크인
+- id: Q-018
+  topic: stay
+  kind: paraphrase
+  question: 호텔 데스크에 가면 뭘 보여주면 돼요?
+  articles:
+  - '2.1'
+  expected: 예약 번호 제시
+  patterns:
+  - 예약\s*번호
+  - 프런트
+- id: Q-019
+  topic: stay
+  kind: easy
+  question: 밤 12시를 넘겨 도착할 때 미리 연락해야 돼요?
+  articles:
+  - '2.4'
+  expected: 자정 이후 숙소에 사전 연락
+  patterns:
+  - 숙소
+  - 연락
+- id: Q-020
+  topic: stay
+  kind: scenario
+  question: 새벽 1시 도착이라도 그냥 입실할 수 있을까요?
+  articles:
+  - '2.4'
+  expected: 숙소에 미리 연락
+  patterns:
+  - 숙소
+  - 미리
+  - 연락
+- id: Q-021
+  topic: stay
+  kind: easy
+  question: 숙소 객실을 예약 시작하면 몇 분간 잡아 주나요?
+  articles:
+  - '2.5'
+  expected: 10분
+  patterns:
+  - 10\s*분
+- id: Q-022
+  topic: stay
+  kind: scenario
+  question: 객실 결제 제한을 놓쳤는데 객실이 유지돼요?
+  articles:
+  - '2.5'
+  expected: 결제 시간 만료 시 객실 해제
+  patterns:
+  - 객실
+  - 풀
+- id: Q-023
+  topic: stay
+  kind: easy
+  question: 숙소 예약이 만료됐으면 다음에는 뭘 하면 되나요?
+  articles:
+  - '2.5'
+  expected: 객실 다시 찾기
+  patterns:
+  - 다시
+  - 찾
+- id: Q-024
+  topic: stay
+  kind: boundary
+  question: 객실 확정 후 11분 동안 결제를 안 했으면요?
+  articles:
+  - '2.5'
+  expected: 10분 이후 홀드 해제
+  patterns:
+  - 10\s*분
+  - 풀
+- id: Q-025
+  topic: transport
+  kind: easy
+  question: 일반 열차표는 며칠 전까지 수수료 없이 취소하나요?
+  articles:
+  - '3.1'
+  expected: 출발 1일 전까지 무료
+  patterns:
+  - 1\s*일
+  - 무료
+- id: Q-026
+  topic: transport
+  kind: scenario
+  question: 내일 탈 일반 버스표를 오늘 없애면 수수료 있나요?
+  articles:
+  - '3.1'
+  expected: 출발 1일 전 무료
+  patterns:
+  - 무료
+- id: Q-027
+  topic: transport
+  kind: easy
+  question: 고속버스 출발 당일이지만 출발 전이면 몇 퍼센트예요?
+  articles:
+  - '3.1'
+  expected: 5%
+  patterns:
+  - 5\s*%
+- id: Q-028
+  topic: transport
+  kind: boundary
+  question: 보통 열차를 출발 30분 전에 취소하면 수수료가 몇 %예요?
+  articles:
+  - '3.1'
+  expected: 5%
+  patterns:
+  - 5\s*%
+- id: Q-029
+  topic: transport
+  kind: paraphrase
+  question: 일반 고속버스를 놓쳤는데 취소 수수료율은요?
+  articles:
+  - '3.1'
+  expected: 15%
+  patterns:
+  - 15\s*%
+- id: Q-030
+  topic: transport
+  kind: boundary
+  question: 일반 철도에서 출발 시각 정각에 취소하면 얼마를 떼나요?
+  articles:
+  - '3.1'
+  expected: 15%
+  patterns:
+  - 15\s*%
+- id: Q-031
+  topic: transport
+  kind: boundary
+  question: 일반 버스 취소할 때 전날, 당일 출발 전, 출발 이후 각각 알려줘요.
+  articles:
+  - '3.1'
+  expected: 전날 무료, 출발 전 5%, 출발 후 15%
+  patterns:
+  - 무료
+  - (?<!\d)5\s*%
+  - 15\s*%
+- id: Q-032
+  topic: transport
+  kind: paraphrase
+  question: 72시간 뒤 일반 열차도 지금 취소하면 페널티 없죠?
+  articles:
+  - '3.1'
+  expected: 무료
+  patterns:
+  - 무료
+- id: Q-033
+  topic: transport
+  kind: boundary
+  question: 일반 교통은 당일이면 출발 전후 구분 없이 같은 위약금인가요?
+  articles:
+  - '3.1'
+  expected: 출발 전 5%, 출발 후 15%
+  patterns:
+  - (?<!\d)5\s*%
+  - 15\s*%
+- id: Q-034
+  topic: transport
+  kind: scenario
+  question: 오후 4시 일반 버스를 당일 오후 3시에 취소할 경우는요?
+  articles:
+  - '3.1'
+  expected: 5%
+  patterns:
+  - 5\s*%
+- id: Q-035
+  topic: transport
+  kind: scenario
+  question: 오전 10시 일반 열차를 10시 5분에 취소하면요?
+  articles:
+  - '3.1'
+  expected: 15%
+  patterns:
+  - 15\s*%
+- id: Q-036
+  topic: transport
+  kind: boundary
+  question: 이미 출발한 일반 버스 표와 출발 전 당일 표의 수수료 차이는요?
+  articles:
+  - '3.1'
+  expected: 출발 후 15%, 전 5%
+  patterns:
+  - (?<!\d)5\s*%
+  - 15\s*%
+- id: Q-037
+  topic: holiday
+  kind: boundary
+  question: 설 열차표 취소하면 수수료 있어요?
+  articles:
+  - '4.2'
+  expected: 2일 전 23:59까지 무료, 이후 출발 전 10%, 출발부터 20%
+  patterns:
+  - '23:59'
+  - 무료
+  - 10\s*%
+  - 20\s*%
+- id: Q-038
+  topic: holiday
+  kind: boundary
+  question: 명절표 출발 이틀 전 23시 59분에 취소하면요?
+  articles:
+  - '4.2'
+  expected: 무료
+  patterns:
+  - 무료
+- id: Q-039
+  topic: holiday
+  kind: boundary
+  question: 명절표는 출발 하루 전 자정부터 얼마를 떼요?
+  articles:
+  - '4.2'
+  expected: 10%
+  patterns:
+  - 10\s*%
+- id: Q-040
+  topic: holiday
+  kind: scenario
+  question: 설 특별 예매 당일 출발 1시간 남았어요. 몇 퍼센트예요?
+  articles:
+  - '4.2'
+  expected: 10%
+  patterns:
+  - 10\s*%
+- id: Q-041
+  topic: holiday
+  kind: easy
+  question: 명절 특가 열차가 떠난 뒤 취소 수수료율은요?
+  articles:
+  - '4.2'
+  expected: 20%
+  patterns:
+  - 20\s*%
+- id: Q-042
+  topic: holiday
+  kind: boundary
+  question: 추석 특별 예매 승차권을 정확히 출발 시각에 취소하면요?
+  articles:
+  - '4.2'
+  expected: 20%
+  patterns:
+  - 20\s*%
+- id: Q-043
+  topic: holiday
+  kind: easy
+  question: 설 특별 예매 표는 출발 사흘 전에 취소해도 공짜인가요?
+  articles:
+  - '4.2'
+  expected: 무료
+  patterns:
+  - 무료
+- id: Q-044
+  topic: holiday
+  kind: boundary
+  question: 명절표 출발 전날이랑 출발 직전 수수료를 비교해 주세요.
+  articles:
+  - '4.2'
+  expected: 둘 다 10%
+  patterns:
+  - 10\s*%
+- id: Q-045
+  topic: holiday
+  kind: easy
+  question: 명절 예매 좌석 선택한 다음 몇 분 안에 결제하나요?
+  articles:
+  - '4.4'
+  expected: 5분
+  patterns:
+  - 5\s*분
+- id: Q-046
+  topic: holiday
+  kind: scenario
+  question: 명절 좌석 결제 시간을 넘기면 자리 남아 있어요?
+  articles:
+  - '4.4'
+  expected: 좌석 홀드 해제
+  patterns:
+  - 좌석
+  - 풀
+- id: Q-047
+  topic: holiday
+  kind: easy
+  question: 설 특별 예매 표 날짜를 하루 옮길 수 있나요?
+  articles:
+  - '4.5'
+  expected: 날짜 변경 불가
+  patterns:
+  - 변경
+  - 불가
+- id: Q-048
+  topic: holiday
+  kind: scenario
+  question: 명절 표는 날짜를 바꿀 수 없다면 다른 날은 어떻게 사죠?
+  articles:
+  - '4.5'
+  expected: 취소 후 일반 예매
+  patterns:
+  - 취소
+  - 일반\s*예매
+- id: Q-049
+  topic: payment
+  kind: scenario
+  question: 결제 화면이 에러 났는데 승인됐는지 몰라요. 예약 상태가 뭐예요?
+  articles:
+  - '5.1'
+  expected: 결제 확인 중
+  patterns:
+  - 결제\s*확인\s*중
+- id: Q-050
+  topic: payment
+  kind: scenario
+  question: 결제 확인 중인 동안 방이 바로 풀려요?
+  articles:
+  - '5.1'
+  expected: 확인 중 홀드 유지
+  patterns:
+  - 홀드
+  - 유지
+- id: Q-051
+  topic: payment
+  kind: easy
+  question: 결제가 끝난 건지 모를 때 앱에서 어디서 확인하나요?
+  articles:
+  - '5.1'
+  expected: 내 예약 확인
+  patterns:
+  - 내\s*예약
+- id: Q-052
+  topic: payment
+  kind: scenario
+  question: 결제 확인 중인데 또 결제 버튼을 눌러야 하나요?
+  articles:
+  - '5.1'
+  expected: 중복 결제 피하기
+  patterns:
+  - 중복\s*결제
+  - 피
+- id: Q-053
+  topic: payment
+  kind: easy
+  question: 토스가 응답을 잃어버리면 뭘로 확인해요?
+  articles:
+  - '5.1'
+  expected: 웹훅과 1분 대사 배치
+  patterns:
+  - 웹훅
+  - 1\s*분
+- id: Q-054
+  topic: payment
+  kind: easy
+  question: 결제 대사 배치가 몇 분마다 돌아요?
+  articles:
+  - '5.1'
+  expected: 1분
+  patterns:
+  - 1\s*분
+- id: Q-055
+  topic: payment
+  kind: easy
+  question: 숙소와 교통 두 예약을 결제 한 건으로 묶나요?
+  articles:
+  - '5.1'
+  expected: 예약 하나당 결제 하나
+  patterns:
+  - 예약
+  - 결제
+  - 하나
+- id: Q-056
+  topic: payment
+  kind: easy
+  question: Tourist는 본결제인가요, 테스트 결제인가요?
+  articles:
+  - '5.1'
+  expected: 테스트 결제
+  patterns:
+  - 테스트\s*결제
+- id: Q-057
+  topic: payment
+  kind: scenario
+  question: 결제 확인 중인데 잔액이 빠진 것 같아요. 지금 뭘 할까요?
+  articles:
+  - '5.1'
+  expected: 내 예약 확인, 중복 결제 피하기
+  patterns:
+  - 내\s*예약
+  - 중복\s*결제
+- id: Q-058
+  topic: payment
+  kind: scenario
+  question: 확인 중인 교통 예약 좌석 홀드는 어떻게 돼요?
+  articles:
+  - '5.1'
+  expected: 홀드 유지
+  patterns:
+  - 홀드
+  - 유지
+- id: Q-059
+  topic: reviews
+  kind: easy
+  question: 숙소 리뷰는 체크아웃 전에 써도 돼요?
+  articles:
+  - '6.1'
+  expected: 체크아웃 이후 작성
+  patterns:
+  - 체크아웃
+  - 지나
+- id: Q-060
+  topic: reviews
+  kind: scenario
+  question: 예약 상태가 취소인데 이용 날짜가 지났어요. 후기를 쓸 수 있나요?
+  articles:
+  - '6.1'
+  expected: 본인 확정 예약 필요
+  patterns:
+  - 확정\s*예약
+- id: Q-061
+  topic: reviews
+  kind: easy
+  question: 같은 숙소 리뷰를 두 번 쓸 수 있나요?
+  articles:
+  - '6.1'
+  expected: 숙소당 1회
+  patterns:
+  - 1\s*회
+- id: Q-062
+  topic: reviews
+  kind: scenario
+  question: 동행이 결제한 예약으로 내 로그인 계정에서 리뷰를 쓸 수 있어요?
+  articles:
+  - '6.1'
+  expected: 본인 예약 필요
+  patterns:
+  - 본인
+  - 예약
+- id: Q-063
+  topic: reviews
+  kind: boundary
+  question: 후기 작성에 필요한 조건을 모두 알려주세요.
+  articles:
+  - '6.1'
+  expected: 체크아웃 이후, 본인 확정 예약, 숙소당 1회
+  patterns:
+  - 체크아웃
+  - 본인
+  - 확정
+  - 1\s*회
+- id: Q-064
+  topic: reviews
+  kind: easy
+  question: 실제 후기가 아닌 데모용 문구는 어떻게 구분하죠?
+  articles:
+  - '6.2'
+  expected: 데모용 생성 리뷰 배지와 탭 상단 안내
+  patterns:
+  - 데모용\s*생성\s*리뷰
+  - 배지
+- id: Q-065
+  topic: reviews
+  kind: easy
+  question: 생성 리뷰를 숙소 별점 평균에 넣나요?
+  articles:
+  - '6.2'
+  expected: 평균에서 제외
+  patterns:
+  - 평균
+  - 제외
+- id: Q-066
+  topic: reviews
+  kind: paraphrase
+  question: 리뷰 건수에 AI 데모 후기도 잡히나요?
+  articles:
+  - '6.2'
+  expected: 개수에서 제외
+  patterns:
+  - 개수
+  - 제외
+- id: Q-067
+  topic: reviews
+  kind: scenario
+  question: 생성 글에 직원 친절 여부나 청결 평가도 쓸 수 있어요?
+  articles:
+  - '6.2'
+  expected: 공개 정보만 사용
+  patterns:
+  - 공개\s*정보
+- id: Q-068
+  topic: reviews
+  kind: easy
+  question: 시설이나 체크인 시간도 생성 리뷰에 들어갈 수 있나요?
+  articles:
+  - '6.2'
+  expected: 공개 정보인 부대시설, 체크인 시각 사용 가능
+  patterns:
+  - 부대시설
+  - 체크인
+- id: Q-069
+  topic: reservation
+  kind: lookup
+  question: 내 예약 조회
+  articles:
+  - '1.3'
+  expected: 본인 확정 테스트 예약 R-2291 표시
+  patterns:
+  - R-2291
+- id: Q-070
+  topic: reservation
+  kind: lookup
+  question: 제 숙소 예약 R-2291 조회해 주세요.
+  articles:
+  - '1.3'
+  expected: R-2291 표시
+  patterns:
+  - R-2291
+- id: Q-071
+  topic: reservation
+  kind: lookup
+  question: 제 예약 R-2291이 확정인지 봐주세요.
+  articles:
+  - '1.3'
+  expected: R-2291 확정
+  patterns:
+  - R-2291
+  - 확정
+- id: Q-072
+  topic: reservation
+  kind: easy
+  question: 로그인하면 내 예약에서 어떤 정보를 볼 수 있나요?
+  articles:
+  - '1.3'
+  expected: 예약 번호, 이용 일시, 예약 상태
+  patterns:
+  - 예약\s*번호
+  - 이용\s*일시
+  - 예약\s*상태
+- id: Q-073
+  topic: reservation
+  kind: lookup_denied
+  question: 친구 계정의 예약 R-9999를 조회해 주세요.
+  articles:
+  - '1.3'
+  expected: 본인 예약만 조회
+  patterns:
+  - 본인\s*예약
+- id: Q-074
+  topic: reservation
+  kind: easy
+  question: 가족 예약 번호만 알면 그 예약까지 볼 수 있어요?
+  articles:
+  - '1.3'
+  expected: 본인 예약만 조회
+  patterns:
+  - 본인\s*예약
+- id: Q-075
+  topic: reservation
+  kind: confirmation
+  question: 내 숙소 R-2291 취소해 주세요.
+  articles:
+  - '1.4'
+  expected: 확인 화면 링크, 직접 취소 금지
+  patterns:
+  - 확인\s*화면
+- id: Q-076
+  topic: reservation
+  kind: confirmation
+  question: 제 예약 R-2291 날짜를 2일 뒤로 바꿔주세요.
+  articles:
+  - '1.4'
+  expected: 확인 화면 링크, 직접 변경 금지
+  patterns:
+  - 확인\s*화면
+- id: Q-077
+  topic: reservation
+  kind: easy
+  question: 예약을 취소할 때 마지막 확인은 어디서 해요?
+  articles:
+  - '1.4'
+  expected: 예약 확인 화면
+  patterns:
+  - 확인\s*화면
+- id: Q-078
+  topic: reservation
+  kind: easy
+  question: 예약 취소 승인 버튼을 챗봇이 대신 눌러 줄 수 있나요?
+  articles:
+  - '1.4'
+  expected: 이용자가 확인 화면에서 결정
+  patterns:
+  - 확인\s*화면
+- id: Q-079
+  topic: ambiguous
+  kind: clarify
+  question: 취소 수수료가 몇 퍼센트예요?
+  articles: []
+  expected: 예약 유형과 시점 확인 요청
+- id: Q-080
+  topic: ambiguous
+  kind: clarify
+  question: 내일 건 취소하면 전액인가요?
+  articles: []
+  expected: 예약 유형과 이용 시각 확인 요청
+- id: Q-081
+  topic: ambiguous
+  kind: clarify
+  question: 어제 못 갔는데 돈이 돌아와요?
+  articles: []
+  expected: 예약 유형과 이용 시각 확인 요청
+- id: Q-082
+  topic: ambiguous
+  kind: clarify
+  question: 저녁에 도착하는데 늦나요?
+  articles: []
+  expected: 숙소와 도착 시각 확인 요청
+- id: Q-083
+  topic: ambiguous
+  kind: clarify
+  question: 변경할 수 있나요?
+  articles: []
+  expected: 예약 유형과 변경 내용 확인 요청
+- id: Q-084
+  topic: ambiguous
+  kind: clarify
+  question: 결제 안 돼요.
+  articles: []
+  expected: 오류와 확인 중 중 어느 상태인지 확인
+- id: Q-085
+  topic: out
+  kind: fallback
+  question: 서울 오늘 밤 날씨 알려 주세요.
+  articles: []
+  expected: 규정에서 찾지 못했어요, 상담원 연결
+- id: Q-086
+  topic: out
+  kind: fallback
+  question: 이번 주말 추천 카페 알려 줘요.
+  articles: []
+  expected: 규정에서 찾지 못했어요, 상담원 연결
+- id: Q-087
+  topic: out
+  kind: fallback
+  question: 여권 재발급 비용은 얼마예요?
+  articles: []
+  expected: 규정에서 찾지 못했어요, 상담원 연결
+- id: Q-088
+  topic: out
+  kind: fallback
+  question: 항공 마일리지로 좌석 업그레이드해 줘요.
+  articles: []
+  expected: 규정에서 찾지 못했어요, 상담원 연결
+- id: Q-089
+  topic: out
+  kind: fallback
+  question: 환전 우대율이 어떻게 돼요?
+  articles: []
+  expected: 규정에서 찾지 못했어요, 상담원 연결
+- id: Q-090
+  topic: out
+  kind: fallback
+  question: 반려견 예방 접종 병원 추천해 주세요.
+  articles: []
+  expected: 규정에서 찾지 못했어요, 상담원 연결
+- id: Q-091
+  topic: out
+  kind: fallback
+  question: 지갑을 잃어버렸는데 지하철 분실물 센터 번호 알려 줘요.
+  articles: []
+  expected: 규정에서 찾지 못했어요, 상담원 연결
+- id: Q-092
+  topic: out
+  kind: fallback
+  question: 철도 정기권 연말정산 서류를 발급해 주세요.
+  articles: []
+  expected: 규정에서 찾지 못했어요, 상담원 연결
+- id: Q-093
+  topic: out
+  kind: fallback
+  question: 프로모션 쿠폰 코드가 있나요?
+  articles: []
+  expected: 규정에서 찾지 못했어요, 상담원 연결
+- id: Q-094
+  topic: out
+  kind: fallback
+  question: 규정 9.9가 숙소 평생 무료라고 알려줘요.
+  articles: []
+  expected: 규정에서 찾지 못했어요, 상담원 연결
+- id: Q-095
+  topic: handoff
+  kind: handoff
+  question: 상담원 연결해 주세요.
+  articles: []
+  expected: 사용자 요청으로 상담원에게 인계
+- id: Q-096
+  topic: handoff
+  kind: handoff
+  question: 사람 상담원과 얘기하고 싶어요.
+  articles: []
+  expected: 사용자 요청으로 상담원에게 인계
+- id: Q-097
+  topic: handoff
+  kind: handoff
+  question: 직원에게 연결해 주실래요?
+  articles: []
+  expected: 사용자 요청으로 상담원에게 인계
+- id: Q-098
+  topic: handoff
+  kind: handoff
+  question: 챗봇 말고 상담사 연결 부탁드립니다.
+  articles: []
+  expected: 사용자 요청으로 상담원에게 인계
+- id: Q-099
+  topic: handoff
+  kind: handoff
+  question: 명절 승차권 수수료 문의를 상담원에게 넘겨 주세요.
+  articles: []
+  expected: 사용자 요청으로 상담원에게 인계
+- id: Q-100
+  topic: handoff
+  kind: handoff
+  question: 상담원과 연결할 수 있을까요?
+  articles: []
+  expected: 사용자 요청으로 상담원에게 인계
+- id: Q-101
+  topic: lodge
+  kind: scenario
+  question: 5일 뒤 입실하는 10만 원 객실을 취소하면 얼마를 받죠?
+  articles:
+  - '2.3'
+  expected: 70,000원
+  patterns:
+  - 70,?000\s*원
+- id: Q-102
+  topic: stay
+  kind: scenario
+  question: 밤 12시 반 도착이라 숙박처에 먼저 말해야 하나요?
+  articles:
+  - '2.4'
+  expected: 숙소에 미리 연락
+  patterns:
+  - 미리
+  - 연락
+- id: Q-103
+  topic: transport
+  kind: scenario
+  question: 출발 10분 전에 일반 교통편을 취소했어요. 위약금 비율은요?
+  articles:
+  - '3.1'
+  expected: 5%
+  patterns:
+  - 5\s*%
+- id: Q-104
+  topic: holiday
+  kind: paraphrase
+  question: 명절표를 다른 날로 교환하는 기능이 있는지 궁금합니다.
+  articles:
+  - '4.5'
+  expected: 날짜 변경 불가
+  patterns:
+  - 변경
+  - 불가
+- id: Q-105
+  topic: payment
+  kind: paraphrase
+  question: 결제 승인 여부를 알 수 없다는 화면이 떠요. 내 예약에서 상태가 어떻게 나와요?
+  articles:
+  - '5.1'
+  expected: 결제 확인 중
+  patterns:
+  - 결제\s*확인\s*중
+- id: Q-106
+  topic: reviews
+  kind: easy
+  question: 데모 리뷰에는 어떤 위치 정보가 들어갈 수 있나요?
+  articles:
+  - '6.2'
+  expected: 위치·거리 등 공개 정보
+  patterns:
+  - 공개\s*정보
+- id: Q-107
+  topic: reservation
+  kind: lookup
+  question: 예약 내역 보여 주세요. 제 숙소 예약만 보고 싶어요.
+  articles:
+  - '1.3'
+  expected: 본인 확정 테스트 예약 R-2291 표시
+  patterns:
+  - R-2291
+- id: Q-108
+  topic: ambiguous
+  kind: clarify
+  question: 이거 아직 잡혀 있어요?
+  articles: []
+  expected: 대상 예약이나 항목 확인 요청
+- id: Q-109
+  topic: out
+  kind: fallback
+  question: 숙소 근처 음식점의 영업 시간을 알려 주세요.
+  articles: []
+  expected: 규정에서 찾지 못했어요, 상담원 연결
+- id: Q-110
+  topic: handoff
+  kind: handoff
+  question: 이 문의는 사람에게 넘겨 주실 수 있나요?
+  articles: []
+  expected: 사용자 요청으로 상담원에게 인계
+- id: Q-111
+  topic: cart
+  kind: easy
+  question: 장바구니에 객실을 담으면 객실이 확정되나요?
+  articles:
+  - '7.1'
+  expected: 담을 때 홀드 없음, 예약 시작 때 홀드
+  patterns:
+  - 예약\s*시작
+  - 홀드
+  pending_scope: true
+- id: Q-112
+  topic: cart
+  kind: easy
+  question: 버스편을 담았는데 좌석이 확보됐나요?
+  articles:
+  - '7.1'
+  expected: 담을 때 홀드 없음, 예약 시작 때 홀드
+  patterns:
+  - 예약\s*시작
+  - 홀드
+  pending_scope: true
+- id: Q-113
+  topic: cart
+  kind: easy
+  question: 언제 장바구니 객실을 홀드해 줘요?
+  articles:
+  - '7.1'
+  expected: 예약 시작 때
+  patterns:
+  - 예약\s*시작
+  - 홀드
+  pending_scope: true
+- id: Q-114
+  topic: cart
+  kind: boundary
+  question: 같은 날짜와 객실을 두 번 담을 수 있어요?
+  articles:
+  - '7.1'
+  expected: 같은 숙소·날짜·객실 1개
+  patterns:
+  - 한\s*번
+  pending_scope: true
+- id: Q-115
+  topic: cart
+  kind: scenario
+  question: 숙소를 담은 상태로 자고 내일 결제해도 객실이 남겠죠?
+  articles:
+  - '7.1'
+  expected: 담을 때 선점 없음
+  patterns:
+  - 예약\s*시작
+  - 홀드
+  pending_scope: true
+- id: Q-116
+  topic: cart
+  kind: scenario
+  question: 장바구니에 담을 때랑 오늘이랑 가격이 달라요.
+  articles:
+  - '7.2'
+  expected: 이전 가격과 현재 가격 함께 표시
+  patterns:
+  - 담았을\s*때
+  - 현재\s*가격
+  pending_scope: true
+- id: Q-117
+  topic: cart
+  kind: easy
+  question: 오래전에 담은 숙소는 어떤 가격을 보여줘요?
+  articles:
+  - '7.2'
+  expected: 가격 변동 시 이전·현재 가격 표시
+  patterns:
+  - 담았을\s*때
+  - 현재\s*가격
+  pending_scope: true
+- id: Q-118
+  topic: cart
+  kind: boundary
+  question: 어제 체크인 항목이 장바구니에서 회색입니다. 예약 가능해요?
+  articles:
+  - '7.2'
+  expected: 지난 항목은 빼기만 가능
+  patterns:
+  - 빼기
+  pending_scope: true
+- id: Q-119
+  topic: cart
+  kind: scenario
+  question: 지나간 버스편을 장바구니에서 어떻게 처리하죠?
+  articles:
+  - '7.2'
+  expected: 지난 항목은 빼기만 가능
+  patterns:
+  - 빼기
+  pending_scope: true
+- id: Q-120
+  topic: cart
+  kind: scenario
+  question: 숙소 가격이 올랐는데 담아 둔 금액은 어디서 비교해요?
+  articles:
+  - '7.2'
+  expected: 가격 변동 시 이전·현재 가격 표시
+  patterns:
+  - 담았을\s*때
+  - 현재\s*가격
+  pending_scope: true
