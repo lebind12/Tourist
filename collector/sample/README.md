@@ -9,7 +9,7 @@ related: [docs/guides/data-collection.md]
 
 # 부산 해운대·감천 표본
 
-`cd collector && uv run tourist-collector sample load`로 적재·가상 재고 생성을 한 번에 실행한다. API 키 없이 실행한다. 로컬 준비와 조회는 [실행 안내](../../docs/guides/data-collection.md)를 따른다.
+`cd collector && uv run tourist-collector sample load`로 적재·가상 재고·생성 리뷰를 한 번에 준비한다. API 키 없이 실행한다. 로컬 준비와 조회는 [실행 안내](../../docs/guides/data-collection.md)를 따른다. 적재한 숙소의 공개 정보로 생성 리뷰를 갱신하려면 `cd collector && uv run tourist-collector generate-reviews`를 실행한다.
 
 | 파일 | 수록 내용 |
 | --- | --- |

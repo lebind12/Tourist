@@ -9,11 +9,30 @@ def test_sample_load_installs_real_rows_and_generates_inventory_without_api_call
     monkeypatch.setenv("DATA_GO_KR_SERVICE_KEY", "")
     monkeypatch.setattr(cli.DbSettings, "load", lambda: db_settings)
     args = ["sample", "load", "--on", "2026-11-29"]
+    snapshots = []
     for _ in range(2):
         result = CliRunner().invoke(cli.app, args)
         assert result.exit_code == 0, (result.output, result.exception)
+        with db_settings.connect("lodging") as conn:
+            snapshots.append(conn.execute("""
+                SELECT id, lodging_id, rating, body, created_at FROM lodging.review
+                WHERE generated AND account_id IS NULL AND reservation_id IS NULL
+                ORDER BY id
+            """).fetchall())
+            assert conn.execute("""
+                SELECT coalesce(max(review_count), 0) FROM (
+                    SELECT count(*) AS review_count FROM lodging.review WHERE generated GROUP BY lodging_id
+                ) counts
+            """).fetchone()[0] <= 4
+    assert snapshots[0] and snapshots[0] == snapshots[1]
+    assert all(not any(word in body for word in ("청결", "직원", "소음", "서비스"))
+               for _, _, _, body, _ in snapshots[0])
+    assert "generated_reviews_changed=0" in result.output
     assert "new_room_dates=0" in result.output
     assert "new_seats=0" in result.output
+    generated = CliRunner().invoke(cli.app, ["generate-reviews"])
+    assert generated.exit_code == 0, (generated.output, generated.exception)
+    assert "generated_reviews_changed=0" in generated.output
     with db_settings.connect("member") as conn:
         assert conn.execute("SELECT count(*) FROM member.attraction").fetchone()[0] >= 20
         assert conn.execute("SELECT count(*) FROM member.festival").fetchone() == (2,)
