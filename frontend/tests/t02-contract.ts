@@ -19,9 +19,10 @@ export async function call<T>(
   const response = await fetch(origin + "/api" + (options.url ?? path), {
     method, headers, body: JSON.stringify(options.body),
   });
-  expect(response.status, await response.clone().text()).toBe(status);
+  const content = await response.text();
+  expect(response.status, content).toBe(status);
   if (status === 204) {
-    expect(await response.text()).toBe("");
+    expect(content).toBe("");
     exercised.add(key(domain, path, method, status));
     return undefined as T;
   }
@@ -29,7 +30,7 @@ export async function call<T>(
   expect(response.headers.get("Content-Type")?.split(";")[0]).toBe(media);
   const contract = contractFile(domain);
   const validate = await responseValidator(contract, path, method, String(status), media);
-  const body: unknown = await response.json();
+  const body: unknown = JSON.parse(content);
   expect(validate(body), JSON.stringify(validate.errors)).toBe(true);
   if (options.code) expect(body).toMatchObject({ status, code: options.code });
   exercised.add(key(domain, path, method, status));

@@ -352,8 +352,8 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 | 3 | 명절·상담·관리 계약·목업 응답 | Codex gpt-6.2-sol | – | 구현 완료, 검토 대기 | `a4da1be` | – | 2026-11-29-T001 |
 | 4 | 서비스 앱 셸 | Codex gpt-6.2-sol | – | 구현 완료, 검토 대기 | `b31416e` | – | 2026-11-29-T002 |
 | 5 | 지도 화면(T04 병합 뒤) | – | – | 대기 | – | – | – |
-| 6 | 장바구니·내 예약·알림 | Codex gpt-6.2-sol | – | 구현 완료, 검토 대기 | `feat(t02): 장바구니·대안 추천·내 예약·알림 화면` | – | 2026-11-29-T002 |
-| 7 | 상담 위젯 | – | – | 대기 | – | – | – |
+| 6 | 장바구니·내 예약·알림 | Codex gpt-6.2-sol | – | 구현 완료, 검토 대기 | `179f2a5` | – | 2026-11-29-T002 |
+| 7 | 상담 위젯 | Codex gpt-6.2-sol | – | 구현 완료, 검토 대기 | `feat(t02): 상담 위젯` | – | 2026-11-29-T002 |
 | 8 | 관리 앱 | – | – | 대기 | – | – | – |
 | 9 | 명절 앱 | – | – | 대기 | – | – | – |
 | 10 | 마감·캡처·승인 요청 | – | – | 대기 | – | – | – |
@@ -421,3 +421,11 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 - 계획과 달라진 점과 이유: 장바구니 경로의 `point`·`routeId`를 원래 항목의 지도 표시에 사용하고, API가 `demoCanFailNext`를 줄 때만 실패 스위치를 표시한다. 시험은 체험 계정의 장바구니에 API로 담은 다음 진행한다. 만료의 [다시 찾기] 링크는 검색어와 항목 ID를 넘기고, 지도를 여는 동작은 Task 5에서 연결한다. 캡처의 후보와 알림 개수는 목업 데이터 상태에 따라 달라질 수 있다.
 - 시험 결과: 구현 전 내 예약 카드를 찾지 못했고 계약 시험에서 원래 항목 좌표가 빠져 실패했다. 구현 후 프론트엔드 시험 68개와 Playwright 두 시나리오, 타입 검사, 빌드, 계약 린트가 통과했다. Vite는 지도를 열 때 내려받는 MapLibre 청크 크기를 경고한다.
 - 캡처: [숙소 대안](../assets/captures/2026-11-29/T002/manual/t02-bookings/after/a9-cart-fail-any-lodging.png), [교통 대안](../assets/captures/2026-11-29/T002/manual/t02-bookings/after/a9-cart-fail-any-transport.png), [내 예약](../assets/captures/2026-11-29/T002/manual/t02-bookings/after/a7-reservations-upcoming.png), [예약 상세](../assets/captures/2026-11-29/T002/manual/t02-bookings/after/a7-reservation-detail.png), [취소 확인](../assets/captures/2026-11-29/T002/manual/t02-bookings/after/a7-cancel-modal.png), [알림](../assets/captures/2026-11-29/T002/manual/t02-bookings/after/a7-notifications.png). 같은 폴더에 실패 스위치, 지난 예약과 취소 완료를 남겼다.
+
+#### Task 7 · 2026-11-29 · Codex
+
+- 한 일: 상담 홈과 목록, 진행 중 상담 이어 보기, 대화·근거 조항·반응, 예약 카드에서 여는 취소 모달, 인계 맥락과 상태, 해결 후 만족도를 구현했다.
+- 계획과 달라진 점과 이유: 위젯은 상담 REST를 열려 있는 동안 2초마다 조회한다. 서비스 앱 안에서 상담원 답장을 지어내는 목업 버튼 대신 같은 출처의 관리 API에서 배정·답장·해결을 받는다. 시험은 관리 탭에서 API를 호출하고 관리 앱 상담함 UI는 Task 8에서 연결한다. 챗봇 답변 반응은 API에 기록하고 해결 후 만족도는 현재 탭 세션에 둔다.
+- 시험 결과: 구현 전 상담 버튼이 없어 Playwright가 실패했다. 프론트엔드 시험 68개, 타입 검사, 빌드, 계약 린트와 Playwright 두 시나리오가 통과했다. #1042의 상담원 왕복과 모바일에서 체험 로그인 후 문의 재개를 확인했다. 계약 시험에서 MSW 응답의 복제본과 원본을 연속으로 읽을 때 간헐 실패가 재현됐다. 시험 헬퍼가 본문을 한 번만 읽고 같은 내용을 상태 진단과 계약 검증에 사용하도록 정리했다.
+- 캡처: [상담 홈](../assets/captures/2026-11-29/T002/manual/t02-support/after/a7-chat-home.png), [챗봇 답변](../assets/captures/2026-11-29/T002/manual/t02-support/after/a7-chat-bot-answer.png), [인계](../assets/captures/2026-11-29/T002/manual/t02-support/after/a7-chat-handoff.png), [상담원 답장](../assets/captures/2026-11-29/T002/manual/t02-support/after/a7-chat-agent.png), [해결·만족도](../assets/captures/2026-11-29/T002/manual/t02-support/after/a7-chat-resolved.png).
+- 재현: 저장소 루트에서 `node --test --test-concurrency=1 frontend/e2e/service-*.pw.mjs`로 2단계 Playwright 흐름을 실행한다. 캡처를 다시 찍으려면 `TOURIST_E2E_CAPTURES`에 출력 폴더를 지정한다.

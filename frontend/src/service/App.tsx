@@ -1,4 +1,4 @@
-import { ArrowRight, CalendarDays, MessageCircle, X } from "lucide-react";
+import { ArrowRight, CalendarDays, X } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router";
@@ -7,6 +7,7 @@ import { loginSpring } from "../common/design/motion";
 import { AuthForm } from "./pages/AuthForm";
 import { useMember, useSessionStatus } from "./session";
 import type { ServiceContext } from "./state";
+import { SupportWidget } from "./support/SupportWidget";
 import { ServiceHeader } from "./ui/ServiceHeader";
 import { ShoreArt } from "./ui/ServiceBrand";
 import "./service.css";
@@ -83,7 +84,7 @@ export function App() {
       if (persist) document.cookie = holidayCookie + "=1; max-age=259200; path=/; SameSite=Lax";
       setHiddenHoliday(true);
     }} />}
-    {(home || (gated && member)) && <button type="button" className="service-chat-dock" aria-label="상담" disabled><MessageCircle size={24} aria-hidden /></button>}
+    {(home || (gated && member)) && <SupportWidget memberId={member?.id} requireLogin={openLogin} onCancelled={context.refreshNotifications} />}
     {login && <LoginPanel intent={login} close={closeLogin} success={() => {
       const resume = login.resume;
       closeLogin();
