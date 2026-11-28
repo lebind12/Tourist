@@ -49,8 +49,9 @@ def test_lodgings_enrich_tourapi_with_active_local_licenses(tmp_path):
 def test_license_import_accepts_korean_encoded_csv(tmp_path):
     source = tmp_path / "출처.csv"
     lines = (FIXTURES / "license/lodgings.csv").read_text().splitlines()
-    csv_text = "\n".join([lines[0] + ",대표자명,전화번호", *(
-        line + ",홍길동,010-0000-0000" for line in lines[1:]
+    columns = [lines[0] + ",최종수정시점", *(line + ",2026-11-29 10:00:00" for line in lines[1:])]
+    csv_text = "\n".join([columns[0] + ",대표자명,전화번호", *(
+        line + ",홍길동,010-0000-0000" for line in columns[1:]
     )]) + "\n"
     source.write_bytes(csv_text.encode("cp949"))
     runner = CliRunner()
@@ -60,7 +61,7 @@ def test_license_import_accepts_korean_encoded_csv(tmp_path):
     files = list((tmp_path / "raw/license").glob("*.csv"))
     [archived] = files
     with archived.open(encoding="utf-8", newline="") as imported:
-        assert list(csv.DictReader(imported)) == list(csv.DictReader(lines))
+        assert list(csv.DictReader(imported)) == list(csv.DictReader(columns))
     assert "홍길동" not in archived.read_text()
     assert "010-0000-0000" not in archived.read_text()
     result = runner.invoke(app, [

@@ -1,0 +1,140 @@
+---
+title: 공공데이터 수집·적재 실행 안내
+date: 2026-11-29
+type: guide
+area: [data, service]
+status: accepted
+related: [docs/plans/2026-11-29-t04-data.md, docs/plans/2026-11-27-tourist-progress.md]
+---
+
+# 공공데이터 수집·적재 실행 안내
+
+## 키 없이 부산 표본 확인
+
+JDK 21, Docker Compose, uv가 필요하다. [README 로컬 실행 절차](../../README.md#로컬-실행)에 따라 PostgreSQL을 띄우고 예약 앱 환경 변수와 서명 키를 준비한다. 이 표본을 운영 DB와 분리된 로컬 DB에서 사용한다.
+
+예약 앱을 한 번 시작하면 Flyway가 서비스별 스키마를 준비한다. HTTP 서버를 열기 전에 마이그레이션만 실행하려면 예약 앱 환경 변수를 불러온 셸에서 다음 명령을 실행한다.
+
+```sh
+cd backend
+./gradlew :booking-app:bootJar
+java -jar booking-app/build/libs/booking-app.jar --spring.main.web-application-type=none
+```
+
+저장소 루트에서 다음 명령을 실행한다. 관광지·축제·숙소·교통을 적재하고 서울 날짜 기준으로 60일의 가상 객실·좌석을 생성한다. 표본 집중률의 날짜는 실행일을 시작으로 옮기므로 시연 시점에 예측이 보인다. `--on 2026-11-29`로 날짜를 고정할 수 있다. 원본 수집이 필요한 일반 `load`는 공급자 날짜를 보존한다. [표본의 범위와 출처](../../collector/sample/README.md)
+
+```sh
+cd collector
+uv run tourist-collector sample load
+```
+
+예약 앱을 HTTP 모드로 시작한 뒤 조회한다. 기본 백엔드 주소는 `http://localhost:8080`이다. 브라우저 프록시는 앞에 `/api`를 붙이고 앱에는 제거해 전달한다. 검색에 나온 관광지 ID를 상세 요청의 `1` 자리에 넣는다.
+
+```sh
+base=http://localhost:8080
+curl -fsS -G "$base/tour/attractions" --data-urlencode 'q=해운대'
+curl -fsS "$base/tour/attractions/1"
+curl -fsS "$base/tour/attractions/in-bounds?minLat=35.14&minLng=129.14&maxLat=35.17&maxLng=129.18&limit=20"
+curl -fsS "$base/tour/recommendations?kind=rising&limit=5"
+curl -fsS "$base/tour/recommendations?kind=quiet&limit=5"
+```
+
+해운대 상세에서 예측·주변 경관·역을 확인한다. 검색어를 `감천문화마을`로 바꿔 얻은 상세에서는 `crowdForecast` 키 자체가 생략되어야 한다.
+
+## 공공데이터 신청과 로컬 환경
+
+공공데이터포털에서 다음 서비스에 활용신청한 뒤 발급받은 **디코딩 키**를 `deploy/local/.env`의 `DATA_GO_KR_SERVICE_KEY`에 넣는다. 스키마별 적재·생성은 같은 파일의 `MEMBER_APP_PASSWORD`, `LODGING_APP_PASSWORD`, `TRANSPORT_APP_PASSWORD`와 `TOURIST_PG_PORT`를 사용한다. 포털에서 서비스별 승인 상태와 일 한도를 확인한다.
+
+- 지역·관광지·축제·숙소 기본 정보와 숙소 소개·객실·사진·개요를 조회한다. [한국관광공사 국문 관광정보 서비스](https://www.data.go.kr/data/15101578/openapi.do)
+- 관광지별 집중률 예측을 조회한다. 방문자수 API는 별도 원본을 확인할 때 사용한다. [관광지 집중률 방문자 추이 예측](https://www.data.go.kr/data/15128555/openapi.do), [지역별 방문자수](https://www.data.go.kr/data/15101972/openapi.do)
+- 열차 역·등급·시간표와 고속버스 터미널·시간표를 조회한다. [TAGO 열차정보](https://www.data.go.kr/data/15098552/openapi.do), [TAGO 고속버스정보](https://www.data.go.kr/data/15098522/openapi.do)
+- 숙박업 인허가는 공개 사이트에서 지역별 CSV 파일을 내려받을 수 있다. API로 소량 확인할 때는 별도 활용신청을 한다. [숙박업 지역별 CSV](https://file.localdata.go.kr/file/lodgings/info), [숙박업 API](https://www.data.go.kr/data/15155124/openapi.do)
+
+## 전체 수집 순서
+
+저장소의 `collector/`에서 실행한다. 기본 데이터 디렉터리는 `collector/data/`이며, 환경을 나눌 때는 각 명령에 같은 `--data-dir`을 준다. 기준 날짜는 서울 날짜다.
+
+```sh
+uv run tourist-collector collect tourapi
+uv run tourist-collector normalize attractions
+uv run tourist-collector normalize festivals
+uv run tourist-collector collect bigdata
+uv run tourist-collector normalize crowd
+
+uv run tourist-collector collect tourapi-lodgings
+uv run tourist-collector collect license /path/to/lodgings.csv
+uv run tourist-collector normalize lodgings
+uv run tourist-collector collect lodging-details
+uv run tourist-collector normalize lodging-details
+
+uv run tourist-collector collect tago-rail 2026-11-30
+uv run tourist-collector collect tago-bus 2026-11-30
+uv run tourist-collector normalize transport 2026-11-30 --coordinates /path/to/stations.csv
+uv run tourist-collector shapes download-osm
+uv run tourist-collector shapes build
+
+uv run tourist-collector load all
+uv run tourist-collector generate
+```
+
+- TAGO 명령의 날짜를 실제로 조회할 주의 시작일로 바꾼다. 같은 값으로 정제한다. `--coordinates`는 내부 CSV 형식 `kind,source_id,lat,lng,city_code`다. 열차·터미널 ID와 이름을 해당 공공 좌표 자료에 연결한다. 좌표가 없는 역이나 터미널은 연결·시각표에서 제외되고 건수가 출력된다. [국가철도공단 철도역 정보](https://www.data.go.kr/data/15067652/fileData.do), [전국환승센터표준데이터](https://www.data.go.kr/data/15034541/standard.do)
+- 인허가 CSV는 CP949와 UTF-8을 받아 필요한 열만 보존한다. 실제 지역 파일의 `최종수정시점`과 API의 `최종수정일자`는 중복 정리에 사용한다. 해운대구·사하구 외 기관 코드를 법정동 코드로 연결하는 작업은 추가 확인이 필요하다.
+- 숙소 상세는 TourAPI 숙소별로 소개·객실 반복정보·이미지·공통 상세를 수집한다. 원천에 없는 값은 비어 있을 수 있다. 이후 기본 숙소만 다시 적재해도 이전 상세값을 보존한다.
+- OSM 추출본은 로컬에 보관한다. 버스는 OSRM 도로 경로를 사용하며 성공 응답은 재사용한다. 시연 서버를 쓰기 곤란한 환경에서는 `shapes build --offline`으로 버스의 직선 대체를 쓸 수 있다. 철도 그래프가 연결되지 않을 때도 직선이며 `approximate=true`로 보인다.
+- 적재는 출처 식별자로 삽입·갱신한다. 원천에서 사라진 숙소·관광지·시각표는 적재로 삭제되지 않는다. 적재나 생성이 작업 중간에 실패하면 같은 데이터로 다시 실행한다. 생성 로그의 `committed`는 해당 서비스의 7일 구간이 커밋되었다는 뜻이다.
+
+## 호출 한도와 소요 일수
+
+`data/state/quota.json`은 서울 날짜·소스별 시도 건수와 아직 남은 작업을 저장한다. 기본 한도는 TourAPI·빅데이터·TAGO·인허가 API 각각 하루 1,000회이며, 95%인 950회까지 시도한다. 철도와 고속버스는 같은 TAGO 한도, 관광지와 숙소 상세는 같은 TourAPI 한도를 쓴다.
+
+정상 완료는 종료 코드 `0`, 오류는 `1`, 한도 중단은 `75`다. 95%에 도달했거나 서버가 HTTP 429 또는 공공데이터 코드 22를 반환하면, 중단된 호출 위치를 저장한다. 다음 서울 날짜에 같은 명령을 실행해 이어받는다. 같은 위치를 이어받을 때 수집 첫날의 축제 시작일을 보존한다. 구역·입력 목록이 바뀌면 새 목록에서 원본 캐시를 재사용하고 `--refresh`를 무시한다는 경고가 나온다. `--refresh`는 새로운 수집의 원본을 강제로 갱신할 때 사용한다.
+
+2026-11-29 장부에 해운대·사하 실제 확인이 TourAPI 18회, 빅데이터 11회, TAGO 17회, 인허가 API 5회였다. 숙소 2곳의 상세 확인에 TourAPI 10회를 추가로 썼다. 여기에는 이미지 요청의 처음 실패 2회와 조건을 고쳐 재요청한 2회가 포함된다. 두 지역 목록의 숙소 규모는 약 36곳으로 잡았다. 다음은 구역 230곳, 숙소 4,140곳, 설정에 등록된 교통 노선 32개를 가정한 예산이다.
+
+| 소스 | 실제 사용량에서 환산한 계산 | 950회/일 기준 |
+| --- | --- | --- |
+| TourAPI | 기본 `18 ÷ 2 × 230` + 상세 `10 ÷ 2 × 4,140` = 22,770회 | 24일 |
+| 빅데이터 | `11 ÷ 2 × 230` = 1,265회 | 2일 |
+| TAGO | 서울–부산 철도·버스 두 노선의 이틀간 17회를 환산해 `17 ÷ (2 × 2) × 32 × 7` = 952회 | 2일 |
+| 인허가 CSV | 지역 파일을 내려받아 적재한다. | API 사용 없음 |
+
+소스가 겹쳐 진행되면 TourAPI의 약 24일, 순차 실행이면 약 28일을 잡는다. 24일은 상세의 실패를 포함한 값이다. 숙소마다 기본 4회만 쓰고 추가 페이지가 없다면 TourAPI 예상은 20일이다. 실제 전국 실행 전 첫날 장부와 전국 목록 건수로 다시 추산한다. 관광 밀집도와 페이지 수 차이가 크고, 빅데이터 및 TAGO의 소량 확인에는 탐색 요청도 포함됐다. 파일 다운로드·OSRM·적재 시간은 이 계산에 포함하지 않는다.
+
+## 매일 작업과 좌석 데이터
+
+```sh
+uv run tourist-collector daily roll
+uv run tourist-collector daily festival
+uv run tourist-collector daily crowd
+```
+
+`roll`은 60일 구간을 채우고 지난 가용 재고를 정리한다. 홀드·판매 재고는 보존한다. `festival`은 진행 중인 행사 정보를, `crowd`는 완료된 30일 집중률 예측을 갱신한다. 두 갱신 명령에는 정제 표본으로 검증할 때 쓰는 `--from-normalized`가 있다. 매일 수집이 다음 날짜로 넘어가면 새 날짜의 스냅숏을 다시 받는다. T12에서 CronJob으로 옮긴다. 공휴일 파일은 2026~2027년을 포함하고 생성 범위가 그 밖을 포함하면 경고한다.
+
+좌석 배치 JSON에는 호차, 등급, 행·열, 창가와 통로가 있다. 진행 방향은 배치 전체의 값 하나로 표현하고, 역방향 좌석·행 간격·일반 열차의 특수 좌석 정보는 표현하지 않는다. 버스 우등과 일반은 좌석의 `class`가 둘 다 `standard`이며 편의 `layout_code`로 구분한다. 프리미엄 버스 표본은 우등 28석 배치를 재사용한다. 표본의 객실·좌석 수와 요금은 가상이다.
+
+## 결과 확인 SQL
+
+읽기 권한이 있는 예약 앱 계정으로 실행한다. 제주 및 좌표 오류 건수는 모두 0이어야 한다.
+
+```sql
+SELECT source, count(*) FROM member.attraction GROUP BY source;
+SELECT source, count(*), count(checkin_time) AS with_checkin
+FROM lodging.lodging GROUP BY source;
+SELECT source, count(*) FROM transport.station GROUP BY source;
+SELECT kind, count(*) FROM transport.timetable GROUP BY kind;
+
+WITH points AS (
+    SELECT 'attractions' AS dataset, area_code, address, lat, lng FROM member.attraction
+    UNION ALL SELECT 'festivals', area_code, address, lat, lng FROM member.festival
+    UNION ALL SELECT 'lodgings', area_code, address, lat, lng FROM lodging.lodging
+    UNION ALL SELECT 'stations', NULL, name, lat, lng FROM transport.station
+)
+SELECT dataset, min(lat), max(lat), min(lng), max(lng),
+       count(*) FILTER (WHERE area_code IN ('39', '50') OR address LIKE '제주%') AS jeju,
+       count(*) FILTER (WHERE lat <= 33.6 OR lat > 39 OR lng NOT BETWEEN 124 AND 132) AS outside
+FROM points GROUP BY dataset ORDER BY dataset;
+
+SELECT count(DISTINCT attraction_id), min(date), max(date) FROM member.crowd_forecast;
+SELECT min(date), max(date), count(*) FROM lodging.room_inventory;
+SELECT status, class, count(*) FROM transport.seat_inventory GROUP BY status, class;
+```

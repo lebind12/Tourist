@@ -1,5 +1,6 @@
 package dev.tourist.booking.tour;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
@@ -24,6 +25,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.WebApplicationContext;
 
 import static com.atlassian.oai.validator.mockmvc.OpenApiValidationMatchers.openApi;
@@ -41,6 +43,7 @@ class TourContractTest extends PostgresIntegrationTest {
     private static final String ATTRACTIONS = "/tour/attractions";
 
     @Autowired private WebApplicationContext context;
+    @Autowired private JdbcClient jdbc;
     private MockMvc mvc;
 
     @BeforeAll
@@ -105,6 +108,42 @@ class TourContractTest extends PostgresIntegrationTest {
                 .andExpect(jsonPath("$.items[0].id").value(94003))
                 .andExpect(jsonPath("$.items.length()").value(2));
         check(get("/tour/recommendations").param("kind", "popular"), 400);
+    }
+
+    @Test
+    @Transactional
+    void servesThePackagedTourSnapshotFromPostgres() throws Exception {
+        Path sample = Path.of(System.getProperty("tourist.sample.dir"));
+        jdbc.sql("DELETE FROM member.attraction WHERE id BETWEEN 94001 AND 94004").update();
+        jdbc.sql("""
+                INSERT INTO member.attraction
+                    (source, source_id, name, content_type, lat, lng, area_code, sigungu_code, address, image_url, overview)
+                SELECT source, source_id, name, content_type, lat, lng, area_code, sigungu_code, address, image_url, overview
+                FROM jsonb_to_recordset(CAST(:rows AS jsonb)) AS a
+                    (source text, source_id text, name text, content_type text, lat numeric, lng numeric,
+                     area_code text, sigungu_code text, address text, image_url text, overview text)
+                """).param("rows", jsonRows(sample.resolve("attractions.jsonl"))).update();
+        jdbc.sql("""
+                INSERT INTO member.crowd_forecast (attraction_id, date, rate)
+                SELECT a.id, f.date, f.rate
+                FROM jsonb_to_recordset(CAST(:rows AS jsonb)) AS f (source_id text, date date, rate numeric)
+                JOIN member.attraction a ON a.source = 'tourapi' AND a.source_id = f.source_id
+                """).param("rows", jsonRows(sample.resolve("crowd_forecast.jsonl"))).update();
+        long beach = jdbc.sql("SELECT id FROM member.attraction WHERE source_id = '126081'")
+                .query(Long.class).single();
+        long village = jdbc.sql("SELECT id FROM member.attraction WHERE source_id = '1997221'")
+                .query(Long.class).single();
+        check(get(ATTRACTIONS + "/" + beach), 200)
+                .andExpect(jsonPath("$.name").value("해운대해수욕장"))
+                .andExpect(jsonPath("$.crowdForecast.length()").value(29))
+                .andExpect(jsonPath("$.nearbyAttractions[0].name").value("씨라이프부산아쿠아리움"));
+        check(get(ATTRACTIONS + "/" + village), 200)
+                .andExpect(jsonPath("$.name").value("부산 감천문화마을"))
+                .andExpect(jsonPath("$.crowdForecast").doesNotHaveJsonPath());
+    }
+
+    private static String jsonRows(Path file) throws Exception {
+        return "[" + String.join(",", Files.readAllLines(file)) + "]";
     }
 
     private ResultActions check(MockHttpServletRequestBuilder request, int statusCode) throws Exception {

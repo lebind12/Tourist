@@ -64,7 +64,7 @@ def _load_regions(conn, rows: list[dict], path: Path) -> int:
     return len(regions)
 
 
-def load_member(conn, root: Path) -> dict[str, int]:
+def load_member(conn, root: Path, *, forecast_on: date | None = None) -> dict[str, int]:
     attractions = list(read_jsonl(root / "attractions.jsonl"))
     festivals = list(read_jsonl(root / "festivals.jsonl"))
     stats = Counter(attractions=len(attractions))
@@ -95,10 +95,17 @@ def load_member(conn, root: Path) -> dict[str, int]:
             "attraction_id": identifier, **fields(row, "kind station_source_id distance_m"),
             "station_name": station_names.get((row["kind"], row["station_source_id"])),
         }, ("attraction_id", "kind", "station_source_id"))
+    forecasts = list(read_jsonl(root / "crowd_forecast.jsonl"))
+    if forecast_on and forecasts:
+        recorded_start = min(date.fromisoformat(row["date"]) for row in forecasts)
+        offset = forecast_on - recorded_start
+        forecasts = [
+            {**row, "date": (date.fromisoformat(row["date"]) + offset).isoformat()} for row in forecasts
+        ]
     stats.update(
         links=len(links),
         festivals=load_festivals(conn, festivals, ids),
-        forecasts=load_crowd(conn, read_jsonl(root / "crowd_forecast.jsonl"), ids),
+        forecasts=load_crowd(conn, forecasts, ids),
         regions=_load_regions(conn, attractions + festivals, root / "regions.jsonl"),
     )
     return dict(stats)

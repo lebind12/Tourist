@@ -8,7 +8,7 @@ type Attraction = Schemas["TourAttraction"];
 const attractions = [
   { id: 1, name: "해운대해수욕장", contentType: "12", lat: 35.159084, lng: 129.160279,
     areaCode: "26", sigunguCode: "350", address: "부산광역시 해운대구" },
-  { id: 2, name: "부산 감천문화마을", contentType: "12", lat: 35.097478, lng: 129.010594,
+  { id: 2, name: "부산 감천문화마을", contentType: "12", lat: 35.097461, lng: 129.010597,
     areaCode: "26", sigunguCode: "380", address: "부산광역시 사하구" },
   { id: 3, name: "씨라이프부산아쿠아리움", contentType: "14", lat: 35.159156, lng: 129.161003,
     areaCode: "26", sigunguCode: "350", address: "부산광역시 해운대구" },
@@ -22,11 +22,24 @@ const descriptions: Record<number, string> = {
   3: "해운대해수욕장에 있는 수족관.",
   4: "달맞이길을 따라 이어지는 산책로.",
 };
-const themes: Record<number, string[]> = { 1: ["바다"], 2: ["문화"], 3: ["체험"], 4: ["산책"] };
-const rates: Record<number, number[]> = { 1: [95.6, 69.74, 57.67], 3: [81.18, 50.64, 50.66], 4: [32, 34, 35] };
+const themes: Record<number, string[]> = { 1: ["바다", "자연"], 2: ["도심"] };
+const rates: Record<number, number[]> = {
+  1: [96.79, 95.6, 69.74, 57.67, 58.53, 66.56, 78.47, 93.23, 89.22, 61.43, 57.33, 56.94, 62.43, 73.56,
+    87.59, 89.05, 66.29, 65.1, 60.02, 65.69, 72.62, 96.3, 95.72, 66.76, 62.88, 64.38, 78.57, 95.82, 97.31, 96.81],
+  3: [84.61, 81.18, 50.64, 50.66, 49.82, 59.4, 66.07, 98.92, 76.92, 55.53, 51.48, 52.52, 54.71, 62.3,
+    86.76, 75.83, 52.75, 47.54, 54.25, 58.29, 64.08, 87.12, 75.02, 56.86, 54.84, 55.73, 57.81, 92.84, 91.27, 91],
+};
 const stations: Record<number, Schemas["TourNearestStation"][]> = {
-  1: [{ sourceId: "NAT750189", kind: "rail", name: "신해운대", distanceM: 2760 }],
-  2: [{ sourceId: "NAT014445", kind: "rail", name: "부산", distanceM: 3330 }],
+  1: [
+    { sourceId: "NAT750046", kind: "rail", name: "부전", distanceM: 9120 },
+    { sourceId: "NAT014445", kind: "rail", name: "부산", distanceM: 11735 },
+    { sourceId: "NAEK700", kind: "bus", name: "부산", distanceM: 15012 },
+  ],
+  2: [
+    { sourceId: "NAT014445", kind: "rail", name: "부산", distanceM: 3541 },
+    { sourceId: "NAT750046", kind: "rail", name: "부전", distanceM: 8704 },
+    { sourceId: "NAEK700", kind: "bus", name: "부산", distanceM: 22073 },
+  ],
 };
 const base = "*/api/tour";
 const dayMs = 86_400_000;

@@ -88,6 +88,10 @@ def _license_row(item: dict, stats: Counter) -> dict | None:
     }
 
 
+def _license_update_time(row: dict) -> str:
+    return re.sub(r"\D", "", row.get("최종수정시점") or row.get("최종수정일자") or "")
+
+
 def _merge_licenses(licenses: Path, lodgings: dict, by_name: dict, stats: Counter) -> None:
     current = {}
     for item in license_rows(licenses):
@@ -98,9 +102,7 @@ def _merge_licenses(licenses: Path, lodgings: dict, by_name: dict, stats: Counte
         existing = current.get(source_id)
         if existing is not None:
             stats["duplicate"] += 1
-        updated = re.sub(r"\D", "", item.get("최종수정일자") or "")
-        previous = re.sub(r"\D", "", (existing or {}).get("최종수정일자") or "")
-        if existing is None or updated > previous:
+        if existing is None or _license_update_time(item) > _license_update_time(existing):
             current[source_id] = item
     for source_id in sorted(current):
         row = _license_row(current[source_id], stats)

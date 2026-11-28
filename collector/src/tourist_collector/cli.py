@@ -43,13 +43,15 @@ collect = typer.Typer(
 normalize = typer.Typer(no_args_is_help=True)
 shapes = typer.Typer(no_args_is_help=True)
 daily = typer.Typer(no_args_is_help=True)
+sample = typer.Typer(no_args_is_help=True)
 app.add_typer(collect, name="collect")
 app.add_typer(normalize, name="normalize")
 app.add_typer(shapes, name="shapes")
 app.add_typer(daily, name="daily")
 DATA_DIR = PROJECT / "data"
 
-app.add_typer(typer.Typer(no_args_is_help=True), name="sample")
+app.add_typer(sample, name="sample")
+LOADERS = {"member": load_member, "lodging": load_lodging, "transport": load_transport}
 
 
 @contextmanager
@@ -197,15 +199,20 @@ def transport(start: str, coordinates: Annotated[list[Path], typer.Option()], da
 
 @app.command("load")
 def load(target: str, data_dir: Path = DATA_DIR):
-    loaders = {"member": load_member, "lodging": load_lodging, "transport": load_transport}
-    if target != "all" and target not in loaders:
+    if target != "all" and target not in LOADERS:
         raise typer.BadParameter("Expected all, member, lodging, or transport")
     with database_operation():
-        settings = DbSettings.load()
-        for schema in loaders if target == "all" else (target,):
-            with settings.connect(schema) as db:
-                stats = loaders[schema](db, data_dir / "normalized")
-            show_stats(stats)
+        load_dataset(DbSettings.load(), data_dir / "normalized", target)
+
+
+def load_dataset(settings: DbSettings, root: Path, target: str = "all", *, forecast_on: date | None = None):
+    for schema in LOADERS if target == "all" else (target,):
+        with settings.connect(schema) as db:
+            if schema == "member":
+                stats = load_member(db, root, forecast_on=forecast_on)
+            else:
+                stats = LOADERS[schema](db, root)
+        show_stats(stats)
 
 
 @shapes.command("download-osm")
@@ -257,6 +264,16 @@ def generate(on: str | None = None, holidays: Path = DEFAULT_HOLIDAYS):
     with database_operation():
         day = date.fromisoformat(on) if on is not None else seoul_today()
         show_stats(generate_inventory(DbSettings.load(), day, load_holidays(holidays, start=day), progress=typer.echo))
+
+
+@sample.command("load")
+def sample_load(on: str | None = None):
+    """Load the bundled demo dataset and generate 60 days of inventory."""
+    with database_operation():
+        day = date.fromisoformat(on) if on else seoul_today()
+        settings = DbSettings.load()
+        load_dataset(settings, PROJECT / "sample", forecast_on=day)
+        show_stats(generate_inventory(settings, day, load_holidays(start=day), progress=typer.echo))
 
 
 @daily.command("roll")

@@ -24,6 +24,8 @@
 
 ## 로컬 실행
 
+[공공데이터 수집과 부산 표본 적재 안내](docs/guides/data-collection.md)
+
 T01 기반 구축이 끝나면 저장소 루트에서 아래 순서로 실행한다. 2~4단계는 각각 새 터미널에서 실행한다.
 
 1. Compose로 PostgreSQL, Redis, Kafka를 시작한다. 처음 실행할 때 `.env.example`을 `.env`로 복사한다.
