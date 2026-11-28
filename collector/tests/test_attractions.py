@@ -34,6 +34,7 @@ def test_normalize_attractions_and_festivals_preserves_source_ids_and_reports_ex
         "themes": ["바다", "자연"],
     }
     assert rows["1002"]["overview"] is None
+    assert rows["1003"]["themes"] == ["도심"]
     assert {row["content_type"] for row in rows.values()} == {"12", "14", "28"}
     assert {row["sigungu_code"] for row in rows.values()} == {"10", "16", "350"}
 

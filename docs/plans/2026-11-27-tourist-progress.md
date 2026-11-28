@@ -316,8 +316,8 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 | 2 | 관광지·축제 | Codex gpt-6.2-sol | – | 구현 완료 | d429121 | – | 2026-11-29-T001 |
 | 3 | 혼잡 예측 | Codex gpt-6.2-sol | – | 구현 완료 | 88c96ed | – | 2026-11-29-T001 |
 | 4 | 숙소·인허가·좌표 변환 | Codex gpt-6.2-sol | – | 구현 완료 | 2ec1ace | – | 2026-11-29-T001 |
-| 5 | 역·터미널·시각표 | Codex gpt-6.2-sol | – | 구현 완료 | `feat(t04): 역·터미널·시각표 수집과 관광지 연결` | – | 2026-11-29-T001 |
-| 6 | 경로 모양 | Codex gpt-6.2-sol | – | 대기 | – | – | – |
+| 5 | 역·터미널·시각표 | Codex gpt-6.2-sol | – | 구현 완료 | c201d1b | – | 2026-11-29-T001 |
+| 6 | 경로 모양 | Codex gpt-6.2-sol | – | 구현 완료 | `feat(t04): 철도·고속버스 경로 모양 사전 계산` | – | 2026-11-29-T001 |
 | 7 | 스키마·적재기 | Codex gpt-6.2-sol | – | 대기 | – | – | – |
 | 8 | 가상 재고·좌석·매일 작업 | Codex gpt-6.2-sol | – | 대기 | – | – | – |
 | 9 | 관광 조회 계약·백엔드 | Codex gpt-6.2-sol | – | 대기 | – | – | – |
@@ -389,6 +389,17 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 | [TAGO 열차정보](https://www.data.go.kr/data/15098552/openapi.do) | `TrainInfo/GetCtyCodeList` → `citycode/cityname`. `GetCtyAcctoTrainSttnList(cityCode)` → `nodeid/nodename`. `GetStrtpntAlocFndTrainInfo(depPlaceId, arrPlaceId, depPlandTime)` → 열차 번호·등급·시각·일반 운임. 좌표는 [국가철도공단 철도역 정보](https://www.data.go.kr/data/15067652/fileData.do)의 역이름·위도좌표·경도좌표를 도시/이름으로 확인 후 TAGO ID에 연결한다. |
 | [TAGO 고속버스정보](https://www.data.go.kr/data/15098522/openapi.do) | `ExpBusInfo/GetExpBusTrminlList` → `terminalId/terminalNm`. `GetStrtpntAlocFndExpbusInfo(depTerminalId, arrTerminalId, depPlandTime)` → `routeId`, `gradeNm`, `depPlandTime/arrPlandTime`(가이드 예시 12자리), `charge`. 도시코드 목록은 터미널과 직접 연결되지 않는다. [환승센터 표준데이터](https://www.data.go.kr/data/15034541/standard.do) 또는 지자체 시설 데이터에서 터미널 명칭과 좌표를 확인해 TAGO ID에 매핑한다. |
 | 좌표 파일 | `kind,source_id,lat,lng,city_code` CSV는 내부 보강 형식이다. `--coordinates`로 받은 좌표가 없거나 부적합하면 정제 역·터미널과 그 시각표를 제외하고 건수를 보고한다. |
+
+#### Task 6 · 2026-11-29 · Codex
+
+- 한 일: Geofabrik 대한민국 추출본을 스트리밍으로 내려받고, pyosmium과 NetworkX로 영업 철도 선로 그래프를 계산한다. 최근접 선로 노드를 잇는 최단 경로를 30m 허용 오차로 단순화한다. OSRM 초당 1회 제한, 오류 시 직선 대체, 길이가 직선의 3배를 넘는 경로 표시와 집계를 추가했다.
+- 계획과 달라진 점과 이유: 전국 파일 다운로드는 `shapes download-osm`에서 별도로 실행한다. `shapes build --osm-file <파일> --offline`이면 철도는 로컬 OSM을 쓰고 버스는 직선으로 만든다. 철도 그래프가 끊겼거나 두 역이 같은 노드에 붙을 때도 `approximate=true` 직선으로 표시한다. 좌표를 확인하지 못한 역은 이름을 보고하고 해당 노선 출력을 건너뛴다. 통합 검증에서 TourAPI 신분류에 도심 테마가 빠진 것을 찾아 공식 분류표의 `VE03/VE04/VE07`을 도심으로 추가했다.
+- 테스트 결과: 최초 `uv run pytest -q` → 경로 모듈 미구현으로 수집 오류 1건. 구현 후 `uv run pytest` → `31 passed`. `uv run ruff check` → `All checks passed!`. 키 없는 CLI 통합 실행에서 관광지 11개, 축제 2개, 예측 150행, 숙소 5개, 역·터미널 8개, 연결 33개, 시각표 2개, 경로 4개를 만들었다. 버스 경로 2개는 오프라인 직선이었다.
+- 확인 필요: 전국 OSM 그래프의 연결률, 실제 판매 일정과 주요 노선의 좌표 보강 범위, OSRM 도로 경로와 실제 고속버스 운행 경로의 차이. 이번 시험은 작은 OSM 파일과 모의 응답으로 실행했다.
+- 다음 Task에 넘길 것: `data/normalized/`의 JSONL과 `route_shapes.geojson`. Task 7 적재는 `(source, source_id)`를 보존하고 연결·경로의 역 ID를 `kind`와 함께 찾는다. `operating_days`는 ISO 요일 정수 목록이다.
+- 시연 서버 정책: 합리적인 비상업적 소량 이용에 한하며 초당 1회 이하로 요청한다. 서버 가용성과 데이터 갱신은 보장되지 않는다. [OSRM 시연 서버 정책](https://github.com/Project-OSRM/osrm-backend/wiki/Demo-server), [FOSSGIS 운영 안내](https://routing.openstreetmap.de/about.html), [Geofabrik 대한민국 추출본](https://download.geofabrik.de/asia/south-korea.html)
+
+Task 6의 진행표에는 같은 커밋 안에서 식별할 수 있도록 커밋 제목을 기록했다. Task 7 진행 기록을 갱신할 때 Task 6의 해시로 바꾼다.
 
 ### 계획 단위 마감
 

@@ -3,6 +3,7 @@ from datetime import date
 from pathlib import Path
 from typing import Annotated
 
+import httpx
 import typer
 
 from .config import PROJECT, Settings
@@ -14,8 +15,11 @@ from .normalize.lodgings import normalize_lodgings
 from .normalize.stations import normalize_stations
 from .normalize.timetables import normalize_timetables
 from .quota import QuotaPaused, seoul_today
+from .shapes.bus import build_shapes
 from .sources.bigdata import collect_forecasts, collect_visitors
 from .sources.license import import_csv
+from .sources.osm import OSM_FILENAME, download_osm
+from .sources.osrm import DEMO_URL, OsrmClient
 from .sources.tago_bus import collect_bus
 from .sources.tago_rail import DEFAULT_ROUTES, collect_rail, load_routes
 from .sources.tourapi import collect_tourapi
@@ -23,11 +27,13 @@ from .sources.tourapi import collect_tourapi
 app = typer.Typer(no_args_is_help=True)
 collect = typer.Typer(no_args_is_help=True)
 normalize = typer.Typer(no_args_is_help=True)
+shapes = typer.Typer(no_args_is_help=True)
 app.add_typer(collect, name="collect")
 app.add_typer(normalize, name="normalize")
+app.add_typer(shapes, name="shapes")
 DATA_DIR = PROJECT / "data"
 
-for command in ("load", "generate", "daily", "shapes", "sample"):
+for command in ("load", "generate", "daily", "sample"):
     app.add_typer(typer.Typer(no_args_is_help=True), name=command)
 
 
@@ -141,6 +147,38 @@ def transport(start: str, coordinates: Annotated[list[Path], typer.Option()], da
         show_stats(normalize_timetables(raw, output / "stations.jsonl", output, day))
     except (OSError, ValueError) as error:
         raise typer.BadParameter(str(error)) from None
+
+
+@shapes.command("download-osm")
+def download_extract(data_dir: Path = DATA_DIR, refresh: bool = False):
+    try:
+        with httpx.Client(timeout=60, follow_redirects=True) as client:
+            path = download_osm(client, data_dir / "raw/osm" / OSM_FILENAME, refresh=refresh)
+    except (httpx.HTTPError, OSError, ValueError) as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from None
+    typer.echo(path)
+
+
+@shapes.command("build")
+def route_shapes(data_dir: Path = DATA_DIR, routes: Path = DEFAULT_ROUTES,
+                 osm_file: Path | None = None, osrm_url: str = DEMO_URL, offline: bool = False):
+    output = data_dir / "normalized"
+    extract = osm_file or data_dir / "raw/osm" / OSM_FILENAME
+    try:
+        with httpx.Client(timeout=20) as client:
+            osrm = None if offline else OsrmClient(client, osrm_url)
+            stats = build_shapes(output / "stations.jsonl", routes, output / "route_shapes.geojson",
+                                 extract, osrm)
+    except (OSError, RuntimeError, ValueError) as error:
+        typer.echo(str(error), err=True)
+        if not extract.is_file():
+            typer.echo("Use shapes download-osm or pass an existing --osm-file", err=True)
+        raise typer.Exit(1) from None
+    unresolved = stats.pop("unresolved")
+    show_stats(stats)
+    for station in unresolved:
+        typer.echo(f"Unresolved {station}", err=True)
 
 
 def main() -> None:
