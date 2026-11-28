@@ -6,10 +6,15 @@ from pathlib import Path
 from typing import Annotated
 
 import httpx
+import psycopg
 import typer
 
 from .config import PROJECT, Settings
 from .http import PublicApi, PublicApiError
+from .load.db import DbSettings
+from .load.lodging import load_lodging
+from .load.member import load_member
+from .load.transport import load_transport
 from .normalize.attractions import normalize_attractions
 from .normalize.crowd import normalize_crowd, statutory_district
 from .normalize.festivals import normalize_festivals
@@ -38,7 +43,7 @@ app.add_typer(normalize, name="normalize")
 app.add_typer(shapes, name="shapes")
 DATA_DIR = PROJECT / "data"
 
-for command in ("load", "generate", "daily", "sample"):
+for command in ("generate", "daily", "sample"):
     app.add_typer(typer.Typer(no_args_is_help=True), name=command)
 
 
@@ -164,6 +169,22 @@ def transport(start: str, coordinates: Annotated[list[Path], typer.Option()], da
         show_stats(normalize_timetables(raw, output / "stations.jsonl", output, day))
     except (OSError, ValueError) as error:
         raise typer.BadParameter(str(error)) from None
+
+
+@app.command("load")
+def load(target: str, data_dir: Path = DATA_DIR):
+    loaders = {"member": load_member, "lodging": load_lodging, "transport": load_transport}
+    if target != "all" and target not in loaders:
+        raise typer.BadParameter("Expected all, member, lodging, or transport")
+    try:
+        settings = DbSettings.load()
+        for schema in loaders if target == "all" else (target,):
+            with settings.connect(schema) as db:
+                stats = loaders[schema](db, data_dir / "normalized")
+            show_stats(stats)
+    except (OSError, ValueError, KeyError, psycopg.Error) as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from None
 
 
 @shapes.command("download-osm")

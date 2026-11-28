@@ -318,7 +318,7 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 | 4 | 숙소·인허가·좌표 변환 | Codex gpt-6.2-sol | – | 구현 완료 | 2ec1ace | 검토 1: With fixes(Sonnet, dispatch ctx_91c1c0697bda), 반영 커밋 `ae42ffc` | 2026-11-29-T001 |
 | 5 | 역·터미널·시각표 | Codex gpt-6.2-sol | – | 구현 완료 | c201d1b | 검토 1: With fixes(Sonnet, dispatch ctx_91c1c0697bda), 반영 커밋 `ae42ffc` | 2026-11-29-T001 |
 | 6 | 경로 모양 | Codex gpt-6.2-sol | – | 구현 완료 | 0f52c6c | 검토 1: With fixes(Sonnet, dispatch ctx_91c1c0697bda), 반영 커밋 `ae42ffc` | 2026-11-29-T001 |
-| 7 | 스키마·적재기 | Codex gpt-6.2-sol | – | 대기 | – | – | – |
+| 7 | 스키마·적재기 | Codex gpt-6.2-sol | – | 구현 완료 | `feat(t04): 관광·숙소·교통 스키마와 적재기` | – | 2026-11-29-T004 |
 | 8 | 가상 재고·좌석·매일 작업 | Codex gpt-6.2-sol | – | 대기 | – | – | – |
 | 9 | 관광 조회 계약·백엔드 | Codex gpt-6.2-sol | – | 대기 | – | – | – |
 | 10 | 표본 데이터셋·실행 안내 | Codex gpt-6.2-sol | – | 대기 | – | – | – |
@@ -429,6 +429,14 @@ Sonnet 검토 1은 With fixes였고 Important 1건과 Minor 7건을 확인했다
 | Minor 7 · 체크포인트 저장 비용 | 목록 전체 저장은 유지했다. |
 
 - 검증 — 수정 전 회귀 시험 7건이 실패했다. 최종 `uv run pytest -q`에서 47개 통과, `uv run ruff check`에서 `All checks passed!`. 수집과 OSRM은 모의 응답으로 검증했다.
+
+#### Task 7 · 2026-11-29 · Codex
+
+- 한 일 — member V4, lodging V2, transport V2와 스키마별 적재 명령을 구현했다. 적재기는 정제 JSONL과 경로 GeoJSON을 읽고 서비스별 계정으로 트랜잭션을 실행한다. 관광지·축제·숙소·역은 출처 ID로 기존 일련번호를 유지한다.
+- 스키마 — 관광지·테마·축제·혼잡도·역 연결·지역 코드, 숙소·객실 유형·요금·재고, 역·시각표·운행편·좌석 배치·호차·좌석 재고·경로를 각각 소유한다. 위도·경도에 B-tree 인덱스를 따로 둬 범위 질의에서 한 축 인덱스나 BitmapAnd를 선택할 수 있게 했다. 교통 연결은 kind와 역 출처 ID를 보관한다. 좌석 인덱스는 `status='available'`의 `(trip_id, class)`만 포함해 등급별 잔여석 계산을 지원한다.
+- 계획과 달라진 점과 이유 — 숙소 상세를 위해 시간, 부대시설, 주차, 소개, 객실 정보, 사진 목록을 nullable 컬럼으로 추가했다. 실제 숙박 목록 응답에는 대표사진 URL만 있으며 숙소 상세 응답 표본이 없어 해당 값을 추측하지 않았다. 적재는 스키마별로 커밋한다. 중간 실패 후 같은 파일로 다시 실행할 수 있다. 시각표 키는 방향·운행 종류·번호·출도착 시각·운임을 사용하고 운행 요일을 갱신한다.
+- 시험 결과 — 구현 전 Python은 적재 모듈이 없어 수집 단계에서 실패했고 Java Flyway 검증은 마이그레이션 이력을 찾지 못했다. 수정 후 Compose PostgreSQL 적재·멱등·교차 스키마 쓰기 차단·실패 롤백 시험을 포함해 `uv run pytest -q`에서 `53 passed`, `uv run ruff check`에서 `All checks passed!`, Java 21의 `./gradlew test`에서 `BUILD SUCCESSFUL`을 확인했다.
+- 다음 Task에 넘길 것 — `DbSettings`의 서버 계정과 `room_type/room_rate/room_inventory`, `trip/seat_layout/car/seat_inventory`. 숙소 리뷰와 예약 홀드는 차기 범위에서 기존 ID에 연결한다.
 
 ### 계획 단위 마감
 

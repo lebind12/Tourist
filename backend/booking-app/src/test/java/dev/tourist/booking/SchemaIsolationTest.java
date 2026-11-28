@@ -2,6 +2,7 @@ package dev.tourist.booking;
 
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Map;
 import javax.sql.DataSource;
 
 import org.junit.jupiter.api.Test;
@@ -32,6 +33,25 @@ class SchemaIsolationTest extends PostgresIntegrationTest {
                     assertTrue(history.next(), schema);
                     assertEquals("tourist_migrator", history.getString("installed_by"), schema);
                     assertFalse(history.next(), schema);
+                }
+            }
+        }
+    }
+
+    @Test
+    void flywayInstallsTourDataInEveryServerSchema() throws SQLException {
+        var migrations = Map.of("member", "4", "lodging", "2", "transport", "2");
+        try (var connection = connectAsMigrator(); var statement = connection.createStatement()) {
+            for (var migration : migrations.entrySet()) {
+                try (var result = statement.executeQuery("select success from "
+                        + migration.getKey() + ".flyway_schema_history where version = '" + migration.getValue() + "'")) {
+                    assertTrue(result.next(), migration.getKey());
+                    assertTrue(result.getBoolean("success"), migration.getKey());
+                }
+            }
+            for (String table : List.of("member.attraction", "lodging.room_inventory", "transport.seat_inventory")) {
+                try (var result = statement.executeQuery("select count(*) from " + table)) {
+                    assertTrue(result.next(), table);
                 }
             }
         }
