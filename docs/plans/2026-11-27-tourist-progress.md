@@ -25,7 +25,7 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 | 계획 | 상세 계획 | 브랜치 | 상태 | 시작 | 목업 승인 | 직접 사용 승인 |
 |---|---|---|---|---|---|---|
 | T01 기반 구축 | [t01-foundation](2026-11-27-t01-foundation.md) | `feat/t01-foundation` | 승인 | – | 해당 없음 | 2026-11-27 (T203) |
-| T02 디자인·전체 목업 | [t02-frontend](2026-11-29-t02-frontend.md) | `lebind12/design-mockups`, `lebind12/design-holiday`, `lebind12/design-admin` | 디자인 목업 승인(관리 앱 보류), 본 화면 구현 중 | 2026-11-28 | 탐색 목업: 명절 앱 2026-11-29 (T027), 서비스 앱 2026-11-29 (T042) / 본 화면: – | – |
+| T02 디자인·전체 목업 | [t02-frontend](2026-11-29-t02-frontend.md) | `feat/t02-frontend` | 본 화면 검증·시연 준비, 사용자 확인 대기 | 2026-11-28 | 탐색 목업: 명절 앱 2026-11-29 (T027), 서비스 앱 2026-11-29 (T042), 관리 앱 보류 / 본 화면: 확인 대기 | – |
 | T03 인증 | [t03-auth](2026-11-27-t03-auth.md) | `feat/t03-auth` | 승인(직접 확인 보류) | 2026-11-27 | 2026-11-28 (T007) | 2026-11-29 (T017), 직접 확인 보류 |
 | T04 데이터 적재 | [t04-data](2026-11-29-t04-data.md) | `feat/t04-data` | 승인(직접 확인 보류) | 2026-11-29 | 해당 없음(화면 연결은 T02 Task 5) | 2026-11-29 (T017), 직접 확인 보류 |
 | T05 숙소 예약·결제 | 작성 예정 | – | 대기 | – | – | – |
@@ -525,17 +525,130 @@ GET /tour/recommendations?kind=quiet → 200, 5곳, 첫 항목 아미산 전망�
 
 | Task | 내용 | 구현 워커 | 검토 워커 | 상태 | 커밋 | 검토 보고서 | 대화 번호 |
 |---|---|---|---|---|---|---|---|
-| 1 | 디자인 토큰·공통 부품 | Codex gpt-6.2-sol | – | 구현 중 | – | – | 2026-11-29-T042 |
-| 2 | 서비스 앱 계약·목업 응답 | Codex gpt-6.2-sol | – | 대기 | – | – | – |
-| 3 | 명절·상담·관리 계약·목업 응답 | Codex gpt-6.2-sol | – | 대기 | – | – | – |
-| 4 | 서비스 앱 셸 | – | – | 대기 | – | – | – |
-| 5 | 지도 화면(T04 병합 뒤) | – | – | 대기 | – | – | – |
-| 6 | 장바구니·내 예약·알림 | – | – | 대기 | – | – | – |
-| 7 | 상담 위젯 | – | – | 대기 | – | – | – |
-| 8 | 관리 앱 | – | – | 대기 | – | – | – |
-| 9 | 명절 앱 | – | – | 대기 | – | – | – |
-| 10 | 마감·캡처·승인 요청 | – | – | 대기 | – | – | – |
+| 1 | 디자인 토큰·공통 부품 | Codex gpt-6.2-sol | Claude Sonnet | 검토 1 반영 | `7053e30` | 검토 1: With fixes(Sonnet, ctx_575be2da110a), 반영 커밋 `c28fc43` | 2026-11-29-T001, 2026-11-29-T003 |
+| 2 | 서비스 앱 계약·목업 응답 | Codex gpt-6.2-sol | Claude Sonnet | 검토 1 반영 | `9310a2e` | 검토 1: With fixes(Sonnet, ctx_575be2da110a), 반영 커밋 `c28fc43` | 2026-11-29-T001, 2026-11-29-T003 |
+| 3 | 명절·상담·관리 계약·목업 응답 | Codex gpt-6.2-sol | Claude Sonnet | 검토 1 반영 | `a4da1be` | 검토 1: With fixes(Sonnet, ctx_575be2da110a), 반영 커밋 `c28fc43` | 2026-11-29-T001, 2026-11-29-T003 |
+| 4 | 서비스 앱 셸 | Codex gpt-6.2-sol | Claude Sonnet | 검토 2 반영 | `b31416e` | 검토 2: Yes (ctx_09248ce2a2d7), 반영 커밋 `b036bb4` | 2026-11-29-T002, 2026-11-29-T004 |
+| 5 | 지도 화면(T04 병합 뒤) | Codex gpt-6.2-sol | Claude Sonnet | 검토 3 반영 | `c7784e0` | 검토 3: With fixes (ctx_a7ea866df433), 반영 커밋 `b036bb4` | 2026-11-29-T003, 2026-11-29-T004 |
+| 6 | 장바구니·내 예약·알림 | Codex gpt-6.2-sol | Claude Sonnet | 검토 2 반영 | `179f2a5` | 검토 2: Yes (ctx_09248ce2a2d7), 반영 커밋 `b036bb4` | 2026-11-29-T002, 2026-11-29-T004 |
+| 7 | 상담 위젯 | Codex gpt-6.2-sol | Claude Sonnet | 검토 2 반영 | `2fea3a1` | 검토 2: Yes (ctx_09248ce2a2d7), 반영 커밋 `b036bb4` | 2026-11-29-T002, 2026-11-29-T004 |
+| 8 | 관리 앱 | Codex | Claude Sonnet | 검토 4 반영 | `1a7edf4` | 검토 4 With fixes (ctx_1dcce991ce39), 반영 `562f0a0` | 2026-11-29-T008, 2026-11-29-T005 |
+| 9 | 명절 앱 | Codex | Claude Sonnet | 검토 4 반영 | `2d79bd9` | 검토 4 With fixes (ctx_1dcce991ce39), 반영 `562f0a0` | 2026-11-29-T008, 2026-11-29-T005 |
+| 10 | 마감·캡처·승인 요청 | Codex gpt-6.2-sol | Claude Sonnet | 시연 준비, 사용자 확인 대기 | `docs(t02): 목업 모드 시연 안내와 캡처` | 검토 4 With fixes (ctx_1dcce991ce39), 반영 `562f0a0` | 2026-11-29-T005 |
 
 ### 구현 메모
 
 (Task가 끝날 때마다 T01 형식으로 추가한다.)
+
+#### Task 1 · 2026-11-29 · Codex
+
+- 한 일: 세 앱의 공통 디자인 토큰과 글꼴, 공통 UI 12종, 진입점 3개의 `noindex`를 추가했다.
+- 계획과 달라진 점과 이유: A9의 420px 최대 폭과 31vw 데스크톱 제한을 함께 적용했다. 모바일의 47dvh 바텀시트는 별도 `Sheet` 부품으로 제공한다. 글꼴은 목업의 시스템 대체 글꼴 목록을 사용한다. 자동 기록 시작에서 의존성이 빠져 루트 `npm ci` 후 기록 명령으로 대화 번호를 발급했다.
+- 시험 결과: 변경 전 공통 UI 모듈 누락 및 3개 진입점 단언 실패. 변경 후 `npm run typecheck`, `npm test`(9파일 56개), `npm run build`(3개 진입점), `npm run contracts:lint`(2개 계약) 통과.
+- 다음 Task에 넘길 것: 셸과 지도에서 공통 토큰과 부품을 가져온다. 장바구니 비행과 퐁당을 적용할 때 사용자 움직임 줄이기 설정을 따른다.
+
+| 토큰 | 값 |
+|---|---|
+| 바탕·표면·본문 | `#f5f2e8` · `#fffdf7` · `#203834` |
+| 바다 청록·코랄·민트 | `#176271` · `#d77564` · `#cbeadd` |
+| 관제 바탕·표면·본문·강조 | `#101923` · `#17222e` · `#edf1f4` · `#87c9de` |
+| 글꼴·숫자 | Inter, OS 기본 글꼴, 한국어 대체 글꼴 · `tabular-nums` |
+| 간격·모서리 | 4/8/12/16/24px · 8/13/20/99px |
+| 패널 그림자 | `0 12px 30px #2b484b2e, 0 2px 7px #283f3a10` |
+| 패널·시트·사진 | 최대 420px, 헤더 아래 84px, 가장자리 18px · 47dvh · 16:9 |
+| 모션 | 패널 335/35/0.87, 로그인 320/28/0.83, 장바구니 등장 470/29/0.84, 복원 430/16/0.67, 배지 590/19/0.55, 비행 0.68초, 눌림 9px·반동 13px |
+
+#### Task 2 · 2026-11-29 · Codex
+
+- 한 일: 숙소 4개, 교통 4개, 장바구니·내 예약·알림 10개 API 경로의 계약과 MSW 응답을 추가했다. 체험 회원 토큰으로 사용자별 장바구니를 분리하고, 담을 때 가격·현재 가격 차이, 항목별 예약 시작, 취소 환불·알림·읽음, 이용 완료 후 리뷰 작성과 생성 리뷰 집계 제외를 재현한다.
+- 계획과 달라진 점과 이유: 장바구니 대안 교체는 `PUT /cart/items/{itemId}` 한 번으로 처리해 기존 항목과 새 항목이 중간 상태에 남지 않게 했다. `demo=fail-next`는 예약 시작 요청 하나에 붙이는 옵션이다. 목업 예약 날짜는 현재 서울 날짜 기준으로 배치해 날짜가 지나도 예정·지난 화면과 취소 수수료를 시연할 수 있다. 목업 숙소 요금과 경로는 A9의 간단한 예시를 따르며, 실제 날짜별 요금과 노선 모양은 백엔드 연결 단계에서 받는다.
+- 시험 결과: 구현 전 장바구니 핸들러 모듈을 찾지 못해 서비스 계약 시험 실패. 구현 후 `npm run contracts:types`, `npm run typecheck`, `npm test`(10파일 62개), `npm run build`(3개 진입점), `npm run contracts:lint`(5개 계약) 통과. 세 계약의 모든 HTTP 응답 상태를 검증했다.
+- 다음 Task에 넘길 것: Task 5는 검색·상세·대안 스키마와 사진 출처 `frontend/public/lodging/CREDITS.md`를, Task 6은 장바구니와 취소·알림 API를 사용한다. T05 연결 전 예약 시작은 성공 안내나 마감 결과를 반환한다.
+
+#### Task 3 · 2026-11-29 · Codex
+
+- 한 일: 명절 8개, 상담 4개, 관리 14개 경로의 계약과 MSW 응답을 추가했다. 번호표·입장권·창 제한·좌석 홀드, 상담 상태·근거 조항·인계 맥락, 관제 수치·트래픽 프리셋·공개 계정 권한을 시연할 수 있다.
+- 계획과 달라진 점과 이유: 같은 출처의 탭은 `BroadcastChannel`로 상태를 받는다. 나중에 연 탭은 `localStorage`의 최신 상태에서 시작하고, 동시에 보낸 메시지는 Web Locks로 차례대로 기록한다. 명절은 상시 행사와 오픈 예정 예시를 각각 제공하고, 일반·명절 앱에서 같은 운행편을 조회한다. 명절 전용 날짜의 해당 운행편은 일반 예매 재고를 0으로 보인다. 번호표·입장권은 목업 서버가 생성한 임의 식별자로 조회한다. 실제 서명과 Redis 처리는 후속 백엔드에서 구현한다.
+- 시험 결과: 변경 전 관리 핸들러 모듈을 찾지 못해 계약 시험이 실패했다. 변경 후 `npm run typecheck`, `npm test`(11파일 68개), `npm run build`(3개 진입점), `npm run contracts:lint`(8개 계약), `npm run contracts:types`가 통과했다. REST에서 아직 쓰이지 않는 WebSocket 스키마에 Redocly 경고 1개가 남는다. 행사 삭제 성공 204는 후속 백엔드의 소유자 계정 응답이다. 공개 계정의 403과 이유를 포함해 이번 목업이 제공하는 모든 HTTP 응답 상태를 검증했다.
+- 브라우저 결과: `VITE_USE_MOCK=true`로 실행한 같은 출처의 서비스와 관리 탭에서 #1042의 상담 인계·배정·답장·해결을 확인했다. #1043에 두 탭에서 동시에 보낸 메시지 두 건도 보존됐다.
+- 다음 Task에 넘길 것: Task 4는 `frontend/src/common/ui`, `frontend/src/common/design`, T03의 `authSession`·`createAuthedClient`를 사용한다. 헤더의 알림은 `GET /cart/notifications`와 항목·전체 읽음 요청을 쓴다. 명절 기본 행사는 `seollal`이고, Task 9는 창별 식별자와 입장권을 메모리에 둔다. Task 7과 8은 상담 REST를 같은 출처에서 호출하고, WebSocket 실연결은 T10에서 한다.
+
+##### Task 1~3 계약 경로
+
+경로는 OpenAPI 기준이다. 브라우저에서는 `/api`를 앞에 붙인다.
+
+| 계약 | 경로 |
+|---|---|
+| `lodging.yaml` | `/lodging/properties`, `/lodging/properties/{lodgingId}`, `/lodging/properties/{lodgingId}/reviews`, `/lodging/alternatives` |
+| `transport.yaml` | `/transport/stops`, `/transport/trips`, `/transport/routes/{routeId}`, `/transport/alternatives` |
+| `cart.yaml` | `/cart/items`, `/cart/items/{itemId}`, `/cart/items/{itemId}/start`, `/cart/reservations`, `/cart/reservations/{reservationId}`, `/cart/reservations/{reservationId}/cancellation-quote`, `/cart/reservations/{reservationId}/cancellation`, `/cart/notifications`, `/cart/notifications/{notificationId}/read`, `/cart/notifications/read` |
+| `holiday.yaml` | `/holiday/events`, `/holiday/events/{eventId}`, `/holiday/events/{eventId}/queue-tickets`, `/holiday/events/{eventId}/queue-tickets/{ticketId}`, `/holiday/events/{eventId}/queue-tickets/{ticketId}/admission`, `/holiday/events/{eventId}/trips`, `/holiday/events/{eventId}/trips/{tripId}/seats`, `/holiday/events/{eventId}/trips/{tripId}/hold` |
+| `support.yaml` | `/support/conversations`, `/support/conversations/{conversationId}`, `/support/conversations/{conversationId}/messages`, `/support/conversations/{conversationId}/messages/{messageId}/reaction` |
+| `admin.yaml` | `/admin/auth/login`, `/admin/support/conversations`, `/admin/support/conversations/{conversationId}`, `/admin/support/conversations/{conversationId}/assignment`, `/admin/support/conversations/{conversationId}/messages`, `/admin/support/conversations/{conversationId}/resolution`, `/admin/bot-metrics`, `/admin/queue`, `/admin/payments`, `/admin/events`, `/admin/events/{eventId}`, `/admin/traffic/runs`, `/admin/traffic/runs/current`, `/admin/traffic/runs/{runId}` |
+
+#### 검토 1 반영 · 2026-11-29 · Codex
+
+- 움직임 줄이기 설정에 따라 패널과 시트가 즉시 열린다. 패널 폭 420px, 사진 비율 16:9, 장바구니 비행 0.68초와 스프링 수치를 시험으로 고정했다.
+- 장바구니·예약·알림과 숙소 리뷰 상태를 브라우저 출처의 저장소에 기록한다. 손상되거나 버전이 다른 스냅샷은 초기화한다. 장바구니가 새로고침 뒤 유지되는지 Playwright에서 검증한다.
+- WebSocket 문서용 스키마 하나를 린트 예외로 표시했다. 상담 반응 미선택은 이미 nullable이어서 null 저장 시험을 추가했다. 명절 매수 상한, 지난 날짜 담기와 예약 시작 409, 글꼴 대체 이유를 명시했다.
+
+#### Task 4 · 2026-11-29 · Codex
+
+- 한 일: 랜딩 영상과 포스터, 로그인 패널, 회원가입 3단계, 보호 주소 복귀, 오류 화면, 명절 알림 카드와 헤더를 구현했다.
+- 계획과 달라진 점과 이유: 목업의 아이디 입력·사전 중복 확인 대신 T03 계약의 이메일과 가입 응답 409를 사용한다. 체험 계정 전환 메뉴는 기존 가입으로 연결된다. 계정 ID나 체험 기록을 이전하려면 별도 인증 계약이 필요하다. 로그인 뒤 검색어와 추천 선택을 `/?q=`에 보존하며 지도 이동은 Task 5에서 연결한다. 동작 줄이기 설정의 화면에는 포스터가 보인다.
+- 시험 결과: 최초 Playwright에서 랜딩 제목을 찾지 못했다. 구현 후 프론트엔드 시험 68개와 Playwright 세 시나리오, 타입 검사, 빌드, 계약 린트가 통과했다.
+- 캡처: [로그인 패널](../assets/captures/2026-11-29/T002/manual/t02-shell/after/a6-login-drop.png), [약관](../assets/captures/2026-11-29/T002/manual/t02-shell/after/a6-signup-terms.png), [보호 주소](../assets/captures/2026-11-29/T002/manual/t02-shell/after/a6-auth-required.png), [환영](../assets/captures/2026-11-29/T002/manual/t02-shell/after/a7-welcome-countdown.png). 같은 폴더에 명절 카드, 정보 오류, 404·서버 오류·만료도 남겼다.
+
+#### Task 5 · 2026-11-29 · Codex
+
+- T04가 들어간 main을 `c8739b0`에서 병합했다. 개발 일지와 진행 기록 양쪽 내용을 보존하고 합쳐진 계약에서 타입을 재생성했다. 타입 검사, 프론트엔드 시험 89개, 빌드, 계약 린트가 통과했다. 검토 1 수정 `c28fc43`에서는 프론트엔드 시험 75개와 예약 Playwright 2개가 통과했다.
+- 관광지 선택 후 MapLibre를 불러온다. PC에는 DEM 음영, 모바일에는 평면 지도를 표시한다. 줌 11 미만에서 화면 범위 안 관광지를 T04의 거리순 응답대로 최대 100개 표시한다. 중간 확대에서는 Supercluster 묶음과 역, 가까운 확대에서는 가격과 경관 이름·설명을 표시한다. 한 좌표의 숙소는 선택 팝오버를 공유한다.
+- 숙소 목록 필터와 카드·핀 강조, 사진·정보·리뷰·체크인 탭, 교통 조회와 경로 강조를 연결했다. 교통 검색을 닫으면 검색 전 카메라로 돌아간다. 숙소·교통 항목은 실제 장바구니 API를 거쳐 담고 같은 선택을 다시 누르면 뺀다. 움직임 줄이기 설정은 비행·퐁당을 생략한다.
+- 목업과의 차이 — 해운대 시점은 승인 목업의 중심·줌·기울기·방향을 기준으로 재현했다. 바탕 지도는 OpenFreeMap과 Mapzen DEM을 쓰므로 해안 수심 띠, 라벨 위치와 음영이 다르다. 관광지 설명·혼잡과 운행 시각은 계약 응답을 쓴다. 해운대·감천 숙소 매핑은 목업 안에서만 보정했다. 관광지 카드에는 계약의 단일 `imageUrl`을 사용한다. 이후 관광지 사진을 넘겨 보는 화면이 필요하면 T04와 사진 목록 필드 추가를 논의한다.
+- 검증 결과 — 프론트엔드 시험 92개와 Playwright 서비스 흐름 10개가 통과했다. 타입 검사, 빌드, 계약 린트도 통과했다. Playwright는 줌 범위 요청, 교통 검색 뒤 카메라 복원, 지도에서 두 종류 담기와 중복 제거, 키보드 팝오버, 움직임 줄이기, 실제 리뷰와 새로고침 뒤 유지를 확인했다.
+- 지도 전용 JS는 화면 75.04 kB(gzip 27.66 kB), MapLibre 공통 1,088.62 kB(gzip 301.71 kB), Worker 553.25 kB(gzip 162.42 kB). 세 진입점에는 지도 리소스가 선로딩되지 않는다. 큰 MapLibre 청크는 Vite가 빌드 중 경고한다.
+- 캡처와 비교 — [A8·A9 화면 비교](../changes/2026-11-29-T003-t02-map.md). 장바구니 대안 시연도 지도에서 담는 절차로 교체했다. 독립 검토와 사용자 직접 확인은 다음 단계다.
+
+#### Task 6 · 2026-11-29 · Codex
+
+- 한 일: 장바구니의 날짜 순서·가격 변동·지난 항목, 예약 시작 결과와 대안 교체, 내 예약 목록·상세·취소, 알림 읽음과 상세 이동을 연결했다. 비교 지도와 예약 위치는 같은 2D MapLibre 부품으로 표시한다.
+- 계획과 달라진 점과 이유: 장바구니 경로의 `point`·`routeId`를 원래 항목의 지도 표시에 사용하고, API가 `demoCanFailNext`를 줄 때만 실패 스위치를 표시한다. 초기 시험은 장바구니 준비용 API를 썼다. Task 5 이후에는 지도에서 숙소와 교통편을 담은 뒤 같은 장바구니 흐름을 검증한다. 만료의 [다시 찾기] 링크는 검색어와 항목 ID를 넘기고, Task 5에서 [다시 찾기]로 숙소 상세 또는 교통 경로를 연다. 캡처의 후보와 알림 개수는 목업 데이터 상태에 따라 달라질 수 있다.
+- 시험 결과: 구현 전 내 예약 카드를 찾지 못했고 계약 시험에서 원래 항목 좌표가 빠져 실패했다. 구현 후 프론트엔드 시험 68개와 Playwright 두 시나리오, 타입 검사, 빌드, 계약 린트가 통과했다. Vite는 지도를 열 때 내려받는 MapLibre 청크 크기를 경고한다.
+- 캡처: [숙소 대안](../assets/captures/2026-11-29/T002/manual/t02-bookings/after/a9-cart-fail-any-lodging.png), [교통 대안](../assets/captures/2026-11-29/T002/manual/t02-bookings/after/a9-cart-fail-any-transport.png), [내 예약](../assets/captures/2026-11-29/T002/manual/t02-bookings/after/a7-reservations-upcoming.png), [예약 상세](../assets/captures/2026-11-29/T002/manual/t02-bookings/after/a7-reservation-detail.png), [취소 확인](../assets/captures/2026-11-29/T002/manual/t02-bookings/after/a7-cancel-modal.png), [알림](../assets/captures/2026-11-29/T002/manual/t02-bookings/after/a7-notifications.png). 같은 폴더에 실패 스위치, 지난 예약과 취소 완료를 남겼다.
+
+#### Task 7 · 2026-11-29 · Codex
+
+- 한 일: 상담 홈과 목록, 진행 중 상담 이어 보기, 대화·근거 조항·반응, 예약 카드에서 여는 취소 모달, 인계 맥락과 상태, 해결 후 만족도를 구현했다.
+- 계획과 달라진 점과 이유: 위젯은 상담 REST를 열려 있는 동안 2초마다 조회한다. 서비스 앱 안에서 상담원 답장을 지어내는 목업 버튼 대신 같은 출처의 관리 API에서 배정·답장·해결을 받는다. 시험은 관리 탭에서 API를 호출하고 관리 앱 상담함 UI는 Task 8에서 연결한다. 챗봇 답변 반응은 API에 기록하고 해결 후 만족도는 현재 탭 세션에 둔다.
+- 시험 결과: 구현 전 상담 버튼이 없어 Playwright가 실패했다. 프론트엔드 시험 68개, 타입 검사, 빌드, 계약 린트와 Playwright 두 시나리오가 통과했다. #1042의 상담원 왕복과 모바일에서 체험 로그인 후 문의 재개를 확인했다. 계약 시험에서 MSW 응답의 복제본과 원본을 연속으로 읽을 때 간헐 실패가 재현됐다. 시험 헬퍼가 본문을 한 번만 읽고 같은 내용을 상태 진단과 계약 검증에 사용하도록 정리했다.
+- 캡처: [상담 홈](../assets/captures/2026-11-29/T002/manual/t02-support/after/a7-chat-home.png), [챗봇 답변](../assets/captures/2026-11-29/T002/manual/t02-support/after/a7-chat-bot-answer.png), [인계](../assets/captures/2026-11-29/T002/manual/t02-support/after/a7-chat-handoff.png), [상담원 답장](../assets/captures/2026-11-29/T002/manual/t02-support/after/a7-chat-agent.png), [해결·만족도](../assets/captures/2026-11-29/T002/manual/t02-support/after/a7-chat-resolved.png).
+- 재현: 저장소 루트에서 `node --test --test-concurrency=1 frontend/e2e/service-*.pw.mjs`로 2단계 Playwright 흐름을 실행한다. 캡처를 다시 찍으려면 `TOURIST_E2E_CAPTURES`에 출력 폴더를 지정한다.
+
+
+#### 검토 2·3 반영 · 2026-11-29 · Codex
+
+- 키보드로 패널에 진입하면 제목이 포커스를 받는다. 목록과 상세는 하나의 패널 안에서 바뀐다. 상세에서 [목록]을 누르면 카드를, Esc나 닫기 버튼으로 패널을 닫으면 연 손잡이·핀·카드를 다시 포커스한다. 지도 확대·축소로 핀이 사라졌을 때는 남아 있는 숙소 목록 또는 교통편 검색 버튼으로 돌아간다. 닫힘 중에는 패널 조작을 막고 움직임 줄이기에서는 전환을 즉시 끝낸다.
+- 지도 색은 기본 모래 레이어부터 바꾸고, 공원 채움의 불투명도를 높였다. 승인 목업의 연안 도형은 지도에서만 읽는 정적 파일로 두었다. 가까이 확대하면 관광지 이름 아래 경관 설명을 표시한다. 확대 조작 버튼을 위로 옮기고 전국 경로에서는 선택한 관광지와 두 역의 라벨을 배치한다. 장바구니는 하단 가운데 원형 버튼과 개수 배지를 쓴다.
+- 스타일 JSON은 구조 확인 뒤 재사용하고, 타일이나 DEM 요청 오류는 지도에서 한 번 안내한다. 출발지·도착지 검색과 관광 계약에서 받은 가까운 역 이름만 정류장 조회에 쓴다. 표시 후보는 최대 8개다. 게스트의 리뷰 쓰기는 로그인으로 이어진다.
+- 체험 계정 전환 시 기록 이전 안내, 결제 확인 중 취소 안내, 장바구니·예약 오류 코드별 문구, 알림 읽음 실패 표시, 숨긴 탭의 상담 조회 일시 정지, 명절 카드의 이벤트 계약 연결, 데모 실패 쿼리 처리를 반영했다.
+- 보고서 정정 — 기존 정류장 조회 타이밍은 지도의 줌 수준에 묶여 있었다. 현재 교통 계약에서 검색어는 선택 필드다. 기존 모바일 상담 시험도 기본 움직임 설정을 썼다. 움직임을 명시적으로 켠 새 지도 시험에서 패널 진입·닫기·복귀를 확인했다.
+- 시험과 캡처 — 타입 검사, Vitest 96개, 빌드, 계약 린트 경고 0건. Playwright 12개가 통과했고 캡처 7장을 직접 열어 확인했다. 화면 비교는 [검토 반영 화면 비교](../changes/2026-11-29-T004-t02-review.md)에 남겼다. Vite의 지연 로드 MapLibre 크기 경고는 계속 표시된다.
+
+#### Task 8·9 병합과 검토 4 반영 · 2026-11-29 · Codex
+
+- 관리·명절 앱을 `aeefbeb`로 병합하고 개발 일지 양쪽 항목을 유지했다. 명절에서 줄을 선 브라우저는 관제에서 같은 브라우저의 표식으로 식별된다. 두 앱은 `src/common/holiday-queue-presence.ts`를 공유하고 입장권 원문 대신 해시를 전달한다(검토 4 Minor 4).
+- 관리 계약과 목업은 입장권 발급·가상 투입 누적 수치와 좌석 선택·홀드·결제 완료 인원을 제공한다. 관제에서 점이 게이트를 지나고 결제 완료에 쌓이며 만료는 아래로 떨어진다. 실제 방문자의 좌석 선택과 홀드를 반영한다. 결제 완료 수치는 T05 연결 전까지 가상 표본을 쓴다. 화면 배율을 Canvas에 적용했고, 움직임 줄이기에서 점은 고정된다.
+- 트래픽 실행의 남은 시간과 관제·지표·결제 등의 2초 갱신 표시를 붙였다. 관리자 로그인은 같은 탭의 새로고침에서 유지한다. 행사 등록 버튼은 공개 계정의 권한 제한과 등록 기능의 제공 범위를 따로 표시한다.
+- 명절 데모 9개 목적지 중 입장·좌석·버스 배치도는 차례가 올 때까지 기다려 API로 이동한다. 배치도 시연에는 새 체험 계정을 사용한다. 화면 전환 때 화면 제목, 입장 로그인에서는 이메일 입력에 포커스를 둔다. 좌석은 방향키로 이동한다. 대기열에 다시 들어가면 맨 뒤라는 안내를 표시한다. 이벤트 주소 전환은 페이지를 새로 여는 기존 링크 경로를 유지한다(검토 4 Minor 6(c)).
+- 명절 첫 로드 JS는 production HTML의 진입점과 선로딩 청크를 gzip으로 합산했다. 병합 직후 79,597바이트, 검토 반영 뒤 79,924바이트로 80,000바이트 상한을 통과했다. 장식 아이콘의 경로를 간소화해 76바이트를 남겼다.
+
+#### Task 10 마감 · 2026-11-29 · Codex
+
+- `npm run typecheck`, Vitest 97개, `npm run build`, `npm run contracts:lint`가 병합·검토 반영·마감에서 통과했다. Playwright는 병합 19개, 검토 반영과 마감 각각 20개가 통과했다. 빌드에는 지연 로드 MapLibre 청크의 기존 크기 경고가 있다.
+- Tab, Enter, Space, 방향키와 Esc로 서비스 지도에서 숙소를 담아 장바구니까지 이동하고, 명절 입장과 좌석 확보, 관리자 로그인과 트래픽 프리셋·관제 이동을 확인했다. `d0b80c9`에서 지도 담기 요청 중에도 버튼에 포커스가 유지되도록 고쳤다. 서비스 전환과 관리 관제의 움직임 줄이기도 확인했다. [탐색 목업 장면 비교와 최종 캡처 60장](../changes/2026-11-29-T005-t02-final.md)
+
+### 계획 단위 마감
+
+- 시연 방법 — `cd frontend && npm ci && VITE_USE_MOCK=true npm run dev`로 띄운다. 같은 호스트의 서비스 `/`, 명절 `/holiday`, 관리 `/admin`을 연다. 공개 관리 계정과 마감 항목, 실패 토글, 명절 데모 패널의 동작은 [목업 모드 시연 안내](../../frontend/README.md)에 적었다.
+- 확인 시나리오 — 서비스에서 체험 로그인과 해운대 지도, 숙소·교통편 담기, 실패 대안, 예약 취소 및 상담 연결을 확인한다. 명절에서 대기·입장·좌석 홀드와 예외를 확인한다. 관리에서 프리셋을 실행하고 관제의 발급·만료·게이트 이후 흐름을 확인한다. 같은 출처의 서비스 탭에서 올린 상담을 관리에서 배정·답장·해결하고, 명절 탭에서 줄을 서 관제에 **나** 표식이 표시되는지 확인한다.
+- 사용자 승인 — 목업 모드 본 화면을 사용자가 로컬에서 확인하고 승인하는 단계가 남았다. 실제 API 연결은 각 기능 계획에서 진행한다.

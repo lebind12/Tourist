@@ -1,0 +1,798 @@
+openapi: 3.0.3
+info:
+  title: Tourist Lodging API
+  version: 0.1.0
+servers:
+  - url: /
+security: []
+paths:
+  /lodging/properties:
+    get:
+      operationId: searchLodging
+      summary: Search lodging near an attraction or in a viewport
+      parameters:
+        - name: attractionId
+          in: query
+          required: false
+          description: Provide either an attraction ID or bounds.
+          schema:
+            type: string
+            minLength: 1
+        - name: bounds
+          in: query
+          required: false
+          description: Viewport bounds as west,south,east,north.
+          schema:
+            type: string
+            pattern: ^-?[0-9.]+,-?[0-9.]+,-?[0-9.]+,-?[0-9.]+$
+        - name: checkIn
+          in: query
+          required: false
+          description: Supply both dates to get the full stay price.
+          schema:
+            type: string
+            format: date
+        - name: checkOut
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+        - name: guests
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 8
+        - name: minNightlyPrice
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+        - name: maxNightlyPrice
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+        - name: type
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - HOTEL
+              - MOTEL
+              - PENSION
+              - GUESTHOUSE
+        - name: maxDistanceMeters
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+        - name: sort
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - DISTANCE
+              - PRICE_ASC
+              - PRICE_DESC
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: Search lodging near an attraction or in a viewport.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LodgingSearch"
+              example:
+                items:
+                  - id: coast
+                    name: 해운대 물결호텔 (가상)
+                    type: HOTEL
+                    point:
+                      - 129.15865
+                      - 35.1614
+                    distanceMeters: 87
+                    nightlyPrice: 92000
+                    totalPrice: 184000
+                    nights: 2
+                    photo:
+                      url: /lodging/twin.webp
+                      alt: 트윈 객실 예시
+                page: 1
+                limit: 20
+                total: 1
+        "400":
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/LodgingProblem"
+              example:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                code: INVALID_SEARCH
+  /lodging/properties/{lodgingId}:
+    get:
+      operationId: getLodging
+      summary: Read lodging details
+      parameters:
+        - name: lodgingId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: checkIn
+          in: query
+          required: false
+          description: Supply both dates to get the full stay price.
+          schema:
+            type: string
+            format: date
+        - name: checkOut
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+        - name: guests
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 8
+      responses:
+        "200":
+          description: Read lodging details.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LodgingDetail"
+              example:
+                id: coast
+                name: 해운대 물결호텔 (가상)
+                type: HOTEL
+                point:
+                  - 129.15865
+                  - 35.1614
+                distanceMeters: 87
+                nightlyPrice: 92000
+                totalPrice: 184000
+                nights: 2
+                photo:
+                  url: /lodging/twin.webp
+                  alt: 트윈 객실 예시
+                photos:
+                  - url: /lodging/twin.webp
+                    alt: 트윈 객실 예시
+                  - url: /lodging/upholstered.webp
+                    alt: 더블 객실 예시
+                description: 해운대 해수욕장 가까이에 있는 가상 숙소입니다.
+                rooms:
+                  - id: basic
+                    name: 디럭스 트윈
+                    capacity: 2
+                    nightlyPrice: 92000
+                    totalPrice: 184000
+                facilities:
+                  - Wi-Fi
+                  - 주차
+                checkIn:
+                  from: 15:00
+                  checkOutBy: 11:00
+                  instructions: 프런트에서 예약 번호를 보여 주세요.
+                  parking: 건물 내 주차 가능
+                cancellationSummary: 체크인 7일 전까지 전액 환불
+        "400":
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/LodgingProblem"
+              example:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                code: INVALID_SEARCH
+        "404":
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/LodgingProblem"
+              example:
+                type: about:blank
+                title: Not Found
+                status: 404
+                code: LODGING_NOT_FOUND
+  /lodging/properties/{lodgingId}/reviews:
+    get:
+      operationId: listLodgingReviews
+      summary: Read reviews and member-only statistics
+      parameters:
+        - name: lodgingId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        "200":
+          description: Read reviews and member-only statistics.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LodgingReviews"
+              example:
+                items:
+                  - id: demo-coast-1
+                    source: GENERATED
+                    author: Tourist 데모
+                    rating: 4
+                    comment: 해운대 해수욕장 옆에 있고 체크인은 오후 3시부터예요.
+                    createdAt: 2027-01-20T12:00:00+09:00
+                summary:
+                  count: 0
+                  average: null
+        "404":
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/LodgingProblem"
+              example:
+                type: about:blank
+                title: Not Found
+                status: 404
+                code: LODGING_NOT_FOUND
+    post:
+      operationId: createLodgingReview
+      summary: Write a review for a completed lodging reservation
+      parameters:
+        - name: lodgingId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      security:
+        - TouristMemberBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LodgingReviewDraft"
+      responses:
+        "201":
+          description: Write a review for a completed lodging reservation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LodgingReview"
+              example:
+                id: review-1
+                source: MEMBER
+                author: 체험 사용자 1042
+                rating: 4
+                comment: 편리한 위치였어요.
+                createdAt: 2027-01-20T12:00:00+09:00
+        "400":
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/LodgingProblem"
+              example:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                code: INVALID_REVIEW
+        "401":
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/LodgingProblem"
+              example:
+                type: about:blank
+                title: Unauthorized
+                status: 401
+                code: INVALID_TOKEN
+        "403":
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/LodgingProblem"
+              example:
+                type: about:blank
+                title: Forbidden
+                status: 403
+                code: COMPLETED_STAY_REQUIRED
+        "404":
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/LodgingProblem"
+              example:
+                type: about:blank
+                title: Not Found
+                status: 404
+                code: LODGING_NOT_FOUND
+        "409":
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/LodgingProblem"
+              example:
+                type: about:blank
+                title: Conflict
+                status: 409
+                code: REVIEW_EXISTS
+  /lodging/alternatives:
+    post:
+      operationId: findLodgingAlternatives
+      summary: Find up to three replacement stays in priority order
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LodgingSelection"
+      responses:
+        "200":
+          description: Find up to three replacement stays in priority order.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LodgingAlternatives"
+              example:
+                items:
+                  - step: SAME_PROPERTY
+                    selection:
+                      lodgingId: coast
+                      roomId: view
+                      checkIn: 2027-01-29
+                      checkOut: 2027-01-31
+                      guests: 2
+                    title: 해운대 물결호텔 (가상)
+                    detail: 오션뷰 더블
+                    totalPrice: 232000
+                    point:
+                      - 129.15865
+                      - 35.1614
+        "400":
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/LodgingProblem"
+              example:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                code: INVALID_SELECTION
+components:
+  securitySchemes:
+    TouristMemberBearer:
+      type: http
+      scheme: bearer
+  schemas:
+    LodgingPhoto:
+      type: object
+      additionalProperties: false
+      required:
+        - url
+        - alt
+      properties:
+        url:
+          type: string
+        alt:
+          type: string
+    LodgingCard:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - type
+        - point
+        - distanceMeters
+        - nightlyPrice
+        - totalPrice
+        - nights
+        - photo
+      properties:
+        id:
+          type: string
+          minLength: 1
+        name:
+          type: string
+        type:
+          type: string
+          enum:
+            - HOTEL
+            - MOTEL
+            - PENSION
+            - GUESTHOUSE
+        point:
+          type: array
+          items:
+            type: number
+          minItems: 2
+          maxItems: 2
+          description: WGS84 longitude followed by latitude.
+        distanceMeters:
+          type: integer
+          minimum: 0
+        nightlyPrice:
+          type: integer
+          minimum: 0
+        totalPrice:
+          type: integer
+          minimum: 0
+          nullable: true
+        nights:
+          type: integer
+          minimum: 1
+          nullable: true
+        photo:
+          type: object
+          additionalProperties: false
+          required:
+            - url
+            - alt
+          properties:
+            url:
+              type: string
+            alt:
+              type: string
+          nullable: true
+    LodgingSearch:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+        - page
+        - limit
+        - total
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/LodgingCard"
+        page:
+          type: integer
+          minimum: 1
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+        total:
+          type: integer
+          minimum: 0
+    LodgingDetail:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - type
+        - point
+        - distanceMeters
+        - nightlyPrice
+        - totalPrice
+        - nights
+        - photo
+        - photos
+        - description
+        - rooms
+        - facilities
+        - checkIn
+        - cancellationSummary
+      properties:
+        id:
+          type: string
+          minLength: 1
+        name:
+          type: string
+        type:
+          type: string
+          enum:
+            - HOTEL
+            - MOTEL
+            - PENSION
+            - GUESTHOUSE
+        point:
+          type: array
+          items:
+            type: number
+          minItems: 2
+          maxItems: 2
+          description: WGS84 longitude followed by latitude.
+        distanceMeters:
+          type: integer
+          minimum: 0
+        nightlyPrice:
+          type: integer
+          minimum: 0
+        totalPrice:
+          type: integer
+          minimum: 0
+          nullable: true
+        nights:
+          type: integer
+          minimum: 1
+          nullable: true
+        photo:
+          type: object
+          additionalProperties: false
+          required:
+            - url
+            - alt
+          properties:
+            url:
+              type: string
+            alt:
+              type: string
+          nullable: true
+        photos:
+          type: array
+          items:
+            $ref: "#/components/schemas/LodgingPhoto"
+        description:
+          type: string
+        rooms:
+          type: array
+          items:
+            $ref: "#/components/schemas/LodgingRoom"
+        facilities:
+          type: array
+          items:
+            type: string
+        checkIn:
+          $ref: "#/components/schemas/LodgingCheckIn"
+        cancellationSummary:
+          type: string
+    LodgingRoom:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - capacity
+        - nightlyPrice
+        - totalPrice
+      properties:
+        id:
+          type: string
+          minLength: 1
+        name:
+          type: string
+        capacity:
+          type: integer
+          minimum: 1
+        nightlyPrice:
+          type: integer
+          minimum: 0
+        totalPrice:
+          type: integer
+          minimum: 0
+          nullable: true
+    LodgingCheckIn:
+      type: object
+      additionalProperties: false
+      required:
+        - from
+        - checkOutBy
+        - instructions
+        - parking
+      properties:
+        from:
+          type: string
+        checkOutBy:
+          type: string
+        instructions:
+          type: string
+        parking:
+          type: string
+    LodgingReview:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - source
+        - author
+        - rating
+        - comment
+        - createdAt
+      properties:
+        id:
+          type: string
+          minLength: 1
+        source:
+          type: string
+          enum:
+            - MEMBER
+            - GENERATED
+        author:
+          type: string
+        rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+        comment:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+    LodgingReviewDraft:
+      type: object
+      additionalProperties: false
+      required:
+        - reservationId
+        - rating
+        - comment
+      properties:
+        reservationId:
+          type: string
+          minLength: 1
+        rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+        comment:
+          type: string
+          minLength: 1
+          maxLength: 1000
+    LodgingReviewSummary:
+      type: object
+      additionalProperties: false
+      required:
+        - count
+        - average
+      properties:
+        count:
+          type: integer
+          minimum: 0
+        average:
+          type: number
+          minimum: 1
+          maximum: 5
+          nullable: true
+    LodgingReviews:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+        - summary
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/LodgingReview"
+        summary:
+          $ref: "#/components/schemas/LodgingReviewSummary"
+    LodgingSelection:
+      type: object
+      additionalProperties: false
+      required:
+        - lodgingId
+        - roomId
+        - checkIn
+        - checkOut
+        - guests
+      properties:
+        lodgingId:
+          type: string
+          minLength: 1
+        roomId:
+          type: string
+          minLength: 1
+        checkIn:
+          type: string
+          format: date
+        checkOut:
+          type: string
+          format: date
+        guests:
+          type: integer
+          minimum: 1
+          maximum: 8
+    LodgingAlternatives:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/LodgingAlternative"
+          maxItems: 3
+    LodgingAlternative:
+      type: object
+      additionalProperties: false
+      required:
+        - step
+        - selection
+        - title
+        - detail
+        - totalPrice
+        - point
+      properties:
+        step:
+          type: string
+          enum:
+            - SAME_PROPERTY
+            - NEARBY_PROPERTY
+            - OTHER_DATE
+        selection:
+          $ref: "#/components/schemas/LodgingSelection"
+        title:
+          type: string
+        detail:
+          type: string
+        totalPrice:
+          type: integer
+          minimum: 0
+        point:
+          type: array
+          items:
+            type: number
+          minItems: 2
+          maxItems: 2
+          description: WGS84 longitude followed by latitude.
+    LodgingProblem:
+      type: object
+      additionalProperties: false
+      required:
+        - type
+        - title
+        - status
+        - code
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+        code:
+          type: string
+          enum:
+            - INVALID_TOKEN
+            - INVALID_SEARCH
+            - LODGING_NOT_FOUND
+            - INVALID_REVIEW
+            - COMPLETED_STAY_REQUIRED
+            - REVIEW_EXISTS
+            - INVALID_SELECTION
+        detail:
+          type: string

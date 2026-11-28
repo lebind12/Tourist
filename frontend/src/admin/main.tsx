@@ -1,9 +1,10 @@
 import { createRoot } from "react-dom/client";
+import { BrowserRouter } from "react-router";
+import "../common/design/tokens.css";
+import "../common/design/fonts.css";
 import { startMocking } from "../mocks";
-
-function App() {
-  return <h1>Tourist 관리</h1>;
-}
+import { AdminApp } from "./AdminApp";
+import "./admin.css";
 
 const root = document.getElementById("root");
 if (!root) {
@@ -11,4 +12,4 @@ if (!root) {
 }
 
 await startMocking();
-createRoot(root).render(<App />);
+createRoot(root).render(<BrowserRouter><AdminApp /></BrowserRouter>);

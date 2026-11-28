@@ -4,6 +4,644 @@
  */
 
 export interface paths {
+    "/admin/auth/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sign in to the management application */
+        post: operations["loginAdmin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/support/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List support tickets, optionally by state */
+        get: operations["listAdminInbox"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/support/conversations/{conversationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the support conversation and transcript */
+        get: operations["getAdminInboxTicket"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/support/conversations/{conversationId}/assignment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Assign a waiting ticket to the signed-in agent */
+        put: operations["assignAdminTicket"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/support/conversations/{conversationId}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reply to the assigned conversation */
+        post: operations["replyToAdminTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/support/conversations/{conversationId}/resolution": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Resolve the assigned conversation */
+        put: operations["resolveAdminTicket"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/bot-metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read evaluation results separately from visitor reactions */
+        get: operations["getAdminBotMetrics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read queue totals, flow samples and admission trends */
+        get: operations["getAdminQueueMonitor"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read payment state, reconciliation results and compensations */
+        get: operations["getAdminPayments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List managed holiday events */
+        get: operations["listAdminEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/events/{eventId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read holiday event details and edit permission */
+        get: operations["getAdminEvent"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete an event with an owner account
+         * @description Public demo credentials always receive the permission error.
+         */
+        delete: operations["deleteAdminEvent"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/traffic/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start one traffic run for up to ten minutes
+         * @description Public accounts can run presets only and wait five minutes after a run stops.
+         */
+        post: operations["startAdminTrafficRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/traffic/runs/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the last run and cooldown, when present */
+        get: operations["getAdminTrafficRun"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/traffic/runs/{runId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Stop the specified traffic run */
+        delete: operations["stopAdminTrafficRun"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cart/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the signed-in member cart ordered by use time */
+        get: operations["listCartItems"];
+        put?: never;
+        /**
+         * Add an item without holding inventory
+         * @description Adding past-dated items is allowed. Starting a booking for such an item returns 409 ITEM_IN_PAST.
+         */
+        post: operations["addCartItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cart/items/{itemId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Replace a cart item with the chosen alternative */
+        put: operations["replaceCartItem"];
+        post?: never;
+        /** Remove one cart item */
+        delete: operations["removeCartItem"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cart/items/{itemId}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start booking exactly one cart item
+         * @description The mock returns a success notice or alternatives. The booking and payment lifecycle starts here in T05. Items whose start time has passed return 409 ITEM_IN_PAST.
+         */
+        post: operations["startCartBooking"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cart/reservations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List member reservations by period */
+        get: operations["listCartReservations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cart/reservations/{reservationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read one reservation owned by the member */
+        get: operations["getCartReservation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cart/reservations/{reservationId}/cancellation-quote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Calculate cancellation fee and refund */
+        get: operations["quoteCartCancellation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cart/reservations/{reservationId}/cancellation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel a confirmed reservation */
+        post: operations["cancelCartReservation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cart/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List member notifications */
+        get: operations["listCartNotifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cart/notifications/{notificationId}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Mark a notification read */
+        put: operations["readCartNotification"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cart/notifications/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Mark all notifications read */
+        put: operations["readAllCartNotifications"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/holiday/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List holiday sales events */
+        get: operations["listHolidayEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/holiday/events/{eventId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read holiday event information */
+        get: operations["getHolidayEvent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/holiday/events/{eventId}/queue-tickets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Join the event queue before login
+         * @description The signed ticket is kept in browser memory. Reloading the page loses the ticket.
+         */
+        post: operations["joinHolidayQueue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/holiday/events/{eventId}/queue-tickets/{ticketId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Poll the latest position after the server-provided delay */
+        get: operations["getHolidayQueuePosition"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/holiday/events/{eventId}/queue-tickets/{ticketId}/admission": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Exchange an eligible ticket for a ten-minute admission
+         * @description The pending slot expires ten seconds after the queue reaches the ticket.
+         */
+        post: operations["issueHolidayAdmission"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/holiday/events/{eventId}/trips": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List exclusive trips after signing in with an admission
+         * @description First use binds the admission to the member and window. An account can use one admission per event.
+         */
+        get: operations["listHolidayTrips"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/holiday/events/{eventId}/trips/{tripId}/seats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the vehicle layout and live seat states */
+        get: operations["getHolidaySeatMap"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/holiday/events/{eventId}/trips/{tripId}/hold": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Atomically replace the member selection with up to four held seats */
+        put: operations["holdHolidaySeats"];
+        post?: never;
+        /** Release the member hold */
+        delete: operations["releaseHolidayHold"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lodging/properties": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search lodging near an attraction or in a viewport */
+        get: operations["searchLodging"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lodging/properties/{lodgingId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read lodging details */
+        get: operations["getLodging"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lodging/properties/{lodgingId}/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read reviews and member-only statistics */
+        get: operations["listLodgingReviews"];
+        put?: never;
+        /** Write a review for a completed lodging reservation */
+        post: operations["createLodgingReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lodging/alternatives": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Find up to three replacement stays in priority order */
+        post: operations["findLodgingAlternatives"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/member/auth/signup": {
         parameters: {
             query?: never;
@@ -123,6 +761,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/support/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the member conversations */
+        get: operations["listSupportConversations"];
+        put?: never;
+        /** Start a chatbot conversation */
+        post: operations["createSupportConversation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/support/conversations/{conversationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read conversation status, agent and handoff context */
+        get: operations["getSupportConversation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/support/conversations/{conversationId}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read messages in order */
+        get: operations["listSupportMessages"];
+        put?: never;
+        /** Post a member message and read the updated transcript */
+        post: operations["sendSupportMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/support/conversations/{conversationId}/messages/{messageId}/reaction": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set or clear the member reaction to a chatbot answer */
+        put: operations["reactToSupportMessage"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/system/ping": {
         parameters: {
             query?: never;
@@ -208,10 +916,714 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/transport/stops": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search railway stations and bus terminals */
+        get: operations["searchTransportStops"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/transport/trips": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search scheduled departures and fares */
+        get: operations["searchTransportTrips"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/transport/routes/{routeId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read a route line for the map */
+        get: operations["getTransportRoute"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/transport/alternatives": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Find up to three replacement departures in priority order */
+        post: operations["findTransportAlternatives"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AdminCredentials: {
+            username: string;
+            password: string;
+        };
+        AdminSession: {
+            accessToken: string;
+            /** @enum {string} */
+            tokenType: "Bearer";
+            expiresIn: number;
+            /** @enum {string} */
+            role: "DEMO" | "OWNER";
+            displayName: string;
+        };
+        AdminInbox: {
+            items: components["schemas"]["SupportConversation"][];
+        };
+        AdminInboxDetail: {
+            conversation: components["schemas"]["SupportConversation"];
+            messages: components["schemas"]["SupportMessage"][];
+        };
+        AdminBotMetrics: {
+            windowDays: number;
+            conversations: number;
+            autoResolutionRate: number;
+            handoffRate: number;
+            reactions: components["schemas"]["AdminReactionMetrics"];
+            evaluation: components["schemas"]["AdminEvaluation"];
+            dislikedAnswers: components["schemas"]["AdminDislikedAnswer"][];
+            trend: components["schemas"]["AdminBotTrend"][];
+        };
+        AdminDislikedAnswer: {
+            conversationId: string;
+            question: string;
+            message: components["schemas"]["SupportMessage"];
+        };
+        AdminBotTrend: {
+            /** Format: date */
+            date: string;
+            autoResolutionRate: number;
+            handoffRate: number;
+            dislikeRate: number;
+            evaluationErrorRate: number;
+        };
+        AdminReactionMetrics: {
+            likes: number;
+            dislikes: number;
+            dislikeRate: number;
+        };
+        AdminEvaluation: {
+            questionCount: number;
+            wrongCount: number;
+            errorRate: number;
+            wrongQuestions: components["schemas"]["AdminWrongAnswer"][];
+        };
+        AdminWrongAnswer: {
+            id: string;
+            question: string;
+            expected: string;
+            answer: string;
+            citations: components["schemas"]["SupportCitation"][];
+        };
+        AdminQueueMonitor: {
+            /** Format: date-time */
+            sampledAt: string;
+            pollAfterMs: number;
+            waiting: components["schemas"]["AdminQueueCount"];
+            totals: {
+                /** @description Cumulative admission tickets issued, including simulated issues, across the monitored event. */
+                admissionsIssued: number;
+                /** @description Cumulative virtual participants introduced across traffic runs. */
+                simulatedArrivals: number;
+            };
+            stages: {
+                seatSelection: components["schemas"]["AdminQueueCount"];
+                hold: components["schemas"]["AdminQueueCount"];
+                paymentComplete: components["schemas"]["AdminQueueCount"];
+            };
+            activeAdmissions: number;
+            pendingAdmissions: number;
+            admissionsPerSecond: number;
+            expiredAdmissions: number;
+            remainingSeats: number;
+            flows: components["schemas"]["AdminQueueFlow"][];
+            trend: components["schemas"]["AdminQueueTrend"][];
+        };
+        AdminQueueCount: {
+            actual: number;
+            simulated: number;
+        };
+        AdminQueueFlow: {
+            id: string;
+            /** @enum {string} */
+            actor: "SIMULATED" | "ACTUAL";
+            /** @enum {string} */
+            stage: "WAITING" | "PENDING" | "ADMITTED" | "SEAT_SELECTION" | "HOLD" | "PAYMENT_COMPLETE" | "EXPIRED";
+            progress: number;
+            count: number;
+        };
+        AdminQueueTrend: {
+            /** Format: date-time */
+            at: string;
+            issued: number;
+            expired: number;
+        };
+        AdminPayments: {
+            counts: components["schemas"]["AdminPaymentCounts"];
+            unknown: components["schemas"]["AdminUnknownPayment"][];
+            reconciliations: components["schemas"]["AdminReconciliation"][];
+            compensations: components["schemas"]["AdminCompensation"][];
+        };
+        AdminPaymentCounts: {
+            pending: number;
+            checking: number;
+            confirmed: number;
+            expired: number;
+            cancelled: number;
+        };
+        AdminUnknownPayment: {
+            id: string;
+            reservationId: string;
+            amount: number;
+            /** Format: date-time */
+            checkingSince: string;
+            reason: string;
+        };
+        AdminReconciliation: {
+            /** Format: date-time */
+            at: string;
+            checked: number;
+            confirmed: number;
+            cancelled: number;
+            remaining: number;
+        };
+        AdminCompensation: {
+            /** Format: date-time */
+            at: string;
+            reservationId: string;
+            /** @enum {string} */
+            action: "HOLD_RELEASED" | "REFUNDED";
+            reason: string;
+            amount: number;
+        };
+        AdminEvent: {
+            event: components["schemas"]["HolidayEvent"];
+            editable: boolean;
+            restrictedReason: string | null;
+        };
+        AdminEvents: {
+            items: components["schemas"]["AdminEvent"][];
+        };
+        AdminTrafficPresetDraft: {
+            /** @enum {string} */
+            preset: "NORMAL" | "BUSY" | "OPENING";
+        };
+        AdminTrafficCustomDraft: {
+            /** @enum {string} */
+            preset: "CUSTOM";
+            durationSeconds: number;
+            targetWaiting: number;
+            arrivalsPerSecond?: number;
+            purchase?: boolean;
+            abandonmentRate?: number;
+        };
+        AdminTrafficDraft: components["schemas"]["AdminTrafficPresetDraft"] | components["schemas"]["AdminTrafficCustomDraft"];
+        AdminTrafficRun: {
+            id: string;
+            /** @enum {string} */
+            preset: "NORMAL" | "BUSY" | "OPENING" | "CUSTOM";
+            /** @enum {string} */
+            status: "RUNNING" | "STOPPED" | "FINISHED";
+            targetWaiting: number;
+            arrivalsPerSecond: number;
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            endsAt: string;
+            remainingSeconds: number;
+        };
+        AdminTrafficStatus: {
+            run?: components["schemas"]["AdminTrafficRun"];
+            /** Format: date-time */
+            cooldownUntil: string | null;
+        };
+        AdminProblem: {
+            type: string;
+            title: string;
+            status: number;
+            /** @enum {string} */
+            code: "ADMIN_AUTH_REQUIRED" | "INVALID_REQUEST" | "INVALID_CREDENTIALS" | "CONVERSATION_NOT_FOUND" | "INVALID_CONVERSATION_STATE" | "EVENT_NOT_FOUND" | "DEMO_FORBIDDEN" | "TRAFFIC_ALREADY_RUNNING" | "TRAFFIC_COOLDOWN" | "TRAFFIC_RUN_NOT_FOUND";
+            detail?: string;
+        };
+        /** @enum {string} */
+        SupportStatus: "BOT" | "WAITING_AGENT" | "ASSIGNED" | "RESOLVED";
+        SupportHandoff: {
+            reason: string;
+            summary: string;
+            reservationId?: string;
+            reservationTitle?: string;
+            /** @enum {string} */
+            reservationStatus?: "CONFIRMED" | "PAYMENT_CHECKING" | "EXPIRED" | "CANCELLED";
+            /** Format: date-time */
+            at: string;
+        };
+        SupportConversation: {
+            id: string;
+            topic: string;
+            customer: string;
+            status: components["schemas"]["SupportStatus"];
+            agent: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            revision: number;
+            messageCount: number;
+            lastMessage: string | null;
+            handoff?: components["schemas"]["SupportHandoff"];
+        };
+        SupportCitation: {
+            id: string;
+            article: string;
+            text: string;
+        };
+        SupportMessage: {
+            id: string;
+            /** @enum {string} */
+            role: "MEMBER" | "BOT" | "AGENT";
+            author: string;
+            text: string;
+            /** Format: date-time */
+            createdAt: string;
+            citations: components["schemas"]["SupportCitation"][];
+            reservationId?: string;
+            /** @enum {string|null} */
+            reaction: "LIKE" | "DISLIKE" | null;
+        };
+        SupportMessageDraft: {
+            text: string;
+        };
+        HolidayRoute: {
+            from: string;
+            to: string;
+            /** @enum {string} */
+            mode: "RAIL" | "BUS";
+        };
+        HolidayEvent: {
+            id: string;
+            name: string;
+            /** @enum {string} */
+            status: "UPCOMING" | "OPEN" | "CLOSED";
+            /** Format: date-time */
+            opensAt: string;
+            /** Format: date */
+            travelFrom: string;
+            /** Format: date */
+            travelTo: string;
+            routes: components["schemas"]["HolidayRoute"][];
+            /**
+             * @description A single holiday booking can claim up to four seats.
+             * @enum {integer}
+             */
+            maxSeats: 4;
+        };
+        CartLodgingDraft: {
+            /** @enum {string} */
+            kind: "LODGING";
+            selection: components["schemas"]["LodgingSelection"];
+        };
+        CartTransportDraft: {
+            /** @enum {string} */
+            kind: "TRANSPORT";
+            selection: components["schemas"]["TransportSelection"];
+        };
+        CartDraft: components["schemas"]["CartLodgingDraft"] | components["schemas"]["CartTransportDraft"];
+        CartLodgingItem: {
+            id: string;
+            title: string;
+            detail: string;
+            /** Format: date-time */
+            useAt: string;
+            addedPrice: number;
+            currentPrice: number;
+            past: boolean;
+            /** @enum {string} */
+            kind: "LODGING";
+            selection: components["schemas"]["LodgingSelection"];
+            /** @description WGS84 longitude followed by latitude. */
+            point: number[];
+        };
+        CartTransportItem: {
+            id: string;
+            title: string;
+            detail: string;
+            /** Format: date-time */
+            useAt: string;
+            addedPrice: number;
+            currentPrice: number;
+            past: boolean;
+            /** @enum {string} */
+            kind: "TRANSPORT";
+            selection: components["schemas"]["TransportSelection"];
+            routeId: string;
+        };
+        CartItem: components["schemas"]["CartLodgingItem"] | components["schemas"]["CartTransportItem"];
+        CartItems: {
+            items: components["schemas"]["CartItem"][];
+            /** @description Shows the optional one-shot failure control when this server supports it. */
+            demoCanFailNext?: boolean;
+        };
+        CartStartReady: {
+            /** @enum {string} */
+            outcome: "READY";
+            itemId: string;
+            message: string;
+        };
+        CartLodgingSoldOut: {
+            /** @enum {string} */
+            outcome: "SOLD_OUT";
+            /** @enum {string} */
+            kind: "LODGING";
+            message: string;
+            alternatives: components["schemas"]["LodgingAlternatives"];
+        };
+        CartTransportSoldOut: {
+            /** @enum {string} */
+            outcome: "SOLD_OUT";
+            /** @enum {string} */
+            kind: "TRANSPORT";
+            message: string;
+            alternatives: components["schemas"]["TransportAlternatives"];
+        };
+        CartStartResult: components["schemas"]["CartStartReady"] | components["schemas"]["CartLodgingSoldOut"] | components["schemas"]["CartTransportSoldOut"];
+        CartLodgingReservation: {
+            id: string;
+            /** @enum {string} */
+            status: "CONFIRMED" | "PAYMENT_CHECKING" | "EXPIRED" | "CANCELLED";
+            title: string;
+            detail: string;
+            party: string;
+            /** Format: date-time */
+            startsAt: string;
+            /** Format: date-time */
+            endsAt: string;
+            /** Format: date-time */
+            paidAt: string | null;
+            amount: number;
+            /** @enum {string} */
+            kind: "LODGING";
+            /** @description WGS84 longitude followed by latitude. */
+            point: number[];
+            selection: components["schemas"]["LodgingSelection"];
+        };
+        CartTransportReservation: {
+            id: string;
+            /** @enum {string} */
+            status: "CONFIRMED" | "PAYMENT_CHECKING" | "EXPIRED" | "CANCELLED";
+            title: string;
+            detail: string;
+            party: string;
+            /** Format: date-time */
+            startsAt: string;
+            /** Format: date-time */
+            endsAt: string;
+            /** Format: date-time */
+            paidAt: string | null;
+            amount: number;
+            /** @enum {string} */
+            kind: "TRANSPORT" | "HOLIDAY";
+            routeId: string;
+            selection: components["schemas"]["TransportSelection"];
+        };
+        CartReservation: components["schemas"]["CartLodgingReservation"] | components["schemas"]["CartTransportReservation"];
+        CartReservations: {
+            items: components["schemas"]["CartReservation"][];
+        };
+        CartCancellationPolicy: {
+            article: string;
+            rules: {
+                when: string;
+                terms: string;
+            }[];
+        };
+        CartCancellationQuote: {
+            reservationId: string;
+            originalAmount: number;
+            feeRate: number;
+            feeAmount: number;
+            refundAmount: number;
+            policy: components["schemas"]["CartCancellationPolicy"];
+        };
+        CartCancellation: {
+            reservation: components["schemas"]["CartReservation"];
+            quote: components["schemas"]["CartCancellationQuote"];
+        };
+        CartNotification: {
+            id: string;
+            /** @enum {string} */
+            kind: "EXPIRED" | "PAYMENT" | "CANCELLED" | "HOLIDAY";
+            title: string;
+            body: string;
+            /** Format: date-time */
+            createdAt: string;
+            read: boolean;
+            reservationId?: string;
+        };
+        CartNotifications: {
+            items: components["schemas"]["CartNotification"][];
+            unreadCount: number;
+        };
+        CartProblem: {
+            type: string;
+            title: string;
+            status: number;
+            /** @enum {string} */
+            code: "INVALID_TOKEN" | "INVALID_ITEM" | "DUPLICATE_ITEM" | "ITEM_NOT_FOUND" | "ITEM_IN_PAST" | "INVALID_PERIOD" | "RESERVATION_NOT_FOUND" | "NOT_CANCELLABLE" | "NOTIFICATION_NOT_FOUND";
+            detail?: string;
+        };
+        LodgingSelection: {
+            lodgingId: string;
+            roomId: string;
+            /** Format: date */
+            checkIn: string;
+            /** Format: date */
+            checkOut: string;
+            guests: number;
+        };
+        TransportSelection: {
+            tripId: string;
+            /** Format: date */
+            date: string;
+            /** @enum {string} */
+            grade: "STANDARD" | "FIRST";
+            passengers: number;
+        };
+        LodgingAlternative: {
+            /** @enum {string} */
+            step: "SAME_PROPERTY" | "NEARBY_PROPERTY" | "OTHER_DATE";
+            selection: components["schemas"]["LodgingSelection"];
+            title: string;
+            detail: string;
+            totalPrice: number;
+            /** @description WGS84 longitude followed by latitude. */
+            point: number[];
+        };
+        LodgingAlternatives: {
+            items: components["schemas"]["LodgingAlternative"][];
+        };
+        TransportAlternative: {
+            /** @enum {string} */
+            step: "NEARBY_TIME" | "OTHER_ROUTE" | "OTHER_DATE";
+            selection: components["schemas"]["TransportSelection"];
+            title: string;
+            detail: string;
+            totalPrice: number;
+            routeId: string;
+        };
+        TransportAlternatives: {
+            items: components["schemas"]["TransportAlternative"][];
+        };
+        HolidayEvents: {
+            items: components["schemas"]["HolidayEvent"][];
+        };
+        HolidayQueueTicket: {
+            /** @description Opaque signed ticket including the arrival sequence. */
+            id: string;
+            sequence: number;
+            pollAfterMs: number;
+        };
+        HolidayQueuePosition: {
+            /** @enum {string} */
+            status: "WAITING" | "ADMITTABLE" | "ADMITTED";
+            position: number;
+            behind: number;
+            estimatedSeconds: number;
+            progress: number;
+            pollAfterMs: number;
+            /** Format: date-time */
+            sampledAt: string;
+        };
+        HolidayAdmission: {
+            /** @description Opaque token carried by the admitted browser window. */
+            token: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        HolidayTrip: {
+            id: string;
+            vehicle: string;
+            /** @enum {string} */
+            mode: "RAIL" | "BUS";
+            from: string;
+            to: string;
+            /** Format: date-time */
+            departureAt: string;
+            /** Format: date-time */
+            arrivalAt: string;
+            fare: number;
+            remaining: number;
+        };
+        HolidayTrips: {
+            items: components["schemas"]["HolidayTrip"][];
+        };
+        HolidaySeat: {
+            id: string;
+            row: number;
+            column: number;
+            /** @enum {string} */
+            location: "WINDOW" | "AISLE";
+            /** @enum {string} */
+            status: "AVAILABLE" | "HELD" | "HELD_BY_YOU" | "SOLD";
+        };
+        HolidayCoach: {
+            number: number;
+            /** @enum {string} */
+            layout: "RAIL_2_2" | "RAIL_2_1" | "BUS_1_2";
+            remaining: number;
+            seats: components["schemas"]["HolidaySeat"][];
+        };
+        HolidaySeatMap: {
+            tripId: string;
+            coaches: components["schemas"]["HolidayCoach"][];
+        };
+        HolidaySeatSelection: {
+            coach: number;
+            seatId: string;
+        };
+        HolidayHoldDraft: {
+            seats: components["schemas"]["HolidaySeatSelection"][];
+        };
+        HolidayHold: {
+            id: string;
+            tripId: string;
+            seats: components["schemas"]["HolidaySeatSelection"][];
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        HolidayProblem: {
+            type: string;
+            title: string;
+            status: number;
+            /** @enum {string} */
+            code: "INVALID_TOKEN" | "EVENT_NOT_FOUND" | "EVENT_NOT_OPEN" | "QUEUE_TICKET_NOT_FOUND" | "QUEUE_TICKET_EXPIRED" | "NOT_YOUR_TURN" | "OTHER_WINDOW" | "ADMISSION_EXPIRED" | "TRIP_NOT_FOUND" | "SOLD_OUT" | "INVALID_SEATS" | "SEAT_LIMIT_EXCEEDED";
+            detail?: string;
+        };
+        LodgingPhoto: {
+            url: string;
+            alt: string;
+        };
+        LodgingCard: {
+            id: string;
+            name: string;
+            /** @enum {string} */
+            type: "HOTEL" | "MOTEL" | "PENSION" | "GUESTHOUSE";
+            /** @description WGS84 longitude followed by latitude. */
+            point: number[];
+            distanceMeters: number;
+            nightlyPrice: number;
+            totalPrice: number | null;
+            nights: number | null;
+            photo: {
+                url: string;
+                alt: string;
+            } | null;
+        };
+        LodgingSearch: {
+            items: components["schemas"]["LodgingCard"][];
+            page: number;
+            limit: number;
+            total: number;
+        };
+        LodgingDetail: {
+            id: string;
+            name: string;
+            /** @enum {string} */
+            type: "HOTEL" | "MOTEL" | "PENSION" | "GUESTHOUSE";
+            /** @description WGS84 longitude followed by latitude. */
+            point: number[];
+            distanceMeters: number;
+            nightlyPrice: number;
+            totalPrice: number | null;
+            nights: number | null;
+            photo: {
+                url: string;
+                alt: string;
+            } | null;
+            photos: components["schemas"]["LodgingPhoto"][];
+            description: string;
+            rooms: components["schemas"]["LodgingRoom"][];
+            facilities: string[];
+            checkIn: components["schemas"]["LodgingCheckIn"];
+            cancellationSummary: string;
+        };
+        LodgingRoom: {
+            id: string;
+            name: string;
+            capacity: number;
+            nightlyPrice: number;
+            totalPrice: number | null;
+        };
+        LodgingCheckIn: {
+            from: string;
+            checkOutBy: string;
+            instructions: string;
+            parking: string;
+        };
+        LodgingReview: {
+            id: string;
+            /** @enum {string} */
+            source: "MEMBER" | "GENERATED";
+            author: string;
+            rating: number;
+            comment: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        LodgingReviewDraft: {
+            reservationId: string;
+            rating: number;
+            comment: string;
+        };
+        LodgingReviewSummary: {
+            count: number;
+            average: number | null;
+        };
+        LodgingReviews: {
+            items: components["schemas"]["LodgingReview"][];
+            summary: components["schemas"]["LodgingReviewSummary"];
+        };
+        LodgingProblem: {
+            type: string;
+            title: string;
+            status: number;
+            /** @enum {string} */
+            code: "INVALID_TOKEN" | "INVALID_SEARCH" | "LODGING_NOT_FOUND" | "INVALID_REVIEW" | "COMPLETED_STAY_REQUIRED" | "REVIEW_EXISTS" | "INVALID_SELECTION";
+            detail?: string;
+        };
         MemberSignUpRequest: {
             /** @description After trimming and lowercasing, this must be a valid email of at most 254 Unicode code points. */
             email: string;
@@ -273,6 +1685,43 @@ export interface components {
             code: "VALIDATION_FAILED" | "EMAIL_TAKEN" | "INVALID_CREDENTIALS" | "INVALID_REFRESH" | "REFRESH_REUSED" | "INVALID_TOKEN";
             detail?: string;
             instance?: string;
+        };
+        SupportConversations: {
+            items: components["schemas"]["SupportConversation"][];
+        };
+        SupportConversationDraft: {
+            topic: string;
+        };
+        SupportMessages: {
+            items: components["schemas"]["SupportMessage"][];
+        };
+        SupportReactionDraft: {
+            /** @enum {string|null} */
+            reaction: "LIKE" | "DISLIKE" | null;
+        };
+        /** @description Documentation schema for a future WebSocket payload. The current API uses REST. */
+        SupportSocketEvent: components["schemas"]["SupportSocketMessage"] | components["schemas"]["SupportSocketStatus"];
+        SupportSocketMessage: {
+            /** @enum {string} */
+            type: "MESSAGE_CREATED";
+            conversationId: string;
+            revision: number;
+            message: components["schemas"]["SupportMessage"];
+        };
+        SupportSocketStatus: {
+            /** @enum {string} */
+            type: "CONVERSATION_UPDATED";
+            conversationId: string;
+            revision: number;
+            conversation: components["schemas"]["SupportConversation"];
+        };
+        SupportProblem: {
+            type: string;
+            title: string;
+            status: number;
+            /** @enum {string} */
+            code: "INVALID_TOKEN" | "INVALID_REQUEST" | "CONVERSATION_NOT_FOUND" | "CONVERSATION_RESOLVED" | "MESSAGE_NOT_FOUND";
+            detail?: string;
         };
         SystemPing: {
             /** @enum {string} */
@@ -371,6 +1820,60 @@ export interface components {
             /** @enum {string} */
             code: "VALIDATION_FAILED" | "TOUR_ATTRACTION_NOT_FOUND";
         };
+        TransportStop: {
+            id: string;
+            name: string;
+            /** @enum {string} */
+            mode: "RAIL" | "BUS";
+            /** @description WGS84 longitude followed by latitude. */
+            point: number[];
+        };
+        TransportStops: {
+            items: components["schemas"]["TransportStop"][];
+        };
+        TransportGrade: {
+            /** @enum {string} */
+            code: "STANDARD" | "FIRST";
+            name: string;
+            fare: number;
+            remaining: number;
+        };
+        TransportTrip: {
+            id: string;
+            routeId: string;
+            vehicle: string;
+            /** @enum {string} */
+            mode: "RAIL" | "BUS";
+            from: string;
+            to: string;
+            /** Format: date-time */
+            departureAt: string;
+            /** Format: date-time */
+            arrivalAt: string;
+            minutes: number;
+            grades: components["schemas"]["TransportGrade"][];
+        };
+        TransportTrips: {
+            items: components["schemas"]["TransportTrip"][];
+        };
+        TransportLineString: {
+            /** @enum {string} */
+            type: "LineString";
+            coordinates: number[][];
+        };
+        TransportRoute: {
+            id: string;
+            approximate: boolean;
+            geometry: components["schemas"]["TransportLineString"];
+        };
+        TransportProblem: {
+            type: string;
+            title: string;
+            status: number;
+            /** @enum {string} */
+            code: "INVALID_SEARCH" | "ROUTE_NOT_FOUND" | "INVALID_SELECTION";
+            detail?: string;
+        };
     };
     responses: {
         /** @description One or more parameters are invalid. */
@@ -412,6 +1915,3376 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    loginAdmin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminCredentials"];
+            };
+        };
+        responses: {
+            /** @description Sign in to the management application. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "accessToken": "admin-demo-token",
+                     *       "tokenType": "Bearer",
+                     *       "expiresIn": 3600,
+                     *       "role": "DEMO",
+                     *       "displayName": "민지"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AdminSession"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Bad Request",
+                     *       "status": 400,
+                     *       "code": "INVALID_REQUEST"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["AdminProblem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "INVALID_CREDENTIALS"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["AdminProblem"];
+                };
+            };
+        };
+    };
+    listAdminInbox: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["SupportStatus"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List support tickets, optionally by state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "items": [
+                     *         {
+                     *           "id": "1042",
+                     *           "topic": "명절 승차권 날짜 변경",
+                     *           "customer": "서하",
+                     *           "status": "WAITING_AGENT",
+                     *           "agent": null,
+                     *           "createdAt": "2027-01-26T02:55:00Z",
+                     *           "updatedAt": "2027-01-26T03:00:00Z",
+                     *           "revision": 1,
+                     *           "messageCount": 2,
+                     *           "lastMessage": "상담원 연결해 주세요",
+                     *           "handoff": {
+                     *             "reason": "사용자 요청",
+                     *             "summary": "명절 승차권 변경과 취소·환불 규정을 확인했어요.",
+                     *             "reservationId": "R-2291",
+                     *             "reservationTitle": "설 KTX 서울 → 부산",
+                     *             "reservationStatus": "CONFIRMED",
+                     *             "at": "2027-01-26T03:00:00Z"
+                     *           }
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AdminInbox"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Bad Request",
+                     *       "status": 400,
+                     *       "code": "INVALID_REQUEST"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["AdminProblem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "ADMIN_AUTH_REQUIRED"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["AdminProblem"];
+                };
+            };
+        };
+    };
+    getAdminInboxTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read the support conversation and transcript. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "conversation": {
+                     *         "id": "1042",
+                     *         "topic": "명절 승차권 날짜 변경",
+                     *         "customer": "서하",
+                     *         "status": "WAITING_AGENT",
+                     *         "agent": null,
+                     *         "createdAt": "2027-01-26T02:55:00Z",
+                     *         "updatedAt": "2027-01-26T03:00:00Z",
+                     *         "revision": 1,
+                     *         "messageCount": 2,
+                     *         "lastMessage": "상담원 연결해 주세요",
+                     *         "handoff": {
+                     *           "reason": "사용자 요청",
+                     *           "summary": "명절 승차권 변경과 취소·환불 규정을 확인했어요.",
+                     *           "reservationId": "R-2291",
+                     *           "reservationTitle": "설 KTX 서울 → 부산",
+                     *           "reservationStatus": "CONFIRMED",
+                     *           "at": "2027-01-26T03:00:00Z"
+                     *         }
+                     *       },
+                     *       "messages": [
+                     *         {
+                     *           "id": "message-2",
+                     *           "role": "BOT",
+                     *           "author": "Tourist 챗봇",
+                     *           "text": "출발 2일 전까지는 수수료가 없어요.",
+                     *           "createdAt": "2027-01-26T03:00:00Z",
+                     *           "citations": [
+                     *             {
+                     *               "id": "holiday-refund",
+                     *               "article": "규정 4.2 명절 승차권 취소",
+                     *               "text": "출발 2일 전 23:59까지 취소 수수료를 받지 않는다."
+                     *             }
+                     *           ],
+                     *           "reservationId": "R-2291",
+                     *           "reaction": null
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AdminInboxDetail"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "ADMIN_AUTH_REQUIRED"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["AdminProblem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "code": "CONVERSATION_NOT_FOUND"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["AdminProblem"];
+                };
+            };
+        };
+    };
+    assignAdminTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Assign a waiting ticket to the signed-in agent. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "1042",
+                     *       "topic": "명절 승차권 날짜 변경",
+                     *       "customer": "서하",
+                     *       "status": "ASSIGNED",
+                     *       "agent": "민지",
+                     *       "createdAt": "2027-01-26T02:55:00Z",
+                     *       "updatedAt": "2027-01-26T03:00:00Z",
+                     *       "revision": 1,
+                     *       "messageCount": 2,
+                     *       "lastMessage": "상담원 연결해 주세요",
+                     *       "handoff": {
+                     *         "reason": "사용자 요청",
+                     *         "summary": "명절 승차권 변경과 취소·환불 규정을 확인했어요.",
+                     *         "reservationId": "R-2291",
+                     *         "reservationTitle": "설 KTX 서울 → 부산",
+                     *         "reservationStatus": "CONFIRMED",
+                     *         "at": "2027-01-26T03:00:00Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SupportConversation"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "ADMIN_AUTH_REQUIRED"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["AdminProblem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "code": "CONVERSATION_NOT_FOUND"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["AdminProblem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Conflict",
+                     *       "status": 409,
+                     *       "code": "INVALID_CONVERSATION_STATE"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["AdminProblem"];
+                };
+            };
+        };
+    };
+    replyToAdminTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupportMessageDraft"];
+            };
+        };
+        responses: {
+            /** @description Reply to the assigned conversation. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "message-5",
+                     *       "role": "AGENT",
+                     *       "author": "민지",
+                     *       "text": "안녕하세요, 상담원 민지예요.",
+                     *       "createdAt": "2027-01-26T03:00:00Z",
+                     *       "citations": [],
+                     *       "reaction": null
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SupportMessage"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Bad Request",
+                     *       "status": 400,
+                     *       "code": "INVALID_REQUEST"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["AdminProblem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "ADMIN_AUTH_REQUIRED"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["AdminProblem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "code": "CONVERSATION_NOT_FOUND"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["AdminProblem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Conflict",
+                     *       "status": 409,
+                     *       "code": "INVALID_CONVERSATION_STATE"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["AdminProblem"];
+                };
+            };
+        };
+    };
+    resolveAdminTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Resolve the assigned conversation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "1042",
+                     *       "topic": "명절 승차권 날짜 변경",
+                     *       "customer": "서하",
+                     *       "status": "RESOLVED",
+                     *       "agent": "민지",
+                     *       "createdAt": "2027-01-26T02:55:00Z",
+                     *       "updatedAt": "2027-01-26T03:00:00Z",
+                     *       "revision": 1,
+                     *       "messageCount": 2,
+                     *       "lastMessage": "상담원 연결해 주세요",
+                     *       "handoff": {
+                     *         "reason": "사용자 요청",
+                     *         "summary": "명절 승차권 변경과 취소·환불 규정을 확인했어요.",
+                     *         "reservationId": "R-2291",
+                     *         "reservationTitle": "설 KTX 서울 → 부산",
+                     *         "reservationStatus": "CONFIRMED",
+                     *         "at": "2027-01-26T03:00:00Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SupportConversation"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "ADMIN_AUTH_REQUIRED"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["AdminProblem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "code": "CONVERSATION_NOT_FOUND"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["AdminProblem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Conflict",
+                     *       "status": 409,
+                     *       "code": "INVALID_CONVERSATION_STATE"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["AdminProblem"];
+                };
+            };
+        };
+    };
+    getAdminBotMetrics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read evaluation results separately from visitor reactions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "windowDays": 7,
+                     *       "conversations": 100,
+                     *       "autoResolutionRate": 0.72,
+                     *       "handoffRate": 0.18,
+                     *       "reactions": {
+                     *         "likes": 81,
+                     *         "dislikes": 19,
+                     *         "dislikeRate": 0.19
+                     *       },
+                     *       "evaluation": {
+                     *         "questionCount": 120,
+                     *         "wrongCount": 8,
+                     *         "errorRate": 0.0667,
+                     *         "wrongQuestions": [
+                     *           {
+                     *             "id": "Q-42",
+                     *             "question": "명절 승차권 날짜 변경이 가능한가요?",
+                     *             "expected": "취소 후 일반 예매",
+                     *             "answer": "날짜 변경 가능",
+                     *             "citations": [
+                     *               {
+                     *                 "id": "holiday-refund",
+                     *                 "article": "규정 4.2 명절 승차권 취소",
+                     *                 "text": "출발 2일 전 23:59까지 취소 수수료를 받지 않는다."
+                     *               }
+                     *             ]
+                     *           }
+                     *         ]
+                     *       },
+                     *       "dislikedAnswers": [
+                     *         {
+                     *           "conversationId": "1042",
+                     *           "question": "설 열차표 취소하면 수수료 있어요?",
+                     *           "message": {
+                     *             "id": "message-2",
+                     *             "role": "BOT",
+                     *             "author": "Tourist 챗봇",
+                     *             "text": "출발 2일 전까지는 수수료가 없어요.",
+                     *             "createdAt": "2027-01-26T03:00:00Z",
+                     *             "citations": [
+                     *               {
+                     *                 "id": "holiday-refund",
+                     *                 "article": "규정 4.2 명절 승차권 취소",
+                     *                 "text": "출발 2일 전 23:59까지 취소 수수료를 받지 않는다."
+                     *               }
+                     *             ],
+                     *             "reservationId": "R-2291",
+                     *             "reaction": "DISLIKE"
+                     *           }
+                     *         }
+                     *       ],
+                     *       "trend": [
+                     *         {
+                     *           "date": "2027-01-26",
+                     *           "autoResolutionRate": 0.72,
+                     *           "handoffRate": 0.18,
+                     *           "dislikeRate": 0.19,
+                     *           "evaluationErrorRate": 0.0667
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AdminBotMetrics"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "ADMIN_AUTH_REQUIRED"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["AdminProblem"];
+                };
+            };
+        };
+    };
+    getAdminQueueMonitor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read queue totals, flow samples and admission trends. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "sampledAt": "2027-01-26T03:00:00Z",
+                     *       "pollAfterMs": 2000,
+                     *       "waiting": {
+                     *         "actual": 3,
+                     *         "simulated": 800
+                     *       },
+                     *       "activeAdmissions": 24,
+                     *       "pendingAdmissions": 12,
+                     *       "admissionsPerSecond": 25,
+                     *       "expiredAdmissions": 9,
+                     *       "remainingSeats": 120,
+                     *       "totals": {
+                     *         "admissionsIssued": 442,
+                     *         "simulatedArrivals": 1200
+                     *       },
+                     *       "stages": {
+                     *         "seatSelection": {
+                     *           "actual": 1,
+                     *           "simulated": 20
+                     *         },
+                     *         "hold": {
+                     *           "actual": 1,
+                     *           "simulated": 10
+                     *         },
+                     *         "paymentComplete": {
+                     *           "actual": 0,
+                     *           "simulated": 130
+                     *         }
+                     *       },
+                     *       "flows": [
+                     *         {
+                     *           "id": "flow-1",
+                     *           "actor": "SIMULATED",
+                     *           "stage": "WAITING",
+                     *           "progress": 0.45,
+                     *           "count": 10
+                     *         }
+                     *       ],
+                     *       "trend": [
+                     *         {
+                     *           "at": "2027-01-26T03:00:00Z",
+                     *           "issued": 80,
+                     *           "expired": 12
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AdminQueueMonitor"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "ADMIN_AUTH_REQUIRED"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["AdminProblem"];
+                };
+            };
+        };
+    };
+    getAdminPayments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read payment state, reconciliation results and compensations. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "counts": {
+                     *         "pending": 12,
+                     *         "checking": 3,
+                     *         "confirmed": 248,
+                     *         "expired": 7,
+                     *         "cancelled": 14
+                     *       },
+                     *       "unknown": [
+                     *         {
+                     *           "id": "P-412",
+                     *           "reservationId": "R-2293",
+                     *           "amount": 119600,
+                     *           "checkingSince": "2027-01-26T02:55:00Z",
+                     *           "reason": "토스 응답 지연"
+                     *         }
+                     *       ],
+                     *       "reconciliations": [
+                     *         {
+                     *           "at": "2027-01-26T03:00:00Z",
+                     *           "checked": 9,
+                     *           "confirmed": 5,
+                     *           "cancelled": 2,
+                     *           "remaining": 2
+                     *         }
+                     *       ],
+                     *       "compensations": [
+                     *         {
+                     *           "at": "2027-01-26T03:00:00Z",
+                     *           "reservationId": "R-2293",
+                     *           "action": "HOLD_RELEASED",
+                     *           "reason": "승인 실패 확인",
+                     *           "amount": 0
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AdminPayments"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "ADMIN_AUTH_REQUIRED"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["AdminProblem"];
+                };
+            };
+        };
+    };
+    listAdminEvents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List managed holiday events. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "items": [
+                     *         {
+                     *           "event": {
+                     *             "id": "seollal",
+                     *             "name": "2027 설 특별 예매",
+                     *             "status": "OPEN",
+                     *             "opensAt": "2027-01-10T10:00:00+09:00",
+                     *             "travelFrom": "2027-01-27",
+                     *             "travelTo": "2027-01-31",
+                     *             "routes": [
+                     *               {
+                     *                 "from": "서울",
+                     *                 "to": "부산",
+                     *                 "mode": "RAIL"
+                     *               }
+                     *             ],
+                     *             "maxSeats": 4
+                     *           },
+                     *           "editable": false,
+                     *           "restrictedReason": "공개 계정은 행사를 조회할 수 있어요."
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AdminEvents"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "ADMIN_AUTH_REQUIRED"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["AdminProblem"];
+                };
+            };
+        };
+    };
+    getAdminEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read holiday event details and edit permission. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "event": {
+                     *         "id": "seollal",
+                     *         "name": "2027 설 특별 예매",
+                     *         "status": "OPEN",
+                     *         "opensAt": "2027-01-10T10:00:00+09:00",
+                     *         "travelFrom": "2027-01-27",
+                     *         "travelTo": "2027-01-31",
+                     *         "routes": [
+                     *           {
+                     *             "from": "서울",
+                     *             "to": "부산",
+                     *             "mode": "RAIL"
+                     *           }
+                     *         ],
+                     *         "maxSeats": 4
+                     *       },
+                     *       "editable": false,
+                     *       "restrictedReason": "공개 계정은 행사를 조회할 수 있어요."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AdminEvent"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "ADMIN_AUTH_REQUIRED"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["AdminProblem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "code": "EVENT_NOT_FOUND"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["AdminProblem"];
+                };
+            };
+        };
+    };
+    deleteAdminEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Completed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "ADMIN_AUTH_REQUIRED"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["AdminProblem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Forbidden",
+                     *       "status": 403,
+                     *       "code": "DEMO_FORBIDDEN",
+                     *       "detail": "공개 계정은 이 작업을 할 수 없어요."
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["AdminProblem"];
+                };
+            };
+        };
+    };
+    startAdminTrafficRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminTrafficDraft"];
+            };
+        };
+        responses: {
+            /** @description Start one traffic run for up to ten minutes. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "traffic-run-1",
+                     *       "preset": "BUSY",
+                     *       "status": "RUNNING",
+                     *       "targetWaiting": 800,
+                     *       "arrivalsPerSecond": 45,
+                     *       "startedAt": "2027-01-26T03:00:00Z",
+                     *       "endsAt": "2027-01-26T03:10:00Z",
+                     *       "remainingSeconds": 600
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AdminTrafficRun"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Bad Request",
+                     *       "status": 400,
+                     *       "code": "INVALID_REQUEST"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["AdminProblem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "ADMIN_AUTH_REQUIRED"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["AdminProblem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Forbidden",
+                     *       "status": 403,
+                     *       "code": "DEMO_FORBIDDEN",
+                     *       "detail": "공개 계정은 이 작업을 할 수 없어요."
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["AdminProblem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Conflict",
+                     *       "status": 409,
+                     *       "code": "TRAFFIC_ALREADY_RUNNING"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["AdminProblem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Too Many Requests",
+                     *       "status": 429,
+                     *       "code": "TRAFFIC_COOLDOWN"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["AdminProblem"];
+                };
+            };
+        };
+    };
+    getAdminTrafficRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read the last run and cooldown, when present. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "run": {
+                     *         "id": "traffic-run-1",
+                     *         "preset": "BUSY",
+                     *         "status": "RUNNING",
+                     *         "targetWaiting": 800,
+                     *         "arrivalsPerSecond": 45,
+                     *         "startedAt": "2027-01-26T03:00:00Z",
+                     *         "endsAt": "2027-01-26T03:10:00Z",
+                     *         "remainingSeconds": 600
+                     *       },
+                     *       "cooldownUntil": null
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AdminTrafficStatus"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "ADMIN_AUTH_REQUIRED"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["AdminProblem"];
+                };
+            };
+        };
+    };
+    stopAdminTrafficRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stop the specified traffic run. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "traffic-run-1",
+                     *       "preset": "BUSY",
+                     *       "status": "STOPPED",
+                     *       "targetWaiting": 800,
+                     *       "arrivalsPerSecond": 45,
+                     *       "startedAt": "2027-01-26T03:00:00Z",
+                     *       "endsAt": "2027-01-26T03:00:00Z",
+                     *       "remainingSeconds": 0
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AdminTrafficRun"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "ADMIN_AUTH_REQUIRED"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["AdminProblem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "code": "TRAFFIC_RUN_NOT_FOUND"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["AdminProblem"];
+                };
+            };
+        };
+    };
+    listCartItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List the signed-in member cart ordered by use time. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "items": [
+                     *         {
+                     *           "id": "item-1",
+                     *           "kind": "LODGING",
+                     *           "selection": {
+                     *             "lodgingId": "coast",
+                     *             "roomId": "basic",
+                     *             "checkIn": "2027-01-29",
+                     *             "checkOut": "2027-01-31",
+                     *             "guests": 2
+                     *           },
+                     *           "title": "해운대 물결호텔 (가상)",
+                     *           "detail": "디럭스 트윈",
+                     *           "useAt": "2027-01-29T15:00:00+09:00",
+                     *           "addedPrice": 184000,
+                     *           "currentPrice": 196000,
+                     *           "past": false,
+                     *           "point": [
+                     *             129.15865,
+                     *             35.1614
+                     *           ]
+                     *         }
+                     *       ],
+                     *       "demoCanFailNext": true
+                     *     }
+                     */
+                    "application/json": components["schemas"]["CartItems"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "INVALID_TOKEN"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["CartProblem"];
+                };
+            };
+        };
+    };
+    addCartItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CartDraft"];
+            };
+        };
+        responses: {
+            /** @description Add an item without holding inventory. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "item-1",
+                     *       "kind": "LODGING",
+                     *       "selection": {
+                     *         "lodgingId": "coast",
+                     *         "roomId": "basic",
+                     *         "checkIn": "2027-01-29",
+                     *         "checkOut": "2027-01-31",
+                     *         "guests": 2
+                     *       },
+                     *       "title": "해운대 물결호텔 (가상)",
+                     *       "detail": "디럭스 트윈",
+                     *       "useAt": "2027-01-29T15:00:00+09:00",
+                     *       "addedPrice": 184000,
+                     *       "currentPrice": 196000,
+                     *       "past": false,
+                     *       "point": [
+                     *         129.15865,
+                     *         35.1614
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["CartItem"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Bad Request",
+                     *       "status": 400,
+                     *       "code": "INVALID_ITEM"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["CartProblem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "INVALID_TOKEN"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["CartProblem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Conflict",
+                     *       "status": 409,
+                     *       "code": "DUPLICATE_ITEM"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["CartProblem"];
+                };
+            };
+        };
+    };
+    replaceCartItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CartDraft"];
+            };
+        };
+        responses: {
+            /** @description Replace a cart item with the chosen alternative. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "item-1",
+                     *       "kind": "LODGING",
+                     *       "selection": {
+                     *         "lodgingId": "coast",
+                     *         "roomId": "basic",
+                     *         "checkIn": "2027-01-29",
+                     *         "checkOut": "2027-01-31",
+                     *         "guests": 2
+                     *       },
+                     *       "title": "해운대 물결호텔 (가상)",
+                     *       "detail": "디럭스 트윈",
+                     *       "useAt": "2027-01-29T15:00:00+09:00",
+                     *       "addedPrice": 184000,
+                     *       "currentPrice": 196000,
+                     *       "past": false,
+                     *       "point": [
+                     *         129.15865,
+                     *         35.1614
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["CartItem"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Bad Request",
+                     *       "status": 400,
+                     *       "code": "INVALID_ITEM"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["CartProblem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "INVALID_TOKEN"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["CartProblem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "code": "ITEM_NOT_FOUND"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["CartProblem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Conflict",
+                     *       "status": 409,
+                     *       "code": "DUPLICATE_ITEM"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["CartProblem"];
+                };
+            };
+        };
+    };
+    removeCartItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Completed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "INVALID_TOKEN"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["CartProblem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "code": "ITEM_NOT_FOUND"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["CartProblem"];
+                };
+            };
+        };
+    };
+    startCartBooking: {
+        parameters: {
+            query?: {
+                /** @description One-request failure control. The server processes this parameter only when its demo flag is enabled and it advertises demoCanFailNext. Other servers ignore it. */
+                demo?: "fail-next";
+            };
+            header?: never;
+            path: {
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Start booking exactly one cart item. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "outcome": "SOLD_OUT",
+                     *       "kind": "LODGING",
+                     *       "message": "방금 마감됐어요",
+                     *       "alternatives": {
+                     *         "items": [
+                     *           {
+                     *             "step": "SAME_PROPERTY",
+                     *             "selection": {
+                     *               "lodgingId": "coast",
+                     *               "roomId": "view",
+                     *               "checkIn": "2027-01-29",
+                     *               "checkOut": "2027-01-31",
+                     *               "guests": 2
+                     *             },
+                     *             "title": "해운대 물결호텔 (가상)",
+                     *             "detail": "오션뷰 더블",
+                     *             "totalPrice": 232000,
+                     *             "point": [
+                     *               129.15865,
+                     *               35.1614
+                     *             ]
+                     *           }
+                     *         ]
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["CartStartResult"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "INVALID_TOKEN"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["CartProblem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "code": "ITEM_NOT_FOUND"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["CartProblem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Conflict",
+                     *       "status": 409,
+                     *       "code": "ITEM_IN_PAST"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["CartProblem"];
+                };
+            };
+        };
+    };
+    listCartReservations: {
+        parameters: {
+            query: {
+                period: "UPCOMING" | "PAST";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List member reservations by period. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "items": [
+                     *         {
+                     *           "id": "R-2291",
+                     *           "kind": "HOLIDAY",
+                     *           "status": "CONFIRMED",
+                     *           "title": "설 KTX 서울 → 부산",
+                     *           "detail": "일반실 · 5호차 8A, 8B",
+                     *           "party": "2매",
+                     *           "startsAt": "2027-01-27T08:00:00+09:00",
+                     *           "endsAt": "2027-01-27T10:41:00+09:00",
+                     *           "paidAt": "2027-01-10T10:08:00+09:00",
+                     *           "amount": 119600,
+                     *           "routeId": "seoul-busan",
+                     *           "selection": {
+                     *             "tripId": "ktx-101",
+                     *             "date": "2027-01-27",
+                     *             "grade": "STANDARD",
+                     *             "passengers": 2
+                     *           }
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["CartReservations"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Bad Request",
+                     *       "status": 400,
+                     *       "code": "INVALID_PERIOD"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["CartProblem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "INVALID_TOKEN"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["CartProblem"];
+                };
+            };
+        };
+    };
+    getCartReservation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reservationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read one reservation owned by the member. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "R-2291",
+                     *       "kind": "HOLIDAY",
+                     *       "status": "CONFIRMED",
+                     *       "title": "설 KTX 서울 → 부산",
+                     *       "detail": "일반실 · 5호차 8A, 8B",
+                     *       "party": "2매",
+                     *       "startsAt": "2027-01-27T08:00:00+09:00",
+                     *       "endsAt": "2027-01-27T10:41:00+09:00",
+                     *       "paidAt": "2027-01-10T10:08:00+09:00",
+                     *       "amount": 119600,
+                     *       "routeId": "seoul-busan",
+                     *       "selection": {
+                     *         "tripId": "ktx-101",
+                     *         "date": "2027-01-27",
+                     *         "grade": "STANDARD",
+                     *         "passengers": 2
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["CartReservation"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "INVALID_TOKEN"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["CartProblem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "code": "RESERVATION_NOT_FOUND"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["CartProblem"];
+                };
+            };
+        };
+    };
+    quoteCartCancellation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reservationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Calculate cancellation fee and refund. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "reservationId": "R-2291",
+                     *       "originalAmount": 119600,
+                     *       "feeRate": 10,
+                     *       "feeAmount": 11960,
+                     *       "refundAmount": 107640,
+                     *       "policy": {
+                     *         "article": "규정 4.2 명절 승차권 취소",
+                     *         "rules": [
+                     *           {
+                     *             "when": "출발 1일 전부터 출발 전까지",
+                     *             "terms": "수수료 10%"
+                     *           }
+                     *         ]
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["CartCancellationQuote"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "INVALID_TOKEN"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["CartProblem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "code": "RESERVATION_NOT_FOUND"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["CartProblem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Conflict",
+                     *       "status": 409,
+                     *       "code": "NOT_CANCELLABLE"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["CartProblem"];
+                };
+            };
+        };
+    };
+    cancelCartReservation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reservationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cancel a confirmed reservation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "reservation": {
+                     *         "id": "R-2291",
+                     *         "kind": "HOLIDAY",
+                     *         "status": "CANCELLED",
+                     *         "title": "설 KTX 서울 → 부산",
+                     *         "detail": "일반실 · 5호차 8A, 8B",
+                     *         "party": "2매",
+                     *         "startsAt": "2027-01-27T08:00:00+09:00",
+                     *         "endsAt": "2027-01-27T10:41:00+09:00",
+                     *         "paidAt": "2027-01-10T10:08:00+09:00",
+                     *         "amount": 119600,
+                     *         "routeId": "seoul-busan",
+                     *         "selection": {
+                     *           "tripId": "ktx-101",
+                     *           "date": "2027-01-27",
+                     *           "grade": "STANDARD",
+                     *           "passengers": 2
+                     *         }
+                     *       },
+                     *       "quote": {
+                     *         "reservationId": "R-2291",
+                     *         "originalAmount": 119600,
+                     *         "feeRate": 10,
+                     *         "feeAmount": 11960,
+                     *         "refundAmount": 107640,
+                     *         "policy": {
+                     *           "article": "규정 4.2 명절 승차권 취소",
+                     *           "rules": [
+                     *             {
+                     *               "when": "출발 1일 전부터 출발 전까지",
+                     *               "terms": "수수료 10%"
+                     *             }
+                     *           ]
+                     *         }
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["CartCancellation"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "INVALID_TOKEN"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["CartProblem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "code": "RESERVATION_NOT_FOUND"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["CartProblem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Conflict",
+                     *       "status": 409,
+                     *       "code": "NOT_CANCELLABLE"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["CartProblem"];
+                };
+            };
+        };
+    };
+    listCartNotifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List member notifications. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "items": [
+                     *         {
+                     *           "id": "notice-1",
+                     *           "kind": "CANCELLED",
+                     *           "title": "예약이 취소됐어요",
+                     *           "body": "환불 금액은 ₩107,640이에요.",
+                     *           "createdAt": "2027-01-26T12:00:00+09:00",
+                     *           "read": false,
+                     *           "reservationId": "R-2291"
+                     *         }
+                     *       ],
+                     *       "unreadCount": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["CartNotifications"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "INVALID_TOKEN"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["CartProblem"];
+                };
+            };
+        };
+    };
+    readCartNotification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                notificationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Completed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "INVALID_TOKEN"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["CartProblem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "code": "NOTIFICATION_NOT_FOUND"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["CartProblem"];
+                };
+            };
+        };
+    };
+    readAllCartNotifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Completed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "INVALID_TOKEN"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["CartProblem"];
+                };
+            };
+        };
+    };
+    listHolidayEvents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List holiday sales events. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "items": [
+                     *         {
+                     *           "id": "seollal",
+                     *           "name": "2027 설 특별 예매",
+                     *           "status": "OPEN",
+                     *           "opensAt": "2027-01-10T10:00:00+09:00",
+                     *           "travelFrom": "2027-01-27",
+                     *           "travelTo": "2027-01-31",
+                     *           "routes": [
+                     *             {
+                     *               "from": "서울",
+                     *               "to": "부산",
+                     *               "mode": "RAIL"
+                     *             }
+                     *           ],
+                     *           "maxSeats": 4
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["HolidayEvents"];
+                };
+            };
+        };
+    };
+    getHolidayEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read holiday event information. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "seollal",
+                     *       "name": "2027 설 특별 예매",
+                     *       "status": "OPEN",
+                     *       "opensAt": "2027-01-10T10:00:00+09:00",
+                     *       "travelFrom": "2027-01-27",
+                     *       "travelTo": "2027-01-31",
+                     *       "routes": [
+                     *         {
+                     *           "from": "서울",
+                     *           "to": "부산",
+                     *           "mode": "RAIL"
+                     *         }
+                     *       ],
+                     *       "maxSeats": 4
+                     *     }
+                     */
+                    "application/json": components["schemas"]["HolidayEvent"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "code": "EVENT_NOT_FOUND"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["HolidayProblem"];
+                };
+            };
+        };
+    };
+    joinHolidayQueue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Join the event queue before login. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "ticket-5502",
+                     *       "sequence": 5502,
+                     *       "pollAfterMs": 2000
+                     *     }
+                     */
+                    "application/json": components["schemas"]["HolidayQueueTicket"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "code": "EVENT_NOT_FOUND"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["HolidayProblem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Conflict",
+                     *       "status": 409,
+                     *       "code": "EVENT_NOT_OPEN"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["HolidayProblem"];
+                };
+            };
+        };
+    };
+    getHolidayQueuePosition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: string;
+                ticketId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Poll the latest position after the server-provided delay. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "status": "WAITING",
+                     *       "position": 1284,
+                     *       "behind": 8902,
+                     *       "estimatedSeconds": 180,
+                     *       "progress": 0.45,
+                     *       "pollAfterMs": 2000,
+                     *       "sampledAt": "2027-01-26T03:00:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["HolidayQueuePosition"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "code": "QUEUE_TICKET_NOT_FOUND"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["HolidayProblem"];
+                };
+            };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Gone",
+                     *       "status": 410,
+                     *       "code": "QUEUE_TICKET_EXPIRED"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["HolidayProblem"];
+                };
+            };
+        };
+    };
+    issueHolidayAdmission: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: string;
+                ticketId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Exchange an eligible ticket for a ten-minute admission. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "token": "admission-5502",
+                     *       "expiresAt": "2027-01-26T03:10:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["HolidayAdmission"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "code": "QUEUE_TICKET_NOT_FOUND"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["HolidayProblem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Conflict",
+                     *       "status": 409,
+                     *       "code": "NOT_YOUR_TURN"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["HolidayProblem"];
+                };
+            };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Gone",
+                     *       "status": 410,
+                     *       "code": "QUEUE_TICKET_EXPIRED"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["HolidayProblem"];
+                };
+            };
+        };
+    };
+    listHolidayTrips: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Holiday-Admission": string;
+                "X-Holiday-Window": string;
+            };
+            path: {
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List exclusive trips after signing in with an admission. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "items": [
+                     *         {
+                     *           "id": "ktx-101",
+                     *           "vehicle": "KTX 101",
+                     *           "mode": "RAIL",
+                     *           "from": "서울",
+                     *           "to": "부산",
+                     *           "departureAt": "2027-01-27T08:00:00+09:00",
+                     *           "arrivalAt": "2027-01-27T10:41:00+09:00",
+                     *           "fare": 59800,
+                     *           "remaining": 128
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["HolidayTrips"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "INVALID_TOKEN"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["HolidayProblem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "code": "EVENT_NOT_FOUND"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["HolidayProblem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Conflict",
+                     *       "status": 409,
+                     *       "code": "OTHER_WINDOW"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["HolidayProblem"];
+                };
+            };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Gone",
+                     *       "status": 410,
+                     *       "code": "ADMISSION_EXPIRED"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["HolidayProblem"];
+                };
+            };
+        };
+    };
+    getHolidaySeatMap: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Holiday-Admission": string;
+                "X-Holiday-Window": string;
+            };
+            path: {
+                eventId: string;
+                tripId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read the vehicle layout and live seat states. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "tripId": "ktx-101",
+                     *       "coaches": [
+                     *         {
+                     *           "number": 1,
+                     *           "layout": "RAIL_2_2",
+                     *           "remaining": 1,
+                     *           "seats": [
+                     *             {
+                     *               "id": "1A",
+                     *               "row": 1,
+                     *               "column": 0,
+                     *               "location": "WINDOW",
+                     *               "status": "AVAILABLE"
+                     *             }
+                     *           ]
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["HolidaySeatMap"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "INVALID_TOKEN"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["HolidayProblem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "code": "TRIP_NOT_FOUND"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["HolidayProblem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Conflict",
+                     *       "status": 409,
+                     *       "code": "SOLD_OUT"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["HolidayProblem"];
+                };
+            };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Gone",
+                     *       "status": 410,
+                     *       "code": "ADMISSION_EXPIRED"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["HolidayProblem"];
+                };
+            };
+        };
+    };
+    holdHolidaySeats: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Holiday-Admission": string;
+                "X-Holiday-Window": string;
+            };
+            path: {
+                eventId: string;
+                tripId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HolidayHoldDraft"];
+            };
+        };
+        responses: {
+            /** @description Atomically replace the member selection with up to four held seats. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "hold-042",
+                     *       "tripId": "ktx-101",
+                     *       "seats": [
+                     *         {
+                     *           "coach": 1,
+                     *           "seatId": "1A"
+                     *         }
+                     *       ],
+                     *       "expiresAt": "2027-01-26T03:05:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["HolidayHold"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Bad Request",
+                     *       "status": 400,
+                     *       "code": "INVALID_SEATS"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["HolidayProblem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "INVALID_TOKEN"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["HolidayProblem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "code": "TRIP_NOT_FOUND"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["HolidayProblem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Conflict",
+                     *       "status": 409,
+                     *       "code": "SEAT_LIMIT_EXCEEDED"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["HolidayProblem"];
+                };
+            };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Gone",
+                     *       "status": 410,
+                     *       "code": "ADMISSION_EXPIRED"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["HolidayProblem"];
+                };
+            };
+        };
+    };
+    releaseHolidayHold: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Holiday-Admission": string;
+                "X-Holiday-Window": string;
+            };
+            path: {
+                eventId: string;
+                tripId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Completed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "INVALID_TOKEN"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["HolidayProblem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "code": "TRIP_NOT_FOUND"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["HolidayProblem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Conflict",
+                     *       "status": 409,
+                     *       "code": "OTHER_WINDOW"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["HolidayProblem"];
+                };
+            };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Gone",
+                     *       "status": 410,
+                     *       "code": "ADMISSION_EXPIRED"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["HolidayProblem"];
+                };
+            };
+        };
+    };
+    searchLodging: {
+        parameters: {
+            query?: {
+                /** @description Provide either an attraction ID or bounds. */
+                attractionId?: string;
+                /** @description Viewport bounds as west,south,east,north. */
+                bounds?: string;
+                /** @description Supply both dates to get the full stay price. */
+                checkIn?: string;
+                checkOut?: string;
+                guests?: number;
+                minNightlyPrice?: number;
+                maxNightlyPrice?: number;
+                type?: "HOTEL" | "MOTEL" | "PENSION" | "GUESTHOUSE";
+                maxDistanceMeters?: number;
+                sort?: "DISTANCE" | "PRICE_ASC" | "PRICE_DESC";
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Search lodging near an attraction or in a viewport. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "items": [
+                     *         {
+                     *           "id": "coast",
+                     *           "name": "해운대 물결호텔 (가상)",
+                     *           "type": "HOTEL",
+                     *           "point": [
+                     *             129.15865,
+                     *             35.1614
+                     *           ],
+                     *           "distanceMeters": 87,
+                     *           "nightlyPrice": 92000,
+                     *           "totalPrice": 184000,
+                     *           "nights": 2,
+                     *           "photo": {
+                     *             "url": "/lodging/twin.webp",
+                     *             "alt": "트윈 객실 예시"
+                     *           }
+                     *         }
+                     *       ],
+                     *       "page": 1,
+                     *       "limit": 20,
+                     *       "total": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["LodgingSearch"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Bad Request",
+                     *       "status": 400,
+                     *       "code": "INVALID_SEARCH"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["LodgingProblem"];
+                };
+            };
+        };
+    };
+    getLodging: {
+        parameters: {
+            query?: {
+                /** @description Supply both dates to get the full stay price. */
+                checkIn?: string;
+                checkOut?: string;
+                guests?: number;
+            };
+            header?: never;
+            path: {
+                lodgingId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read lodging details. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "coast",
+                     *       "name": "해운대 물결호텔 (가상)",
+                     *       "type": "HOTEL",
+                     *       "point": [
+                     *         129.15865,
+                     *         35.1614
+                     *       ],
+                     *       "distanceMeters": 87,
+                     *       "nightlyPrice": 92000,
+                     *       "totalPrice": 184000,
+                     *       "nights": 2,
+                     *       "photo": {
+                     *         "url": "/lodging/twin.webp",
+                     *         "alt": "트윈 객실 예시"
+                     *       },
+                     *       "photos": [
+                     *         {
+                     *           "url": "/lodging/twin.webp",
+                     *           "alt": "트윈 객실 예시"
+                     *         },
+                     *         {
+                     *           "url": "/lodging/upholstered.webp",
+                     *           "alt": "더블 객실 예시"
+                     *         }
+                     *       ],
+                     *       "description": "해운대 해수욕장 가까이에 있는 가상 숙소입니다.",
+                     *       "rooms": [
+                     *         {
+                     *           "id": "basic",
+                     *           "name": "디럭스 트윈",
+                     *           "capacity": 2,
+                     *           "nightlyPrice": 92000,
+                     *           "totalPrice": 184000
+                     *         }
+                     *       ],
+                     *       "facilities": [
+                     *         "Wi-Fi",
+                     *         "주차"
+                     *       ],
+                     *       "checkIn": {
+                     *         "from": "15:00",
+                     *         "checkOutBy": "11:00",
+                     *         "instructions": "프런트에서 예약 번호를 보여 주세요.",
+                     *         "parking": "건물 내 주차 가능"
+                     *       },
+                     *       "cancellationSummary": "체크인 7일 전까지 전액 환불"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["LodgingDetail"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Bad Request",
+                     *       "status": 400,
+                     *       "code": "INVALID_SEARCH"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["LodgingProblem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "code": "LODGING_NOT_FOUND"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["LodgingProblem"];
+                };
+            };
+        };
+    };
+    listLodgingReviews: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lodgingId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read reviews and member-only statistics. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "items": [
+                     *         {
+                     *           "id": "demo-coast-1",
+                     *           "source": "GENERATED",
+                     *           "author": "Tourist 데모",
+                     *           "rating": 4,
+                     *           "comment": "해운대 해수욕장 옆에 있고 체크인은 오후 3시부터예요.",
+                     *           "createdAt": "2027-01-20T12:00:00+09:00"
+                     *         }
+                     *       ],
+                     *       "summary": {
+                     *         "count": 0,
+                     *         "average": null
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["LodgingReviews"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "code": "LODGING_NOT_FOUND"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["LodgingProblem"];
+                };
+            };
+        };
+    };
+    createLodgingReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lodgingId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LodgingReviewDraft"];
+            };
+        };
+        responses: {
+            /** @description Write a review for a completed lodging reservation. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "review-1",
+                     *       "source": "MEMBER",
+                     *       "author": "체험 사용자 1042",
+                     *       "rating": 4,
+                     *       "comment": "편리한 위치였어요.",
+                     *       "createdAt": "2027-01-20T12:00:00+09:00"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["LodgingReview"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Bad Request",
+                     *       "status": 400,
+                     *       "code": "INVALID_REVIEW"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["LodgingProblem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "INVALID_TOKEN"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["LodgingProblem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Forbidden",
+                     *       "status": 403,
+                     *       "code": "COMPLETED_STAY_REQUIRED"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["LodgingProblem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "code": "LODGING_NOT_FOUND"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["LodgingProblem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Conflict",
+                     *       "status": 409,
+                     *       "code": "REVIEW_EXISTS"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["LodgingProblem"];
+                };
+            };
+        };
+    };
+    findLodgingAlternatives: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LodgingSelection"];
+            };
+        };
+        responses: {
+            /** @description Find up to three replacement stays in priority order. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "items": [
+                     *         {
+                     *           "step": "SAME_PROPERTY",
+                     *           "selection": {
+                     *             "lodgingId": "coast",
+                     *             "roomId": "view",
+                     *             "checkIn": "2027-01-29",
+                     *             "checkOut": "2027-01-31",
+                     *             "guests": 2
+                     *           },
+                     *           "title": "해운대 물결호텔 (가상)",
+                     *           "detail": "오션뷰 더블",
+                     *           "totalPrice": 232000,
+                     *           "point": [
+                     *             129.15865,
+                     *             35.1614
+                     *           ]
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["LodgingAlternatives"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Bad Request",
+                     *       "status": 400,
+                     *       "code": "INVALID_SELECTION"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["LodgingProblem"];
+                };
+            };
+        };
+    };
     signUp: {
         parameters: {
             query?: never;
@@ -732,6 +5605,501 @@ export interface operations {
             };
         };
     };
+    listSupportConversations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List the member conversations. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "items": [
+                     *         {
+                     *           "id": "1042",
+                     *           "topic": "명절 승차권 날짜 변경",
+                     *           "customer": "서하",
+                     *           "status": "BOT",
+                     *           "agent": null,
+                     *           "createdAt": "2027-01-26T02:55:00Z",
+                     *           "updatedAt": "2027-01-26T03:00:00Z",
+                     *           "revision": 1,
+                     *           "messageCount": 2,
+                     *           "lastMessage": "출발 2일 전까지는 수수료가 없어요."
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SupportConversations"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "INVALID_TOKEN"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["SupportProblem"];
+                };
+            };
+        };
+    };
+    createSupportConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupportConversationDraft"];
+            };
+        };
+        responses: {
+            /** @description Start a chatbot conversation. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "1042",
+                     *       "topic": "명절 승차권 날짜 변경",
+                     *       "customer": "서하",
+                     *       "status": "BOT",
+                     *       "agent": null,
+                     *       "createdAt": "2027-01-26T02:55:00Z",
+                     *       "updatedAt": "2027-01-26T03:00:00Z",
+                     *       "revision": 1,
+                     *       "messageCount": 2,
+                     *       "lastMessage": "출발 2일 전까지는 수수료가 없어요."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SupportConversation"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Bad Request",
+                     *       "status": 400,
+                     *       "code": "INVALID_REQUEST"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["SupportProblem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "INVALID_TOKEN"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["SupportProblem"];
+                };
+            };
+        };
+    };
+    getSupportConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read conversation status, agent and handoff context. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "1042",
+                     *       "topic": "명절 승차권 날짜 변경",
+                     *       "customer": "서하",
+                     *       "status": "WAITING_AGENT",
+                     *       "agent": null,
+                     *       "createdAt": "2027-01-26T02:55:00Z",
+                     *       "updatedAt": "2027-01-26T03:00:00Z",
+                     *       "revision": 1,
+                     *       "messageCount": 2,
+                     *       "lastMessage": "상담원 연결해 주세요",
+                     *       "handoff": {
+                     *         "reason": "사용자 요청",
+                     *         "summary": "명절 승차권 변경과 취소·환불 규정을 확인했어요.",
+                     *         "reservationId": "R-2291",
+                     *         "reservationTitle": "설 KTX 서울 → 부산",
+                     *         "reservationStatus": "CONFIRMED",
+                     *         "at": "2027-01-26T03:00:00Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SupportConversation"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "INVALID_TOKEN"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["SupportProblem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "code": "CONVERSATION_NOT_FOUND"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["SupportProblem"];
+                };
+            };
+        };
+    };
+    listSupportMessages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read messages in order. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "items": [
+                     *         {
+                     *           "id": "message-2",
+                     *           "role": "BOT",
+                     *           "author": "Tourist 챗봇",
+                     *           "text": "출발 2일 전까지는 수수료가 없어요.",
+                     *           "createdAt": "2027-01-26T03:00:00Z",
+                     *           "citations": [
+                     *             {
+                     *               "id": "holiday-refund",
+                     *               "article": "규정 4.2 명절 승차권 취소",
+                     *               "text": "출발 2일 전 23:59까지 취소 수수료를 받지 않는다."
+                     *             }
+                     *           ],
+                     *           "reservationId": "R-2291",
+                     *           "reaction": null
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SupportMessages"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "INVALID_TOKEN"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["SupportProblem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "code": "CONVERSATION_NOT_FOUND"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["SupportProblem"];
+                };
+            };
+        };
+    };
+    sendSupportMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupportMessageDraft"];
+            };
+        };
+        responses: {
+            /** @description Post a member message and read the updated transcript. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "items": [
+                     *         {
+                     *           "id": "message-2",
+                     *           "role": "BOT",
+                     *           "author": "Tourist 챗봇",
+                     *           "text": "출발 2일 전까지는 수수료가 없어요.",
+                     *           "createdAt": "2027-01-26T03:00:00Z",
+                     *           "citations": [
+                     *             {
+                     *               "id": "holiday-refund",
+                     *               "article": "규정 4.2 명절 승차권 취소",
+                     *               "text": "출발 2일 전 23:59까지 취소 수수료를 받지 않는다."
+                     *             }
+                     *           ],
+                     *           "reservationId": "R-2291",
+                     *           "reaction": null
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SupportMessages"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Bad Request",
+                     *       "status": 400,
+                     *       "code": "INVALID_REQUEST"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["SupportProblem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "INVALID_TOKEN"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["SupportProblem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "code": "CONVERSATION_NOT_FOUND"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["SupportProblem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Conflict",
+                     *       "status": 409,
+                     *       "code": "CONVERSATION_RESOLVED"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["SupportProblem"];
+                };
+            };
+        };
+    };
+    reactToSupportMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversationId: string;
+                messageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupportReactionDraft"];
+            };
+        };
+        responses: {
+            /** @description Set or clear the member reaction to a chatbot answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "message-2",
+                     *       "role": "BOT",
+                     *       "author": "Tourist 챗봇",
+                     *       "text": "출발 2일 전까지는 수수료가 없어요.",
+                     *       "createdAt": "2027-01-26T03:00:00Z",
+                     *       "citations": [
+                     *         {
+                     *           "id": "holiday-refund",
+                     *           "article": "규정 4.2 명절 승차권 취소",
+                     *           "text": "출발 2일 전 23:59까지 취소 수수료를 받지 않는다."
+                     *         }
+                     *       ],
+                     *       "reservationId": "R-2291",
+                     *       "reaction": "DISLIKE"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SupportMessage"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Bad Request",
+                     *       "status": 400,
+                     *       "code": "INVALID_REQUEST"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["SupportProblem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "INVALID_TOKEN"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["SupportProblem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "code": "MESSAGE_NOT_FOUND"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["SupportProblem"];
+                };
+            };
+        };
+    };
     getSystemPing: {
         parameters: {
             query?: never;
@@ -959,6 +6327,235 @@ export interface operations {
                 };
             };
             400: components["responses"]["TourBadRequest"];
+        };
+    };
+    searchTransportStops: {
+        parameters: {
+            query?: {
+                q?: string;
+                mode?: "RAIL" | "BUS";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Search railway stations and bus terminals. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "items": [
+                     *         {
+                     *           "id": "seoul",
+                     *           "name": "서울역",
+                     *           "mode": "RAIL",
+                     *           "point": [
+                     *             126.9707,
+                     *             37.5547
+                     *           ]
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["TransportStops"];
+                };
+            };
+        };
+    };
+    searchTransportTrips: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                date: string;
+                passengers: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Search scheduled departures and fares. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "items": [
+                     *         {
+                     *           "id": "ktx-101",
+                     *           "routeId": "seoul-busan",
+                     *           "vehicle": "KTX",
+                     *           "mode": "RAIL",
+                     *           "from": "seoul",
+                     *           "to": "busan",
+                     *           "departureAt": "2027-01-29T08:00:00+09:00",
+                     *           "arrivalAt": "2027-01-29T10:41:00+09:00",
+                     *           "minutes": 161,
+                     *           "grades": [
+                     *             {
+                     *               "code": "STANDARD",
+                     *               "name": "일반실",
+                     *               "fare": 59800,
+                     *               "remaining": 8
+                     *             },
+                     *             {
+                     *               "code": "FIRST",
+                     *               "name": "특실",
+                     *               "fare": 77800,
+                     *               "remaining": 3
+                     *             }
+                     *           ]
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["TransportTrips"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Bad Request",
+                     *       "status": 400,
+                     *       "code": "INVALID_SEARCH"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["TransportProblem"];
+                };
+            };
+        };
+    };
+    getTransportRoute: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                routeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read a route line for the map. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "seoul-busan",
+                     *       "approximate": true,
+                     *       "geometry": {
+                     *         "type": "LineString",
+                     *         "coordinates": [
+                     *           [
+                     *             126.9707,
+                     *             37.5547
+                     *           ],
+                     *           [
+                     *             129.0413,
+                     *             35.1152
+                     *           ]
+                     *         ]
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["TransportRoute"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "code": "ROUTE_NOT_FOUND"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["TransportProblem"];
+                };
+            };
+        };
+    };
+    findTransportAlternatives: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransportSelection"];
+            };
+        };
+        responses: {
+            /** @description Find up to three replacement departures in priority order. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "items": [
+                     *         {
+                     *           "step": "NEARBY_TIME",
+                     *           "selection": {
+                     *             "tripId": "ktx-107",
+                     *             "date": "2027-01-29",
+                     *             "grade": "STANDARD",
+                     *             "passengers": 2
+                     *           },
+                     *           "title": "KTX 서울역 → 부산역",
+                     *           "detail": "09:35 · 일반실",
+                     *           "totalPrice": 119600,
+                     *           "routeId": "seoul-busan"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["TransportAlternatives"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Bad Request",
+                     *       "status": 400,
+                     *       "code": "INVALID_SELECTION"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["TransportProblem"];
+                };
+            };
         };
     };
 }

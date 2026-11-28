@@ -1,0 +1,620 @@
+{
+  "source": "Playwright Chromium, VITE_USE_MOCK=true",
+  "commit": "d0b80c9924a04d4b5a60d93492edc221da9908ce",
+  "capturedAt": "2026-11-28T21:34:33+00:00",
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "fullPage": true,
+  "deviceScaleFactor": {
+    "default": 1,
+    "scale2": [
+      "c-queue-monitor",
+      "c-traffic-running",
+      "c-traffic"
+    ]
+  },
+  "targets": [
+    {
+      "name": "c-bot-metrics",
+      "type": "page",
+      "file": "admin/c-bot-metrics.png",
+      "size": {
+        "width": 1440,
+        "height": 951
+      },
+      "status": "ok"
+    },
+    {
+      "name": "c-events",
+      "type": "page",
+      "file": "admin/c-events.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "c-inbox-assigned",
+      "type": "page",
+      "file": "admin/c-inbox-assigned.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "c-inbox",
+      "type": "page",
+      "file": "admin/c-inbox.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "c-login",
+      "type": "page",
+      "file": "admin/c-login.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "c-payments",
+      "type": "page",
+      "file": "admin/c-payments.png",
+      "size": {
+        "width": 1440,
+        "height": 901
+      },
+      "status": "ok"
+    },
+    {
+      "name": "c-queue-monitor",
+      "type": "page",
+      "file": "admin/c-queue-monitor.png",
+      "size": {
+        "width": 2880,
+        "height": 1800
+      },
+      "status": "ok"
+    },
+    {
+      "name": "c-queue-with-self",
+      "type": "page",
+      "file": "admin/c-queue-with-self.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "c-traffic-running",
+      "type": "page",
+      "file": "admin/c-traffic-running.png",
+      "size": {
+        "width": 2880,
+        "height": 1800
+      },
+      "status": "ok"
+    },
+    {
+      "name": "c-traffic",
+      "type": "page",
+      "file": "admin/c-traffic.png",
+      "size": {
+        "width": 2880,
+        "height": 1800
+      },
+      "status": "ok"
+    },
+    {
+      "name": "c-wrong-answers",
+      "type": "page",
+      "file": "admin/c-wrong-answers.png",
+      "size": {
+        "width": 1440,
+        "height": 951
+      },
+      "status": "ok"
+    },
+    {
+      "name": "b-entered-login",
+      "type": "page",
+      "file": "holiday/b-entered-login.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "b-event-countdown",
+      "type": "page",
+      "file": "holiday/b-event-countdown.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "b-event-open",
+      "type": "page",
+      "file": "holiday/b-event-open.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "b-expired",
+      "type": "page",
+      "file": "holiday/b-expired.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "b-other-tab",
+      "type": "page",
+      "file": "holiday/b-other-tab.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "b-queue",
+      "type": "page",
+      "file": "holiday/b-queue.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "b-seat-limit",
+      "type": "page",
+      "file": "holiday/b-seat-limit.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "b-seatmap-bus",
+      "type": "page",
+      "file": "holiday/b-seatmap-bus.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "b-seatmap-ktx",
+      "type": "page",
+      "file": "holiday/b-seatmap-ktx.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "b-soldout",
+      "type": "page",
+      "file": "holiday/b-soldout.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "b-trains",
+      "type": "page",
+      "file": "holiday/b-trains.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "a5-cluster-popover",
+      "type": "page",
+      "file": "service/a5-cluster-popover.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "a5-gamcheon",
+      "type": "page",
+      "file": "service/a5-gamcheon.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "a5-map-far",
+      "type": "page",
+      "file": "service/a5-map-far.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "a5-map-mid-clusters",
+      "type": "page",
+      "file": "service/a5-map-mid-clusters.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "a5-map-near",
+      "type": "page",
+      "file": "service/a5-map-near.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "a6-404",
+      "type": "page",
+      "file": "service/a6-404.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "a6-auth-required",
+      "type": "page",
+      "file": "service/a6-auth-required.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "a6-error",
+      "type": "page",
+      "file": "service/a6-error.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "a6-expired",
+      "type": "page",
+      "file": "service/a6-expired.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "a6-holiday-card",
+      "type": "page",
+      "file": "service/a6-holiday-card.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "a6-login-drop",
+      "type": "page",
+      "file": "service/a6-login-drop.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "a6-signup-form-error",
+      "type": "page",
+      "file": "service/a6-signup-form-error.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "a6-signup-terms",
+      "type": "page",
+      "file": "service/a6-signup-terms.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "a7-cancel-modal",
+      "type": "page",
+      "file": "service/a7-cancel-modal.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "a7-cancelled",
+      "type": "page",
+      "file": "service/a7-cancelled.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "a7-chat-agent",
+      "type": "page",
+      "file": "service/a7-chat-agent.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "a7-chat-bot-answer",
+      "type": "page",
+      "file": "service/a7-chat-bot-answer.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "a7-chat-handoff",
+      "type": "page",
+      "file": "service/a7-chat-handoff.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "a7-chat-home",
+      "type": "page",
+      "file": "service/a7-chat-home.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "a7-chat-resolved",
+      "type": "page",
+      "file": "service/a7-chat-resolved.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "a7-notifications",
+      "type": "page",
+      "file": "service/a7-notifications.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "a7-reservation-detail",
+      "type": "page",
+      "file": "service/a7-reservation-detail.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "a7-reservations-past",
+      "type": "page",
+      "file": "service/a7-reservations-past.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "a7-reservations-upcoming",
+      "type": "page",
+      "file": "service/a7-reservations-upcoming.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "a7-welcome-countdown",
+      "type": "page",
+      "file": "service/a7-welcome-countdown.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "a8-both-panels",
+      "type": "page",
+      "file": "service/a8-both-panels.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "a8-edge-hover",
+      "type": "page",
+      "file": "service/a8-edge-hover.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "a8-left-transport",
+      "type": "page",
+      "file": "service/a8-left-transport.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "a9-cart-demo-toggle",
+      "type": "page",
+      "file": "service/a9-cart-demo-toggle.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "a9-cart-fail-any-lodging",
+      "type": "page",
+      "file": "service/a9-cart-fail-any-lodging.png",
+      "size": {
+        "width": 1440,
+        "height": 1007
+      },
+      "status": "ok"
+    },
+    {
+      "name": "a9-cart-fail-any-transport",
+      "type": "page",
+      "file": "service/a9-cart-fail-any-transport.png",
+      "size": {
+        "width": 1440,
+        "height": 1007
+      },
+      "status": "ok"
+    },
+    {
+      "name": "a9-detail-checkin",
+      "type": "page",
+      "file": "service/a9-detail-checkin.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "a9-detail-info",
+      "type": "page",
+      "file": "service/a9-detail-info.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "a9-detail-reviews",
+      "type": "page",
+      "file": "service/a9-detail-reviews.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "a9-list-card-layout-dates",
+      "type": "page",
+      "file": "service/a9-list-card-layout-dates.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "a9-list-card-layout",
+      "type": "page",
+      "file": "service/a9-list-card-layout.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "a9-photo-slider",
+      "type": "page",
+      "file": "service/a9-photo-slider.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "signup-trial-notice",
+      "type": "page",
+      "file": "service/signup-trial-notice.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    }
+  ]
+}

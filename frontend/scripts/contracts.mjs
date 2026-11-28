@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 
 const directory = resolve(import.meta.dirname, "../../contracts");
 const inputs = readdirSync(directory)
-  .filter((file) => file.endsWith(".yaml") && file !== "redocly.yaml")
+  .filter((file) => !file.startsWith(".") && file.endsWith(".yaml") && file !== "redocly.yaml")
   .sort()
   .map((file) => join(directory, file));
 

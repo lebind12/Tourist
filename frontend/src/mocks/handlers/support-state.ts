@@ -1,0 +1,125 @@
+import { cartState } from "./cart-state";
+import { shiftDate, type Schemas } from "./mock-http";
+import { sharedMockState } from "./shared-mock-state";
+
+type Conversation = Schemas["SupportConversation"];
+type Message = Schemas["SupportMessage"];
+type Member = Schemas["MemberProfile"];
+type Reservation = Schemas["CartReservation"];
+export type SupportRecord = { ownerId: string | null; conversation: Conversation; messages: Message[]; agentId?: string };
+
+export const rules = {
+  lookup: { id: "reservation-lookup", article: "규정 1.3 예약 조회",
+    text: "로그인한 이용자는 내 예약에서 본인의 예약 번호, 이용 일시, 예약 상태를 볼 수 있다." },
+  refund: { id: "holiday-refund", article: "규정 4.2 명절 승차권 취소",
+    text: "출발 2일 전 23:59까지는 수수료가 없다. 출발 1일 전부터 출발 전까지는 10%, 출발한 뒤에는 20%를 받는다." },
+  change: { id: "holiday-change", article: "규정 4.5 명절 승차권 변경",
+    text: "명절 승차권 날짜 변경은 불가하다. 다른 날짜를 이용하려면 취소 후 일반 예매로 다시 예약한다." },
+} satisfies Record<string, Schemas["SupportCitation"]>;
+
+const now = () => new Date().toISOString();
+
+function newConversation(id: string, topic: string, customer: string, status: Conversation["status"] = "BOT"): Conversation {
+  const timestamp = now();
+  return { id, topic, customer, status, agent: null, createdAt: timestamp, updatedAt: timestamp,
+    revision: 0, messageCount: 0, lastMessage: null };
+}
+
+function initial() {
+  const samples = [
+    { id: "1041", name: "지유", topic: "숙소 결제 확인", status: "RESOLVED" },
+    { id: "1040", name: "윤서", topic: "숙소 체크인 시간", status: "BOT" },
+    { id: "1039", name: "현우", topic: "고속버스 환불 시점", status: "ASSIGNED" },
+    { id: "1038", name: "은재", topic: "예약 내역 찾기", status: "WAITING_AGENT" },
+  ] as const;
+  const records: Record<string, SupportRecord> = Object.fromEntries(samples.map(({ id, topic, name, status }) => {
+    const conversation = newConversation(id, topic, name, status);
+    if (status === "ASSIGNED") conversation.agent = "민지";
+    const record: SupportRecord = { conversation, ownerId: null, messages: [] };
+    append(record, "MEMBER", name, topic);
+    return [id, record];
+  }));
+  return { nextId: 1042, records };
+}
+
+export const supportStore = sharedMockState("support", 2, initial);
+export const resetSupportMock = supportStore.reset;
+
+type State = ReturnType<typeof initial>;
+
+export function supportRecord(state: Readonly<State>, id: string) {
+  return Object.hasOwn(state.records, id) ? state.records[id] : undefined;
+}
+
+export function listSupportRecords(state: Readonly<State>) {
+  return Object.values(state.records)
+    .sort((a, b) => b.conversation.updatedAt.localeCompare(a.conversation.updatedAt)
+      || Number(b.conversation.id) - Number(a.conversation.id));
+}
+
+export function createConversation(member: Member, topic: string) {
+  return supportStore.update((state) => {
+    const id = String(state.nextId++);
+    const conversation = newConversation(id, topic, member.displayName);
+    state.records[id] = { ownerId: member.id, conversation, messages: [] };
+    return conversation;
+  });
+}
+
+export function touchConversation(record: SupportRecord) {
+  Object.assign(record.conversation, {
+    updatedAt: now(), revision: record.conversation.revision + 1, messageCount: record.messages.length,
+    lastMessage: record.messages.at(-1)?.text ?? null,
+  });
+}
+
+export function append(
+  record: SupportRecord, role: Message["role"], author: string, text: string,
+  citations: Message["citations"] = [], reservationId?: string,
+) {
+  const message: Message = { id: crypto.randomUUID(), role, author, text, createdAt: now(), citations, reaction: null };
+  if (reservationId) message.reservationId = reservationId;
+  record.messages.push(message);
+  touchConversation(record);
+  return message;
+}
+
+function attachReservation(handoff: Schemas["SupportHandoff"], reservation: Reservation | undefined) {
+  if (!reservation) return handoff;
+  return { ...handoff, reservationId: reservation.id, reservationTitle: reservation.title, reservationStatus: reservation.status };
+}
+
+function refundAnswer(reservation: Reservation | undefined) {
+  const general = "명절 특별 예매 승차권은 출발 2일 전까지 취소하면 수수료가 없어요. 출발 1일 전부터 출발 전까지는 10%, 출발한 뒤에는 20%가 수수료예요.";
+  if (!reservation) return general;
+  const departure = reservation.startsAt.slice(0, 10);
+  const lastFreeDay = shiftDate(departure, -2);
+  const shortDate = (date: string) => Number(date.slice(5, 7)) + "/" + Number(date.slice(8));
+  return general + " 고객님의 " + reservation.id + "은 " + shortDate(departure) + " " + reservation.startsAt.slice(11, 16)
+    + " 출발이라 " + shortDate(lastFreeDay) + " 23:59까지 무료로 취소할 수 있어요.";
+}
+
+export function recordMemberMessage(record: SupportRecord, member: Member, text: string) {
+  append(record, "MEMBER", member.displayName, text);
+  const thread = record.conversation;
+  if (thread.status !== "BOT") return;
+  const reservation = cartState(member.id).reservations["R-2291"];
+
+  if (/상담원.*연결/.test(text)) {
+    thread.status = "WAITING_AGENT";
+    thread.handoff = attachReservation({ reason: "사용자 요청", summary: "명절 승차권 변경과 취소·환불 규정을 확인했어요.", at: now() }, reservation);
+    return;
+  }
+
+  const bot = "Tourist 챗봇";
+  if (text === "내 예약 조회") {
+    append(record, "BOT", bot, reservation ? "명절 승차권 예약을 찾았어요." : "표시할 예약이 없어요.",
+      [rules.lookup], reservation?.id);
+  } else if (/(날짜|다른 날|좌석).*(변경|바꿀|바꾸|옮길)/.test(text)) {
+    append(record, "BOT", bot, "명절 특별 예매 승차권은 날짜를 변경할 수 없어요. 취소 후 일반 예매로 다시 예약해 주세요.", [rules.change]);
+  } else if (/명절 승차권|취소|환불|수수료/.test(text)) {
+    append(record, "BOT", bot, refundAnswer(reservation), [rules.refund], reservation?.id);
+  } else {
+    append(record, "BOT", bot, "예약 조회, 취소·환불, 명절 승차권 변경을 안내해 드려요.");
+  }
+}

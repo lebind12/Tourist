@@ -1,9 +1,10 @@
 import { createRoot } from "react-dom/client";
+import "../common/design/tokens.css";
+import "../common/design/fonts.css";
+import "../common/ui/ui.css";
 import { startMocking } from "../mocks";
-
-function App() {
-  return <h1>명절 예매</h1>;
-}
+import { HolidayApp } from "./HolidayApp";
+import "./holiday.css";
 
 const root = document.getElementById("root");
 if (!root) {
@@ -11,4 +12,4 @@ if (!root) {
 }
 
 await startMocking();
-createRoot(root).render(<App />);
+createRoot(root).render(<HolidayApp />);

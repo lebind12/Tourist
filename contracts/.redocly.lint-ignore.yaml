@@ -1,0 +1,4 @@
+# The future WebSocket payload is documented without a REST operation.
+support.yaml:
+  no-unused-components:
+    - '#/components/schemas/SupportSocketEvent'

@@ -1,0 +1,1510 @@
+openapi: 3.0.3
+info:
+  title: Tourist Admin API
+  version: 0.1.0
+servers:
+  - url: /
+security: []
+paths:
+  /admin/auth/login:
+    post:
+      operationId: loginAdmin
+      summary: Sign in to the management application
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminCredentials"
+      responses:
+        "200":
+          description: Sign in to the management application.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSession"
+              example:
+                accessToken: admin-demo-token
+                tokenType: Bearer
+                expiresIn: 3600
+                role: DEMO
+                displayName: 민지
+        "400":
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/AdminProblem"
+              example:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                code: INVALID_REQUEST
+        "401":
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/AdminProblem"
+              example:
+                type: about:blank
+                title: Unauthorized
+                status: 401
+                code: INVALID_CREDENTIALS
+  /admin/support/conversations:
+    get:
+      operationId: listAdminInbox
+      summary: List support tickets, optionally by state
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: ./support.yaml#/components/schemas/SupportStatus
+      security:
+        - TouristAdminBearer: []
+      responses:
+        "200":
+          description: List support tickets, optionally by state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminInbox"
+              example:
+                items:
+                  - id: "1042"
+                    topic: 명절 승차권 날짜 변경
+                    customer: 서하
+                    status: WAITING_AGENT
+                    agent: null
+                    createdAt: 2027-01-26T02:55:00Z
+                    updatedAt: 2027-01-26T03:00:00Z
+                    revision: 1
+                    messageCount: 2
+                    lastMessage: 상담원 연결해 주세요
+                    handoff:
+                      reason: 사용자 요청
+                      summary: 명절 승차권 변경과 취소·환불 규정을 확인했어요.
+                      reservationId: R-2291
+                      reservationTitle: 설 KTX 서울 → 부산
+                      reservationStatus: CONFIRMED
+                      at: 2027-01-26T03:00:00Z
+        "400":
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/AdminProblem"
+              example:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                code: INVALID_REQUEST
+        "401":
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/AdminProblem"
+              example:
+                type: about:blank
+                title: Unauthorized
+                status: 401
+                code: ADMIN_AUTH_REQUIRED
+  /admin/support/conversations/{conversationId}:
+    get:
+      operationId: getAdminInboxTicket
+      summary: Read the support conversation and transcript
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      security:
+        - TouristAdminBearer: []
+      responses:
+        "200":
+          description: Read the support conversation and transcript.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminInboxDetail"
+              example:
+                conversation:
+                  id: "1042"
+                  topic: 명절 승차권 날짜 변경
+                  customer: 서하
+                  status: WAITING_AGENT
+                  agent: null
+                  createdAt: 2027-01-26T02:55:00Z
+                  updatedAt: 2027-01-26T03:00:00Z
+                  revision: 1
+                  messageCount: 2
+                  lastMessage: 상담원 연결해 주세요
+                  handoff:
+                    reason: 사용자 요청
+                    summary: 명절 승차권 변경과 취소·환불 규정을 확인했어요.
+                    reservationId: R-2291
+                    reservationTitle: 설 KTX 서울 → 부산
+                    reservationStatus: CONFIRMED
+                    at: 2027-01-26T03:00:00Z
+                messages:
+                  - id: message-2
+                    role: BOT
+                    author: Tourist 챗봇
+                    text: 출발 2일 전까지는 수수료가 없어요.
+                    createdAt: 2027-01-26T03:00:00Z
+                    citations:
+                      - id: holiday-refund
+                        article: 규정 4.2 명절 승차권 취소
+                        text: 출발 2일 전 23:59까지 취소 수수료를 받지 않는다.
+                    reservationId: R-2291
+                    reaction: null
+        "401":
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/AdminProblem"
+              example:
+                type: about:blank
+                title: Unauthorized
+                status: 401
+                code: ADMIN_AUTH_REQUIRED
+        "404":
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/AdminProblem"
+              example:
+                type: about:blank
+                title: Not Found
+                status: 404
+                code: CONVERSATION_NOT_FOUND
+  /admin/support/conversations/{conversationId}/assignment:
+    put:
+      operationId: assignAdminTicket
+      summary: Assign a waiting ticket to the signed-in agent
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      security:
+        - TouristAdminBearer: []
+      responses:
+        "200":
+          description: Assign a waiting ticket to the signed-in agent.
+          content:
+            application/json:
+              schema:
+                $ref: ./support.yaml#/components/schemas/SupportConversation
+              example:
+                id: "1042"
+                topic: 명절 승차권 날짜 변경
+                customer: 서하
+                status: ASSIGNED
+                agent: 민지
+                createdAt: 2027-01-26T02:55:00Z
+                updatedAt: 2027-01-26T03:00:00Z
+                revision: 1
+                messageCount: 2
+                lastMessage: 상담원 연결해 주세요
+                handoff:
+                  reason: 사용자 요청
+                  summary: 명절 승차권 변경과 취소·환불 규정을 확인했어요.
+                  reservationId: R-2291
+                  reservationTitle: 설 KTX 서울 → 부산
+                  reservationStatus: CONFIRMED
+                  at: 2027-01-26T03:00:00Z
+        "401":
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/AdminProblem"
+              example:
+                type: about:blank
+                title: Unauthorized
+                status: 401
+                code: ADMIN_AUTH_REQUIRED
+        "404":
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/AdminProblem"
+              example:
+                type: about:blank
+                title: Not Found
+                status: 404
+                code: CONVERSATION_NOT_FOUND
+        "409":
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/AdminProblem"
+              example:
+                type: about:blank
+                title: Conflict
+                status: 409
+                code: INVALID_CONVERSATION_STATE
+  /admin/support/conversations/{conversationId}/messages:
+    post:
+      operationId: replyToAdminTicket
+      summary: Reply to the assigned conversation
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      security:
+        - TouristAdminBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ./support.yaml#/components/schemas/SupportMessageDraft
+      responses:
+        "201":
+          description: Reply to the assigned conversation.
+          content:
+            application/json:
+              schema:
+                $ref: ./support.yaml#/components/schemas/SupportMessage
+              example:
+                id: message-5
+                role: AGENT
+                author: 민지
+                text: 안녕하세요, 상담원 민지예요.
+                createdAt: 2027-01-26T03:00:00Z
+                citations: []
+                reaction: null
+        "400":
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/AdminProblem"
+              example:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                code: INVALID_REQUEST
+        "401":
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/AdminProblem"
+              example:
+                type: about:blank
+                title: Unauthorized
+                status: 401
+                code: ADMIN_AUTH_REQUIRED
+        "404":
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/AdminProblem"
+              example:
+                type: about:blank
+                title: Not Found
+                status: 404
+                code: CONVERSATION_NOT_FOUND
+        "409":
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/AdminProblem"
+              example:
+                type: about:blank
+                title: Conflict
+                status: 409
+                code: INVALID_CONVERSATION_STATE
+  /admin/support/conversations/{conversationId}/resolution:
+    put:
+      operationId: resolveAdminTicket
+      summary: Resolve the assigned conversation
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      security:
+        - TouristAdminBearer: []
+      responses:
+        "200":
+          description: Resolve the assigned conversation.
+          content:
+            application/json:
+              schema:
+                $ref: ./support.yaml#/components/schemas/SupportConversation
+              example:
+                id: "1042"
+                topic: 명절 승차권 날짜 변경
+                customer: 서하
+                status: RESOLVED
+                agent: 민지
+                createdAt: 2027-01-26T02:55:00Z
+                updatedAt: 2027-01-26T03:00:00Z
+                revision: 1
+                messageCount: 2
+                lastMessage: 상담원 연결해 주세요
+                handoff:
+                  reason: 사용자 요청
+                  summary: 명절 승차권 변경과 취소·환불 규정을 확인했어요.
+                  reservationId: R-2291
+                  reservationTitle: 설 KTX 서울 → 부산
+                  reservationStatus: CONFIRMED
+                  at: 2027-01-26T03:00:00Z
+        "401":
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/AdminProblem"
+              example:
+                type: about:blank
+                title: Unauthorized
+                status: 401
+                code: ADMIN_AUTH_REQUIRED
+        "404":
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/AdminProblem"
+              example:
+                type: about:blank
+                title: Not Found
+                status: 404
+                code: CONVERSATION_NOT_FOUND
+        "409":
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/AdminProblem"
+              example:
+                type: about:blank
+                title: Conflict
+                status: 409
+                code: INVALID_CONVERSATION_STATE
+  /admin/bot-metrics:
+    get:
+      operationId: getAdminBotMetrics
+      summary: Read evaluation results separately from visitor reactions
+      security:
+        - TouristAdminBearer: []
+      responses:
+        "200":
+          description: Read evaluation results separately from visitor reactions.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminBotMetrics"
+              example:
+                windowDays: 7
+                conversations: 100
+                autoResolutionRate: 0.72
+                handoffRate: 0.18
+                reactions:
+                  likes: 81
+                  dislikes: 19
+                  dislikeRate: 0.19
+                evaluation:
+                  questionCount: 120
+                  wrongCount: 8
+                  errorRate: 0.0667
+                  wrongQuestions:
+                    - id: Q-42
+                      question: 명절 승차권 날짜 변경이 가능한가요?
+                      expected: 취소 후 일반 예매
+                      answer: 날짜 변경 가능
+                      citations:
+                        - id: holiday-refund
+                          article: 규정 4.2 명절 승차권 취소
+                          text: 출발 2일 전 23:59까지 취소 수수료를 받지 않는다.
+                dislikedAnswers:
+                  - conversationId: "1042"
+                    question: 설 열차표 취소하면 수수료 있어요?
+                    message:
+                      id: message-2
+                      role: BOT
+                      author: Tourist 챗봇
+                      text: 출발 2일 전까지는 수수료가 없어요.
+                      createdAt: 2027-01-26T03:00:00Z
+                      citations:
+                        - id: holiday-refund
+                          article: 규정 4.2 명절 승차권 취소
+                          text: 출발 2일 전 23:59까지 취소 수수료를 받지 않는다.
+                      reservationId: R-2291
+                      reaction: DISLIKE
+                trend:
+                  - date: 2027-01-26
+                    autoResolutionRate: 0.72
+                    handoffRate: 0.18
+                    dislikeRate: 0.19
+                    evaluationErrorRate: 0.0667
+        "401":
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/AdminProblem"
+              example:
+                type: about:blank
+                title: Unauthorized
+                status: 401
+                code: ADMIN_AUTH_REQUIRED
+  /admin/queue:
+    get:
+      operationId: getAdminQueueMonitor
+      summary: Read queue totals, flow samples and admission trends
+      security:
+        - TouristAdminBearer: []
+      responses:
+        "200":
+          description: Read queue totals, flow samples and admission trends.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminQueueMonitor"
+              example:
+                sampledAt: 2027-01-26T03:00:00Z
+                pollAfterMs: 2000
+                waiting:
+                  actual: 3
+                  simulated: 800
+                activeAdmissions: 24
+                pendingAdmissions: 12
+                admissionsPerSecond: 25
+                expiredAdmissions: 9
+                remainingSeats: 120
+                totals:
+                  admissionsIssued: 442
+                  simulatedArrivals: 1200
+                stages:
+                  seatSelection: { actual: 1, simulated: 20 }
+                  hold: { actual: 1, simulated: 10 }
+                  paymentComplete: { actual: 0, simulated: 130 }
+                flows:
+                  - id: flow-1
+                    actor: SIMULATED
+                    stage: WAITING
+                    progress: 0.45
+                    count: 10
+                trend:
+                  - at: 2027-01-26T03:00:00Z
+                    issued: 80
+                    expired: 12
+        "401":
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/AdminProblem"
+              example:
+                type: about:blank
+                title: Unauthorized
+                status: 401
+                code: ADMIN_AUTH_REQUIRED
+  /admin/payments:
+    get:
+      operationId: getAdminPayments
+      summary: Read payment state, reconciliation results and compensations
+      security:
+        - TouristAdminBearer: []
+      responses:
+        "200":
+          description: Read payment state, reconciliation results and compensations.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminPayments"
+              example:
+                counts:
+                  pending: 12
+                  checking: 3
+                  confirmed: 248
+                  expired: 7
+                  cancelled: 14
+                unknown:
+                  - id: P-412
+                    reservationId: R-2293
+                    amount: 119600
+                    checkingSince: 2027-01-26T02:55:00Z
+                    reason: 토스 응답 지연
+                reconciliations:
+                  - at: 2027-01-26T03:00:00Z
+                    checked: 9
+                    confirmed: 5
+                    cancelled: 2
+                    remaining: 2
+                compensations:
+                  - at: 2027-01-26T03:00:00Z
+                    reservationId: R-2293
+                    action: HOLD_RELEASED
+                    reason: 승인 실패 확인
+                    amount: 0
+        "401":
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/AdminProblem"
+              example:
+                type: about:blank
+                title: Unauthorized
+                status: 401
+                code: ADMIN_AUTH_REQUIRED
+  /admin/events:
+    get:
+      operationId: listAdminEvents
+      summary: List managed holiday events
+      security:
+        - TouristAdminBearer: []
+      responses:
+        "200":
+          description: List managed holiday events.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminEvents"
+              example:
+                items:
+                  - event:
+                      id: seollal
+                      name: 2027 설 특별 예매
+                      status: OPEN
+                      opensAt: 2027-01-10T10:00:00+09:00
+                      travelFrom: 2027-01-27
+                      travelTo: 2027-01-31
+                      routes:
+                        - from: 서울
+                          to: 부산
+                          mode: RAIL
+                      maxSeats: 4
+                    editable: false
+                    restrictedReason: 공개 계정은 행사를 조회할 수 있어요.
+        "401":
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/AdminProblem"
+              example:
+                type: about:blank
+                title: Unauthorized
+                status: 401
+                code: ADMIN_AUTH_REQUIRED
+  /admin/events/{eventId}:
+    get:
+      operationId: getAdminEvent
+      summary: Read holiday event details and edit permission
+      parameters:
+        - name: eventId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      security:
+        - TouristAdminBearer: []
+      responses:
+        "200":
+          description: Read holiday event details and edit permission.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminEvent"
+              example:
+                event:
+                  id: seollal
+                  name: 2027 설 특별 예매
+                  status: OPEN
+                  opensAt: 2027-01-10T10:00:00+09:00
+                  travelFrom: 2027-01-27
+                  travelTo: 2027-01-31
+                  routes:
+                    - from: 서울
+                      to: 부산
+                      mode: RAIL
+                  maxSeats: 4
+                editable: false
+                restrictedReason: 공개 계정은 행사를 조회할 수 있어요.
+        "401":
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/AdminProblem"
+              example:
+                type: about:blank
+                title: Unauthorized
+                status: 401
+                code: ADMIN_AUTH_REQUIRED
+        "404":
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/AdminProblem"
+              example:
+                type: about:blank
+                title: Not Found
+                status: 404
+                code: EVENT_NOT_FOUND
+    delete:
+      operationId: deleteAdminEvent
+      summary: Delete an event with an owner account
+      description: Public demo credentials always receive the permission error.
+      parameters:
+        - name: eventId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      security:
+        - TouristAdminBearer: []
+      responses:
+        "204":
+          description: Completed.
+        "401":
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/AdminProblem"
+              example:
+                type: about:blank
+                title: Unauthorized
+                status: 401
+                code: ADMIN_AUTH_REQUIRED
+        "403":
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/AdminProblem"
+              example:
+                type: about:blank
+                title: Forbidden
+                status: 403
+                code: DEMO_FORBIDDEN
+                detail: 공개 계정은 이 작업을 할 수 없어요.
+  /admin/traffic/runs:
+    post:
+      operationId: startAdminTrafficRun
+      summary: Start one traffic run for up to ten minutes
+      description: Public accounts can run presets only and wait five minutes after a run stops.
+      security:
+        - TouristAdminBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminTrafficDraft"
+      responses:
+        "201":
+          description: Start one traffic run for up to ten minutes.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminTrafficRun"
+              example:
+                id: traffic-run-1
+                preset: BUSY
+                status: RUNNING
+                targetWaiting: 800
+                arrivalsPerSecond: 45
+                startedAt: 2027-01-26T03:00:00Z
+                endsAt: 2027-01-26T03:10:00Z
+                remainingSeconds: 600
+        "400":
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/AdminProblem"
+              example:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                code: INVALID_REQUEST
+        "401":
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/AdminProblem"
+              example:
+                type: about:blank
+                title: Unauthorized
+                status: 401
+                code: ADMIN_AUTH_REQUIRED
+        "403":
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/AdminProblem"
+              example:
+                type: about:blank
+                title: Forbidden
+                status: 403
+                code: DEMO_FORBIDDEN
+                detail: 공개 계정은 이 작업을 할 수 없어요.
+        "409":
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/AdminProblem"
+              example:
+                type: about:blank
+                title: Conflict
+                status: 409
+                code: TRAFFIC_ALREADY_RUNNING
+        "429":
+          description: Too Many Requests
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/AdminProblem"
+              example:
+                type: about:blank
+                title: Too Many Requests
+                status: 429
+                code: TRAFFIC_COOLDOWN
+  /admin/traffic/runs/current:
+    get:
+      operationId: getAdminTrafficRun
+      summary: Read the last run and cooldown, when present
+      security:
+        - TouristAdminBearer: []
+      responses:
+        "200":
+          description: Read the last run and cooldown, when present.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminTrafficStatus"
+              example:
+                run:
+                  id: traffic-run-1
+                  preset: BUSY
+                  status: RUNNING
+                  targetWaiting: 800
+                  arrivalsPerSecond: 45
+                  startedAt: 2027-01-26T03:00:00Z
+                  endsAt: 2027-01-26T03:10:00Z
+                  remainingSeconds: 600
+                cooldownUntil: null
+        "401":
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/AdminProblem"
+              example:
+                type: about:blank
+                title: Unauthorized
+                status: 401
+                code: ADMIN_AUTH_REQUIRED
+  /admin/traffic/runs/{runId}:
+    delete:
+      operationId: stopAdminTrafficRun
+      summary: Stop the specified traffic run
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      security:
+        - TouristAdminBearer: []
+      responses:
+        "200":
+          description: Stop the specified traffic run.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminTrafficRun"
+              example:
+                id: traffic-run-1
+                preset: BUSY
+                status: STOPPED
+                targetWaiting: 800
+                arrivalsPerSecond: 45
+                startedAt: 2027-01-26T03:00:00Z
+                endsAt: 2027-01-26T03:00:00Z
+                remainingSeconds: 0
+        "401":
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/AdminProblem"
+              example:
+                type: about:blank
+                title: Unauthorized
+                status: 401
+                code: ADMIN_AUTH_REQUIRED
+        "404":
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/AdminProblem"
+              example:
+                type: about:blank
+                title: Not Found
+                status: 404
+                code: TRAFFIC_RUN_NOT_FOUND
+components:
+  securitySchemes:
+    TouristAdminBearer:
+      type: http
+      scheme: bearer
+  schemas:
+    AdminCredentials:
+      type: object
+      additionalProperties: false
+      required:
+        - username
+        - password
+      properties:
+        username:
+          type: string
+          minLength: 1
+          maxLength: 100
+        password:
+          type: string
+          minLength: 1
+          maxLength: 1024
+    AdminSession:
+      type: object
+      additionalProperties: false
+      required:
+        - accessToken
+        - tokenType
+        - expiresIn
+        - role
+        - displayName
+      properties:
+        accessToken:
+          type: string
+          minLength: 1
+        tokenType:
+          type: string
+          enum:
+            - Bearer
+        expiresIn:
+          type: integer
+          minimum: 1
+        role:
+          type: string
+          enum:
+            - DEMO
+            - OWNER
+        displayName:
+          type: string
+    AdminInbox:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: ./support.yaml#/components/schemas/SupportConversation
+    AdminInboxDetail:
+      type: object
+      additionalProperties: false
+      required:
+        - conversation
+        - messages
+      properties:
+        conversation:
+          $ref: ./support.yaml#/components/schemas/SupportConversation
+        messages:
+          type: array
+          items:
+            $ref: ./support.yaml#/components/schemas/SupportMessage
+    AdminBotMetrics:
+      type: object
+      additionalProperties: false
+      required:
+        - windowDays
+        - conversations
+        - autoResolutionRate
+        - handoffRate
+        - reactions
+        - evaluation
+        - dislikedAnswers
+        - trend
+      properties:
+        windowDays:
+          type: integer
+          minimum: 1
+        conversations:
+          type: integer
+          minimum: 0
+        autoResolutionRate:
+          type: number
+          minimum: 0
+          maximum: 1
+        handoffRate:
+          type: number
+          minimum: 0
+          maximum: 1
+        reactions:
+          $ref: "#/components/schemas/AdminReactionMetrics"
+        evaluation:
+          $ref: "#/components/schemas/AdminEvaluation"
+        dislikedAnswers:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminDislikedAnswer"
+        trend:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminBotTrend"
+    AdminDislikedAnswer:
+      type: object
+      additionalProperties: false
+      required:
+        - conversationId
+        - question
+        - message
+      properties:
+        conversationId:
+          type: string
+          minLength: 1
+        question:
+          type: string
+        message:
+          $ref: ./support.yaml#/components/schemas/SupportMessage
+    AdminBotTrend:
+      type: object
+      additionalProperties: false
+      required:
+        - date
+        - autoResolutionRate
+        - handoffRate
+        - dislikeRate
+        - evaluationErrorRate
+      properties:
+        date:
+          type: string
+          format: date
+        autoResolutionRate:
+          type: number
+          minimum: 0
+          maximum: 1
+        handoffRate:
+          type: number
+          minimum: 0
+          maximum: 1
+        dislikeRate:
+          type: number
+          minimum: 0
+          maximum: 1
+        evaluationErrorRate:
+          type: number
+          minimum: 0
+          maximum: 1
+    AdminReactionMetrics:
+      type: object
+      additionalProperties: false
+      required:
+        - likes
+        - dislikes
+        - dislikeRate
+      properties:
+        likes:
+          type: integer
+          minimum: 0
+        dislikes:
+          type: integer
+          minimum: 0
+        dislikeRate:
+          type: number
+          minimum: 0
+          maximum: 1
+    AdminEvaluation:
+      type: object
+      additionalProperties: false
+      required:
+        - questionCount
+        - wrongCount
+        - errorRate
+        - wrongQuestions
+      properties:
+        questionCount:
+          type: integer
+          minimum: 0
+        wrongCount:
+          type: integer
+          minimum: 0
+        errorRate:
+          type: number
+          minimum: 0
+          maximum: 1
+        wrongQuestions:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminWrongAnswer"
+    AdminWrongAnswer:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - question
+        - expected
+        - answer
+        - citations
+      properties:
+        id:
+          type: string
+          minLength: 1
+        question:
+          type: string
+        expected:
+          type: string
+        answer:
+          type: string
+        citations:
+          type: array
+          items:
+            $ref: ./support.yaml#/components/schemas/SupportCitation
+    AdminQueueMonitor:
+      type: object
+      additionalProperties: false
+      required:
+        - sampledAt
+        - pollAfterMs
+        - waiting
+        - activeAdmissions
+        - pendingAdmissions
+        - admissionsPerSecond
+        - expiredAdmissions
+        - remainingSeats
+        - totals
+        - stages
+        - flows
+        - trend
+      properties:
+        sampledAt:
+          type: string
+          format: date-time
+        pollAfterMs:
+          type: integer
+          minimum: 1
+        waiting:
+          $ref: "#/components/schemas/AdminQueueCount"
+        totals:
+          type: object
+          additionalProperties: false
+          required: [admissionsIssued, simulatedArrivals]
+          properties:
+            admissionsIssued:
+              type: integer
+              minimum: 0
+              description: Cumulative admission tickets issued, including simulated issues, across the monitored event.
+            simulatedArrivals:
+              type: integer
+              minimum: 0
+              description: Cumulative virtual participants introduced across traffic runs.
+        stages:
+          type: object
+          additionalProperties: false
+          required: [seatSelection, hold, paymentComplete]
+          properties:
+            seatSelection:
+              $ref: "#/components/schemas/AdminQueueCount"
+            hold:
+              $ref: "#/components/schemas/AdminQueueCount"
+            paymentComplete:
+              $ref: "#/components/schemas/AdminQueueCount"
+        activeAdmissions:
+          type: integer
+          minimum: 0
+        pendingAdmissions:
+          type: integer
+          minimum: 0
+        admissionsPerSecond:
+          type: number
+          minimum: 0
+        expiredAdmissions:
+          type: integer
+          minimum: 0
+        remainingSeats:
+          type: integer
+          minimum: 0
+        flows:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminQueueFlow"
+        trend:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminQueueTrend"
+    AdminQueueCount:
+      type: object
+      additionalProperties: false
+      required: [actual, simulated]
+      properties:
+        actual: { type: integer, minimum: 0 }
+        simulated: { type: integer, minimum: 0 }
+    AdminQueueFlow:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - actor
+        - stage
+        - progress
+        - count
+      properties:
+        id:
+          type: string
+          minLength: 1
+        actor:
+          type: string
+          enum:
+            - SIMULATED
+            - ACTUAL
+        stage:
+          type: string
+          enum:
+            - WAITING
+            - PENDING
+            - ADMITTED
+            - SEAT_SELECTION
+            - HOLD
+            - PAYMENT_COMPLETE
+            - EXPIRED
+        progress:
+          type: number
+          minimum: 0
+          maximum: 1
+        count:
+          type: integer
+          minimum: 1
+    AdminQueueTrend:
+      type: object
+      additionalProperties: false
+      required:
+        - at
+        - issued
+        - expired
+      properties:
+        at:
+          type: string
+          format: date-time
+        issued:
+          type: integer
+          minimum: 0
+        expired:
+          type: integer
+          minimum: 0
+    AdminPayments:
+      type: object
+      additionalProperties: false
+      required:
+        - counts
+        - unknown
+        - reconciliations
+        - compensations
+      properties:
+        counts:
+          $ref: "#/components/schemas/AdminPaymentCounts"
+        unknown:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminUnknownPayment"
+        reconciliations:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminReconciliation"
+        compensations:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminCompensation"
+    AdminPaymentCounts:
+      type: object
+      additionalProperties: false
+      required:
+        - pending
+        - checking
+        - confirmed
+        - expired
+        - cancelled
+      properties:
+        pending:
+          type: integer
+          minimum: 0
+        checking:
+          type: integer
+          minimum: 0
+        confirmed:
+          type: integer
+          minimum: 0
+        expired:
+          type: integer
+          minimum: 0
+        cancelled:
+          type: integer
+          minimum: 0
+    AdminUnknownPayment:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - reservationId
+        - amount
+        - checkingSince
+        - reason
+      properties:
+        id:
+          type: string
+          minLength: 1
+        reservationId:
+          type: string
+          minLength: 1
+        amount:
+          type: integer
+          minimum: 0
+        checkingSince:
+          type: string
+          format: date-time
+        reason:
+          type: string
+    AdminReconciliation:
+      type: object
+      additionalProperties: false
+      required:
+        - at
+        - checked
+        - confirmed
+        - cancelled
+        - remaining
+      properties:
+        at:
+          type: string
+          format: date-time
+        checked:
+          type: integer
+          minimum: 0
+        confirmed:
+          type: integer
+          minimum: 0
+        cancelled:
+          type: integer
+          minimum: 0
+        remaining:
+          type: integer
+          minimum: 0
+    AdminCompensation:
+      type: object
+      additionalProperties: false
+      required:
+        - at
+        - reservationId
+        - action
+        - reason
+        - amount
+      properties:
+        at:
+          type: string
+          format: date-time
+        reservationId:
+          type: string
+          minLength: 1
+        action:
+          type: string
+          enum:
+            - HOLD_RELEASED
+            - REFUNDED
+        reason:
+          type: string
+        amount:
+          type: integer
+          minimum: 0
+    AdminEvent:
+      type: object
+      additionalProperties: false
+      required:
+        - event
+        - editable
+        - restrictedReason
+      properties:
+        event:
+          $ref: ./holiday.yaml#/components/schemas/HolidayEvent
+        editable:
+          type: boolean
+        restrictedReason:
+          type: string
+          nullable: true
+    AdminEvents:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminEvent"
+    AdminTrafficPresetDraft:
+      type: object
+      additionalProperties: false
+      required:
+        - preset
+      properties:
+        preset:
+          type: string
+          enum:
+            - NORMAL
+            - BUSY
+            - OPENING
+    AdminTrafficCustomDraft:
+      type: object
+      additionalProperties: false
+      required:
+        - preset
+        - durationSeconds
+        - targetWaiting
+      properties:
+        preset:
+          type: string
+          enum:
+            - CUSTOM
+        durationSeconds:
+          type: integer
+          minimum: 1
+          maximum: 600
+        targetWaiting:
+          type: integer
+          minimum: 1
+        arrivalsPerSecond:
+          type: integer
+          minimum: 1
+        purchase:
+          type: boolean
+        abandonmentRate:
+          type: number
+          minimum: 0
+          maximum: 1
+    AdminTrafficDraft:
+      oneOf:
+        - $ref: "#/components/schemas/AdminTrafficPresetDraft"
+        - $ref: "#/components/schemas/AdminTrafficCustomDraft"
+    AdminTrafficRun:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - preset
+        - status
+        - targetWaiting
+        - arrivalsPerSecond
+        - startedAt
+        - endsAt
+        - remainingSeconds
+      properties:
+        id:
+          type: string
+          minLength: 1
+        preset:
+          type: string
+          enum:
+            - NORMAL
+            - BUSY
+            - OPENING
+            - CUSTOM
+        status:
+          type: string
+          enum:
+            - RUNNING
+            - STOPPED
+            - FINISHED
+        targetWaiting:
+          type: integer
+          minimum: 0
+        arrivalsPerSecond:
+          type: integer
+          minimum: 0
+        startedAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+        remainingSeconds:
+          type: integer
+          minimum: 0
+    AdminTrafficStatus:
+      type: object
+      additionalProperties: false
+      required:
+        - cooldownUntil
+      properties:
+        run:
+          $ref: "#/components/schemas/AdminTrafficRun"
+        cooldownUntil:
+          type: string
+          format: date-time
+          nullable: true
+    AdminProblem:
+      type: object
+      additionalProperties: false
+      required:
+        - type
+        - title
+        - status
+        - code
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+        code:
+          type: string
+          enum:
+            - ADMIN_AUTH_REQUIRED
+            - INVALID_REQUEST
+            - INVALID_CREDENTIALS
+            - CONVERSATION_NOT_FOUND
+            - INVALID_CONVERSATION_STATE
+            - EVENT_NOT_FOUND
+            - DEMO_FORBIDDEN
+            - TRAFFIC_ALREADY_RUNNING
+            - TRAFFIC_COOLDOWN
+            - TRAFFIC_RUN_NOT_FOUND
+        detail:
+          type: string

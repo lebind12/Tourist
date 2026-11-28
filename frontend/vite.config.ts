@@ -1,7 +1,8 @@
 import { rm } from "node:fs/promises";
 import { extname, resolve } from "node:path";
 import react from "@vitejs/plugin-react";
-import { defineConfig, loadEnv, type Plugin } from "vite";
+import { loadEnv, type Plugin } from "vite";
+import { defineConfig } from "vitest/config";
 
 const appRoutes: Plugin = {
   name: "tourist-app-routes",
@@ -42,6 +43,7 @@ export default defineConfig(({ mode }) => {
   return {
     appType: "mpa",
     plugins: [appRoutes, react(), excludeMockWorker],
+    test: { css: { include: /ui\.css$/ } },
     server: {
       port: 5173,
       strictPort: true,

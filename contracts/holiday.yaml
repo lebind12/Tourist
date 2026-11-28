@@ -1,0 +1,944 @@
+openapi: 3.0.3
+info:
+  title: Tourist Holiday API
+  version: 0.1.0
+servers:
+  - url: /
+security: []
+paths:
+  /holiday/events:
+    get:
+      operationId: listHolidayEvents
+      summary: List holiday sales events
+      responses:
+        "200":
+          description: List holiday sales events.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HolidayEvents"
+              example:
+                items:
+                  - id: seollal
+                    name: 2027 설 특별 예매
+                    status: OPEN
+                    opensAt: 2027-01-10T10:00:00+09:00
+                    travelFrom: 2027-01-27
+                    travelTo: 2027-01-31
+                    routes:
+                      - from: 서울
+                        to: 부산
+                        mode: RAIL
+                    maxSeats: 4
+  /holiday/events/{eventId}:
+    get:
+      operationId: getHolidayEvent
+      summary: Read holiday event information
+      parameters:
+        - name: eventId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        "200":
+          description: Read holiday event information.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HolidayEvent"
+              example:
+                id: seollal
+                name: 2027 설 특별 예매
+                status: OPEN
+                opensAt: 2027-01-10T10:00:00+09:00
+                travelFrom: 2027-01-27
+                travelTo: 2027-01-31
+                routes:
+                  - from: 서울
+                    to: 부산
+                    mode: RAIL
+                maxSeats: 4
+        "404":
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/HolidayProblem"
+              example:
+                type: about:blank
+                title: Not Found
+                status: 404
+                code: EVENT_NOT_FOUND
+  /holiday/events/{eventId}/queue-tickets:
+    post:
+      operationId: joinHolidayQueue
+      summary: Join the event queue before login
+      description: The signed ticket is kept in browser memory. Reloading the page loses the ticket.
+      parameters:
+        - name: eventId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        "201":
+          description: Join the event queue before login.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HolidayQueueTicket"
+              example:
+                id: ticket-5502
+                sequence: 5502
+                pollAfterMs: 2000
+        "404":
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/HolidayProblem"
+              example:
+                type: about:blank
+                title: Not Found
+                status: 404
+                code: EVENT_NOT_FOUND
+        "409":
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/HolidayProblem"
+              example:
+                type: about:blank
+                title: Conflict
+                status: 409
+                code: EVENT_NOT_OPEN
+  /holiday/events/{eventId}/queue-tickets/{ticketId}:
+    get:
+      operationId: getHolidayQueuePosition
+      summary: Poll the latest position after the server-provided delay
+      parameters:
+        - name: eventId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: ticketId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        "200":
+          description: Poll the latest position after the server-provided delay.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HolidayQueuePosition"
+              example:
+                status: WAITING
+                position: 1284
+                behind: 8902
+                estimatedSeconds: 180
+                progress: 0.45
+                pollAfterMs: 2000
+                sampledAt: 2027-01-26T03:00:00Z
+        "404":
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/HolidayProblem"
+              example:
+                type: about:blank
+                title: Not Found
+                status: 404
+                code: QUEUE_TICKET_NOT_FOUND
+        "410":
+          description: Gone
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/HolidayProblem"
+              example:
+                type: about:blank
+                title: Gone
+                status: 410
+                code: QUEUE_TICKET_EXPIRED
+  /holiday/events/{eventId}/queue-tickets/{ticketId}/admission:
+    post:
+      operationId: issueHolidayAdmission
+      summary: Exchange an eligible ticket for a ten-minute admission
+      description: The pending slot expires ten seconds after the queue reaches the ticket.
+      parameters:
+        - name: eventId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: ticketId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        "200":
+          description: Exchange an eligible ticket for a ten-minute admission.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HolidayAdmission"
+              example:
+                token: admission-5502
+                expiresAt: 2027-01-26T03:10:00Z
+        "404":
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/HolidayProblem"
+              example:
+                type: about:blank
+                title: Not Found
+                status: 404
+                code: QUEUE_TICKET_NOT_FOUND
+        "409":
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/HolidayProblem"
+              example:
+                type: about:blank
+                title: Conflict
+                status: 409
+                code: NOT_YOUR_TURN
+        "410":
+          description: Gone
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/HolidayProblem"
+              example:
+                type: about:blank
+                title: Gone
+                status: 410
+                code: QUEUE_TICKET_EXPIRED
+  /holiday/events/{eventId}/trips:
+    get:
+      operationId: listHolidayTrips
+      summary: List exclusive trips after signing in with an admission
+      description: First use binds the admission to the member and window. An account can use one admission per event.
+      parameters:
+        - name: eventId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: X-Holiday-Admission
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: X-Holiday-Window
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      security:
+        - TouristMemberBearer: []
+      responses:
+        "200":
+          description: List exclusive trips after signing in with an admission.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HolidayTrips"
+              example:
+                items:
+                  - id: ktx-101
+                    vehicle: KTX 101
+                    mode: RAIL
+                    from: 서울
+                    to: 부산
+                    departureAt: 2027-01-27T08:00:00+09:00
+                    arrivalAt: 2027-01-27T10:41:00+09:00
+                    fare: 59800
+                    remaining: 128
+        "401":
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/HolidayProblem"
+              example:
+                type: about:blank
+                title: Unauthorized
+                status: 401
+                code: INVALID_TOKEN
+        "404":
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/HolidayProblem"
+              example:
+                type: about:blank
+                title: Not Found
+                status: 404
+                code: EVENT_NOT_FOUND
+        "409":
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/HolidayProblem"
+              example:
+                type: about:blank
+                title: Conflict
+                status: 409
+                code: OTHER_WINDOW
+        "410":
+          description: Gone
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/HolidayProblem"
+              example:
+                type: about:blank
+                title: Gone
+                status: 410
+                code: ADMISSION_EXPIRED
+  /holiday/events/{eventId}/trips/{tripId}/seats:
+    get:
+      operationId: getHolidaySeatMap
+      summary: Read the vehicle layout and live seat states
+      parameters:
+        - name: eventId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: tripId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: X-Holiday-Admission
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: X-Holiday-Window
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      security:
+        - TouristMemberBearer: []
+      responses:
+        "200":
+          description: Read the vehicle layout and live seat states.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HolidaySeatMap"
+              example:
+                tripId: ktx-101
+                coaches:
+                  - number: 1
+                    layout: RAIL_2_2
+                    remaining: 1
+                    seats:
+                      - id: 1A
+                        row: 1
+                        column: 0
+                        location: WINDOW
+                        status: AVAILABLE
+        "401":
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/HolidayProblem"
+              example:
+                type: about:blank
+                title: Unauthorized
+                status: 401
+                code: INVALID_TOKEN
+        "404":
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/HolidayProblem"
+              example:
+                type: about:blank
+                title: Not Found
+                status: 404
+                code: TRIP_NOT_FOUND
+        "409":
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/HolidayProblem"
+              example:
+                type: about:blank
+                title: Conflict
+                status: 409
+                code: SOLD_OUT
+        "410":
+          description: Gone
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/HolidayProblem"
+              example:
+                type: about:blank
+                title: Gone
+                status: 410
+                code: ADMISSION_EXPIRED
+  /holiday/events/{eventId}/trips/{tripId}/hold:
+    put:
+      operationId: holdHolidaySeats
+      summary: Atomically replace the member selection with up to four held seats
+      parameters:
+        - name: eventId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: tripId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: X-Holiday-Admission
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: X-Holiday-Window
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      security:
+        - TouristMemberBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HolidayHoldDraft"
+      responses:
+        "200":
+          description: Atomically replace the member selection with up to four held seats.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HolidayHold"
+              example:
+                id: hold-042
+                tripId: ktx-101
+                seats:
+                  - coach: 1
+                    seatId: 1A
+                expiresAt: 2027-01-26T03:05:00Z
+        "400":
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/HolidayProblem"
+              example:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                code: INVALID_SEATS
+        "401":
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/HolidayProblem"
+              example:
+                type: about:blank
+                title: Unauthorized
+                status: 401
+                code: INVALID_TOKEN
+        "404":
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/HolidayProblem"
+              example:
+                type: about:blank
+                title: Not Found
+                status: 404
+                code: TRIP_NOT_FOUND
+        "409":
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/HolidayProblem"
+              example:
+                type: about:blank
+                title: Conflict
+                status: 409
+                code: SEAT_LIMIT_EXCEEDED
+        "410":
+          description: Gone
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/HolidayProblem"
+              example:
+                type: about:blank
+                title: Gone
+                status: 410
+                code: ADMISSION_EXPIRED
+    delete:
+      operationId: releaseHolidayHold
+      summary: Release the member hold
+      parameters:
+        - name: eventId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: tripId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: X-Holiday-Admission
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: X-Holiday-Window
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      security:
+        - TouristMemberBearer: []
+      responses:
+        "204":
+          description: Completed.
+        "401":
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/HolidayProblem"
+              example:
+                type: about:blank
+                title: Unauthorized
+                status: 401
+                code: INVALID_TOKEN
+        "404":
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/HolidayProblem"
+              example:
+                type: about:blank
+                title: Not Found
+                status: 404
+                code: TRIP_NOT_FOUND
+        "409":
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/HolidayProblem"
+              example:
+                type: about:blank
+                title: Conflict
+                status: 409
+                code: OTHER_WINDOW
+        "410":
+          description: Gone
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/HolidayProblem"
+              example:
+                type: about:blank
+                title: Gone
+                status: 410
+                code: ADMISSION_EXPIRED
+components:
+  securitySchemes:
+    TouristMemberBearer:
+      type: http
+      scheme: bearer
+  schemas:
+    HolidayRoute:
+      type: object
+      additionalProperties: false
+      required:
+        - from
+        - to
+        - mode
+      properties:
+        from:
+          type: string
+        to:
+          type: string
+        mode:
+          type: string
+          enum:
+            - RAIL
+            - BUS
+    HolidayEvent:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - status
+        - opensAt
+        - travelFrom
+        - travelTo
+        - routes
+        - maxSeats
+      properties:
+        id:
+          type: string
+          minLength: 1
+        name:
+          type: string
+        status:
+          type: string
+          enum:
+            - UPCOMING
+            - OPEN
+            - CLOSED
+        opensAt:
+          type: string
+          format: date-time
+        travelFrom:
+          type: string
+          format: date
+        travelTo:
+          type: string
+          format: date
+        routes:
+          type: array
+          items:
+            $ref: "#/components/schemas/HolidayRoute"
+        maxSeats:
+          type: integer
+          description: A single holiday booking can claim up to four seats.
+          enum: [4]
+    HolidayEvents:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/HolidayEvent"
+    HolidayQueueTicket:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - sequence
+        - pollAfterMs
+      properties:
+        id:
+          type: string
+          description: Opaque signed ticket including the arrival sequence.
+        sequence:
+          type: integer
+          minimum: 1
+        pollAfterMs:
+          type: integer
+          minimum: 1
+    HolidayQueuePosition:
+      type: object
+      additionalProperties: false
+      required:
+        - status
+        - position
+        - behind
+        - estimatedSeconds
+        - progress
+        - pollAfterMs
+        - sampledAt
+      properties:
+        status:
+          type: string
+          enum:
+            - WAITING
+            - ADMITTABLE
+            - ADMITTED
+        position:
+          type: integer
+          minimum: 0
+        behind:
+          type: integer
+          minimum: 0
+        estimatedSeconds:
+          type: integer
+          minimum: 0
+        progress:
+          type: number
+          minimum: 0
+          maximum: 1
+        pollAfterMs:
+          type: integer
+          minimum: 1
+        sampledAt:
+          type: string
+          format: date-time
+    HolidayAdmission:
+      type: object
+      additionalProperties: false
+      required:
+        - token
+        - expiresAt
+      properties:
+        token:
+          type: string
+          description: Opaque token carried by the admitted browser window.
+        expiresAt:
+          type: string
+          format: date-time
+    HolidayTrip:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - vehicle
+        - mode
+        - from
+        - to
+        - departureAt
+        - arrivalAt
+        - fare
+        - remaining
+      properties:
+        id:
+          type: string
+          minLength: 1
+        vehicle:
+          type: string
+        mode:
+          type: string
+          enum:
+            - RAIL
+            - BUS
+        from:
+          type: string
+        to:
+          type: string
+        departureAt:
+          type: string
+          format: date-time
+        arrivalAt:
+          type: string
+          format: date-time
+        fare:
+          type: integer
+          minimum: 0
+        remaining:
+          type: integer
+          minimum: 0
+    HolidayTrips:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/HolidayTrip"
+    HolidaySeat:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - row
+        - column
+        - location
+        - status
+      properties:
+        id:
+          type: string
+          minLength: 1
+        row:
+          type: integer
+          minimum: 1
+        column:
+          type: integer
+          minimum: 0
+          maximum: 3
+        location:
+          type: string
+          enum:
+            - WINDOW
+            - AISLE
+        status:
+          type: string
+          enum:
+            - AVAILABLE
+            - HELD
+            - HELD_BY_YOU
+            - SOLD
+    HolidayCoach:
+      type: object
+      additionalProperties: false
+      required:
+        - number
+        - layout
+        - remaining
+        - seats
+      properties:
+        number:
+          type: integer
+          minimum: 1
+        layout:
+          type: string
+          enum:
+            - RAIL_2_2
+            - RAIL_2_1
+            - BUS_1_2
+        remaining:
+          type: integer
+          minimum: 0
+        seats:
+          type: array
+          items:
+            $ref: "#/components/schemas/HolidaySeat"
+    HolidaySeatMap:
+      type: object
+      additionalProperties: false
+      required:
+        - tripId
+        - coaches
+      properties:
+        tripId:
+          type: string
+          minLength: 1
+        coaches:
+          type: array
+          items:
+            $ref: "#/components/schemas/HolidayCoach"
+    HolidaySeatSelection:
+      type: object
+      additionalProperties: false
+      required:
+        - coach
+        - seatId
+      properties:
+        coach:
+          type: integer
+          minimum: 1
+        seatId:
+          type: string
+          minLength: 1
+    HolidayHoldDraft:
+      type: object
+      additionalProperties: false
+      required:
+        - seats
+      properties:
+        seats:
+          type: array
+          items:
+            $ref: "#/components/schemas/HolidaySeatSelection"
+          minItems: 1
+          maxItems: 4
+          uniqueItems: true
+    HolidayHold:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - tripId
+        - seats
+        - expiresAt
+      properties:
+        id:
+          type: string
+          minLength: 1
+        tripId:
+          type: string
+          minLength: 1
+        seats:
+          type: array
+          items:
+            $ref: "#/components/schemas/HolidaySeatSelection"
+          minItems: 1
+          maxItems: 4
+        expiresAt:
+          type: string
+          format: date-time
+    HolidayProblem:
+      type: object
+      additionalProperties: false
+      required:
+        - type
+        - title
+        - status
+        - code
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+        code:
+          type: string
+          enum:
+            - INVALID_TOKEN
+            - EVENT_NOT_FOUND
+            - EVENT_NOT_OPEN
+            - QUEUE_TICKET_NOT_FOUND
+            - QUEUE_TICKET_EXPIRED
+            - NOT_YOUR_TURN
+            - OTHER_WINDOW
+            - ADMISSION_EXPIRED
+            - TRIP_NOT_FOUND
+            - SOLD_OUT
+            - INVALID_SEATS
+            - SEAT_LIMIT_EXCEEDED
+        detail:
+          type: string

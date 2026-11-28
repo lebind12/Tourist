@@ -1,0 +1,78 @@
+.holiday-trips { padding: 23px 26px 26px; }
+.holiday-trips header { align-items: center; }
+.holiday-trips header .holiday-icon { width: 42px; height: 42px; }
+.holiday-trip-columns, .holiday-trip { display: grid; grid-template-columns: minmax(130px, 30%) minmax(145px, 1fr) minmax(60px, 15%) minmax(92px, 115px); align-items: center; gap: 7px; }
+.holiday-trip-columns { margin: 23px 0 12px; padding: 0 13px; font-weight: 800; color: var(--color-muted); font-size: 12px; }
+.holiday-trip-list { display: grid; gap: 7px; }
+.holiday-trip { border: 1px solid #dedfd4; min-height: 75px; border-radius: 11px; padding: 10px 12px; }
+.holiday-trip[data-available="true"]:hover { background: #f2f8f1; border-color: #b8d4c8; }
+.holiday-trip[data-available="false"] { background: #f4f2e9; }
+.holiday-trip .ui-button { min-height: 33px; font-size: 12px; justify-content: space-between; }
+.holiday-trip-name, .holiday-trip-times { display: flex; align-items: center; gap: 10px; }
+.holiday-trip-times { gap: clamp(10px, 3vw, 26px); }
+.holiday-trip-name strong, .holiday-trip-times strong, .holiday-trip-name small, .holiday-trip-times small { display: block; }
+.holiday-trip small { color: var(--color-muted); }
+.holiday-trip strong { color: var(--color-text); font-size: 18px; font-weight: 850; }
+
+.holiday-selection { display: grid; gap: 15px; }
+.holiday-selection-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 15px 23px; }
+.holiday-selection-head h1 { margin-top: 5px; }
+.holiday-selection-head p { margin-top: 6px; }
+.holiday-selection-head p strong { color: var(--color-accent-strong); }
+.holiday-back { display: inline-flex; align-items: center; gap: 5px; background: none; border: 0; color: var(--color-accent-strong); padding: 1px 0; font-weight: 800; }
+.holiday-back:hover { text-decoration: underline; }
+.holiday-seat-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(199px, 1fr); gap: 15px; align-items: start; }
+.holiday-seat-card, .holiday-selected { padding: 18px 18px 16px; }
+.holiday-seat-card header, .holiday-selected header { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 12px; }
+.holiday-seat-card h2, .holiday-selected h2 { font-size: 20px; }
+.holiday-coaches { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px; margin-bottom: 9px; }
+.holiday-coaches button { position: relative; display: grid; text-align: start; gap: 1px; padding: 6px; min-height: 49px; background: var(--color-surface); border: 1px solid #e0e0d4; border-radius: 7px; color: var(--color-accent-strong); }
+.holiday-coaches button[aria-pressed="true"] { background: #e6f0e9; border-color: #2b7580; box-shadow: inset 0 0 0 1px #2b7580; }
+.holiday-coaches small { color: var(--color-muted); }
+.holiday-coaches button > span { position: absolute; top: 7px; right: 5px; padding: 0 3px; border-radius: 3px; background: #f5ebdc; color: #765037; font-size: 10px; }
+.holiday-seat-sheet { overflow-x: auto; background: #f3f6ed; border: 1px solid #e0e7d9; border-radius: 10px; }
+.holiday-seat-sheet svg { display: block; width: 100%; min-width: 570px; }
+.holiday-seat-sheet svg text { font-weight: 750; font-size: 11px; fill: #4f6b60; }
+.holiday-seat-car { fill: #fdfbf4; stroke: #b6d0c2; stroke-width: 1.9; }
+.holiday-seat-window { fill: none; stroke: #c6ddd3; stroke-width: 2.3; stroke-dasharray: 46 16; stroke-linecap: round; }
+.holiday-seat-aisle { fill: #ecefe5; }
+.holiday-seat rect { stroke: #96bbbb; stroke-width: 1.2; }
+.holiday-seat[data-state="AVAILABLE"] rect, .holiday-seat-legend [data-state="AVAILABLE"] { fill: #e4f0ea; background: #e4f0ea; }
+.holiday-seat[data-state="HELD_BY_YOU"] rect, .holiday-seat-legend [data-state="HELD_BY_YOU"] { fill: #145d6d; background: #145d6d; color: #fffdf7; }
+.holiday-seat[data-state="HELD_BY_YOU"] { color: #fffdf7; }
+.holiday-seat[data-state="HELD"] rect, .holiday-seat-legend [data-state="HELD"] { stroke: #c79869; border-color: #c79869; color: #6a442d; }
+.holiday-seat[data-state="SOLD"] rect, .holiday-seat-legend [data-state="SOLD"] { fill: #e9e8de; background: #e9e8de; stroke: #bcbfb5; color: #59635b; }
+.holiday-seat button { display: flex; align-items: center; justify-content: center; gap: 3px; width: 100%; height: 100%; padding: 0 1px 0 6px; border: 0; border-radius: 6px; background: transparent; color: inherit; font-size: 12px; font-weight: 850; }
+.holiday-seat button:hover:not(:disabled):not([aria-disabled]) { box-shadow: inset 0 0 0 2px #247f90; }
+.holiday-seat button:focus-visible { outline-offset: -2px; }
+.holiday-seat button:disabled { cursor: not-allowed; }
+.holiday-seat button small { font-size: 10px; }
+.holiday-seat-legend { display: flex; flex-wrap: wrap; gap: 8px 11px; margin-top: 10px; color: var(--color-muted); font-size: 11px; }
+.holiday-seat-legend li { display: flex; align-items: center; gap: 4px; }
+.holiday-seat-legend span { display: inline-grid; place-items: center; width: 14px; height: 14px; border: 1px solid #acbcb0; border-radius: 3px; }
+.holiday-seat-legend [data-state="HELD"] { background: repeating-linear-gradient(135deg, #f8ead5 0 3px, #e6bf92 3px 5px); }
+.holiday-selected ul { display: flex; flex-wrap: wrap; gap: 5px; }
+.holiday-selected p { font-size: 13px; }
+.holiday-selected dl { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-top: 10px; margin: 11px 0; border-top: 1px solid var(--color-line); }
+.holiday-selected dt { color: var(--color-muted); font-size: 12px; font-weight: 700; }
+.holiday-selected dd { color: var(--color-accent-strong); font-weight: 900; font-size: 21px; white-space: nowrap; }
+.holiday-selected .holiday-warning { margin-bottom: 8px; font-size: 12px; }
+.holiday-selected > .ui-button { width: 100%; }
+
+@media (max-width: 810px) {
+  .holiday-seat-grid { grid-template-columns: 1fr; }
+  .holiday-coaches { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .holiday-trips { padding: 15px; }
+  .holiday-trip-columns { display: none; }
+  .holiday-trip-list { margin-top: 17px; }
+  .holiday-trip { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 9px; }
+  .holiday-trip-name, .holiday-trip-times { gap: 6px; }
+  .holiday-trip-name .holiday-icon { width: 26px; height: 26px; }
+  .holiday-trip-name .holiday-icon svg { width: 15px; }
+  .holiday-trip strong { font-size: 14px; }
+  .holiday-trip .ui-button { grid-column: 2; }
+  .holiday-selection-head { padding: 14px; }
+  .holiday-selection-head p { font-size: 12px; }
+}
