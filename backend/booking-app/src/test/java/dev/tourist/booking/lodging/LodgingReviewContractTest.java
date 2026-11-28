@@ -1,22 +1,16 @@
 package dev.tourist.booking.lodging;
 
 import java.time.LocalDate;
-import java.util.HashMap;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 
 import dev.tourist.booking.BookingApplication;
 import dev.tourist.booking.PostgresIntegrationTest;
-import dev.tourist.lodging.api.ReviewReservations;
-import dev.tourist.lodging.api.ReviewReservations.Stay;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
@@ -34,15 +28,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(classes = BookingApplication.class)
-@Import({LodgingContractTest.TestClock.class, LodgingReviewContractTest.ReservationFixture.class})
+@Import(LodgingContractTest.TestClock.class)
 @Transactional
 class LodgingReviewContractTest extends PostgresIntegrationTest {
     @Autowired private WebApplicationContext context;
     @Autowired private JdbcClient jdbc;
     @Autowired private JsonMapper json;
-    @Autowired private TestReservations reservations;
     private MockMvc mvc;
     private long lodging;
+    private long otherLodging;
     private String reviews;
 
     @AfterAll
@@ -53,10 +47,13 @@ class LodgingReviewContractTest extends PostgresIntegrationTest {
     @BeforeEach
     void setup() {
         mvc = MockMvcBuilders.webAppContextSetup(context).build();
-        reservations.stays.clear();
         lodging = jdbc.sql("""
                 INSERT INTO lodging.lodging (source, source_id, name, type, lat, lng)
                 VALUES ('test', 'reviews', '리뷰 숙소', '호텔', 35.159, 129.16) RETURNING id
+                """).query(Long.class).single();
+        otherLodging = jdbc.sql("""
+                INSERT INTO lodging.lodging(source,source_id,name,type,lat,lng)
+                VALUES ('test','other-reviews','다른 숙소','호텔',35.159,129.16) RETURNING id
                 """).query(Long.class).single();
         reviews = "/lodging/properties/" + lodging + "/reviews";
     }
@@ -76,7 +73,7 @@ class LodgingReviewContractTest extends PostgresIntegrationTest {
     void rejectsMissingBearer() throws Exception {
         checkResponse(mvc, post(reviews).contentType("application/json")
                 .content("""
-                        {"reservationId":"R-1","rating":5,"comment":"위치가 좋았어요."}
+                        {"reservationId":"R-REVIEW-1","rating":5,"comment":"위치가 좋았어요."}
                         """), 401).andExpect(jsonPath("$.code").value("INVALID_TOKEN"));
     }
 
@@ -87,7 +84,7 @@ class LodgingReviewContractTest extends PostgresIntegrationTest {
                 .header("Authorization", "Bearer " + member.token())
                 .contentType("application/json")
                 .content("""
-                        {"reservationId":"R-1","rating":5,"comment":"위치가 좋았어요."}
+                        {"reservationId":"R-REVIEW-1","rating":5,"comment":"위치가 좋았어요."}
                         """), 404)
                 .andExpect(jsonPath("$.code").value("LODGING_NOT_FOUND"));
     }
@@ -97,11 +94,11 @@ class LodgingReviewContractTest extends PostgresIntegrationTest {
         Member member = trial();
         Member someoneElse = trial();
         LocalDate yesterday = LocalDate.of(2026, 11, 29);
-        reservations.stays.put("R-WRONG-ACCOUNT", new Stay(someoneElse.id(), lodging, yesterday, true));
-        reservations.stays.put("R-WRONG-PROPERTY", new Stay(member.id(), lodging + 1, yesterday, true));
-        reservations.stays.put("R-TODAY", new Stay(member.id(), lodging, yesterday.plusDays(1), true));
-        reservations.stays.put("R-FUTURE", new Stay(member.id(), lodging, yesterday.plusDays(2), true));
-        reservations.stays.put("R-UNCONFIRMED", new Stay(member.id(), lodging, yesterday, false));
+        reservation("R-WRONG-ACCOUNT", someoneElse.id(), lodging, yesterday, true);
+        reservation("R-WRONG-PROPERTY", member.id(), otherLodging, yesterday, true);
+        reservation("R-TODAY", member.id(), lodging, yesterday.plusDays(1), true);
+        reservation("R-FUTURE", member.id(), lodging, yesterday.plusDays(2), true);
+        reservation("R-UNCONFIRMED", member.id(), lodging, yesterday, false);
 
         for (String id : new String[]{"R-WRONG-ACCOUNT", "R-WRONG-PROPERTY", "R-TODAY", "R-FUTURE",
                 "R-UNCONFIRMED", "R-UNKNOWN"}) {
@@ -115,8 +112,8 @@ class LodgingReviewContractTest extends PostgresIntegrationTest {
     void savesOneReviewPerAccountAndPropertyAndSummarizesOnlyMembers() throws Exception {
         Member member = trial();
         LocalDate yesterday = LocalDate.of(2026, 11, 29);
-        reservations.stays.put("R-1", new Stay(member.id(), lodging, yesterday, true));
-        reservations.stays.put("R-2", new Stay(member.id(), lodging, yesterday, true));
+        reservation("R-REVIEW-1", member.id(), lodging, yesterday, true);
+        reservation("R-REVIEW-2", member.id(), lodging, yesterday, true);
         jdbc.sql("""
                 INSERT INTO lodging.review (id, lodging_id, author, body, generated, created_at, rating)
                 VALUES (:id, :lodging, 'Tourist 데모', '공개 지도에 표시된 숙소입니다.', true, '2026-11-25T00:00Z', 1)
@@ -126,20 +123,20 @@ class LodgingReviewContractTest extends PostgresIntegrationTest {
                 .andExpect(jsonPath("$.summary.count").value(0))
                 .andExpect(jsonPath("$.summary.average").isEmpty());
 
-        checkResponse(mvc, draft(member, "R-1", 5, "다시 가고 싶어요."), 201)
+        checkResponse(mvc, draft(member, "R-REVIEW-1", 5, "다시 가고 싶어요."), 201)
                 .andExpect(jsonPath("$.source").value("MEMBER"))
                 .andExpect(jsonPath("$.author").value(member.name()))
                 .andExpect(jsonPath("$.rating").value(5))
                 .andExpect(jsonPath("$.comment").value("다시 가고 싶어요."))
                 .andExpect(jsonPath("$.createdAt").value("2026-11-30T10:00:00Z"));
-        checkResponse(mvc, draft(member, "R-1", 3, "중복 예약"), 409)
+        checkResponse(mvc, draft(member, "R-REVIEW-1", 3, "중복 예약"), 409)
                 .andExpect(jsonPath("$.code").value("REVIEW_EXISTS"));
-        checkResponse(mvc, draft(member, "R-2", 4, "다른 예약"), 409)
+        checkResponse(mvc, draft(member, "R-REVIEW-2", 4, "다른 예약"), 409)
                 .andExpect(jsonPath("$.code").value("REVIEW_EXISTS"));
 
         Member other = trial();
-        reservations.stays.put("R-3", new Stay(other.id(), lodging, yesterday, true));
-        checkResponse(mvc, draft(other, "R-3", 3, "편리한 위치였어요."), 201);
+        reservation("R-REVIEW-3", other.id(), lodging, yesterday, true);
+        checkResponse(mvc, draft(other, "R-REVIEW-3", 3, "편리한 위치였어요."), 201);
 
         checkResponse(mvc, get(reviews), 200)
                 .andExpect(jsonPath("$.items.length()").value(3))
@@ -153,18 +150,18 @@ class LodgingReviewContractTest extends PostgresIntegrationTest {
     void rejectsMalformedReviewBodies() throws Exception {
         Member member = trial();
         for (String body : new String[]{"{}", """
-                {"reservationId":"R-1","rating":4.0,"comment":"감상"}
+                {"reservationId":"R-REVIEW-1","rating":4.0,"comment":"감상"}
                 """, """
-                {"reservationId":"R-1","rating":4,"comment":"감상","author":"가짜"}
+                {"reservationId":"R-REVIEW-1","rating":4,"comment":"감상","author":"가짜"}
                 """, "{"}) {
             checkResponse(mvc, post(reviews).header("Authorization", "Bearer " + member.token())
                     .contentType("application/json").content(body), 400)
                     .andExpect(jsonPath("$.code").value("INVALID_REVIEW"));
         }
-        checkResponse(mvc, draft(member, "R-1", 6, "평점은 1에서 5까지"), 400);
-        checkResponse(mvc, draft(member, "R-1", 4, "한".repeat(1001)), 400);
-        checkResponse(mvc, draft(member, "R-1", 4, "a\u0000b"), 400);
-        checkResponse(mvc, draft(member, "R-1", 4, " "), 400);
+        checkResponse(mvc, draft(member, "R-REVIEW-1", 6, "평점은 1에서 5까지"), 400);
+        checkResponse(mvc, draft(member, "R-REVIEW-1", 4, "한".repeat(1001)), 400);
+        checkResponse(mvc, draft(member, "R-REVIEW-1", 4, "a\u0000b"), 400);
+        checkResponse(mvc, draft(member, "R-REVIEW-1", 4, " "), 400);
     }
 
     private Member trial() throws Exception {
@@ -183,20 +180,20 @@ class LodgingReviewContractTest extends PostgresIntegrationTest {
     private record Member(UUID id, String name, String token) {
     }
 
-    @TestConfiguration
-    static class ReservationFixture {
-        @Bean
-        TestReservations testReservations() {
-            return new TestReservations();
-        }
-    }
-
-    static final class TestReservations implements ReviewReservations {
-        private final Map<String, Stay> stays = new HashMap<>();
-
-        @Override
-        public Optional<Stay> findForReview(String reservationId) {
-            return Optional.ofNullable(stays.get(reservationId));
-        }
+    private void reservation(String id, UUID account, long property, LocalDate checkOut, boolean confirmed) {
+        long room = jdbc.sql("""
+                INSERT INTO lodging.room_type(lodging_id,code,name,capacity,base_rate)
+                VALUES(:property,:id,'트윈',2,100000) RETURNING id
+                """).param("property", property).param("id", id).query(Long.class).single();
+        jdbc.sql("""
+                INSERT INTO lodging.reservation(id,account_id,lodging_id,room_type_id,check_in,check_out,guests,amount,
+                    status,hold_expires_at,payment_key,paid_at,created_at,updated_at)
+                VALUES(:id,:account,:property,:room,:arrival,:departure,2,100000,:status,
+                    '2026-11-27T03:10:00Z',:payment,:paid,'2026-11-27T03:00:00Z','2026-11-27T03:00:00Z')
+                """).param("id", id).param("account", account).param("property", property).param("room", room)
+                .param("arrival", checkOut.minusDays(1)).param("departure", checkOut)
+                .param("status", confirmed ? "CONFIRMED" : "EXPIRED")
+                .param("payment", confirmed ? "test-payment-" + id : null)
+                .param("paid", confirmed ? java.time.OffsetDateTime.parse("2026-11-27T03:01:00Z") : null).update();
     }
 }

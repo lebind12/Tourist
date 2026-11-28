@@ -24,9 +24,9 @@ class LodgingReviewService {
     private final JdbcClient jdbc;
     private final Clock clock;
     private final ReviewAuthors authors;
-    private final Optional<ReviewReservations> reservations;
+    private final ReviewReservations reservations;
 
-    LodgingReviewService(JdbcClient jdbc, Clock clock, ReviewAuthors authors, Optional<ReviewReservations> reservations) {
+    LodgingReviewService(JdbcClient jdbc, Clock clock, ReviewAuthors authors, ReviewReservations reservations) {
         this.jdbc = jdbc;
         this.clock = clock;
         this.authors = authors;
@@ -62,7 +62,7 @@ class LodgingReviewService {
 
         var now = clock.instant();
         var today = now.atZone(SEOUL).toLocalDate();
-        reservations.flatMap(source -> source.findForReview(draft.reservationId()))
+        reservations.findForReview(draft.reservationId())
                 .filter(stay -> stay.accountId().equals(accountId) && stay.lodgingId() == lodgingId
                         && stay.confirmed() && stay.checkOut().isBefore(today))
                 .orElseThrow(() -> new Rejected(Reason.COMPLETED_STAY_REQUIRED));

@@ -634,7 +634,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Find up to three replacement stays in priority order */
+        /**
+         * Find up to three replacement stays in priority order
+         * @description The nearby-property step offers only stays whose total price differs by at most 30% from the original stay. The step is omitted when no such stay is available.
+         */
         post: operations["findLodgingAlternatives"];
         delete?: never;
         options?: never;
@@ -1689,7 +1692,8 @@ export interface components {
             type: "HOTEL" | "MOTEL" | "PENSION" | "GUESTHOUSE";
             /** @description WGS84 longitude followed by latitude. */
             point: number[];
-            distanceMeters: number;
+            /** @description Straight-line distance from the requested attraction in meters. Omitted when attractionId is absent. */
+            distanceMeters?: number;
             nightlyPrice: number;
             totalPrice: number | null;
             nights: number | null;
@@ -5157,7 +5161,7 @@ export interface operations {
             query?: {
                 /** @description Provide either an attraction ID or bounds. */
                 attractionId?: string;
-                /** @description Viewport bounds as west,south,east,north. */
+                /** @description Viewport bounds as west,south,east,north. Each axis may span at most two degrees. */
                 bounds?: string;
                 /** @description Supply both dates to get the full stay price. */
                 checkIn?: string;
@@ -5234,6 +5238,8 @@ export interface operations {
     getLodging: {
         parameters: {
             query?: {
+                /** @description Known attraction ID used to calculate straight-line distance. An unknown ID returns 400. */
+                attractionId?: string;
                 /** @description Supply both dates to get the full stay price. */
                 checkIn?: string;
                 checkOut?: string;
@@ -5262,7 +5268,6 @@ export interface operations {
                      *         129.15865,
                      *         35.1614
                      *       ],
-                     *       "distanceMeters": 87,
                      *       "nightlyPrice": 92000,
                      *       "totalPrice": 184000,
                      *       "nights": 2,
