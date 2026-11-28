@@ -58,13 +58,16 @@ class JwksVerifier:
         except (jwt.InvalidTokenError, ValueError, TypeError, AttributeError):
             return None
 
-    async def _refresh(self, kid: str):
+    async def warm(self) -> None:
+        await self._refresh(None)
+
+    async def _refresh(self, kid: str | None):
         if self._lock.locked() and self._keys:
             return
         async with self._lock:
             now = time.monotonic()
             periodic = now >= self._next_refresh
-            unknown = kid not in self._keys and now >= self._next_unknown
+            unknown = kid is not None and kid not in self._keys and now >= self._next_unknown
             if not periodic and not unknown:
                 return
             self._next_refresh = now + 600
@@ -98,7 +101,7 @@ class JwksVerifier:
                     except (jwt.PyJWTError, ValueError):
                         continue
                 self._keys = keys
-                if kid not in keys:
+                if kid is not None and kid not in keys:
                     self._next_unknown = now + 60
             except (httpx.HTTPError, TimeoutError, ValueError, KeyError, AttributeError, TypeError):
                 if unknown:

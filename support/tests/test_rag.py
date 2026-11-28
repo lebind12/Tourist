@@ -93,3 +93,40 @@ def test_grounding_accepts_korean_clock_notation():
     detail = {}
     assert grounded_citations(decision, [article], detail, "무료 마감은 언제예요?") == (article,)
     assert detail["numbersMatch"]
+
+
+@pytest.mark.asyncio
+async def test_cart_price_question_does_not_trigger_booking_lookup():
+    result = await rag({
+        "kind": "fallback", "text": "관련 조항이 없어요.", "evidence": [],
+    }).answer("오래전에 담은 숙소는 어떤 가격을 보여줘요?", "private-access-token")
+    assert result.kind == "fallback"
+
+
+@pytest.mark.asyncio
+async def test_clarification_does_not_depend_on_punctuation():
+    result = await rag({
+        "kind": "clarify", "text": "어떤 예약인지 알려주시면 정확한 수수료를 안내해 드리겠습니다.", "evidence": [],
+    }).answer("취소 수수료가 몇 퍼센트예요?")
+    assert result.kind == "clarify" and result.text.endswith("?")
+
+
+@pytest.mark.asyncio
+async def test_grounding_accepts_full_source_title():
+    result = await rag({
+        "kind": "answer", "text": "출발 시각부터 20%예요.",
+        "evidence": [{"article": "4.2", "quote": "명절 승차권 취소\n출발 시각부터 수수료는 20%다."}],
+    }).answer("명절 열차가 이미 출발했어요. 취소 수수료는요?")
+    assert result.kind == "answer"
+
+
+
+def test_grounding_accepts_day_within_the_cited_range():
+    from tourist_support.rag import Decision, grounded_citations
+
+    article = Article("2.3", "숙소 예약 취소", "체크인 3~6일 전 취소는 70% 환불한다.", None)
+    decision = Decision.model_validate({
+        "kind": "answer", "text": "체크인 4일 전이면 70%예요.",
+        "evidence": [{"article": article.number, "quote": article.text}],
+    })
+    assert grounded_citations(decision, [article], {}, "나흘 전에 취소하면요?") == (article,)

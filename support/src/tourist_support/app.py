@@ -1,6 +1,7 @@
+import asyncio
 import os
 from collections.abc import Awaitable, Callable
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass
 from http import HTTPStatus
 from pathlib import Path
@@ -15,13 +16,15 @@ from pydantic import BaseModel, ConfigDict, StringConstraints
 
 from .auth import JwksVerifier, Member, bearer
 from .conversations import Conversations, Reaction, SupportError
+from .loop_metrics import LoopMonitor
+from .metric_routes import router as metric_router
 from .rag import Rag
 from .regulations import load_company
 from .reservations import Reservations
 from .socket_routes import socket_router
 from .storage import RegulationStore
 from .trace_routes import router as trace_router
-from .traces import enable_otlp
+from .traces import RunOptions, enable_otlp
 from .vertex import Vertex
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -35,13 +38,17 @@ class Runtime:
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
+async def service_lifespan(app: FastAPI):
     dsn = os.getenv("SUPPORT_DATABASE_URL")
     if app.state.runtime is not None or not dsn:
         yield
         return
 
     enable_otlp()
+    blocking = os.getenv("SUPPORT_BLOCKING_LLM") == "1"
+    if blocking and os.getenv("SUPPORT_ALLOW_BLOCKING_LLM") != "1":
+        raise ValueError("SUPPORT_ALLOW_BLOCKING_LLM=1 is required in the fault injection environment")
+    app.state.blocking_llm = blocking
     booking_url = os.getenv("SUPPORT_BOOKING_URL", "http://127.0.0.1:8080")
     jwks = os.getenv("SUPPORT_JWKS_URL", booking_url + "/member/.well-known/jwks.json")
     company = load_company(Path(os.getenv("SUPPORT_COMPANY_FILE", ROOT / "config/company.yaml")))
@@ -50,7 +57,7 @@ async def lifespan(app: FastAPI):
         httpx.AsyncClient(base_url=booking_url, timeout=5) as client,
     ):
         await store.migrate()
-        rag = Rag(model, store, company, Reservations(client))
+        rag = Rag(model, store, company, Reservations(client), options=RunOptions(blocking=blocking))
 
         async def profile(token: str) -> str:
             try:
@@ -63,11 +70,25 @@ async def lifespan(app: FastAPI):
                 pass
             return "회원"
 
-        app.state.runtime = Runtime(Conversations(store.pool, rag), JwksVerifier(client, jwks), profile)
+        verifier = JwksVerifier(client, jwks)
+        await verifier.warm()
+        app.state.runtime = Runtime(Conversations(store.pool, rag), verifier, profile)
         try:
             yield
         finally:
             app.state.runtime = None
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    async with service_lifespan(app):
+        monitor = asyncio.create_task(app.state.loop_monitor.record())
+        try:
+            yield
+        finally:
+            monitor.cancel()
+            with suppress(asyncio.CancelledError):
+                await monitor
 
 
 class TopicDraft(BaseModel):
@@ -120,6 +141,8 @@ def problem(status: int, code: str, headers=None) -> JSONResponse:
 def create_app(runtime: Runtime | None = None) -> FastAPI:
     app = FastAPI(lifespan=lifespan)
     app.state.runtime = runtime
+    app.state.loop_monitor = LoopMonitor()
+    app.state.blocking_llm = False
     origins = os.getenv("SUPPORT_TRACE_ORIGINS", "http://127.0.0.1:5173,http://localhost:5173")
     app.state.trace_origins = tuple(part.strip() for part in origins.split(",") if part.strip())
     socket_origins = os.getenv("SUPPORT_SOCKET_ORIGINS", "http://127.0.0.1:5173,http://localhost:5173")
@@ -129,6 +152,7 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
         allow_headers=["Authorization", "Content-Type"],
     )
     app.include_router(trace_router)
+    app.include_router(metric_router)
     app.include_router(socket_router(Identity, conversation_id))
 
     @app.exception_handler(SupportError)

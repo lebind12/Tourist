@@ -1,6 +1,9 @@
 import hashlib
 import json
+import os
 from collections.abc import Awaitable, Callable, Sequence
+from contextlib import asynccontextmanager
+from contextvars import ContextVar
 from dataclasses import asdict
 from pathlib import Path
 
@@ -11,14 +14,18 @@ from .traces import model_observation
 
 SQL = Path(__file__).with_name("sql")
 EMBEDDING_VERSION = "gemini-embedding-001:768:RETRIEVAL_DOCUMENT"
+turn_connection: ContextVar[tuple[asyncpg.Pool, asyncpg.Connection] | None] = ContextVar(
+    "turn_connection", default=None,
+)
 
 
 class RegulationStore:
     def __init__(self, dsn: str):
         self.dsn = dsn
+        self.pinned_version: str | None = None
 
     async def __aenter__(self):
-        self.pool = await asyncpg.create_pool(self.dsn, min_size=1, max_size=10, command_timeout=30)
+        self.pool = await asyncpg.create_pool(self.dsn, min_size=1, max_size=int(os.getenv("SUPPORT_DB_POOL_MAX", "10")), command_timeout=30)
         return self
 
     async def __aexit__(self, *_):
@@ -64,18 +71,28 @@ class RegulationStore:
             )
         return version
 
+    @asynccontextmanager
+    async def _search_connection(self):
+        binding = turn_connection.get()
+        if binding and binding[0] is self.pool:
+            yield binding[1]
+        else:
+            async with self.pool.acquire() as conn, conn.transaction():
+                yield conn
+
     async def search(self, embedding: Sequence[float], limit: int, include_cart: bool = False) -> list[Article]:
-        async with self.pool.acquire() as conn, conn.transaction():
+        async with self._search_connection() as conn:
             await conn.execute("SET LOCAL hnsw.iterative_scan = strict_order")
             rows = await conn.fetch(
                 """SELECT a.number, a.title, a.text, a.scope, 1 - (a.embedding <=> $1::text::vector) AS score
                    FROM support.regulation_article a
-                   JOIN support.regulation_active active ON a.version = active.version
-                   WHERE a.scope IS NULL OR ($3 AND a.scope = 'cart')
+                   WHERE a.version = COALESCE($4::text, (SELECT version FROM support.regulation_active))
+                     AND (a.scope IS NULL OR ($3 AND a.scope = 'cart'))
                    ORDER BY a.embedding <=> $1::text::vector LIMIT $2""",
                 vector_literal(embedding),
                 limit,
                 include_cart,
+                self.pinned_version,
             )
         model_observation(rankings=[
             {"rank": rank, "number": row["number"], "title": row["title"], "score": row["score"]}

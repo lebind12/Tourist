@@ -46,3 +46,20 @@ new WebSocket(
 ```
 
 `SUPPORT_SOCKET_ORIGINS`에는 브라우저 출처를 쉼표로 구분해 지정한다. 서버는 `tourist.support.v1`만 선택하고, 사용한 연결표는 즉시 삭제한다. 새로 연결할 때는 먼저 REST로 상담 상태와 이력을 읽는다. 재연결할 때는 새 표와 마지막으로 받은 `revision`을 `after`에 넣어 빠진 이벤트를 이어 받는다. `after`를 생략하면 연결 이후 이벤트만 받는다. 메시지 전송은 기존 REST 요청을 사용한다.
+
+## 평가와 이벤트 루프 지연
+
+Vertex 평가 실행은 현재 적재된 규정 버전에 대해 기본 120문항을 채점한다. 예약 조회에는 고정된 본인 예약 대역을 쓴다. 답변 정확도와 검색 정확도의 분모는 다르다. 평가 결과와 각 문항의 추적은 PostgreSQL에 저장한다.
+
+```sh
+uv run python -m tourist_support.evaluation --output /tmp/tourist-support-evaluation.json
+```
+
+`GET /internal/metrics`에서 최근 1,200개 이벤트 루프 지연 표본의 최신값, p95, 최대값을 읽을 수 있다. T13 비교에서는 두 지원 서버를 시작한다. 동기 호출을 넣을 서버에만 `SUPPORT_ALLOW_BLOCKING_LLM=1`과 `SUPPORT_BLOCKING_LLM=1`을 적용한다. 두 서버의 `SUPPORT_DB_POOL_MAX`는 같은 값으로 두고, 50건의 요청이 모두 모델 호출을 대기할 수 있게 준비한다.
+
+회원 접근 토큰을 `TOURIST_SUPPORT_LOAD_TOKEN` 환경 변수로 전달한 뒤 다음을 실행한다. 비교는 서버마다 새 상담 50건에 질문을 보내므로 실제 Vertex 프로필에서는 요금이 발생한다.
+
+```sh
+uv run python -m tourist_support.compare_loop \
+  --async-url http://127.0.0.1:8082 --blocking-url http://127.0.0.1:8083
+```

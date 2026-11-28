@@ -8,6 +8,7 @@ from asyncpg import Connection, Pool, Record
 from .auth import Member
 from .rag import Answer
 from .regulations import Article
+from .storage import turn_connection
 from .traces import Trace, scrub
 
 Reaction = Literal["LIKE", "DISLIKE"]
@@ -106,7 +107,11 @@ class Conversations:
                         reason = "같은 질문 반복"
                         await self._handoff(conn, row, reason, text)
                     else:
-                        answer = await self.rag.answer(text, member.token, previous_text)
+                        transaction = turn_connection.set((self.pool, conn))
+                        try:
+                            answer = await self.rag.answer(text, member.token, previous_text)
+                        finally:
+                            turn_connection.reset(transaction)
                         if answer.kind == "handoff":
                             reason = "사용자 요청"
                             await self._handoff(conn, row, reason, previous_text or row["topic"])
@@ -143,6 +148,12 @@ class Conversations:
                        WHERE id=$2 RETURNING *""",
                     reaction, mid,
                 )
+                await conn.execute(
+                    """UPDATE support.turn_trace SET stages=jsonb_set(
+                           stages, '{-1,summary,reaction}', COALESCE(to_jsonb($2::text), 'null'::jsonb))
+                       WHERE message_id=$1""",
+                    mid, reaction,
+                )
                 row = await self._touch(conn, cid)
                 await self._event(conn, row)
                 if row["status"] == "BOT" and reaction == "DISLIKE" and await conn.fetchval(
@@ -150,6 +161,11 @@ class Conversations:
                 ) >= 2:
                     previous = await self._last(conn, cid, "MEMBER")
                     await self._handoff(conn, row, "싫어요 2회", previous["text"] if previous else row["topic"])
+                    await conn.execute(
+                        """UPDATE support.turn_trace SET stages=jsonb_set(
+                               stages, '{-1,summary,handoff}', to_jsonb('싫어요 2회'::text))
+                           WHERE message_id=$1""", mid,
+                    )
             return message(entry)
 
     async def assign(self, cid: int, agent_id: UUID, name: str) -> dict:

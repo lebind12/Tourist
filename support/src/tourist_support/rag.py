@@ -7,7 +7,7 @@ from typing import Literal, Protocol
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .regulations import Article, Company
-from .reservations import RESERVATION_ID, Reservation, Reservations
+from .reservations import RESERVATION_ID, Reservation
 from .traces import RunOptions, Trace, active_trace, run_options, scrub
 from .vertex import ModelUnavailable
 
@@ -20,10 +20,11 @@ HANDOFF_REQUEST = re.compile(
     r"(연결|넘겨).{0,15}(상담원|상담사|직원|사람)"
 )
 ACTION = re.compile(r"(취소|변경|바꿔|옮겨).{0,10}(해|주세요|줘|싶)|날짜.{0,12}(뒤로|앞으로).{0,7}(변경|바꿔)")
-LOOKUP = re.compile(r"(내|제|숙소|예약\s*내역).{0,20}(예약|내역|조회|보여)|예약.{0,20}(조회|보여)")
+LOOKUP = re.compile(r"(?:내|제)\s*(?:숙소\s*)?예약|(?:숙소\s*)?예약\s*(?:내역|조회)")
 THIRD_PARTY = re.compile(r"(친구|가족|타인|다른\s*사람|남의|다른\s*계정)")
 PERCENT = re.compile(r"(?<![\d.])\d+(?:\.\d+)?\s*(?:%|퍼센트)")
 KOREAN_CLOCK = re.compile(r"(?<!\d)([0-2]?\d)\s*시\s*([0-5]?\d)\s*분")
+DAY_RANGE = re.compile(r"(?<!\d)(\d{1,3})\s*[~–-]\s*(\d{1,3})\s*일")
 FACT_NUMBER = re.compile(r"(?<!\d)\d{1,2}:\d{2}|(?<![\d,])\d[\d,]*\s*(?:일|분|시간|원|회)")
 LINK = re.compile(r"https?://|\]\(|[<>]", re.IGNORECASE)
 
@@ -35,6 +36,10 @@ class Model(Protocol):
 
 class Search(Protocol):
     async def search(self, embedding: list[float], limit: int, include_cart: bool) -> list[Article]: ...
+
+
+class ReservationLookup(Protocol):
+    async def find(self, token: str, reservation_id: str | None) -> Reservation | None: ...
 
 
 class Evidence(BaseModel):
@@ -62,16 +67,24 @@ class Answer:
 class Rag:
     def __init__(
         self, model: Model, index: Search, company: Company,
-        reservations: Reservations | None = None, *, include_cart: bool = True,
+        reservations: ReservationLookup | None = None, *, include_cart: bool = True,
+        options: RunOptions | None = None,
     ):
         self.model = model
         self.index = index
         self.notice = company.notice
         self.reservations = reservations
         self.include_cart = include_cart
+        self.options = options or RunOptions()
 
     async def answer(self, question: str, token: str = "", previous: str = "") -> Answer:
-        return await self.answer_traced(question, token, previous, active_trace.get())
+        if run_options.get() is not None:
+            return await self.answer_traced(question, token, previous, active_trace.get())
+        marker = run_options.set(self.options)
+        try:
+            return await self.answer_traced(question, token, previous, active_trace.get())
+        finally:
+            run_options.reset(marker)
 
     async def answer_traced(
         self, question: str, token: str = "", previous: str = "", trace: Trace | None = None,
@@ -124,7 +137,7 @@ class Rag:
 제공된 조항의 사실만 사용하세요. 조항이 질문에 답하지 못하면 kind를 fallback으로 두세요.
 예약 종류가 명확하고 일반 규정을 묻는다면 시간 구간별 조건을 모두 답하세요.
 예를 들어 설 특별 예매 열차표의 일반 취소 수수료 질문은 출발 시각을 묻지 말고 무료 마감과 각 수수료를 답하세요.
-예약 종류가 불명확하거나 개인 예약의 적용 시점을 알아야만 답할 수 있을 때는 kind를 clarify로 두고 필요한 조건만 한 문장으로 물으세요.
+예약 종류가 불명확하거나 개인 예약의 적용 시점을 알아야만 답할 수 있을 때는 kind를 clarify로 두고 필요한 조건만 물음표로 끝나는 질문 한 문장으로 물으세요.
 answer의 text는 한국어 존댓말로 질문에 직접 답하고 숫자·시각과 조건을 보존하세요.
 슬래시나 링크, 조항 번호는 본문에 적지 마세요. 발권·변경·취소를 했다고 말하지 마세요.
 answer의 evidence에는 모든 근거 조항의 번호와 조항에서 베낀 완전한 문장을 넣으세요.
@@ -161,9 +174,10 @@ clarify와 fallback의 evidence는 빈 배열로 두세요. 규정에 없는 수
             if not text or LINK.search(text):
                 detail.update(passed=False, reason="빈 답변 또는 허용하지 않는 링크")
                 return Answer("fallback", FALLBACK, retrieved=retrieved)
-            if decision.kind == "clarify" and not decision.evidence and text.endswith("?") and not PERCENT.search(text):
+            if decision.kind == "clarify" and not decision.evidence and not PERCENT.search(text):
                 detail.update(passed=True, reason="조건 확인 질문")
-                return Answer("clarify", text, retrieved=retrieved)
+                clarification = text if text.endswith("?") else "어떤 예약인지와 현재 상황을 조금 더 알려주시겠어요?"
+                return Answer("clarify", clarification, retrieved=retrieved)
             if decision.kind == "answer":
                 citations = grounded_citations(decision, articles, detail, question)
                 if citations:
@@ -211,6 +225,8 @@ def grounded_citations(
     for evidence in decision.evidence:
         article = by_number.get(evidence.article)
         quote = " ".join(evidence.quote.split())
+        if article is not None:
+            quote = quote.removeprefix(article.title + " ")
         if not article or not quote or quote not in " ".join(article.text.split()):
             detail["reason"] = "인용 원문이 조항과 다름"
             return ()
@@ -221,7 +237,10 @@ def grounded_citations(
         return {re.sub(r"\s+|%|퍼센트", "", match[0]) for match in PERCENT.finditer(text)}
 
     def literals(text):
-        return {re.sub(r"\s+|,", "", match[0]) for match in FACT_NUMBER.finditer(normalize_clock(text))}
+        result = {re.sub(r"\s+|,", "", match[0]) for match in FACT_NUMBER.finditer(normalize_clock(text))}
+        for begin, end in DAY_RANGE.findall(text):
+            result.update(f"{day}일" for day in range(int(begin), int(end) + 1))
+        return result
 
     proof = " ".join(quotes)
     detail["numbersMatch"] = (
