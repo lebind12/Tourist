@@ -26,15 +26,23 @@ final class QueueStore {
             """, List.class);
     private static final RedisScript<Long> ADVANCE = load("advance.lua", Long.class);
     private static final RedisScript<Long> ADMIT = load("admit.lua", Long.class);
+    private static final RedisScript<Long> JOIN = load("join.lua", Long.class);
+    private static final RedisScript<Long> REMEMBER_PRESENCE = load("remember_presence.lua", Long.class);
+    private static final RedisScript<List> MONITOR = load("monitor.lua", List.class);
     private final ReactiveStringRedisTemplate redis;
 
     QueueStore(ReactiveStringRedisTemplate redis) {
         this.redis = redis;
     }
 
-    Mono<Long> join(String eventId) {
-        return redis.opsForValue().increment(key(eventId, "last_seq"))
-                .subscribeOn(Schedulers.boundedElastic());
+    Mono<Long> join(String eventId, boolean simulated) {
+        return execute(JOIN, eventId, List.of("last_seq", "waiting_bot", "actors", "stats"),
+                List.of(simulated ? "bot" : "actual"));
+    }
+
+    Mono<Long> rememberPresence(String eventId, long sequence, String fingerprint) {
+        return execute(REMEMBER_PRESENCE, eventId, List.of("pointer", "pending", "active", "waiting_actual", "actors"),
+                List.of(Long.toString(sequence), fingerprint));
     }
 
     Mono<Snapshot> snapshot(String eventId, Instant sampledAt) {
@@ -44,14 +52,22 @@ final class QueueStore {
     }
 
     Mono<Long> advance(QueueSettings.Event event, String owner, Instant now) {
-        return execute(ADVANCE, event.id(), List.of("last_seq", "pointer", "pending", "active", "lease", "tick"),
+        return execute(ADVANCE, event.id(), List.of("last_seq", "pointer", "pending", "active", "lease", "tick",
+                        "waiting_bot", "waiting_actual", "actors", "stats", "recent_expired"),
                 List.of(owner, Long.toString(now.toEpochMilli()), Integer.toString(event.capacity()),
                         Integer.toString(event.maxPerSecond())));
     }
 
     Mono<Long> admit(String eventId, long sequence, Instant now) {
-        return execute(ADMIT, eventId, List.of("pointer", "pending", "active"),
+        return execute(ADMIT, eventId, List.of("pointer", "pending", "active", "stats"),
                 List.of(Long.toString(sequence), Long.toString(now.toEpochMilli())));
+    }
+
+    Mono<QueueMonitor.Readings> monitor(String eventId, Instant now) {
+        return execute(MONITOR, eventId, List.of("last_seq", "pointer", "pending", "active",
+                        "waiting_bot", "waiting_actual", "actors", "stats", "recent_expired"),
+                List.of(Long.toString(now.toEpochMilli())))
+                .map(QueueMonitor.Readings::fromRedis);
     }
 
     private <T> Mono<T> execute(RedisScript<T> script, String eventId, List<String> suffixes, List<String> arguments) {

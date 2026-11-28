@@ -7,6 +7,7 @@ import java.net.http.HttpResponse;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.Map;
 
 import com.atlassian.oai.validator.OpenApiInteractionValidator;
 import com.atlassian.oai.validator.model.Request;
@@ -35,7 +36,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
                 "tourist.queue.events[1].id=future",
                 "tourist.queue.events[1].opens-at=2090-01-01T00:00:00Z",
                 "tourist.queue.events[1].capacity=5",
-                "tourist.queue.events[1].max-per-second=2"
+                "tourist.queue.events[1].max-per-second=2",
+                "tourist.queue.events[2].id=monitor",
+                "tourist.queue.events[2].opens-at=2020-01-01T00:00:00Z",
+                "tourist.queue.events[2].capacity=2",
+                "tourist.queue.events[2].max-per-second=2"
         })
 abstract class QueueRedisTest {
 
@@ -65,12 +70,16 @@ abstract class QueueRedisTest {
     int port;
 
     HttpResponse<String> request(Request.Method method, String path) throws Exception {
+        return request(method, path, Map.of());
+    }
+
+    HttpResponse<String> request(Request.Method method, String path, Map<String, String> headers) throws Exception {
         var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
                 .timeout(Duration.ofSeconds(5))
-                .method(method.name(), HttpRequest.BodyPublishers.noBody())
-                .build();
+                .method(method.name(), HttpRequest.BodyPublishers.noBody());
+        headers.forEach(request::header);
         try (var client = HttpClient.newHttpClient()) {
-            return client.send(request, HttpResponse.BodyHandlers.ofString());
+            return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
         }
     }
 

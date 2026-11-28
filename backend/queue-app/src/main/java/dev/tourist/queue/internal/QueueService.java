@@ -36,16 +36,20 @@ final class QueueService {
                 .collect(Collectors.toUnmodifiableMap(QueueSettings.Event::id, Function.identity()));
     }
 
-    Mono<Joined> join(String eventId) {
+    Mono<Joined> join(String eventId, boolean simulated) {
         QueueSettings.Event event = event(eventId);
         Instant now = clock.instant();
         if (now.isBefore(event.opensAt())) {
             return Mono.error(QueueFailure.EVENT_NOT_OPEN.rejection());
         }
-        return store.join(eventId).map(sequence -> {
+        return store.join(eventId, simulated).flatMap(sequence -> {
             long position = Math.max(0, sequence - cached(eventId).pointer());
             var ticket = new QueueTicketCodec.Ticket(sequence, now, position);
-            return new Joined(codec.encode(eventId, ticket), sequence, pollAfterMs(position));
+            var joined = new Joined(codec.encode(eventId, ticket), sequence, pollAfterMs(position));
+            if (simulated) {
+                return Mono.just(joined);
+            }
+            return store.rememberPresence(eventId, sequence, QueueTicketCodec.fingerprint(joined.id())).thenReturn(joined);
         });
     }
 

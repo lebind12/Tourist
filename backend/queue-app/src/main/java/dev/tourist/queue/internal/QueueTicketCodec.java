@@ -3,8 +3,10 @@ package dev.tourist.queue.internal;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.HexFormat;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
@@ -50,6 +52,15 @@ final class QueueTicketCodec {
                     Long.parseLong(parts[3]));
         } catch (IllegalArgumentException invalid) {
             throw QueueFailure.QUEUE_TICKET_NOT_FOUND.rejection();
+        }
+    }
+
+    static String fingerprint(String encoded) {
+        try {
+            byte[] hash = MessageDigest.getInstance("SHA-256").digest(encoded.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(hash);
+        } catch (NoSuchAlgorithmException error) {
+            throw new IllegalStateException("SHA-256 is unavailable", error);
         }
     }
 

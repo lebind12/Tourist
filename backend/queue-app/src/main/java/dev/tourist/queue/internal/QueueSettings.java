@@ -6,7 +6,7 @@ import java.util.List;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @ConfigurationProperties("tourist.queue")
-record QueueSettings(String ticketSecret, List<Event> events, Signing signing) {
+record QueueSettings(String ticketSecret, List<Event> events, Signing signing, String monitorEventId, String adminToken) {
 
     QueueSettings {
         events = events == null ? List.of() : List.copyOf(events);

@@ -11,4 +11,7 @@ end
 redis.call('ZREM', KEYS[2], ARGV[1])
 local expiresAt = math.floor(now / 1000) * 1000 + 600000
 redis.call('ZADD', KEYS[3], expiresAt, ARGV[1])
+redis.call('HINCRBY', KEYS[4], 'issued', 1)
+redis.call('HINCRBY', KEYS[4], 'issued:' .. math.floor(now / 60000), 1)
+redis.call('HINCRBY', KEYS[4], 'second:' .. math.floor(now / 1000), 1)
 return expiresAt

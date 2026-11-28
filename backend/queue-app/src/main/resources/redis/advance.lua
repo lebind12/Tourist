@@ -1,27 +1,54 @@
-local owner = redis.call('GET', KEYS[5])
+local tailKey, pointerKey, pendingKey, activeKey, lease, tick, waitingBot, waitingActual,
+    actors, stats, recentExpired = unpack(KEYS)
+local owner = redis.call('GET', lease)
 if not owner then
-    redis.call('SET', KEYS[5], ARGV[1], 'NX', 'PX', 2500)
+    redis.call('SET', lease, ARGV[1], 'NX', 'PX', 2500)
 elseif owner == ARGV[1] then
-    redis.call('PEXPIRE', KEYS[5], 2500)
+    redis.call('PEXPIRE', lease, 2500)
 else
     return -1
 end
-if not redis.call('SET', KEYS[6], '1', 'NX', 'PX', 1000) then
+if not redis.call('SET', tick, '1', 'NX', 'PX', 1000) then
     return -1
 end
 
 local now = tonumber(ARGV[2])
-redis.call('ZREMRANGEBYSCORE', KEYS[3], '-inf', now)
-redis.call('ZREMRANGEBYSCORE', KEYS[4], '-inf', now)
-local free = tonumber(ARGV[3]) - redis.call('ZCARD', KEYS[3]) - redis.call('ZCARD', KEYS[4])
-local tail = tonumber(redis.call('GET', KEYS[1]) or 0)
-local pointer = tonumber(redis.call('GET', KEYS[2]) or 0)
+local minute = math.floor(now / 60000)
+local second = math.floor(now / 1000)
+local function expire(key)
+    local sequences = redis.call('ZRANGEBYSCORE', key, '-inf', now)
+    for _, sequence in ipairs(sequences) do
+        local actor = redis.call('HGET', actors, sequence) or 'actual'
+        redis.call('ZADD', recentExpired, now, sequence .. ':' .. actor)
+        redis.call('HDEL', actors, sequence)
+    end
+    redis.call('ZREMRANGEBYSCORE', key, '-inf', now)
+    return #sequences
+end
+local expired = expire(pendingKey) + expire(activeKey)
+if expired > 0 then
+    redis.call('HINCRBY', stats, 'expired', expired)
+    redis.call('HINCRBY', stats, 'expired:' .. minute, expired)
+end
+redis.call('ZREMRANGEBYSCORE', recentExpired, '-inf', now - 10000)
+for _, field in ipairs(redis.call('HKEYS', stats)) do
+    local kind, bucket = string.match(field, '^(%a+):(%d+)$')
+    if kind == 'second' and tonumber(bucket) < second - 1
+        or kind and kind ~= 'second' and tonumber(bucket) < minute - 9 then
+        redis.call('HDEL', stats, field)
+    end
+end
+local free = tonumber(ARGV[3]) - redis.call('ZCARD', pendingKey) - redis.call('ZCARD', activeKey)
+local tail = tonumber(redis.call('GET', tailKey) or 0)
+local pointer = tonumber(redis.call('GET', pointerKey) or 0)
 local count = math.max(0, math.min(free, tonumber(ARGV[4]), tail - pointer))
 if count > 0 then
     local deadline = now + 10000
     for sequence = pointer + 1, pointer + count do
-        redis.call('ZADD', KEYS[3], deadline, tostring(sequence))
+        redis.call('ZADD', pendingKey, deadline, tostring(sequence))
     end
-    redis.call('INCRBY', KEYS[2], count)
+    redis.call('INCRBY', pointerKey, count)
+    redis.call('ZREMRANGEBYSCORE', waitingBot, '-inf', pointer + count)
+    redis.call('ZREMRANGEBYSCORE', waitingActual, '-inf', pointer + count)
 end
 return count

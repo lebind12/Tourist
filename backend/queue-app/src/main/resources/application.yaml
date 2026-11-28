@@ -15,6 +15,8 @@ spring:
 tourist:
   queue:
     ticket-secret: ${TOURIST_QUEUE_TICKET_SECRET:}
+    monitor-event-id: ${TOURIST_QUEUE_MONITOR_EVENT_ID:seollal}
+    admin-token: ${TOURIST_QUEUE_LOCAL_ADMIN_TOKEN:}
     signing:
       key-id: ${TOURIST_QUEUE_JWT_KID:}
       private-key-path: ${TOURIST_QUEUE_JWT_PRIVATE_KEY_PATH:}

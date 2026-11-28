@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Mono;
@@ -24,8 +25,9 @@ final class QueueController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    Mono<QueueService.Joined> join(@PathVariable String eventId) {
-        return queue.join(eventId);
+    Mono<QueueService.Joined> join(@PathVariable String eventId,
+                                  @RequestHeader(name = "X-Tourist-Actor", required = false) String actor) {
+        return queue.join(eventId, "bot".equals(actor));
     }
 
     @GetMapping("/{ticketId}")
