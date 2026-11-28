@@ -1,0 +1,827 @@
+{
+  "response": {
+    "header": {
+      "resultCode": "0000",
+      "resultMsg": "OK"
+    },
+    "body": {
+      "items": {
+        "item": [
+          {
+            "baseYmd": "20261129",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "해운대 해수욕장",
+            "cnctrRate": "1.00"
+          },
+          {
+            "baseYmd": "20261130",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "해운대 해수욕장",
+            "cnctrRate": "3.00"
+          },
+          {
+            "baseYmd": "20261201",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "해운대 해수욕장",
+            "cnctrRate": "5.00"
+          },
+          {
+            "baseYmd": "20261202",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "해운대 해수욕장",
+            "cnctrRate": "7.00"
+          },
+          {
+            "baseYmd": "20261203",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "해운대 해수욕장",
+            "cnctrRate": "9.00"
+          },
+          {
+            "baseYmd": "20261204",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "해운대 해수욕장",
+            "cnctrRate": "11.00"
+          },
+          {
+            "baseYmd": "20261205",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "해운대 해수욕장",
+            "cnctrRate": "13.00"
+          },
+          {
+            "baseYmd": "20261206",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "해운대 해수욕장",
+            "cnctrRate": "15.00"
+          },
+          {
+            "baseYmd": "20261207",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "해운대 해수욕장",
+            "cnctrRate": "17.00"
+          },
+          {
+            "baseYmd": "20261208",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "해운대 해수욕장",
+            "cnctrRate": "19.00"
+          },
+          {
+            "baseYmd": "20261209",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "해운대 해수욕장",
+            "cnctrRate": "21.00"
+          },
+          {
+            "baseYmd": "20261210",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "해운대 해수욕장",
+            "cnctrRate": "23.00"
+          },
+          {
+            "baseYmd": "20261211",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "해운대 해수욕장",
+            "cnctrRate": "25.00"
+          },
+          {
+            "baseYmd": "20261212",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "해운대 해수욕장",
+            "cnctrRate": "27.00"
+          },
+          {
+            "baseYmd": "20261213",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "해운대 해수욕장",
+            "cnctrRate": "29.00"
+          },
+          {
+            "baseYmd": "20261214",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "해운대 해수욕장",
+            "cnctrRate": "31.00"
+          },
+          {
+            "baseYmd": "20261215",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "해운대 해수욕장",
+            "cnctrRate": "33.00"
+          },
+          {
+            "baseYmd": "20261216",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "해운대 해수욕장",
+            "cnctrRate": "35.00"
+          },
+          {
+            "baseYmd": "20261217",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "해운대 해수욕장",
+            "cnctrRate": "37.00"
+          },
+          {
+            "baseYmd": "20261218",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "해운대 해수욕장",
+            "cnctrRate": "39.00"
+          },
+          {
+            "baseYmd": "20261219",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "해운대 해수욕장",
+            "cnctrRate": "41.00"
+          },
+          {
+            "baseYmd": "20261220",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "해운대 해수욕장",
+            "cnctrRate": "43.00"
+          },
+          {
+            "baseYmd": "20261221",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "해운대 해수욕장",
+            "cnctrRate": "45.00"
+          },
+          {
+            "baseYmd": "20261222",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "해운대 해수욕장",
+            "cnctrRate": "47.00"
+          },
+          {
+            "baseYmd": "20261223",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "해운대 해수욕장",
+            "cnctrRate": "49.00"
+          },
+          {
+            "baseYmd": "20261224",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "해운대 해수욕장",
+            "cnctrRate": "51.00"
+          },
+          {
+            "baseYmd": "20261225",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "해운대 해수욕장",
+            "cnctrRate": "53.00"
+          },
+          {
+            "baseYmd": "20261226",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "해운대 해수욕장",
+            "cnctrRate": "55.00"
+          },
+          {
+            "baseYmd": "20261227",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "해운대 해수욕장",
+            "cnctrRate": "57.00"
+          },
+          {
+            "baseYmd": "20261228",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "해운대 해수욕장",
+            "cnctrRate": "59.00"
+          },
+          {
+            "baseYmd": "20261129",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "(동백섬)",
+            "cnctrRate": "12.00"
+          },
+          {
+            "baseYmd": "20261130",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "(동백섬)",
+            "cnctrRate": "14.00"
+          },
+          {
+            "baseYmd": "20261201",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "(동백섬)",
+            "cnctrRate": "16.00"
+          },
+          {
+            "baseYmd": "20261202",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "(동백섬)",
+            "cnctrRate": "18.00"
+          },
+          {
+            "baseYmd": "20261203",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "(동백섬)",
+            "cnctrRate": "20.00"
+          },
+          {
+            "baseYmd": "20261204",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "(동백섬)",
+            "cnctrRate": "22.00"
+          },
+          {
+            "baseYmd": "20261205",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "(동백섬)",
+            "cnctrRate": "24.00"
+          },
+          {
+            "baseYmd": "20261206",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "(동백섬)",
+            "cnctrRate": "26.00"
+          },
+          {
+            "baseYmd": "20261207",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "(동백섬)",
+            "cnctrRate": "28.00"
+          },
+          {
+            "baseYmd": "20261208",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "(동백섬)",
+            "cnctrRate": "30.00"
+          },
+          {
+            "baseYmd": "20261209",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "(동백섬)",
+            "cnctrRate": "32.00"
+          },
+          {
+            "baseYmd": "20261210",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "(동백섬)",
+            "cnctrRate": "34.00"
+          },
+          {
+            "baseYmd": "20261211",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "(동백섬)",
+            "cnctrRate": "36.00"
+          },
+          {
+            "baseYmd": "20261212",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "(동백섬)",
+            "cnctrRate": "38.00"
+          },
+          {
+            "baseYmd": "20261213",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "(동백섬)",
+            "cnctrRate": "40.00"
+          },
+          {
+            "baseYmd": "20261214",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "(동백섬)",
+            "cnctrRate": "42.00"
+          },
+          {
+            "baseYmd": "20261215",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "(동백섬)",
+            "cnctrRate": "44.00"
+          },
+          {
+            "baseYmd": "20261216",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "(동백섬)",
+            "cnctrRate": "46.00"
+          },
+          {
+            "baseYmd": "20261217",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "(동백섬)",
+            "cnctrRate": "48.00"
+          },
+          {
+            "baseYmd": "20261218",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "(동백섬)",
+            "cnctrRate": "50.00"
+          },
+          {
+            "baseYmd": "20261219",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "(동백섬)",
+            "cnctrRate": "52.00"
+          },
+          {
+            "baseYmd": "20261220",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "(동백섬)",
+            "cnctrRate": "54.00"
+          },
+          {
+            "baseYmd": "20261221",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "(동백섬)",
+            "cnctrRate": "56.00"
+          },
+          {
+            "baseYmd": "20261222",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "(동백섬)",
+            "cnctrRate": "58.00"
+          },
+          {
+            "baseYmd": "20261223",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "(동백섬)",
+            "cnctrRate": "60.00"
+          },
+          {
+            "baseYmd": "20261224",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "(동백섬)",
+            "cnctrRate": "62.00"
+          },
+          {
+            "baseYmd": "20261225",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "(동백섬)",
+            "cnctrRate": "64.00"
+          },
+          {
+            "baseYmd": "20261226",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "(동백섬)",
+            "cnctrRate": "66.00"
+          },
+          {
+            "baseYmd": "20261227",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "(동백섬)",
+            "cnctrRate": "68.00"
+          },
+          {
+            "baseYmd": "20261228",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "(동백섬)",
+            "cnctrRate": "70.00"
+          },
+          {
+            "baseYmd": "20261129",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "달맞이길",
+            "cnctrRate": "23.00"
+          },
+          {
+            "baseYmd": "20261130",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "달맞이길",
+            "cnctrRate": "25.00"
+          },
+          {
+            "baseYmd": "20261201",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "달맞이길",
+            "cnctrRate": "27.00"
+          },
+          {
+            "baseYmd": "20261202",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "달맞이길",
+            "cnctrRate": "29.00"
+          },
+          {
+            "baseYmd": "20261203",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "달맞이길",
+            "cnctrRate": "31.00"
+          },
+          {
+            "baseYmd": "20261204",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "달맞이길",
+            "cnctrRate": "33.00"
+          },
+          {
+            "baseYmd": "20261205",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "달맞이길",
+            "cnctrRate": "35.00"
+          },
+          {
+            "baseYmd": "20261206",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "달맞이길",
+            "cnctrRate": "37.00"
+          },
+          {
+            "baseYmd": "20261207",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "달맞이길",
+            "cnctrRate": "39.00"
+          },
+          {
+            "baseYmd": "20261208",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "달맞이길",
+            "cnctrRate": "41.00"
+          },
+          {
+            "baseYmd": "20261209",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "달맞이길",
+            "cnctrRate": "43.00"
+          },
+          {
+            "baseYmd": "20261210",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "달맞이길",
+            "cnctrRate": "45.00"
+          },
+          {
+            "baseYmd": "20261211",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "달맞이길",
+            "cnctrRate": "47.00"
+          },
+          {
+            "baseYmd": "20261212",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "달맞이길",
+            "cnctrRate": "49.00"
+          },
+          {
+            "baseYmd": "20261213",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "달맞이길",
+            "cnctrRate": "51.00"
+          },
+          {
+            "baseYmd": "20261214",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "달맞이길",
+            "cnctrRate": "53.00"
+          },
+          {
+            "baseYmd": "20261215",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "달맞이길",
+            "cnctrRate": "55.00"
+          },
+          {
+            "baseYmd": "20261216",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "달맞이길",
+            "cnctrRate": "57.00"
+          },
+          {
+            "baseYmd": "20261217",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "달맞이길",
+            "cnctrRate": "59.00"
+          },
+          {
+            "baseYmd": "20261218",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "달맞이길",
+            "cnctrRate": "61.00"
+          },
+          {
+            "baseYmd": "20261219",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "달맞이길",
+            "cnctrRate": "63.00"
+          },
+          {
+            "baseYmd": "20261220",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "달맞이길",
+            "cnctrRate": "65.00"
+          },
+          {
+            "baseYmd": "20261221",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "달맞이길",
+            "cnctrRate": "67.00"
+          },
+          {
+            "baseYmd": "20261222",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "달맞이길",
+            "cnctrRate": "69.00"
+          },
+          {
+            "baseYmd": "20261223",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "달맞이길",
+            "cnctrRate": "71.00"
+          },
+          {
+            "baseYmd": "20261224",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "달맞이길",
+            "cnctrRate": "73.00"
+          },
+          {
+            "baseYmd": "20261225",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "달맞이길",
+            "cnctrRate": "75.00"
+          },
+          {
+            "baseYmd": "20261226",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "달맞이길",
+            "cnctrRate": "77.00"
+          },
+          {
+            "baseYmd": "20261227",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "달맞이길",
+            "cnctrRate": "79.00"
+          },
+          {
+            "baseYmd": "20261228",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26350",
+            "signguNm": "해운대구",
+            "tAtsNm": "달맞이길",
+            "cnctrRate": "81.00"
+          }
+        ]
+      },
+      "pageNo": 1,
+      "numOfRows": 100,
+      "totalCount": 90
+    }
+  }
+}

@@ -4,7 +4,7 @@ from collections.abc import Callable, Iterable, Iterator
 from datetime import date
 from pathlib import Path
 
-from ..http import PublicApi
+from ..http import PublicApi, quota_group
 from ..quota import Checkpoint
 
 ATTRACTION_TYPES = ("12", "14", "28")
@@ -53,7 +53,7 @@ def next_page(job: dict, payload: dict) -> dict | None:
 def collect_pages(api: PublicApi, source: str, command: str, initial: list[dict], *,
                   refresh: bool = False,
                   expand: Callable[[dict, dict], Iterable[dict]] | None = None) -> None:
-    quota_source = "tago" if source.startswith("tago_") else source
+    quota_source = quota_group(source)
     cursor = api.ledger.checkpoint(quota_source, command)
     jobs = cursor.remaining if cursor is not None else initial.copy()
     queued = {json.dumps(job, sort_keys=True) for job in jobs}

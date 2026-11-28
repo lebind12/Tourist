@@ -1,0 +1,557 @@
+{
+  "response": {
+    "header": {
+      "resultCode": "0000",
+      "resultMsg": "OK"
+    },
+    "body": {
+      "items": {
+        "item": [
+          {
+            "baseYmd": "20261129",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "감천 문화마을",
+            "cnctrRate": "34.00"
+          },
+          {
+            "baseYmd": "20261130",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "감천 문화마을",
+            "cnctrRate": "36.00"
+          },
+          {
+            "baseYmd": "20261201",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "감천 문화마을",
+            "cnctrRate": "38.00"
+          },
+          {
+            "baseYmd": "20261202",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "감천 문화마을",
+            "cnctrRate": "40.00"
+          },
+          {
+            "baseYmd": "20261203",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "감천 문화마을",
+            "cnctrRate": "42.00"
+          },
+          {
+            "baseYmd": "20261204",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "감천 문화마을",
+            "cnctrRate": "44.00"
+          },
+          {
+            "baseYmd": "20261205",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "감천 문화마을",
+            "cnctrRate": "46.00"
+          },
+          {
+            "baseYmd": "20261206",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "감천 문화마을",
+            "cnctrRate": "48.00"
+          },
+          {
+            "baseYmd": "20261207",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "감천 문화마을",
+            "cnctrRate": "50.00"
+          },
+          {
+            "baseYmd": "20261208",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "감천 문화마을",
+            "cnctrRate": "52.00"
+          },
+          {
+            "baseYmd": "20261209",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "감천 문화마을",
+            "cnctrRate": "54.00"
+          },
+          {
+            "baseYmd": "20261210",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "감천 문화마을",
+            "cnctrRate": "56.00"
+          },
+          {
+            "baseYmd": "20261211",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "감천 문화마을",
+            "cnctrRate": "58.00"
+          },
+          {
+            "baseYmd": "20261212",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "감천 문화마을",
+            "cnctrRate": "60.00"
+          },
+          {
+            "baseYmd": "20261213",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "감천 문화마을",
+            "cnctrRate": "62.00"
+          },
+          {
+            "baseYmd": "20261214",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "감천 문화마을",
+            "cnctrRate": "64.00"
+          },
+          {
+            "baseYmd": "20261215",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "감천 문화마을",
+            "cnctrRate": "66.00"
+          },
+          {
+            "baseYmd": "20261216",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "감천 문화마을",
+            "cnctrRate": "68.00"
+          },
+          {
+            "baseYmd": "20261217",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "감천 문화마을",
+            "cnctrRate": "70.00"
+          },
+          {
+            "baseYmd": "20261218",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "감천 문화마을",
+            "cnctrRate": "72.00"
+          },
+          {
+            "baseYmd": "20261219",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "감천 문화마을",
+            "cnctrRate": "74.00"
+          },
+          {
+            "baseYmd": "20261220",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "감천 문화마을",
+            "cnctrRate": "76.00"
+          },
+          {
+            "baseYmd": "20261221",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "감천 문화마을",
+            "cnctrRate": "78.00"
+          },
+          {
+            "baseYmd": "20261222",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "감천 문화마을",
+            "cnctrRate": "80.00"
+          },
+          {
+            "baseYmd": "20261223",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "감천 문화마을",
+            "cnctrRate": "82.00"
+          },
+          {
+            "baseYmd": "20261224",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "감천 문화마을",
+            "cnctrRate": "84.00"
+          },
+          {
+            "baseYmd": "20261225",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "감천 문화마을",
+            "cnctrRate": "86.00"
+          },
+          {
+            "baseYmd": "20261226",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "감천 문화마을",
+            "cnctrRate": "88.00"
+          },
+          {
+            "baseYmd": "20261227",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "감천 문화마을",
+            "cnctrRate": "90.00"
+          },
+          {
+            "baseYmd": "20261228",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "감천 문화마을",
+            "cnctrRate": "92.00"
+          },
+          {
+            "baseYmd": "20261129",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "다대포해수욕장",
+            "cnctrRate": "45.00"
+          },
+          {
+            "baseYmd": "20261130",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "다대포해수욕장",
+            "cnctrRate": "47.00"
+          },
+          {
+            "baseYmd": "20261201",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "다대포해수욕장",
+            "cnctrRate": "49.00"
+          },
+          {
+            "baseYmd": "20261202",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "다대포해수욕장",
+            "cnctrRate": "51.00"
+          },
+          {
+            "baseYmd": "20261203",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "다대포해수욕장",
+            "cnctrRate": "53.00"
+          },
+          {
+            "baseYmd": "20261204",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "다대포해수욕장",
+            "cnctrRate": "55.00"
+          },
+          {
+            "baseYmd": "20261205",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "다대포해수욕장",
+            "cnctrRate": "57.00"
+          },
+          {
+            "baseYmd": "20261206",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "다대포해수욕장",
+            "cnctrRate": "59.00"
+          },
+          {
+            "baseYmd": "20261207",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "다대포해수욕장",
+            "cnctrRate": "61.00"
+          },
+          {
+            "baseYmd": "20261208",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "다대포해수욕장",
+            "cnctrRate": "63.00"
+          },
+          {
+            "baseYmd": "20261209",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "다대포해수욕장",
+            "cnctrRate": "65.00"
+          },
+          {
+            "baseYmd": "20261210",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "다대포해수욕장",
+            "cnctrRate": "67.00"
+          },
+          {
+            "baseYmd": "20261211",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "다대포해수욕장",
+            "cnctrRate": "69.00"
+          },
+          {
+            "baseYmd": "20261212",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "다대포해수욕장",
+            "cnctrRate": "71.00"
+          },
+          {
+            "baseYmd": "20261213",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "다대포해수욕장",
+            "cnctrRate": "73.00"
+          },
+          {
+            "baseYmd": "20261214",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "다대포해수욕장",
+            "cnctrRate": "75.00"
+          },
+          {
+            "baseYmd": "20261215",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "다대포해수욕장",
+            "cnctrRate": "77.00"
+          },
+          {
+            "baseYmd": "20261216",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "다대포해수욕장",
+            "cnctrRate": "79.00"
+          },
+          {
+            "baseYmd": "20261217",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "다대포해수욕장",
+            "cnctrRate": "81.00"
+          },
+          {
+            "baseYmd": "20261218",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "다대포해수욕장",
+            "cnctrRate": "83.00"
+          },
+          {
+            "baseYmd": "20261219",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "다대포해수욕장",
+            "cnctrRate": "85.00"
+          },
+          {
+            "baseYmd": "20261220",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "다대포해수욕장",
+            "cnctrRate": "87.00"
+          },
+          {
+            "baseYmd": "20261221",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "다대포해수욕장",
+            "cnctrRate": "89.00"
+          },
+          {
+            "baseYmd": "20261222",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "다대포해수욕장",
+            "cnctrRate": "91.00"
+          },
+          {
+            "baseYmd": "20261223",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "다대포해수욕장",
+            "cnctrRate": "93.00"
+          },
+          {
+            "baseYmd": "20261224",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "다대포해수욕장",
+            "cnctrRate": "95.00"
+          },
+          {
+            "baseYmd": "20261225",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "다대포해수욕장",
+            "cnctrRate": "2.00"
+          },
+          {
+            "baseYmd": "20261226",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "다대포해수욕장",
+            "cnctrRate": "4.00"
+          },
+          {
+            "baseYmd": "20261227",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "다대포해수욕장",
+            "cnctrRate": "6.00"
+          },
+          {
+            "baseYmd": "20261228",
+            "areaCd": "26",
+            "areaNm": "부산광역시",
+            "signguCd": "26380",
+            "signguNm": "사하구",
+            "tAtsNm": "다대포해수욕장",
+            "cnctrRate": "8.00"
+          }
+        ]
+      },
+      "pageNo": 1,
+      "numOfRows": 100,
+      "totalCount": 60
+    }
+  }
+}

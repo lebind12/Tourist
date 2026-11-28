@@ -12,11 +12,21 @@ from .config import Settings
 from .quota import Checkpoint, QuotaLedger, atomic_write, file_lock
 
 BASE_URLS = {
+    "bigdata": "https://apis.data.go.kr/B551011/TatsCnctrRateService",
+    "bigdata_visitors": "https://apis.data.go.kr/B551011/DataLabService",
     "tourapi": "https://apis.data.go.kr/B551011/KorService2",
     "tago_rail": "https://apis.data.go.kr/1613000/TrainInfo",
     "tago_bus": "https://apis.data.go.kr/1613000/ExpBusInfo",
 }
 COMMON = {"_type": "json", "MobileOS": "ETC", "MobileApp": "Tourist"}
+
+
+def quota_group(source: str) -> str:
+    if source.startswith("tago_"):
+        return "tago"
+    if source == "bigdata_visitors":
+        return "bigdata"
+    return source
 
 
 class PublicApiError(RuntimeError):
@@ -90,7 +100,7 @@ class PublicApi:
         if not re.fullmatch(r"[a-zA-Z0-9_]+", operation):
             raise ValueError("Invalid operation name")
         base = BASE_URLS[source]
-        query = dict(COMMON if source == "tourapi" else {"_type": "json"})
+        query = dict(COMMON if not source.startswith("tago_") else {"_type": "json"})
         for name, value in (params or {}).items():
             if name.casefold() != "servicekey":
                 query[name] = str(value)
@@ -102,7 +112,7 @@ class PublicApi:
                 return json.loads(gzip.decompress(path.read_bytes()))
             if not key:
                 raise PublicApiError("DATA_GO_KR_SERVICE_KEY is required for uncached requests")
-            group = "tago" if source.startswith("tago_") else source
+            group = quota_group(source)
             cursor = checkpoint or Checkpoint(f"{source} {operation}", int(query.get("pageNo", 1)), [])
             url = httpx.URL(f"{base}/{operation}", params={**query, "serviceKey": key})
             body = self._request(url, key, group, cursor)

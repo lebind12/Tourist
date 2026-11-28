@@ -313,8 +313,8 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 | Task | 내용 | 구현 워커 | 검토 워커 | 상태 | 커밋 | 검토 보고서 | 대화 번호 |
 |---|---|---|---|---|---|---|---|
 | 1 | 수집기 뼈대·원본 보관·사용량 장부 | Codex gpt-6.2-sol | – | 구현 완료 | 4358ab5 | – | 2026-11-29-T001 |
-| 2 | 관광지·축제 | Codex gpt-6.2-sol | – | 구현 완료 | `feat(t04): 관광지·축제 수집과 정제` | – | 2026-11-29-T001 |
-| 3 | 혼잡 예측 | Codex gpt-6.2-sol | – | 대기 | – | – | – |
+| 2 | 관광지·축제 | Codex gpt-6.2-sol | – | 구현 완료 | d429121 | – | 2026-11-29-T001 |
+| 3 | 혼잡 예측 | Codex gpt-6.2-sol | – | 구현 완료 | `feat(t04): 혼잡 예측 수집과 관광지 연결` | – | 2026-11-29-T001 |
 | 4 | 숙소·인허가·좌표 변환 | Codex gpt-6.2-sol | – | 대기 | – | – | – |
 | 5 | 역·터미널·시각표 | Codex gpt-6.2-sol | – | 대기 | – | – | – |
 | 6 | 경로 모양 | Codex gpt-6.2-sol | – | 대기 | – | – | – |
@@ -349,6 +349,19 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 | `areaBasedList2` | `contentTypeId` (12·14·28). 응답 `contentid`, `contenttypeid`, `title`, `addr1/2`, `mapx/y`, `firstimage`와 지역·분류 코드. |
 | `searchFestival2` | 필수 `eventStartDate`. 응답 공통 목록 필드와 `eventstartdate`, `eventenddate` (YYYYMMDD). |
 | `detailCommon2` | 요청 `contentId`, 응답 `contentid`, `overview`. |
+
+#### Task 3 · 2026-11-29 · Codex
+
+- 한 일: `collect bigdata`와 `collect bigdata-visitors`로 예측과 지역 방문자 수를 각 원본에 보관하고 같은 빅데이터 한도를 적용한다. `normalize crowd`로 정제 관광지의 ID에 예측을 연결했다. 공백·괄호를 뺀 이름과 시군구가 일치할 때 우선 연결하고, 검증된 별도 좌표가 전달되면 500m 이내 최근접을 찾는다.
+- 계획과 달라진 점과 이유: 집중률은 법정동 2자리 시도 및 5자리 시군구를 쓴다. 법정동 정제 값은 코드를 비교하고 구분류 정제 값은 주소의 시도·시군구를 비교한다. 대상을 명시하려면 `--district`를 반복한다. 좌표는 집중률 API의 공식 응답 필드가 아니므로 별도 보강 입력으로만 받는다.
+- 테스트 결과: 최초 `uv run pytest -q` → 정제 모듈 미구현으로 수집 오류 1건. 구현 후 `uv run pytest` → `17 passed`. `uv run ruff check` → `All checks passed!`. 표본 5곳 × 30일 연결, 잘못된 시군구와 500m 밖 사례를 미연결로 확인했다.
+- 확인 필요: 실제 서비스 커버리지, 제공 지점명과 TourAPI 이름의 일치율, 별도 위치 보강 원천. 지역별 방문자 수는 출처에서 광역·기초 집계 기준이 다르다고 안내하므로 원본을 각각 보존한다.
+- 다음 Task에 넘길 것: `crowd_forecast.jsonl`의 `source_id`, `date`, `rate`, 미연결 원본 `crowd_unmatched.jsonl`.
+
+| API | 요청과 항목 |
+|---|---|
+| [관광지 집중률 예측](https://www.data.go.kr/data/15128555/openapi.do) `TatsCnctrRateService/tatsCnctrRatedList` | `areaCd`, `signguCd`, 선택 `tAtsNm`. 응답 `baseYmd`, `areaCd/Nm`, `signguCd/Nm`, `tAtsNm`, `cnctrRate`. 참고 매뉴얼 v4.1의 코드표에서 부산 26, 해운대구 26350, 사하구 26380을 확인했다. |
+| [지역별 방문자수](https://www.data.go.kr/data/15101972/openapi.do) `DataLabService/metcoRegnVisitrDDList`, `locgoRegnVisitrDDList` | `startYmd/endYmd`. 응답 `baseYmd`, `areaCode/areaNm` 또는 `signguCode/signguNm`, `daywkDivCd/Nm`, `touDivCd/Nm`, `touNum`. 첨부 활용매뉴얼에서 `_type=json`을 확인했다. |
 
 ### 계획 단위 마감
 
