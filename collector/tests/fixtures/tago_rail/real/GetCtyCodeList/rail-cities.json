@@ -1,0 +1,22 @@
+{
+  "response": {
+    "header": {
+      "resultCode": "00",
+      "resultMsg": "NORMAL SERVICE."
+    },
+    "body": {
+      "items": {
+        "item": [
+          {
+            "citycode": "11",
+            "cityname": "서울특별시"
+          },
+          {
+            "citycode": "21",
+            "cityname": "부산광역시"
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "response": {
+    "header": {
+      "resultCode": "0000",
+      "resultMsg": "OK"
+    },
+    "body": {
+      "items": {
+        "item": [
+          {
+            "baseYmd": "20261128",
+            "daywkDivCd": "1",
+            "daywkDivNm": "토요일",
+            "touDivCd": "1",
+            "touDivNm": "현지인(a)",
+            "touNum": "1234.5",
+            "areaCode": "26",
+            "areaNm": "부산광역시"
+          }
+        ]
+      },
+      "pageNo": 1,
+      "numOfRows": 100,
+      "totalCount": 1
+    }
+  }
+}

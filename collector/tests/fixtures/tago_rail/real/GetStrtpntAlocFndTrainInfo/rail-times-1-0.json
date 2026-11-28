@@ -1,0 +1,35 @@
+{
+  "response": {
+    "header": {
+      "resultCode": "00",
+      "resultMsg": "NORMAL SERVICE."
+    },
+    "body": {
+      "items": {
+        "item": [
+          {
+            "trainno": "00001",
+            "traingradename": "KTX",
+            "depplacename": "서울",
+            "arrplacename": "부산",
+            "depplandtime": "20261130051300",
+            "arrplandtime": "20261130075000",
+            "adultcharge": "54400"
+          },
+          {
+            "trainno": "00131",
+            "traingradename": "KTX",
+            "depplacename": "서울",
+            "arrplacename": "부산",
+            "depplandtime": "20261130051800",
+            "arrplandtime": "20261130081600",
+            "adultcharge": "49300"
+          }
+        ]
+      },
+      "numOfRows": 10,
+      "pageNo": 1,
+      "totalCount": 76
+    }
+  }
+}

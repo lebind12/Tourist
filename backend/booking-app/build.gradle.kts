@@ -28,8 +28,11 @@ dependencies {
 
 tasks.test {
     val contractsDirectory = rootProject.layout.projectDirectory.dir("../contracts")
+    val sampleDirectory = rootProject.layout.projectDirectory.dir("../collector/sample")
     inputs.dir(contractsDirectory).optional()
+    inputs.dir(sampleDirectory)
     systemProperty("tourist.contracts.dir", contractsDirectory.asFile.absolutePath)
+    systemProperty("tourist.sample.dir", sampleDirectory.asFile.absolutePath)
 }
 
 tasks.processTestResources {

@@ -1,0 +1,26 @@
+{
+  "response": {
+    "header": {
+      "resultCode": "00",
+      "resultMsg": "NORMAL SERVICE"
+    },
+    "body": {
+      "items": {
+        "item": [
+          {
+            "routeId": "NAEK010700",
+            "depPlaceNm": "서울고속터미널",
+            "arrPlaceNm": "부산종합버스터미널",
+            "depPlandTime": "202611302330",
+            "arrPlandTime": "202612010350",
+            "gradeNm": "우등",
+            "charge": 42300
+          }
+        ]
+      },
+      "pageNo": 1,
+      "numOfRows": 100,
+      "totalCount": 1
+    }
+  }
+}

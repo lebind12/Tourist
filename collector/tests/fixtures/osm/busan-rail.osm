@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<osm version="0.6" generator="Tourist test fixture">
+  <node id="1" version="1" lat="35.115188" lon="129.041445"/>
+  <node id="2" version="1" lat="35.130195" lon="129.050000"/>
+  <node id="3" version="1" lat="35.145188" lon="129.058555"/>
+  <node id="4" version="1" lat="35.157500" lon="129.112000"/>
+  <node id="5" version="1" lat="35.181798" lon="129.176800"/>
+  <node id="6" version="1" lat="35.120000" lon="129.090000"/>
+  <node id="7" version="1" lat="35.190000" lon="129.200000"/>
+  <node id="8" version="1" lat="35.200000" lon="129.210000"/>
+  <node id="9" version="1" lat="35.210000" lon="129.310000"/>
+  <node id="10" version="1" lat="35.100000" lon="129.145000"/>
+  <way id="101" version="1">
+    <nd ref="1"/><nd ref="2"/><nd ref="3"/>
+    <tag k="railway" v="rail"/>
+  </way>
+  <way id="102" version="1">
+    <nd ref="3"/><nd ref="4"/><nd ref="5"/>
+    <tag k="railway" v="rail"/>
+  </way>
+  <way id="103" version="1">
+    <nd ref="1"/><nd ref="5"/>
+    <tag k="railway" v="rail"/><tag k="service" v="siding"/>
+  </way>
+  <way id="104" version="1">
+    <nd ref="1"/><nd ref="6"/><nd ref="5"/>
+    <tag k="railway" v="subway"/>
+  </way>
+  <way id="105" version="1">
+    <nd ref="7"/><nd ref="8"/><nd ref="9"/>
+    <tag k="railway" v="rail"/>
+  </way>
+  <way id="106" version="1">
+    <nd ref="1"/><nd ref="10"/><nd ref="5"/>
+    <tag k="railway" v="rail"/>
+  </way>
+</osm>

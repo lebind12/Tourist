@@ -1,0 +1,95 @@
+{
+  "response": {
+    "header": {
+      "resultCode": "0000",
+      "resultMsg": "OK"
+    },
+    "body": {
+      "items": {
+        "item": [
+          {
+            "addr1": "부산광역시 해운대구 마린시티1로 91 (우동, 마린시티두산위브포세이돈)",
+            "addr2": "",
+            "areacode": "6",
+            "cat1": "A02",
+            "cat2": "A0203",
+            "cat3": "A02030600",
+            "contentid": "2946508",
+            "contenttypeid": "12",
+            "createdtime": "20230131110050",
+            "firstimage": "http://tong.visitkorea.or.kr/cms/resource/43/2947043_image2_1.jpg",
+            "firstimage2": "http://tong.visitkorea.or.kr/cms/resource/43/2947043_image3_1.jpg",
+            "cpyrhtDivCd": "Type1",
+            "mapx": "129.1444371716",
+            "mapy": "35.1549495207",
+            "mlevel": "6",
+            "modifiedtime": "20251105153332",
+            "sigungucode": "16",
+            "title": "부산 영화의 거리",
+            "zipcode": "48119",
+            "lDongRegnCd": "26",
+            "lDongSignguCd": "350",
+            "lclsSystm1": "VE",
+            "lclsSystm2": "VE04",
+            "lclsSystm3": "VE040100"
+          },
+          {
+            "addr1": "부산광역시 해운대구 송정동 712-2",
+            "addr2": "",
+            "areacode": "",
+            "cat1": "",
+            "cat2": "",
+            "cat3": "",
+            "contentid": "126080",
+            "contenttypeid": "12",
+            "createdtime": "20030723090000",
+            "firstimage": "https://tong.visitkorea.or.kr/cms/resource/22/3495922_image2_1.jpg",
+            "firstimage2": "https://tong.visitkorea.or.kr/cms/resource/22/3495922_image3_1.jpg",
+            "cpyrhtDivCd": "Type1",
+            "mapx": "129.1997220000",
+            "mapy": "35.1787280000",
+            "mlevel": "6",
+            "modifiedtime": "20261111084802",
+            "sigungucode": "",
+            "title": "송정해수욕장",
+            "zipcode": "612040",
+            "lDongRegnCd": "26",
+            "lDongSignguCd": "350",
+            "lclsSystm1": "NA",
+            "lclsSystm2": "NA02",
+            "lclsSystm3": "NA020900"
+          },
+          {
+            "addr1": "부산광역시 해운대구 해운대해변로 264",
+            "addr2": "",
+            "areacode": "",
+            "cat1": "",
+            "cat2": "",
+            "cat3": "",
+            "contentid": "126081",
+            "contenttypeid": "12",
+            "createdtime": "20031208090000",
+            "firstimage": "https://tong.visitkorea.or.kr/cms/resource/47/4105447_image2_1.jpg",
+            "firstimage2": "https://tong.visitkorea.or.kr/cms/resource/47/4105447_image3_1.jpg",
+            "cpyrhtDivCd": "Type1",
+            "mapx": "129.1602785648",
+            "mapy": "35.1590840227",
+            "mlevel": "6",
+            "modifiedtime": "20261111084802",
+            "sigungucode": "",
+            "title": "해운대해수욕장",
+            "zipcode": "48100",
+            "lDongRegnCd": "26",
+            "lDongSignguCd": "350",
+            "lclsSystm1": "NA",
+            "lclsSystm2": "NA02",
+            "lclsSystm3": "NA020900"
+          }
+        ]
+      },
+      "numOfRows": 41,
+      "pageNo": 1,
+      "totalCount": 41
+    }
+  }
+}

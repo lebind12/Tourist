@@ -1,0 +1,38 @@
+{
+  "response": {
+    "header": {
+      "resultCode": "0000",
+      "resultMsg": "OK"
+    },
+    "body": {
+      "items": {
+        "item": [
+          {
+            "contentid": "2754601",
+            "originimgurl": "https://tong.visitkorea.or.kr/cms/resource/27/2754627_image2_1.jpg",
+            "smallimageurl": "https://tong.visitkorea.or.kr/cms/resource/27/2754627_image2_1.jpg",
+            "cpyrhtDivCd": "Type3",
+            "serialnum": "2754627_1"
+          },
+          {
+            "contentid": "2754601",
+            "originimgurl": "https://tong.visitkorea.or.kr/cms/resource/28/2754628_image2_1.jpg",
+            "smallimageurl": "https://tong.visitkorea.or.kr/cms/resource/28/2754628_image2_1.jpg",
+            "cpyrhtDivCd": "Type3",
+            "serialnum": "2754628_2"
+          },
+          {
+            "contentid": "2754601",
+            "originimgurl": "https://tong.visitkorea.or.kr/cms/resource/25/2754625_image2_1.JPG",
+            "smallimageurl": "https://tong.visitkorea.or.kr/cms/resource/25/2754625_image2_1.JPG",
+            "cpyrhtDivCd": "Type3",
+            "serialnum": "2754625_3"
+          }
+        ]
+      },
+      "numOfRows": 10,
+      "pageNo": 1,
+      "totalCount": 10
+    }
+  }
+}

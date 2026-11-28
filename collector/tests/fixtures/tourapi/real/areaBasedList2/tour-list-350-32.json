@@ -1,0 +1,95 @@
+{
+  "response": {
+    "header": {
+      "resultCode": "0000",
+      "resultMsg": "OK"
+    },
+    "body": {
+      "items": {
+        "item": [
+          {
+            "addr1": "부산광역시 해운대구 해운대해변로 292 그랜드 조선 부산",
+            "addr2": "",
+            "areacode": "",
+            "cat1": "",
+            "cat2": "",
+            "cat3": "",
+            "contentid": "2818890",
+            "contenttypeid": "32",
+            "createdtime": "20220509151350",
+            "firstimage": "https://tong.visitkorea.or.kr/cms/resource/07/3529807_image2_1.jpg",
+            "firstimage2": "https://tong.visitkorea.or.kr/cms/resource/07/3529807_image3_1.jpg",
+            "cpyrhtDivCd": "Type3",
+            "mapx": "129.1631254945",
+            "mapy": "35.1600645163",
+            "mlevel": "6",
+            "modifiedtime": "20261111084802",
+            "sigungucode": "",
+            "title": "그랜드 조선 부산",
+            "zipcode": "48099",
+            "lDongRegnCd": "26",
+            "lDongSignguCd": "350",
+            "lclsSystm1": "AC",
+            "lclsSystm2": "AC01",
+            "lclsSystm3": "AC010100"
+          },
+          {
+            "addr1": "부산광역시 해운대구 해운대해변로197번길 12",
+            "addr2": "",
+            "areacode": "",
+            "cat1": "",
+            "cat2": "",
+            "cat3": "",
+            "contentid": "2754601",
+            "contenttypeid": "32",
+            "createdtime": "20211007224107",
+            "firstimage": "https://tong.visitkorea.or.kr/cms/resource/16/2754616_image2_1.jpg",
+            "firstimage2": "https://tong.visitkorea.or.kr/cms/resource/16/2754616_image3_1.jpg",
+            "cpyrhtDivCd": "Type3",
+            "mapx": "129.1531125625",
+            "mapy": "35.1592005412",
+            "mlevel": "6",
+            "modifiedtime": "20261111084802",
+            "sigungucode": "",
+            "title": "더펫텔프리미엄스위트",
+            "zipcode": "48093",
+            "lDongRegnCd": "26",
+            "lDongSignguCd": "350",
+            "lclsSystm1": "AC",
+            "lclsSystm2": "AC04",
+            "lclsSystm3": "AC040100"
+          },
+          {
+            "addr1": "부산광역시 해운대구 해운대해변로 317 (중동)",
+            "addr2": "",
+            "areacode": "",
+            "cat1": "",
+            "cat2": "",
+            "cat3": "",
+            "contentid": "2392458",
+            "contenttypeid": "32",
+            "createdtime": "20160713023814",
+            "firstimage": "",
+            "firstimage2": "",
+            "cpyrhtDivCd": "",
+            "mapx": "129.1648172254",
+            "mapy": "35.1622516596",
+            "mlevel": "6",
+            "modifiedtime": "20261111084802",
+            "sigungucode": "",
+            "title": "베니키아 프리미어 해운대 호텔",
+            "zipcode": "48095",
+            "lDongRegnCd": "26",
+            "lDongSignguCd": "350",
+            "lclsSystm1": "AC",
+            "lclsSystm2": "AC01",
+            "lclsSystm3": "AC010100"
+          }
+        ]
+      },
+      "numOfRows": 10,
+      "pageNo": 1,
+      "totalCount": 35
+    }
+  }
+}

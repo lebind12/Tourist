@@ -1,0 +1,38 @@
+{
+  "response": {
+    "header": {
+      "resultCode": "00",
+      "resultMsg": "NORMAL SERVICE."
+    },
+    "body": {
+      "items": {
+        "item": [
+          {
+            "vehiclekndid": "00",
+            "vehiclekndnm": "KTX"
+          },
+          {
+            "vehiclekndid": "08",
+            "vehiclekndnm": "ITX-새마을"
+          },
+          {
+            "vehiclekndid": "0A",
+            "vehiclekndnm": "KTX-산천"
+          },
+          {
+            "vehiclekndid": "16",
+            "vehiclekndnm": "KTX-이음"
+          },
+          {
+            "vehiclekndid": "17",
+            "vehiclekndnm": "SRT"
+          },
+          {
+            "vehiclekndid": "19",
+            "vehiclekndnm": "KTX-청룡"
+          }
+        ]
+      }
+    }
+  }
+}

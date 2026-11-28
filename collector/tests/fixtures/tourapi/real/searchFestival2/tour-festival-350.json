@@ -1,0 +1,77 @@
+{
+  "response": {
+    "header": {
+      "resultCode": "0000",
+      "resultMsg": "OK"
+    },
+    "body": {
+      "items": {
+        "item": [
+          {
+            "addr1": "부산광역시 해운대구 APEC로 30 (우동)",
+            "addr2": "1층",
+            "zipcode": "48060",
+            "cat1": "",
+            "cat2": "",
+            "cat3": "",
+            "contentid": "3360113",
+            "contenttypeid": "15",
+            "createdtime": "20240905164646",
+            "eventstartdate": "20261119",
+            "eventenddate": "20261122",
+            "firstimage": "https://tong.visitkorea.or.kr/cms/resource/26/4135926_image2_1.png",
+            "firstimage2": "https://tong.visitkorea.or.kr/cms/resource/26/4135926_image3_1.png",
+            "cpyrhtDivCd": "Type3",
+            "mapx": "129.1350266435",
+            "mapy": "35.1657825587",
+            "mlevel": "6",
+            "modifiedtime": "20261026145330",
+            "areacode": "",
+            "sigungucode": "",
+            "title": "게임문화축제",
+            "lDongRegnCd": "26",
+            "lDongSignguCd": "350",
+            "lclsSystm1": "EV",
+            "lclsSystm2": "EV01",
+            "lclsSystm3": "EV010600",
+            "progresstype": "선택안함",
+            "festivaltype": ""
+          },
+          {
+            "addr1": "부산광역시 해운대구 수영강변대로 120 (우동)",
+            "addr2": "",
+            "zipcode": "48058",
+            "cat1": "",
+            "cat2": "",
+            "cat3": "",
+            "contentid": "2661307",
+            "contenttypeid": "15",
+            "createdtime": "20200626023146",
+            "eventstartdate": "20260618",
+            "eventenddate": "20260621",
+            "firstimage": "https://tong.visitkorea.or.kr/cms/resource/84/4057984_image2_1.png",
+            "firstimage2": "https://tong.visitkorea.or.kr/cms/resource/84/4057984_image3_1.png",
+            "cpyrhtDivCd": "Type3",
+            "mapx": "129.127084511585",
+            "mapy": "35.1710365257136",
+            "mlevel": "6",
+            "modifiedtime": "20260507143445",
+            "areacode": "",
+            "sigungucode": "",
+            "title": "국제해양영화제 (KIOFF)",
+            "lDongRegnCd": "26",
+            "lDongSignguCd": "350",
+            "lclsSystm1": "EV",
+            "lclsSystm2": "EV02",
+            "lclsSystm3": "EV020800",
+            "progresstype": "선택안함",
+            "festivaltype": ""
+          }
+        ]
+      },
+      "numOfRows": 10,
+      "pageNo": 1,
+      "totalCount": 21
+    }
+  }
+}

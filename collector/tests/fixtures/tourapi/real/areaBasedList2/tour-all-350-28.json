@@ -1,0 +1,69 @@
+{
+  "response": {
+    "header": {
+      "resultCode": "0000",
+      "resultMsg": "OK"
+    },
+    "body": {
+      "items": {
+        "item": [
+          {
+            "addr1": "부산광역시 해운대구 동백로 52 (우동)",
+            "addr2": "",
+            "areacode": "",
+            "cat1": "",
+            "cat2": "",
+            "cat3": "",
+            "contentid": "3076754",
+            "contenttypeid": "28",
+            "createdtime": "20231208171223",
+            "firstimage": "https://tong.visitkorea.or.kr/cms/resource/69/4089669_image2_1.jpg",
+            "firstimage2": "https://tong.visitkorea.or.kr/cms/resource/69/4089669_image3_1.jpg",
+            "cpyrhtDivCd": "Type1",
+            "mapx": "129.1520693123",
+            "mapy": "35.1565837136",
+            "mlevel": "6",
+            "modifiedtime": "20260728101846",
+            "sigungucode": "",
+            "title": "더베이101요트투어",
+            "zipcode": "48100",
+            "lDongRegnCd": "26",
+            "lDongSignguCd": "350",
+            "lclsSystm1": "LS",
+            "lclsSystm2": "LS02",
+            "lclsSystm3": "LS020300"
+          },
+          {
+            "addr1": "부산광역시 해운대구 달맞이길 120",
+            "addr2": "",
+            "areacode": "",
+            "cat1": "",
+            "cat2": "",
+            "cat3": "",
+            "contentid": "2381567",
+            "contenttypeid": "28",
+            "createdtime": "20160430001154",
+            "firstimage": "https://tong.visitkorea.or.kr/cms/resource/35/3575935_image2_1.jpg",
+            "firstimage2": "https://tong.visitkorea.or.kr/cms/resource/35/3575935_image3_1.jpg",
+            "cpyrhtDivCd": "Type1",
+            "mapx": "129.1760000000",
+            "mapy": "35.1573000000",
+            "mlevel": "6",
+            "modifiedtime": "20261111084802",
+            "sigungucode": "",
+            "title": "문탠로드",
+            "zipcode": "48098",
+            "lDongRegnCd": "26",
+            "lDongSignguCd": "350",
+            "lclsSystm1": "LS",
+            "lclsSystm2": "LS01",
+            "lclsSystm3": "LS011900"
+          }
+        ]
+      },
+      "numOfRows": 12,
+      "pageNo": 1,
+      "totalCount": 12
+    }
+  }
+}

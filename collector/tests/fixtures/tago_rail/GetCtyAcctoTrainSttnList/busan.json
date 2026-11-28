@@ -1,0 +1,41 @@
+{
+  "response": {
+    "header": {
+      "resultCode": "00",
+      "resultMsg": "NORMAL SERVICE"
+    },
+    "body": {
+      "items": {
+        "item": [
+          {
+            "nodeid": "NAT014445",
+            "nodename": "부산"
+          },
+          {
+            "nodeid": "NAT390001",
+            "nodename": "신해운대"
+          },
+          {
+            "nodeid": "NAT390002",
+            "nodename": "부전"
+          },
+          {
+            "nodeid": "NAT390003",
+            "nodename": "원거리 표본"
+          },
+          {
+            "nodeid": "NAT390004",
+            "nodename": "제주역 표본"
+          },
+          {
+            "nodeid": "NAT390005",
+            "nodename": "좌표 없는 역"
+          }
+        ]
+      },
+      "pageNo": 1,
+      "numOfRows": 100,
+      "totalCount": 6
+    }
+  }
+}

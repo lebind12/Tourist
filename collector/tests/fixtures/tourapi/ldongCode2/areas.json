@@ -1,0 +1,27 @@
+{
+  "response": {
+    "header": {
+      "resultCode": "0000",
+      "resultMsg": "OK"
+    },
+    "body": {
+      "items": {
+        "item": [
+          {
+            "code": "26",
+            "name": "부산광역시",
+            "rnum": 1
+          },
+          {
+            "code": "50",
+            "name": "제주특별자치도",
+            "rnum": 2
+          }
+        ]
+      },
+      "numOfRows": 100,
+      "totalCount": 2,
+      "pageNo": 1
+    }
+  }
+}

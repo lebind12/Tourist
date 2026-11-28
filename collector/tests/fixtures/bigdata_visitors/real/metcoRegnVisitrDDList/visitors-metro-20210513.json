@@ -1,0 +1,47 @@
+{
+  "response": {
+    "header": {
+      "resultCode": "0000",
+      "resultMsg": "OK"
+    },
+    "body": {
+      "items": {
+        "item": [
+          {
+            "areaCode": "26",
+            "areaNm": "부산광역시",
+            "daywkDivCd": "4",
+            "daywkDivNm": "목요일",
+            "touDivCd": "1",
+            "touDivNm": "현지인(a)",
+            "touNum": "1424962.0",
+            "baseYmd": "20210513"
+          },
+          {
+            "areaCode": "26",
+            "areaNm": "부산광역시",
+            "daywkDivCd": "4",
+            "daywkDivNm": "목요일",
+            "touDivCd": "2",
+            "touDivNm": "외지인(b)",
+            "touNum": "286916.0",
+            "baseYmd": "20210513"
+          },
+          {
+            "areaCode": "26",
+            "areaNm": "부산광역시",
+            "daywkDivCd": "4",
+            "daywkDivNm": "목요일",
+            "touDivCd": "3",
+            "touDivNm": "외국인(c)",
+            "touNum": "1575.2199999999996",
+            "baseYmd": "20210513"
+          }
+        ]
+      },
+      "numOfRows": 20,
+      "pageNo": 1,
+      "totalCount": 51
+    }
+  }
+}
