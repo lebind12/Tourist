@@ -140,6 +140,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tour/attractions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search attraction names and filter the results */
+        get: operations["searchTourAttractions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tour/attractions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read an attraction with its nearby attractions, stations and optional forecast */
+        get: operations["getTourAttraction"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tour/attractions/in-bounds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read attraction pins within the inclusive geographic bounds */
+        get: operations["getTourAttractionsInBounds"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tour/recommendations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read rising or quiet attractions with forecast coverage */
+        get: operations["getTourRecommendations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -211,8 +279,117 @@ export interface components {
             status: "ok";
             service: string;
         };
+        TourLatitude: number;
+        TourLongitude: number;
+        TourAttraction: {
+            id: number;
+            name: string;
+            /** @description TourAPI content type code. */
+            contentType: string;
+            lat: components["schemas"]["TourLatitude"];
+            lng: components["schemas"]["TourLongitude"];
+            areaCode?: string;
+            sigunguCode?: string;
+            address?: string;
+            imageUrl?: string;
+        };
+        TourAttractionPage: {
+            items: components["schemas"]["TourAttraction"][];
+            page: number;
+            size: number;
+            total: number;
+        };
+        TourAttractionPins: {
+            items: components["schemas"]["TourAttraction"][];
+        };
+        TourAttractionDetail: {
+            id: number;
+            name: string;
+            /** @description TourAPI content type code. */
+            contentType: string;
+            lat: components["schemas"]["TourLatitude"];
+            lng: components["schemas"]["TourLongitude"];
+            areaCode?: string;
+            sigunguCode?: string;
+            address?: string;
+            imageUrl?: string;
+            overview?: string;
+            themes: string[];
+            nearbyAttractions: components["schemas"]["TourNearbyAttraction"][];
+            nearestStations: components["schemas"]["TourNearestStation"][];
+            crowdForecast?: components["schemas"]["TourForecastDay"][];
+        };
+        TourNearbyAttraction: {
+            id: number;
+            name: string;
+            contentType: string;
+            lat: components["schemas"]["TourLatitude"];
+            lng: components["schemas"]["TourLongitude"];
+            description: string;
+        };
+        TourNearestStation: {
+            sourceId: string;
+            /** @enum {string} */
+            kind: "rail" | "bus";
+            name?: string;
+            distanceM: number;
+        };
+        TourForecastDay: {
+            date: string;
+            rate: number;
+            /**
+             * @description Lower than 33 is 낮음. From 33 to below 67 is 보통. From 67 is 높음.
+             * @enum {string}
+             */
+            level: "낮음" | "보통" | "높음";
+        };
+        /** @enum {string} */
+        TourRecommendationKind: "rising" | "quiet";
+        TourRecommendation: {
+            id: number;
+            name: string;
+            /** @description TourAPI content type code. */
+            contentType: string;
+            lat: components["schemas"]["TourLatitude"];
+            lng: components["schemas"]["TourLongitude"];
+            areaCode?: string;
+            sigunguCode?: string;
+            address?: string;
+            imageUrl?: string;
+            averageRate: number;
+        };
+        TourRecommendations: {
+            kind: components["schemas"]["TourRecommendationKind"];
+            items: components["schemas"]["TourRecommendation"][];
+        };
+        TourProblem: {
+            type: string;
+            title: string;
+            /** @enum {integer} */
+            status: 400 | 404;
+            /** @enum {string} */
+            code: "VALIDATION_FAILED" | "TOUR_ATTRACTION_NOT_FOUND";
+        };
     };
-    responses: never;
+    responses: {
+        /** @description One or more parameters are invalid. */
+        TourBadRequest: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "type": "about:blank",
+                 *       "title": "Bad Request",
+                 *       "status": 400,
+                 *       "code": "VALIDATION_FAILED"
+                 *     }
+                 */
+                "application/problem+json": components["schemas"]["TourProblem"];
+            };
+        };
+    };
     parameters: {
         /** @description The browser sends the refresh cookie when present. */
         MemberRefreshToken: string;
@@ -578,6 +755,209 @@ export interface operations {
                     "application/json": components["schemas"]["SystemPing"];
                 };
             };
+        };
+    };
+    searchTourAttractions: {
+        parameters: {
+            query?: {
+                q?: string;
+                area?: string;
+                sigungu?: string;
+                theme?: string;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of name matches. The name filter matches a literal substring. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "items": [
+                     *         {
+                     *           "id": 1,
+                     *           "name": "해운대해수욕장",
+                     *           "contentType": "12",
+                     *           "lat": 35.1587,
+                     *           "lng": 129.1604
+                     *         }
+                     *       ],
+                     *       "page": 0,
+                     *       "size": 20,
+                     *       "total": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["TourAttractionPage"];
+                };
+            };
+            400: components["responses"]["TourBadRequest"];
+        };
+    };
+    getTourAttraction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Forecast is omitted if there are no predictions in the next 30 days including today. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": 1,
+                     *       "name": "해운대해수욕장",
+                     *       "contentType": "12",
+                     *       "lat": 35.1587,
+                     *       "lng": 129.1604,
+                     *       "areaCode": "26",
+                     *       "sigunguCode": "350",
+                     *       "overview": "부산의 해수욕장이다.",
+                     *       "themes": [
+                     *         "바다"
+                     *       ],
+                     *       "nearbyAttractions": [
+                     *         {
+                     *           "id": 3,
+                     *           "name": "동백섬",
+                     *           "contentType": "12",
+                     *           "lat": 35.152,
+                     *           "lng": 129.151,
+                     *           "description": "바다를 보는 산책로."
+                     *         }
+                     *       ],
+                     *       "nearestStations": [
+                     *         {
+                     *           "sourceId": "NAT014445",
+                     *           "kind": "rail",
+                     *           "name": "부산",
+                     *           "distanceM": 8260
+                     *         }
+                     *       ],
+                     *       "crowdForecast": [
+                     *         {
+                     *           "date": "2026-11-29",
+                     *           "rate": 82,
+                     *           "level": "높음"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["TourAttractionDetail"];
+                };
+            };
+            400: components["responses"]["TourBadRequest"];
+            /** @description The attraction does not exist. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "code": "TOUR_ATTRACTION_NOT_FOUND"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["TourProblem"];
+                };
+            };
+        };
+    };
+    getTourAttractionsInBounds: {
+        parameters: {
+            query: {
+                minLat: components["schemas"]["TourLatitude"];
+                minLng: components["schemas"]["TourLongitude"];
+                maxLat: components["schemas"]["TourLatitude"];
+                maxLng: components["schemas"]["TourLongitude"];
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pins ordered by attraction ID for a stable limit. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "items": [
+                     *         {
+                     *           "id": 1,
+                     *           "name": "해운대해수욕장",
+                     *           "contentType": "12",
+                     *           "lat": 35.1587,
+                     *           "lng": 129.1604
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["TourAttractionPins"];
+                };
+            };
+            400: components["responses"]["TourBadRequest"];
+        };
+    };
+    getTourRecommendations: {
+        parameters: {
+            query: {
+                kind: components["schemas"]["TourRecommendationKind"];
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Rising ranks the next 7 days by descending mean rate. Quiet ranks the next 30 days by ascending mean rate. Both include today and only use available predictions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "kind": "rising",
+                     *       "items": [
+                     *         {
+                     *           "id": 1,
+                     *           "name": "해운대해수욕장",
+                     *           "contentType": "12",
+                     *           "lat": 35.1587,
+                     *           "lng": 129.1604,
+                     *           "averageRate": 82
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["TourRecommendations"];
+                };
+            };
+            400: components["responses"]["TourBadRequest"];
         };
     };
 }

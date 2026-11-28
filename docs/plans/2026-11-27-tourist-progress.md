@@ -318,9 +318,9 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 | 4 | 숙소·인허가·좌표 변환 | Codex gpt-6.2-sol | – | 구현 완료 | 2ec1ace | 검토 1: With fixes(Sonnet, dispatch ctx_91c1c0697bda), 반영 커밋 `ae42ffc` / 재검토: With fixes(ctx_7c386935f5e8), 반영 커밋 `ca0cc16` | 2026-11-29-T001 |
 | 5 | 역·터미널·시각표 | Codex gpt-6.2-sol | – | 구현 완료 | c201d1b | 검토 1: With fixes(Sonnet, dispatch ctx_91c1c0697bda), 반영 커밋 `ae42ffc` / 재검토: With fixes(ctx_7c386935f5e8), 반영 커밋 `ca0cc16` | 2026-11-29-T001 |
 | 6 | 경로 모양 | Codex gpt-6.2-sol | – | 구현 완료 | 0f52c6c | 검토 1: With fixes(Sonnet, dispatch ctx_91c1c0697bda), 반영 커밋 `ae42ffc` / 재검토: With fixes(ctx_7c386935f5e8), 반영 커밋 `ca0cc16` | 2026-11-29-T001 |
-| 7 | 스키마·적재기 | Codex gpt-6.2-sol | – | 구현 완료 | 2f15fe0 | 검토 2: With fixes, 지적 반영 | 2026-11-29-T004, T006 |
-| 8 | 가상 재고·좌석·매일 작업 | Codex gpt-6.2-sol | – | 구현 완료 | `feat(t04): 가상 재고·좌석 생성과 매일 작업` | 검토 2: With fixes, 지적 반영 | 2026-11-29-T004, T006 |
-| 9 | 관광 조회 계약·백엔드 | Codex gpt-6.2-sol | – | 대기 | – | – | – |
+| 7 | 스키마·적재기 | Codex gpt-6.2-sol | – | 구현 완료 | 2f15fe0 | 검토 2: With fixes, 반영 커밋 `d53b2ba` | 2026-11-29-T004, T006 |
+| 8 | 가상 재고·좌석·매일 작업 | Codex gpt-6.2-sol | – | 구현 완료 | `feat(t04): 가상 재고·좌석 생성과 매일 작업` | 검토 2: With fixes, 반영 커밋 `d53b2ba` | 2026-11-29-T004, T006 |
+| 9 | 관광 조회 계약·백엔드 | Codex gpt-6.2-sol | – | 구현 완료 | `feat(t04): 관광 조회 계약과 백엔드` | – | 2026-11-29-T006 |
 | 10 | 표본 데이터셋·실행 안내 | Codex gpt-6.2-sol | – | 대기 | – | – | – |
 
 ### 구현 메모
@@ -470,6 +470,13 @@ Sonnet 검토 1은 With fixes였고 Important 1건과 Minor 7건을 확인했다
 - 기록으로 남긴 사항 — 매일 작업은 다음 날 새 스냅숏에서 다시 조회한다(Minor 6). 추자도는 위도만으로 배제할 수 없어 제주 지역 코드·주소 확인이 필요하다(Minor 7). 좌석 배치와 원천 삭제의 운영 제한은 실행 안내에 적는다.
 - 다음 계획에 넘길 것 — T05·T06은 ADR 0016에 따라 예약을 시작할 때 좌석·객실을 홀드한다. 예약 주체·만료 및 동시 홀드 쿼리는 해당 단계에서 구현한다.
 - 시험 결과 — 상세 재적재 보존과 두 상세 CLI의 실패를 먼저 확인했다. 수정 후 `uv run pytest -q`의 `70 passed`, `uv run ruff check`의 `All checks passed!`를 확인했다.
+
+#### Task 9 · 2026-11-29 · Codex
+
+- 한 일 — [관광 조회 계약](../../contracts/tour.yaml)에 이름 검색, 상세, 지도 범위, 추천을 추가했다. 동일 계약의 타입을 생성하고 MSW 목업과 예약 앱 응답을 각각 검증했다. 인증 없이 조회한다.
+- 조회 기준 — 부분 일치는 검색어를 문자 그대로 비교한다. 상세는 2km 안에서 거리순 8곳까지 반환하고, 서울 기준으로 오늘부터 30일의 예측이 없으면 `crowdForecast`를 생략한다. 추천은 예측이 있는 관광지만 대상으로 뜨는 곳은 7일 평균 내림차순, 한적한 곳은 30일 평균 오름차순으로 정렬한다.
+- 계획과 달라진 점과 이유 — 가까운 역·터미널의 이름을 적재할 때 복사해 교통 스키마를 직접 조회하지 않는다. 기존 데이터는 재적재 후 이름이 생긴다. T02가 연결할 수 있게 목업은 `tourHandlers`로 내보내고 기존 프런트 진입점은 T02에 맡긴다.
+- 시험 결과 — 구현 전 Java 관광 시험 3건이 미등록 경로로 실패했고 프런트는 관광 목업 모듈을 찾지 못했다. 최종 `./gradlew test`에서 `BUILD SUCCESSFUL`, 관광 계약 3개 통과, `npm run typecheck`와 `npm run contracts:lint` 통과, `npm test`에서 `50 passed`, 수집기 `70 passed`와 Ruff 통과를 확인했다.
 
 ### 계획 단위 마감
 

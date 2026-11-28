@@ -82,12 +82,18 @@ def load_member(conn, root: Path) -> dict[str, int]:
         stats["themes"] += len(themes)
 
     links = list(read_jsonl(root / "attraction_stations.jsonl"))
+    station_path = root / "stations.jsonl"
+    station_names = {
+        (row["kind"], row["source_id"]): row["name"]
+        for row in read_jsonl(station_path)
+    } if station_path.is_file() else {}
     replaced = {ids[(row["source"], row["source_id"])] for row in attractions}
     conn.execute("DELETE FROM member.attraction_station WHERE attraction_id = ANY(%s)", (list(replaced),))
     for row in links:
         identifier = ids[(row.get("attraction_source", "tourapi"), row["attraction_source_id"])]
         upsert(conn, "member.attraction_station", {
             "attraction_id": identifier, **fields(row, "kind station_source_id distance_m"),
+            "station_name": station_names.get((row["kind"], row["station_source_id"])),
         }, ("attraction_id", "kind", "station_source_id"))
     stats.update(
         links=len(links),

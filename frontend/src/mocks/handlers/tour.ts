@@ -1,0 +1,140 @@
+import { http, HttpResponse } from "msw";
+
+import type { components } from "../../api/schema";
+
+type Schemas = components["schemas"];
+type Attraction = Schemas["TourAttraction"];
+
+const attractions = [
+  { id: 1, name: "해운대해수욕장", contentType: "12", lat: 35.159084, lng: 129.160279,
+    areaCode: "26", sigunguCode: "350", address: "부산광역시 해운대구" },
+  { id: 2, name: "부산 감천문화마을", contentType: "12", lat: 35.097478, lng: 129.010594,
+    areaCode: "26", sigunguCode: "380", address: "부산광역시 사하구" },
+  { id: 3, name: "씨라이프부산아쿠아리움", contentType: "14", lat: 35.159156, lng: 129.161003,
+    areaCode: "26", sigunguCode: "350", address: "부산광역시 해운대구" },
+  { id: 4, name: "문탠로드", contentType: "28", lat: 35.1573, lng: 129.176,
+    areaCode: "26", sigunguCode: "350", address: "부산광역시 해운대구" },
+] satisfies Attraction[];
+
+const descriptions: Record<number, string> = {
+  1: "부산 해운대의 해수욕장.",
+  2: "감천 산비탈에 자리한 문화마을.",
+  3: "해운대해수욕장에 있는 수족관.",
+  4: "달맞이길을 따라 이어지는 산책로.",
+};
+const themes: Record<number, string[]> = { 1: ["바다"], 2: ["문화"], 3: ["체험"], 4: ["산책"] };
+const rates: Record<number, number[]> = { 1: [95.6, 69.74, 57.67], 3: [81.18, 50.64, 50.66], 4: [32, 34, 35] };
+const stations: Record<number, Schemas["TourNearestStation"][]> = {
+  1: [{ sourceId: "NAT750189", kind: "rail", name: "신해운대", distanceM: 2760 }],
+  2: [{ sourceId: "NAT014445", kind: "rail", name: "부산", distanceM: 3330 }],
+};
+const base = "*/api/tour";
+const dayMs = 86_400_000;
+
+function distance(a: Attraction, b: Attraction): number {
+  const radians = Math.PI / 180;
+  const h = Math.sin((a.lat - b.lat) * radians / 2) ** 2
+    + Math.cos(a.lat * radians) * Math.cos(b.lat * radians) * Math.sin((a.lng - b.lng) * radians / 2) ** 2;
+  return 12_742_000 * Math.asin(Math.sqrt(Math.min(1, h)));
+}
+
+function parseNumber(value: string | null): number {
+  return value?.trim() ? Number(value) : NaN;
+}
+
+function integer(value: string | null, fallback: number, min: number, max: number): number | undefined {
+  if (!value) return fallback;
+  if (!/^[+-]?\d+$/.test(value.trim())) return undefined;
+  const parsed = parseNumber(value);
+  return Number.isInteger(parsed) && parsed >= min && parsed <= max ? parsed : undefined;
+}
+
+function problem(status: 400 | 404) {
+  const body: Schemas["TourProblem"] = {
+    type: "about:blank",
+    title: status === 400 ? "Bad Request" : "Not Found",
+    status,
+    code: status === 400 ? "VALIDATION_FAILED" : "TOUR_ATTRACTION_NOT_FOUND",
+  };
+  return HttpResponse.json(body, { status, headers: { "Content-Type": "application/problem+json" } });
+}
+
+function forecast(id: number): Schemas["TourForecastDay"][] | undefined {
+  const todayInSeoul = Date.now() + 9 * 3_600_000;
+  return rates[id]?.map((rate, day) => ({
+    date: new Date(todayInSeoul + day * dayMs).toISOString().slice(0, 10),
+    rate,
+    level: rate < 33 ? "낮음" : rate < 67 ? "보통" : "높음",
+  }));
+}
+
+export const tourHandlers = [
+  http.get(`${base}/attractions`, ({ request }) => {
+    const params = new URL(request.url).searchParams;
+    const q = params.get("q") ?? "";
+    const page = integer(params.get("page"), 0, 0, 2_147_483_647);
+    const size = integer(params.get("size"), 20, 1, 100);
+    if (page === undefined || size === undefined || Array.from(q).length > 100) return problem(400);
+    const area = params.get("area")?.trim();
+    const sigungu = params.get("sigungu")?.trim();
+    const theme = params.get("theme")?.trim();
+    const matches = attractions.filter((item) =>
+      item.name.toLowerCase().includes(q.trim().toLowerCase())
+      && (!area || item.areaCode === area)
+      && (!sigungu || item.sigunguCode === sigungu)
+      && (!theme || themes[item.id]?.includes(theme)),
+    );
+    return HttpResponse.json({
+      items: matches.slice(page * size, (page + 1) * size), page, size, total: matches.length,
+    } satisfies Schemas["TourAttractionPage"]);
+  }),
+
+  http.get(`${base}/attractions/in-bounds`, ({ request }) => {
+    const params = new URL(request.url).searchParams;
+    const minLat = parseNumber(params.get("minLat"));
+    const minLng = parseNumber(params.get("minLng"));
+    const maxLat = parseNumber(params.get("maxLat"));
+    const maxLng = parseNumber(params.get("maxLng"));
+    const limit = integer(params.get("limit"), 100, 1, 500);
+    if (limit === undefined || !(-90 <= minLat && minLat <= maxLat && maxLat <= 90
+      && -180 <= minLng && minLng <= maxLng && maxLng <= 180)) return problem(400);
+    const items = attractions.filter(({ lat, lng }) => minLat <= lat && lat <= maxLat
+      && minLng <= lng && lng <= maxLng).slice(0, limit);
+    return HttpResponse.json({ items } satisfies Schemas["TourAttractionPins"]);
+  }),
+
+  http.get(`${base}/attractions/:id`, ({ params }) => {
+    if (typeof params.id !== "string") return problem(400);
+    const id = integer(params.id, 0, 1, Number.MAX_SAFE_INTEGER);
+    if (!id) return problem(400);
+    const item = attractions.find((candidate) => candidate.id === id);
+    if (!item) return problem(404);
+    const nearbyAttractions = attractions.filter((candidate) => candidate.id !== id)
+      .map((candidate) => ({ candidate, distanceM: distance(item, candidate) }))
+      .filter(({ distanceM }) => distanceM <= 2000)
+      .sort((a, b) => a.distanceM - b.distanceM || a.candidate.id - b.candidate.id)
+      .slice(0, 8)
+      .map(({ candidate: { id: nearbyId, name, contentType, lat, lng } }) =>
+        ({ id: nearbyId, name, contentType, lat, lng, description: descriptions[nearbyId] }));
+    const crowdForecast = forecast(id);
+    return HttpResponse.json({
+      ...item, overview: descriptions[id], themes: themes[id] ?? [],
+      nearbyAttractions, nearestStations: stations[id] ?? [],
+      ...(crowdForecast ? { crowdForecast } : {}),
+    } satisfies Schemas["TourAttractionDetail"]);
+  }),
+
+  http.get(`${base}/recommendations`, ({ request }) => {
+    const params = new URL(request.url).searchParams;
+    const kind = params.get("kind");
+    const limit = integer(params.get("limit"), 10, 1, 100);
+    if (limit === undefined || (kind !== "rising" && kind !== "quiet")) return problem(400);
+    const items = attractions.flatMap((item) => {
+      const window = rates[item.id]?.slice(0, kind === "rising" ? 7 : 30);
+      if (!window?.length) return [];
+      return [{ ...item, averageRate: window.reduce((sum, rate) => sum + rate, 0) / window.length }];
+    }).sort((a, b) => (kind === "rising" ? b.averageRate - a.averageRate : a.averageRate - b.averageRate)
+      || a.id - b.id).slice(0, limit);
+    return HttpResponse.json({ kind, items } satisfies Schemas["TourRecommendations"]);
+  }),
+];
