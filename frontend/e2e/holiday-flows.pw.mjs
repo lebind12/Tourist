@@ -59,6 +59,14 @@ test("the opening countdown gates queue entry, then login unlocks a timed seat h
   await capture(page, "b-queue");
   await admin.getByRole("link", { name: "대기열 관제로 바로 가기" }).click();
   await admin.waitForFunction(() => document.querySelector("canvas")?.textContent?.includes("이 브라우저의 대기·입장 표식 1개"));
+  if (process.env.TOURIST_E2E_CAPTURES) {
+    await at(admin, 32_000);
+    await admin.waitForFunction(() => {
+      const description = document.querySelector("canvas")?.textContent ?? "";
+      return description.includes("이 브라우저의 대기·입장 표식 1개") && /결제 완료 [1-9][0-9,]*명/.test(description);
+    });
+    await capture(admin, "c-queue-with-self");
+  }
 
   await at(page, 30_000);
   await page.waitForFunction(() => Number(document.querySelector('[aria-label="내 대기 순번"] strong')?.textContent?.replaceAll(",", "")) < 1501);

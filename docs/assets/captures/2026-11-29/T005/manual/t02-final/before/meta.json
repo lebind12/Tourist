@@ -1,0 +1,100 @@
+{
+  "source": "Exploration mockup capture archives",
+  "commits": {
+    "service": "6ed71aafff7beec7953d7ac9e3466ee356a6e530",
+    "holiday": "4509e3ffec6b2b6f60af693e01f3d2d52835bedc",
+    "admin": "e686eed1ff1b14fa72684502564fdbb96bb4b901"
+  },
+  "targets": [
+    {
+      "name": "c-inbox-assigned",
+      "type": "page",
+      "file": "admin/c-inbox-assigned.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "c-queue-monitor",
+      "type": "page",
+      "file": "admin/c-queue-monitor.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "b-queue",
+      "type": "page",
+      "file": "holiday/b-queue.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "b-seatmap-ktx",
+      "type": "page",
+      "file": "holiday/b-seatmap-ktx.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "a5-map-mid-clusters",
+      "type": "page",
+      "file": "service/a5-map-mid-clusters.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "a6-login-drop",
+      "type": "page",
+      "file": "service/a6-login-drop.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "a7-cancel-modal",
+      "type": "page",
+      "file": "service/a7-cancel-modal.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "a8-both-panels",
+      "type": "page",
+      "file": "service/a8-both-panels.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    },
+    {
+      "name": "a9-cart-fail-any-lodging",
+      "type": "page",
+      "file": "service/a9-cart-fail-any-lodging.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "ok"
+    }
+  ]
+}
