@@ -25,3 +25,6 @@ data/
 # 저장소 루트의 비밀 값 파일
 /.env
 /.service_account.json
+
+# Account-specific Terraform backend configuration
+*.tfbackend
