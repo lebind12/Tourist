@@ -130,3 +130,16 @@ def test_grounding_accepts_day_within_the_cited_range():
         "evidence": [{"article": article.number, "quote": article.text}],
     })
     assert grounded_citations(decision, [article], {}, "나흘 전에 취소하면요?") == (article,)
+
+
+@pytest.mark.asyncio
+async def test_korean_particle_after_id_preserves_specific_reservation_lookup():
+    def booking(request):
+        assert request.url.path == "/cart/reservations/R-2291"
+        return httpx.Response(200, json={
+            "id": "R-2291", "title": "시연 호텔", "kind": "LODGING", "status": "CONFIRMED",
+        })
+
+    async with httpx.AsyncClient(base_url="https://booking.invalid", transport=httpx.MockTransport(booking)) as client:
+        result = await rag({}, client).answer("제 예약 R-2291이 확정인지 봐주세요.", "private-access-token")
+        assert result.reservation and result.reservation.id == "R-2291"

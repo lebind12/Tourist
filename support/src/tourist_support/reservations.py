@@ -4,7 +4,7 @@ from typing import Literal
 import httpx
 from pydantic import BaseModel, ValidationError
 
-RESERVATION_ID = re.compile(r"\bR-[0-9]{1,32}\b", re.IGNORECASE)
+RESERVATION_ID = re.compile(r"(?<![A-Za-z0-9_])R-[0-9]{1,32}(?![A-Za-z0-9_])", re.IGNORECASE)
 
 
 class Reservation(BaseModel):
