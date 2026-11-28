@@ -2,16 +2,28 @@
 name = "tourist-support"
 version = "0.1.0"
 requires-python = ">=3.12,<3.13"
-dependencies = ["fastapi", "uvicorn"]
+dependencies = [
+    "asyncpg>=0.32.0",
+    "fastapi",
+    "google-genai>=3.6.1",
+    "pyyaml>=6.0.4",
+    "uvicorn",
+]
 
 [dependency-groups]
-dev = ["httpx", "pytest", "ruff"]
+dev = [
+    "httpx",
+    "pytest",
+    "pytest-asyncio>=1.5.0",
+    "ruff",
+]
 
 [build-system]
 requires = ["uv_build>=0.13.10,<0.14"]
 build-backend = "uv_build"
 
 [tool.pytest.ini_options]
+asyncio_default_fixture_loop_scope = "function"
 filterwarnings = [
     'ignore:^Using `httpx` with `starlette\.testclient` is deprecated; install `httpx2` instead\.$:UserWarning',
 ]
