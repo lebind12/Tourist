@@ -29,7 +29,7 @@ variable "kubernetes_version" {
 variable "system_node_vm_size" {
   description = "Non-burstable AKS system-pool SKU with at least four vCPUs"
   type        = string
-  default     = "Standard_D4as_v6"
+  default     = "Standard_D4ls_v6"
 
   validation {
     condition     = !startswith(lower(var.system_node_vm_size), "standard_b")

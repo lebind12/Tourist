@@ -2,7 +2,7 @@ subscription_id = "00000000-0000-0000-0000-000000000000"
 name_prefix     = "tourist"
 
 # Verify SKU availability and family quota in Korea Central.
-system_node_vm_size    = "Standard_D4as_v6"
+system_node_vm_size    = "Standard_D4ls_v6"
 service_node_vm_size   = "Standard_B2s_v2"
 service_node_min_count = 2
 service_node_max_count = 4
