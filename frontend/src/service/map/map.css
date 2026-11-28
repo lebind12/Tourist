@@ -150,6 +150,7 @@
 .map-purchase small { font-size: 11px; color: var(--color-muted); }
 .map-purchase strong { font-size: 23px; font-weight: 900; color: var(--color-accent-strong); }
 .map-screen .map-add { padding: 6px 11px; min-height: 37px; font-size: 12px; white-space: nowrap; }
+.map-screen .map-add[aria-disabled="true"] { opacity: 0.45; cursor: default; }
 .map-screen .map-add[aria-pressed="true"] { background: var(--color-mint); color: var(--color-mint-text); border-color: #98c4b5; }
 
 .map-stops { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }

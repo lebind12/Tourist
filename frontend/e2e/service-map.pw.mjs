@@ -76,7 +76,7 @@ test("searches the map, explores lodging, adds both kinds of items, and changes 
   await captureMap(page, "a9-detail-checkin");
   const addStay = page.getByRole("button", { name: "일정에 담기", exact: true });
   await addStay.press("Enter");
-  await page.getByRole("button", { name: /담김/ }).waitFor();
+  await page.getByRole("button", { name: /담김/ }).and(page.locator(":focus")).waitFor();
   await page.getByRole("link", { name: "장바구니 1개" }).waitFor();
   await page.getByRole("button", { name: /담김/ }).click();
   await addStay.waitFor();

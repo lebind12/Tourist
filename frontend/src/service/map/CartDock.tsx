@@ -77,9 +77,9 @@ export type MapCart = ReturnType<typeof useMapCart>;
 export function AddToPlan({ cart, draft, disabled = false }: { cart: MapCart; draft?: CartDraft; disabled?: boolean }) {
   const added = draft && cart.contains(draft);
   function click(event: MouseEvent<HTMLButtonElement>) {
-    if (draft) void cart.toggle(draft, event.currentTarget.getBoundingClientRect());
+    if (draft && !cart.busy && !disabled) void cart.toggle(draft, event.currentTarget.getBoundingClientRect());
   }
-  return <Button type="button" className="map-add" disabled={!draft || disabled || cart.busy}
+  return <Button type="button" className="map-add" disabled={!draft || disabled} aria-disabled={cart.busy || undefined}
     aria-pressed={added ?? false} onClick={click}>
     {added ? <>담김 <Check size={14} aria-hidden /></> : <>일정에 담기 <ArrowRight size={14} aria-hidden /></>}
   </Button>;
