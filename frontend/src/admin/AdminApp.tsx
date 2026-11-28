@@ -1,0 +1,120 @@
+import { Activity, ArrowDown, ArrowRight, Bot, CalendarDays, Copy, CreditCard, Gauge, Headphones, Radio, ShieldCheck, UserRound, Waves } from "lucide-react";
+import { useMemo, useState, type FormEvent } from "react";
+import { Link, Navigate, NavLink, Route, Routes, useLocation } from "react-router";
+import { createApiClient } from "../api/client";
+import { AdminRequestError, readAdmin, type AdminSchemas } from "./data";
+import { Inbox } from "./Inbox";
+import { Metrics } from "./Metrics";
+import { QueueMonitor } from "./QueueMonitor";
+import { Events, Payments } from "./Operations";
+import { Traffic } from "./Traffic";
+import { Tag } from "./parts";
+
+type Session = AdminSchemas["AdminSession"];
+const anonymous = createApiClient();
+const navigation = [
+  { path: "/admin/inbox", label: "상담함", Icon: Headphones },
+  { path: "/admin/bot-metrics", label: "챗봇 지표", Icon: Bot },
+  { path: "/admin/queue", label: "대기열 관제", Icon: Gauge },
+  { path: "/admin/payments", label: "결제·대사", Icon: CreditCard },
+  { path: "/admin/events", label: "행사 관리", Icon: CalendarDays },
+  { path: "/admin/traffic", label: "트래픽 생성", Icon: Activity },
+];
+
+function Brand() {
+  return <Link className="ops-brand" to="/admin" aria-label="Tourist 관리 홈">
+    <span><Waves size={20} aria-hidden /></span><div><strong>Tourist</strong><small>관리 앱</small></div>
+  </Link>;
+}
+
+function Login({ onLogin, expired }: { onLogin: (session: Session) => void; expired: boolean }) {
+  const [username, setUsername] = useState("admin-demo");
+  const [password, setPassword] = useState("tourist-demo");
+  const [pending, setPending] = useState(false);
+  const [message, setMessage] = useState("");
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPending(true);
+    setMessage("");
+    try {
+      onLogin(readAdmin(await anonymous.POST("/admin/auth/login", { body: { username, password } })));
+    } catch (error) {
+      setMessage(error instanceof AdminRequestError && error.code === "INVALID_CREDENTIALS"
+        ? "아이디와 비밀번호를 확인해 주세요." : "로그인할 수 없어요. 잠시 후 다시 시도해 주세요.");
+    } finally { setPending(false); }
+  }
+  async function copy(value: string) {
+    try { await navigator.clipboard.writeText(value); setMessage("클립보드에 복사했어요."); }
+    catch { setMessage("복사할 수 없어요. 입력란의 값을 선택해 복사해 주세요."); }
+  }
+  return <div className="ops-login">
+    <header><Brand /><Tag tone="blue">데모 서비스 · 공개 관리자 계정</Tag></header>
+    <div className="ops-login-center">
+      <h1 className="ops-sr">Tourist 관리</h1>
+      <div className="ops-login-card">
+        <form onSubmit={submit}>
+          <span className="ops-icon-block"><ShieldCheck aria-hidden /></span>
+          <h2>관리자 로그인</h2><p>공개 계정으로 Tourist의 운영 화면을 둘러보세요.</p>
+          <label htmlFor="admin-id">아이디</label><div className="ops-login-field"><input id="admin-id" autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} required maxLength={100} /><button type="button" className="ops-icon-button" onClick={() => void copy("admin-demo")} aria-label="공개 아이디 복사"><Copy size={16} /></button></div>
+          <label htmlFor="admin-secret">비밀번호</label><div className="ops-login-field"><input id="admin-secret" type={password === "tourist-demo" ? "text" : "password"} autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required maxLength={1024} /><button type="button" className="ops-icon-button" onClick={() => void copy("tourist-demo")} aria-label="공개 비밀번호 복사"><Copy size={16} /></button></div>
+          <button className="ops-button ops-primary" disabled={pending}>{pending ? "로그인 중…" : "로그인"}<ArrowRight size={17} aria-hidden /></button>
+          {(message || expired) && <p className="ops-login-message" role="status">{message || "관리자 세션이 만료됐어요. 다시 로그인해 주세요."}</p>}
+        </form>
+        <aside>
+          <div className="ops-login-path" aria-hidden><i /><i /><i /><i /><i /></div>
+          <h3>공개 계정으로 할 수 있는 일</h3>
+          <div><Headphones aria-hidden /><p><strong>상담 처리</strong><small>챗봇이 넘긴 상담을 배정받고 답장하기</small></p></div>
+          <div><Gauge aria-hidden /><p><strong>운영 현황 조회</strong><small>대기열, 챗봇 평가, 결제 대사, 행사 보기</small></p></div>
+          <div><Activity aria-hidden /><p><strong>트래픽 프리셋 실행</strong><small>가상 사용자로 붐비는 명절 예매 체험하기</small></p></div>
+        </aside>
+      </div>
+    </div>
+  </div>;
+}
+
+export function AdminApp() {
+  const [session, setSession] = useState<Session>();
+  const [expired, setExpired] = useState(false);
+  const { pathname } = useLocation();
+  const token = session?.accessToken;
+  const api = useMemo(() => {
+    const client = createApiClient();
+    client.use({
+      onRequest({ request }) { if (token) request.headers.set("Authorization", `Bearer ${token}`); },
+      onResponse({ response }) {
+        if (response.status === 401) {
+          setSession((current) => current?.accessToken === token ? undefined : current);
+          setExpired(true);
+        }
+      },
+    });
+    return client;
+  }, [token]);
+
+  if (!session) return <Login expired={expired} onLogin={(next) => { setExpired(false); setSession(next); }} />;
+  return <div className="ops-layout">
+    <aside className="ops-nav"><Brand />
+      <nav aria-label="관리 메뉴">{navigation.map(({ path, label, Icon }) =>
+        <NavLink key={path} to={path} end><Icon size={18} aria-hidden />{label}</NavLink>)}</nav>
+      <footer><Waves size={17} aria-hidden /><div><strong>Tourist 운영 환경</strong><small>데모 데이터</small></div></footer>
+    </aside>
+    <div className="ops-main">
+      <header className="ops-top"><Tag tone="blue">데모 서비스 · 공개 관리자 계정</Tag>
+        <div>{pathname === "/admin/inbox" && <span><Radio size={15} aria-hidden /> 2초마다 갱신</span>}
+          <details className="ops-account"><summary><span className="ops-avatar"><UserRound size={15} /></span> {session.role === "DEMO" ? "공개 관리자" : session.displayName}<ArrowDown size={13} aria-hidden /></summary>
+            <button className="ops-button" onClick={() => { setExpired(false); setSession(undefined); }}>로그아웃</button>
+          </details>
+        </div>
+      </header>
+      <div className="ops-content"><Routes>
+        <Route path="/admin/inbox" element={<Inbox api={api} name={session.displayName} />} />
+        <Route path="/admin/bot-metrics" element={<Metrics api={api} />} />
+        <Route path="/admin/queue" element={<QueueMonitor api={api} />} />
+        <Route path="/admin/payments" element={<Payments api={api} />} />
+        <Route path="/admin/events" element={<Events api={api} />} />
+        <Route path="/admin/traffic" element={<Traffic api={api} role={session.role} />} />
+        <Route path="*" element={<Navigate to="/admin/inbox" replace />} />
+      </Routes></div>
+    </div>
+  </div>;
+}
