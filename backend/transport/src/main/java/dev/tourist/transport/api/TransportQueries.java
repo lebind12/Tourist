@@ -5,6 +5,8 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 
+import tools.jackson.databind.JsonNode;
+
 public interface TransportQueries {
     List<Stop> stops(String query, Mode mode);
 
@@ -13,6 +15,8 @@ public interface TransportQueries {
     Optional<Route> route(long from, long to);
 
     Optional<List<Alternative>> alternatives(long tripId, LocalDate date, GradeCode grade, int passengers);
+
+    Optional<SeatMap> seatMap(long tripId);
 
     enum Mode { RAIL, BUS }
 
@@ -51,4 +55,10 @@ public interface TransportQueries {
     record Selection(String tripId, LocalDate date, GradeCode grade, int passengers) {}
 
     record Alternative(Step step, Selection selection, String title, String detail, long totalPrice, String routeId) {}
+
+    enum SeatStatus { available, held, sold }
+
+    record SeatState(int carNumber, String seatNumber, SeatStatus status) {}
+
+    record SeatMap(String tripId, JsonNode layout, List<SeatState> states) {}
 }

@@ -32,6 +32,7 @@ import org.springframework.web.context.WebApplicationContext;
 
 import static com.atlassian.oai.validator.mockmvc.OpenApiValidationMatchers.openApi;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -246,6 +247,84 @@ class TransportContractTest extends PostgresIntegrationTest {
         assertProblem(post("/transport/alternatives").contentType(MediaType.APPLICATION_JSON).content("""
                 {"tripId":"%s","date":"%s","grade":"STANDARD","passengers":"2"}
                 """.formatted(original, MONDAY)), "INVALID_SELECTION");
+    }
+
+    @Test
+    @Transactional
+    void returnsTrainLayoutAndCurrentStatusesForEachCar() throws Exception {
+        String trip = tripId("00001", MONDAY);
+        setLayout(trip, """
+                {"direction":"forward","cars":[
+                  {"number":1,"class":"standard","rows":[
+                    {"number":1,"aisle_after":"B","seats":[{"number":"1A","column":"A","window":true}]},
+                    {"number":2,"aisle_after":"B","seats":[{"number":"2A","column":"A","window":true}]},
+                    {"number":3,"aisle_after":"B","seats":[{"number":"3A","column":"A","window":true}]},
+                    {"number":4,"aisle_after":"B","seats":[{"number":"4A","column":"A","window":true}]}]},
+                  {"number":2,"class":"first","rows":[
+                    {"number":1,"aisle_after":"B","seats":[{"number":"1A","column":"A","window":true}]},
+                    {"number":2,"aisle_after":"B","seats":[{"number":"2A","column":"A","window":true}]},
+                    {"number":3,"aisle_after":"B","seats":[{"number":"3A","column":"A","window":true}]},
+                    {"number":4,"aisle_after":"B","seats":[{"number":"4A","column":"A","window":true}]}]}]}
+                """);
+        var request = get("/transport/trips/{tripId}/seats", trip);
+        check(request, 200)
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.tripId").value(trip))
+                .andExpect(jsonPath("$.layout.direction").value("forward"))
+                .andExpect(jsonPath("$.layout.cars.length()").value(2))
+                .andExpect(jsonPath("$.layout.cars[0].class").value("standard"))
+                .andExpect(jsonPath("$.layout.cars[1].class").value("first"))
+                .andExpect(jsonPath("$.layout.cars[1].number").value(2))
+                .andExpect(jsonPath("$.layout.cars[1].rows[0].number").value(1))
+                .andExpect(jsonPath("$.layout.cars[1].rows[0].aisle_after").value("B"))
+                .andExpect(jsonPath("$.layout.cars[1].rows[0].seats[0].column").value("A"))
+                .andExpect(jsonPath("$.layout.cars[1].rows[0].seats[0].window").value(true))
+                .andExpect(jsonPath("$.states.length()").value(8))
+                .andExpect(jsonPath("$.states[0].carNumber").value(1))
+                .andExpect(jsonPath("$.states[0].seatNumber").value("1A"))
+                .andExpect(jsonPath("$.states[0].status").value("held"))
+                .andExpect(jsonPath("$.states[1].status").value("sold"))
+                .andExpect(jsonPath("$.states[2].status").value("available"));
+
+        jdbc.sql("""
+                UPDATE transport.seat_inventory SET status = 'sold'
+                WHERE trip_id = :trip AND car_no = 2 AND seat_no = '1A'
+                """).param("trip", Long.parseLong(trip)).update();
+        check(request, 200).andExpect(jsonPath("$.states[0].status").value("held"))
+                .andExpect(jsonPath("$.states[4].carNumber").value(2))
+                .andExpect(jsonPath("$.states[4].seatNumber").value("1A"))
+                .andExpect(jsonPath("$.states[4].status").value("sold"));
+    }
+
+    @Test
+    @Transactional
+    void keepsBusLayoutWhenInventoryIsAbsentAndRejectsUnknownTripIds() throws Exception {
+        String trip = jdbc.sql("""
+                SELECT trip.id FROM transport.trip trip JOIN transport.timetable t ON t.id = trip.timetable_id
+                WHERE t.kind = 'bus' AND trip.service_date = :day ORDER BY trip.id LIMIT 1
+                """).param("day", LocalDate.parse(MONDAY)).query(Long.class).single().toString();
+        setLayout(trip, """
+                {"direction":"forward","cars":[{"number":1,"class":"standard","rows":[
+                  {"number":10,"aisle_after":null,"seats":[{"number":"10B","column":"B","window":false}]}]}]}
+                """);
+        jdbc.sql("DELETE FROM transport.seat_inventory WHERE trip_id = :id")
+                .param("id", Long.parseLong(trip)).update();
+        check(get("/transport/trips/{tripId}/seats", trip), 200)
+                .andExpect(jsonPath("$.layout.cars.length()").value(1))
+                .andExpect(jsonPath("$.layout.cars[0].rows[0].aisle_after").value(nullValue()))
+                .andExpect(jsonPath("$.layout.cars[0].rows[0].seats[0].window").value(false))
+                .andExpect(jsonPath("$.states").isEmpty());
+        for (String unknown : new String[]{"9223372036854775807", "9223372036854775808", "bad-id"}) {
+            check(get("/transport/trips/{tripId}/seats", unknown), 404)
+                    .andExpect(jsonPath("$.code").value("TRIP_NOT_FOUND"));
+        }
+    }
+
+    private void setLayout(String trip, String layout) {
+        jdbc.sql("""
+                UPDATE transport.seat_layout layout SET layout = CAST(:layout AS jsonb)
+                FROM transport.trip trip WHERE trip.id = :trip AND trip.layout_code = layout.code
+                """).param("layout", layout).param("trip", Long.parseLong(trip)).update();
     }
 
     private MockHttpServletRequestBuilder trips(String date, String passengers) {

@@ -10,8 +10,10 @@ import dev.tourist.transport.api.TransportQueries.Alternative;
 import dev.tourist.transport.api.TransportQueries.GradeCode;
 import dev.tourist.transport.api.TransportQueries.Mode;
 import dev.tourist.transport.api.TransportQueries.Route;
+import dev.tourist.transport.api.TransportQueries.SeatMap;
 import dev.tourist.transport.api.TransportQueries.Stop;
 import dev.tourist.transport.api.TransportQueries.Trip;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -65,6 +67,13 @@ class TransportController {
         requirePassengers(passengers, code);
         return new Items<>(queries.trips(id(from, code), id(to, code), date(date, code))
                 .orElseThrow(() -> new TransportProblem(code)));
+    }
+
+    @GetMapping("/trips/{tripId}/seats")
+    ResponseEntity<SeatMap> seats(@PathVariable("tripId") String tripId) {
+        Code code = Code.TRIP_NOT_FOUND;
+        var seatMap = queries.seatMap(id(tripId, code)).orElseThrow(() -> new TransportProblem(code));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(seatMap);
     }
 
     @GetMapping("/routes/{routeId}")
@@ -150,7 +159,8 @@ class TransportController {
     private enum Code {
         INVALID_SEARCH(HttpStatus.BAD_REQUEST),
         ROUTE_NOT_FOUND(HttpStatus.NOT_FOUND),
-        INVALID_SELECTION(HttpStatus.BAD_REQUEST);
+        INVALID_SELECTION(HttpStatus.BAD_REQUEST),
+        TRIP_NOT_FOUND(HttpStatus.NOT_FOUND);
 
         private final HttpStatus status;
 

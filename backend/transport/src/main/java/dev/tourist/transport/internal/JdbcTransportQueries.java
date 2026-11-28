@@ -19,6 +19,8 @@ import java.util.Optional;
 import dev.tourist.transport.api.TransportQueries;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import tools.jackson.databind.ObjectReader;
+import tools.jackson.databind.json.JsonMapper;
 
 @Repository
 class JdbcTransportQueries implements TransportQueries {
@@ -32,10 +34,14 @@ class JdbcTransportQueries implements TransportQueries {
 
     private final JdbcClient jdbc;
     private final Clock clock;
+    private final JsonMapper json;
+    private final ObjectReader seatStates;
 
-    JdbcTransportQueries(JdbcClient jdbc, Clock clock) {
+    JdbcTransportQueries(JdbcClient jdbc, Clock clock, JsonMapper json) {
         this.jdbc = jdbc;
         this.clock = clock;
+        this.json = json;
+        this.seatStates = json.readerForListOf(SeatState.class);
     }
 
     @Override
@@ -129,6 +135,21 @@ class JdbcTransportQueries implements TransportQueries {
                 .query((rs, row) -> new Original(rs.getString("kind"), rs.getLong("from_station_id"),
                         rs.getLong("to_station_id"), rs.getObject("depart_time", LocalTime.class))).optional();
         return original.map(selected -> findAlternatives(selected, tripId, date, grade, passengers, now));
+    }
+
+    @Override
+    public Optional<SeatMap> seatMap(long tripId) {
+        return jdbc.sql("""
+                SELECT trip.id, layout.layout, coalesce((
+                    SELECT jsonb_agg(jsonb_build_object('carNumber', s.car_no, 'seatNumber', s.seat_no,
+                                     'status', s.status) ORDER BY s.car_no, s.seat_no)
+                    FROM transport.seat_inventory s WHERE s.trip_id = trip.id
+                ), '[]'::jsonb) AS states
+                FROM transport.trip trip JOIN transport.seat_layout layout ON layout.code = trip.layout_code
+                WHERE trip.id = :trip
+                """).param("trip", tripId).query((rs, row) -> new SeatMap(rs.getString("id"),
+                        json.readTree(rs.getString("layout")),
+                        List.copyOf(seatStates.<List<SeatState>>readValue(rs.getString("states"))))).optional();
     }
 
     private List<Alternative> findAlternatives(Original original, long tripId, LocalDate date,
