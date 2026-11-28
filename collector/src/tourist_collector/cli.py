@@ -18,9 +18,10 @@ from .load.db import DbSettings
 from .load.lodging import load_lodging
 from .load.member import load_member
 from .load.transport import load_transport
-from .normalize.attractions import normalize_attractions
+from .normalize.attractions import normalize_attractions, read_jsonl
 from .normalize.crowd import normalize_crowd, statutory_district
 from .normalize.festivals import normalize_festivals
+from .normalize.lodging_details import normalize_lodging_details
 from .normalize.lodgings import normalize_lodgings
 from .normalize.stations import normalize_stations
 from .normalize.timetables import normalize_timetables
@@ -32,7 +33,7 @@ from .sources.osm import OSM_FILENAME, download_osm
 from .sources.osrm import DEMO_URL, OsrmClient
 from .sources.tago_bus import collect_bus
 from .sources.tago_rail import DEFAULT_ROUTES, collect_rail, load_routes
-from .sources.tourapi import collect_tourapi
+from .sources.tourapi import collect_lodging_details, collect_tourapi
 
 app = typer.Typer(no_args_is_help=True)
 collect = typer.Typer(
@@ -77,6 +78,17 @@ def tourapi(data_dir: Path = DATA_DIR, areas: str = "all-except-jeju", refresh: 
 def tourapi_lodgings(data_dir: Path = DATA_DIR, refresh: bool = False, legacy_codes: bool = False):
     with collection_session(data_dir) as api:
         collect_tourapi(api, seoul_today(), refresh=refresh, legacy_codes=legacy_codes, lodgings_only=True)
+
+
+@collect.command("lodging-details")
+def lodging_details(data_dir: Path = DATA_DIR, refresh: bool = False):
+    path = data_dir / "normalized/lodgings.jsonl"
+    if not path.is_file():
+        raise typer.BadParameter("Normalize lodgings before collecting their details")
+    with collection_session(data_dir) as api:
+        collect_lodging_details(
+            api, (row["source_id"] for row in read_jsonl(path) if row["source"] == "tourapi"), refresh=refresh,
+        )
 
 
 @collect.command("license")
@@ -162,6 +174,14 @@ def lodgings(data_dir: Path = DATA_DIR, raw_dir: Path | None = None,
                                  data_dir / "normalized"))
 
 
+@normalize.command("lodging-details")
+def lodging_detail_rows(data_dir: Path = DATA_DIR, raw_dir: Path | None = None):
+    output = data_dir / "normalized"
+    if not (output / "lodgings.jsonl").is_file():
+        raise typer.BadParameter("Normalize lodgings before normalizing their details")
+    show_stats(normalize_lodging_details(raw_dir or data_dir / "raw/tourapi", output))
+
+
 @normalize.command("transport")
 def transport(start: str, coordinates: Annotated[list[Path], typer.Option()], data_dir: Path = DATA_DIR,
               raw_dir: Path | None = None):
@@ -236,14 +256,16 @@ def database_operation():
 def generate(on: str | None = None, holidays: Path = DEFAULT_HOLIDAYS):
     with database_operation():
         day = date.fromisoformat(on) if on is not None else seoul_today()
-        show_stats(generate_inventory(DbSettings.load(), day, load_holidays(holidays)))
+        show_stats(generate_inventory(DbSettings.load(), day, load_holidays(holidays, start=day), progress=typer.echo))
 
 
 @daily.command("roll")
 def daily_roll(on: str | None = None, holidays: Path = DEFAULT_HOLIDAYS):
     with database_operation():
         day = date.fromisoformat(on) if on is not None else seoul_today()
-        show_stats(generate_inventory(DbSettings.load(), day, load_holidays(holidays), prune=True))
+        show_stats(generate_inventory(
+            DbSettings.load(), day, load_holidays(holidays, start=day), prune=True, progress=typer.echo,
+        ))
 
 
 @daily.command("festival")

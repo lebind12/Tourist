@@ -2,8 +2,6 @@ from datetime import date
 
 from psycopg.types.json import Jsonb
 
-from .calendar import last_inventory_day
-
 
 def _row(number: int, columns: str, aisle_after: str | None, windows: str | None = None) -> dict:
     windows = columns[0] + columns[-1] if windows is None else windows
@@ -56,7 +54,7 @@ def _prune(conn, day: date) -> dict[str, int]:
             "past_seat_held": held, "past_seat_sold": sold}
 
 
-def generate_seats(conn, day: date, *, prune: bool) -> dict[str, int]:
+def generate_seats(conn, day: date, end: date, *, prune: bool) -> dict[str, int]:
     stats = _prune(conn, day) if prune else {}
     for code, layout in seat_layouts().items():
         conn.execute("INSERT INTO transport.seat_layout (code, layout) VALUES (%s, %s) ON CONFLICT DO NOTHING",
@@ -97,5 +95,5 @@ def generate_seats(conn, day: date, *, prune: bool) -> dict[str, int]:
             RETURNING trip_id
         )
         SELECT (SELECT count(*) FROM new_trips), (SELECT count(*) FROM new_seats)
-    """, (day, last_inventory_day(day))).fetchone()
+    """, (day, end)).fetchone()
     return {**stats, "new_trips": trips, "new_seats": seats}

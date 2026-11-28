@@ -101,12 +101,32 @@ def test_load_cli_installs_dataset_idempotently_and_keeps_lodging_id(db_settings
                                 "WHERE source_id = '2818891'").fetchone()
         assert expected == ("15:00:00", ["주차장"], ["https://example.test/room.jpg"])
 
-    rows = [{**json.loads(line), "name": "변경 호텔"} for line in (root / "lodgings.jsonl").read_text().splitlines()]
+    rows = [{**LODGING, "source_id": identifier, "name": "변경 호텔"}
+            for identifier in ("2818890", "2818891")]
     write_jsonl(root / "lodgings.jsonl", rows)
     load()
     with db_settings.connect("lodging") as conn:
         assert conn.execute("SELECT id, name FROM lodging.lodging WHERE source_id = '2818890'").fetchone() == (
             original, "변경 호텔",
+        )
+        assert conn.execute("SELECT checkin_time::text, facilities, image_urls FROM lodging.lodging "
+                            "WHERE source_id = '2818891'").fetchone() == expected
+
+
+@pytest.mark.parametrize(("held", "sold"), [(2, 2), (4, 0)])
+def test_room_inventory_rejects_stock_overcommit(db_settings, held, sold):
+    with db_settings.connect("lodging") as conn, pytest.raises(psycopg.errors.CheckViolation):
+        lodging_id = conn.execute(
+            "INSERT INTO lodging.lodging(source, source_id, name, type, lat, lng)"
+            " VALUES ('tourapi', '1', '호텔', '호텔', 35.1, 129.1) RETURNING id"
+        ).fetchone()[0]
+        room_id = conn.execute(
+            "INSERT INTO lodging.room_type(lodging_id, code, name, capacity, base_rate)"
+            " VALUES (%s, 'double', '더블', 2, 100000) RETURNING id", (lodging_id,),
+        ).fetchone()[0]
+        conn.execute(
+            "INSERT INTO lodging.room_inventory(room_type_id, date, total, held, sold)"
+            " VALUES (%s, DATE '2026-11-29', 3, %s, %s)", (room_id, held, sold),
         )
 
 

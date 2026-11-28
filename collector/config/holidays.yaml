@@ -3,6 +3,7 @@
 # https://www.kasa.go.kr/bbs/BBSMSTR_000000000018/view.do?nttId=B000000003234Li6nD2
 # https://www.korea.kr/news/policyNewsView.do?newsId=148962192
 # https://www.korea.kr/news/policyNewsView.do?newsId=148959009
+years: [2026, 2027]
 holidays:
   - 2026-01-01
   - 2026-02-16

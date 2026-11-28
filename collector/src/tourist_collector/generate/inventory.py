@@ -1,4 +1,6 @@
-from datetime import date
+from collections import Counter
+from collections.abc import Callable
+from datetime import date, timedelta
 
 from ..load.db import DbSettings
 from .calendar import last_inventory_day
@@ -23,7 +25,7 @@ def _prune_rooms(conn, day: date) -> dict[str, int]:
             "past_room_held": held, "past_room_sold": sold}
 
 
-def generate_rooms(conn, day: date, holidays: set[date], *, prune: bool) -> dict[str, int]:
+def generate_rooms(conn, day: date, end: date, holidays: set[date], *, prune: bool) -> dict[str, int]:
     stats = _prune_rooms(conn, day) if prune else {}
     definitions = []
     for lodging_id, source, source_id, kind, area, district, address in conn.execute(
@@ -52,7 +54,7 @@ def generate_rooms(conn, day: date, holidays: set[date], *, prune: bool) -> dict
         LEFT JOIN lodging.room_inventory inventory
             ON inventory.room_type_id = type.id AND inventory.date = days.day::date
         WHERE type.id = ANY(%s) AND (rate.room_type_id IS NULL OR inventory.room_type_id IS NULL)
-    """, (day, last_inventory_day(day), ids))
+    """, (day, end, ids))
     rates, stock = [], []
     for identifier, code, base, source, source_id, service_date, missing_rate, missing_stock in missing:
         if missing_rate:
@@ -73,11 +75,24 @@ def generate_rooms(conn, day: date, holidays: set[date], *, prune: bool) -> dict
 
 
 def generate_inventory(settings: DbSettings, day: date, holidays: set[date], *,
-                       prune: bool = False) -> dict[str, int]:
-    with settings.connect("lodging") as conn:
-        conn.execute("SELECT pg_advisory_xact_lock(7408, 1)")
-        rooms = generate_rooms(conn, day, holidays, prune=prune)
-    with settings.connect("transport") as conn:
-        conn.execute("SELECT pg_advisory_xact_lock(7408, 2)")
-        seats = generate_seats(conn, day, prune=prune)
-    return rooms | seats
+                       prune: bool = False, progress: Callable[[str], None] | None = None) -> dict[str, int]:
+    stats: Counter = Counter()
+    horizon = last_inventory_day(day)
+    for schema, lock in (("lodging", 1), ("transport", 2)):
+        with settings.connect(schema) as conn:
+            conn.execute("SELECT pg_advisory_lock(7408, %s)", (lock,))
+            conn.commit()
+            start = day
+            while start <= horizon:
+                end = min(start + timedelta(days=6), horizon)
+                with conn.transaction():
+                    if schema == "lodging":
+                        batch = generate_rooms(conn, start, end, holidays, prune=prune and start == day)
+                    else:
+                        batch = generate_seats(conn, start, end, prune=prune and start == day)
+                stats.update(batch)
+                if progress:
+                    counts = ", ".join(f"{name}={value}" for name, value in batch.items())
+                    progress(f"{schema} {start}..{end} committed: {counts}")
+                start = end + timedelta(days=1)
+    return dict(stats)

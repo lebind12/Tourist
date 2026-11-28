@@ -24,7 +24,15 @@ def test_rate_precedence_and_nearest_thousand():
     assert nightly_rate(123_456, holiday + timedelta(days=1), {holiday}) == 123_000
     assert nightly_rate(100_500, holiday + timedelta(days=1), set()) == 101_000
     holidays = load_holidays(Path(__file__).parents[1] / "config/holidays.yaml")
-    assert {date(2026, 12, 25), date(2027, 1, 1), date(2027, 2, 7)} <= holidays
+    assert {
+        date(2026, 5, 1), date(2026, 7, 17), date(2026, 12, 25), date(2027, 1, 1),
+        date(2027, 2, 7), date(2027, 5, 3), date(2027, 7, 19),
+    } <= holidays
+
+
+def test_holiday_loading_warns_when_inventory_outlasts_the_calendar(capsys):
+    load_holidays(start=date(2027, 12, 15))
+    assert "2028-02-12" in capsys.readouterr().err
 
 
 def test_room_types_are_stable_and_distinguish_lodging_category_and_region():
@@ -86,6 +94,8 @@ def test_generate_creates_sixty_days_and_preserves_identical_database_state(db_s
     args = ["generate", "--on", START.isoformat()]
     first_run = CliRunner().invoke(cli.app, args)
     assert first_run.exit_code == 0, (first_run.output, first_run.exception)
+    assert "lodging 2026-11-27..2026-12-03 committed" in first_run.output
+    assert "transport 2027-01-22..2027-01-25 committed" in first_run.output
     rooms, trips = snapshot()
     assert len(rooms) == 6 * 60
     assert {r[2] for r in rooms} == {START + timedelta(days=i) for i in range(60)}

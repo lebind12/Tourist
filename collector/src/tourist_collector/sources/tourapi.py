@@ -146,3 +146,15 @@ def collect_tourapi(api: PublicApi, day: date, *, refresh: bool = False,
     collect_pages(
         api, "tourapi", command, [root], refresh=refresh, initial_context=initial_context, expand=expand,
     )
+
+
+def collect_lodging_details(api: PublicApi, content_ids: Iterable[str], *, refresh: bool = False) -> None:
+    jobs = []
+    for identifier in sorted(set(content_ids)):
+        jobs.extend([
+            {"operation": "detailIntro2", "params": {"contentId": identifier, "contentTypeId": "32"}},
+            page_job("detailInfo2", contentId=identifier, contentTypeId="32"),
+            page_job("detailImage2", contentId=identifier, imageYN="Y", numOfRows=10),
+            {"operation": "detailCommon2", "params": {"contentId": identifier}},
+        ])
+    collect_pages(api, "tourapi", "collect lodging-details", jobs, refresh=refresh)

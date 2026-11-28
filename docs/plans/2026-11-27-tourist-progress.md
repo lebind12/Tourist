@@ -318,8 +318,8 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 | 4 | 숙소·인허가·좌표 변환 | Codex gpt-6.2-sol | – | 구현 완료 | 2ec1ace | 검토 1: With fixes(Sonnet, dispatch ctx_91c1c0697bda), 반영 커밋 `ae42ffc` / 재검토: With fixes(ctx_7c386935f5e8), 반영 커밋 `ca0cc16` | 2026-11-29-T001 |
 | 5 | 역·터미널·시각표 | Codex gpt-6.2-sol | – | 구현 완료 | c201d1b | 검토 1: With fixes(Sonnet, dispatch ctx_91c1c0697bda), 반영 커밋 `ae42ffc` / 재검토: With fixes(ctx_7c386935f5e8), 반영 커밋 `ca0cc16` | 2026-11-29-T001 |
 | 6 | 경로 모양 | Codex gpt-6.2-sol | – | 구현 완료 | 0f52c6c | 검토 1: With fixes(Sonnet, dispatch ctx_91c1c0697bda), 반영 커밋 `ae42ffc` / 재검토: With fixes(ctx_7c386935f5e8), 반영 커밋 `ca0cc16` | 2026-11-29-T001 |
-| 7 | 스키마·적재기 | Codex gpt-6.2-sol | – | 구현 완료 | 2f15fe0 | – | 2026-11-29-T004 |
-| 8 | 가상 재고·좌석·매일 작업 | Codex gpt-6.2-sol | – | 구현 완료 | `feat(t04): 가상 재고·좌석 생성과 매일 작업` | – | 2026-11-29-T004 |
+| 7 | 스키마·적재기 | Codex gpt-6.2-sol | – | 구현 완료 | 2f15fe0 | 검토 2: With fixes, 지적 반영 | 2026-11-29-T004, T006 |
+| 8 | 가상 재고·좌석·매일 작업 | Codex gpt-6.2-sol | – | 구현 완료 | `feat(t04): 가상 재고·좌석 생성과 매일 작업` | 검토 2: With fixes, 지적 반영 | 2026-11-29-T004, T006 |
 | 9 | 관광 조회 계약·백엔드 | Codex gpt-6.2-sol | – | 대기 | – | – | – |
 | 10 | 표본 데이터셋·실행 안내 | Codex gpt-6.2-sol | – | 대기 | – | – | – |
 
@@ -459,6 +459,17 @@ Sonnet 검토 1은 With fixes였고 Important 1건과 Minor 7건을 확인했다
 - 매일 작업 — `daily festival`은 지난 365일의 시작일을 기준으로 행사 목록을 조회하고 현재 기간에 해당하는 행사만 상세 조회·갱신한다. `daily crowd`는 날짜별 캐시와 공용 사용량 장부를 쓰고 수집이 끝나면 대상 관광지의 30일 예측을 트랜잭션에서 교체한다. 실제 재수집 대상은 법정동 코드가 있는 지역이다. `--from-normalized`로 별도 API 호출 없이 정제 표본을 읽는다. 실제 공급자 응답과 365일보다 오래 진행 중인 행사 범위는 운영 확인이 필요하다.
 - 시험 결과 — 구현 전 Python 시험은 생성 모듈이 없어 실패했다. 최종 `uv run pytest -q`에서 Compose PostgreSQL, 60일 굴리기, 판매·홀드 보존, 모의 429와 재실행을 포함해 `61 passed`였다. `uv run ruff check`는 `All checks passed!`였다. `./gradlew test --rerun-tasks`는 `BUILD SUCCESSFUL`이었으며 JUnit 시험 89개에는 모듈 경계 시험 4개와 스키마 시험 5개가 포함됐다. PostgreSQL 외부 데이터 API는 호출하지 않았다.
 - Task 9에 넘길 것 — 관광지 기본 ID·지역·테마와 위치 인덱스, `crowd_forecast`, `attraction_station`을 조회한다. 교통과 숙소는 차기 예약 구현에서 생성된 재고의 상태를 사용한다.
+
+#### Task 7~8 검토 2 반영 · 2026-11-29
+
+- 기본 숙소 재적재는 파일에 있는 열만 갱신한다. `collect lodging-details`는 정제 숙소의 TourAPI ID를 정렬해 소개·반복정보·이미지·공통 상세를 수집한다. `normalize lodging-details`가 만든 파일은 `load lodging`이 기본 행의 상세 열만 갱신하는 데 쓴다.
+- 해운대 숙소 2곳 실제 호출 장부(2026-11-29) — TourAPI 10회. 소개 2건, 객실 반복정보 2건, 공통 상세 2건, 이미지 4건. 처음 이미지 쿼리의 `subImageYN` 조합은 코드 없는 응답을 받았고 `imageYN=Y`로 두 곳의 응답을 확인했다. 승인 오류는 없었다. 반복정보 최초 페이지는 한 숙소에서 19건 중 10건이었고, 다음 페이지와 한도 재개는 모의 HTTP로 검증했다.
+- 소스 목록의 값 보존과 키 마스킹을 시험했다. 소개의 시간·주차·객실 수, 반복정보의 객실명·정원, 공통 상세의 개요·대표사진, 이미지의 원본 URL을 사용한다. 인허가 단독 숙소는 TourAPI 상세 조회 대상에서 제외한다.
+- 최초 생성과 굴리기는 서비스별 연결에서 7일 단위로 커밋한다. 커밋 뒤 구간과 건수를 출력하고, 세션 잠금은 해당 서비스의 모든 배치가 끝날 때 해제한다. 시각표에 방향·출발 시각 인덱스를 추가했고 객실 홀드·판매 합계가 총량을 넘는 두 경우를 실제 DB에서 거부했다.
+- 달력 — 검토자가 제기한 노동절과 제헌절은 2026년부터 공휴일이다. 2027-05-03, 2027-07-19 대체공휴일도 월력요항과 일치해 유지했다. 생성 범위가 설정 연도를 벗어나면 경고한다. [노동절](https://www.korea.kr/news/policyNewsView.do?newsId=148962192), [제헌절](https://www.korea.kr/news/policyNewsView.do?newsId=148959009), [2027년 월력요항](https://www.kasa.go.kr/prog/bbsArticle/BBSMSTR_000000000018/view.do?nttId=B000000003234Li6nD2)
+- 기록으로 남긴 사항 — 매일 작업은 다음 날 새 스냅숏에서 다시 조회한다(Minor 6). 추자도는 위도만으로 배제할 수 없어 제주 지역 코드·주소 확인이 필요하다(Minor 7). 좌석 배치와 원천 삭제의 운영 제한은 실행 안내에 적는다.
+- 다음 계획에 넘길 것 — T05·T06은 ADR 0016에 따라 예약을 시작할 때 좌석·객실을 홀드한다. 예약 주체·만료 및 동시 홀드 쿼리는 해당 단계에서 구현한다.
+- 시험 결과 — 상세 재적재 보존과 두 상세 CLI의 실패를 먼저 확인했다. 수정 후 `uv run pytest -q`의 `70 passed`, `uv run ruff check`의 `All checks passed!`를 확인했다.
 
 ### 계획 단위 마감
 
