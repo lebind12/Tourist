@@ -318,8 +318,8 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 | 4 | 숙소·인허가·좌표 변환 | Codex gpt-6.2-sol | – | 구현 완료 | 2ec1ace | 검토 1: With fixes(Sonnet, dispatch ctx_91c1c0697bda), 반영 커밋 `ae42ffc` | 2026-11-29-T001 |
 | 5 | 역·터미널·시각표 | Codex gpt-6.2-sol | – | 구현 완료 | c201d1b | 검토 1: With fixes(Sonnet, dispatch ctx_91c1c0697bda), 반영 커밋 `ae42ffc` | 2026-11-29-T001 |
 | 6 | 경로 모양 | Codex gpt-6.2-sol | – | 구현 완료 | 0f52c6c | 검토 1: With fixes(Sonnet, dispatch ctx_91c1c0697bda), 반영 커밋 `ae42ffc` | 2026-11-29-T001 |
-| 7 | 스키마·적재기 | Codex gpt-6.2-sol | – | 구현 완료 | `feat(t04): 관광·숙소·교통 스키마와 적재기` | – | 2026-11-29-T004 |
-| 8 | 가상 재고·좌석·매일 작업 | Codex gpt-6.2-sol | – | 대기 | – | – | – |
+| 7 | 스키마·적재기 | Codex gpt-6.2-sol | – | 구현 완료 | 2f15fe0 | – | 2026-11-29-T004 |
+| 8 | 가상 재고·좌석·매일 작업 | Codex gpt-6.2-sol | – | 구현 완료 | `feat(t04): 가상 재고·좌석 생성과 매일 작업` | – | 2026-11-29-T004 |
 | 9 | 관광 조회 계약·백엔드 | Codex gpt-6.2-sol | – | 대기 | – | – | – |
 | 10 | 표본 데이터셋·실행 안내 | Codex gpt-6.2-sol | – | 대기 | – | – | – |
 
@@ -437,6 +437,15 @@ Sonnet 검토 1은 With fixes였고 Important 1건과 Minor 7건을 확인했다
 - 계획과 달라진 점과 이유 — 숙소 상세를 위해 시간, 부대시설, 주차, 소개, 객실 정보, 사진 목록을 nullable 컬럼으로 추가했다. 실제 숙박 목록 응답에는 대표사진 URL만 있으며 숙소 상세 응답 표본이 없어 해당 값을 추측하지 않았다. 적재는 스키마별로 커밋한다. 중간 실패 후 같은 파일로 다시 실행할 수 있다. 시각표 키는 방향·운행 종류·번호·출도착 시각·운임을 사용하고 운행 요일을 갱신한다.
 - 시험 결과 — 구현 전 Python은 적재 모듈이 없어 수집 단계에서 실패했고 Java Flyway 검증은 마이그레이션 이력을 찾지 못했다. 수정 후 Compose PostgreSQL 적재·멱등·교차 스키마 쓰기 차단·실패 롤백 시험을 포함해 `uv run pytest -q`에서 `53 passed`, `uv run ruff check`에서 `All checks passed!`, Java 21의 `./gradlew test`에서 `BUILD SUCCESSFUL`을 확인했다.
 - 다음 Task에 넘길 것 — `DbSettings`의 서버 계정과 `room_type/room_rate/room_inventory`, `trip/seat_layout/car/seat_inventory`. 숙소 리뷰와 예약 홀드는 차기 범위에서 기존 ID에 연결한다.
+
+#### Task 8 · 2026-11-29 · Codex
+
+- 한 일 — `generate`는 서울 날짜 기준으로 오늘부터 60일의 객실 요금·재고와 운행편·좌석을 만든다. `daily roll`은 같은 기간의 빈 날짜를 채우고 지난 가용 재고와 미사용 운행편을 지운다. 판매·홀드 객실과 해당 요금, 보호된 좌석과 그 운행편은 보존하고 건수를 출력한다.
+- 요금과 좌석 — 가상 기본가 표는 호텔 13만/10만/9만원, 모텔 6만5천/5만5천/4만5천원, 펜션 11만/9만5천/8만5천원, 게스트하우스 4만5천/3만5천/3만원이다(수도권/광역권/기타). 출처 ID·객실 유형의 SHA-256으로 기본가를 ±15% 흔들고, 날짜를 함께 사용해 5~30실의 재고를 정한다. 금·토 20%, 공휴일 전날과 당일 40% 중 큰 할증을 적용하고 천 원 단위로 반올림한다. KTX 대표 배치는 8호차로 일반실 2-2, 특실 2-1이다. 좌석은 `standard/first`로 보관하며 잔여석은 가용 상태의 부분 인덱스 `(trip_id, class)`로 집계할 수 있다.
+- 계획과 달라진 점과 이유 — SRT는 KTX 대표 배치를, TAGO 프리미엄은 가상 우등 28석 배치를 공유한다. 해운대 주소 호텔은 오션뷰, 그 외는 시티뷰 대표 객실을 사용한다. 공휴일 설정은 2026~2027년을 담았다. [2026 월력요항](https://www.kasi.re.kr/kor/publication/post/newsMaterial/32031), [2027 월력요항](https://www.kasa.go.kr/bbs/BBSMSTR_000000000018/view.do?nttId=B000000003234Li6nD2)
+- 매일 작업 — `daily festival`은 지난 365일의 시작일을 기준으로 행사 목록을 조회하고 현재 기간에 해당하는 행사만 상세 조회·갱신한다. `daily crowd`는 날짜별 캐시와 공용 사용량 장부를 쓰고 수집이 끝나면 대상 관광지의 30일 예측을 트랜잭션에서 교체한다. 실제 재수집 대상은 법정동 코드가 있는 지역이다. `--from-normalized`로 별도 API 호출 없이 정제 표본을 읽는다. 실제 공급자 응답과 365일보다 오래 진행 중인 행사 범위는 운영 확인이 필요하다.
+- 시험 결과 — 구현 전 Python 시험은 생성 모듈이 없어 실패했다. 최종 `uv run pytest -q`에서 Compose PostgreSQL, 60일 굴리기, 판매·홀드 보존, 모의 429와 재실행을 포함해 `61 passed`였다. `uv run ruff check`는 `All checks passed!`였다. `./gradlew test --rerun-tasks`는 `BUILD SUCCESSFUL`이었으며 JUnit 시험 89개에는 모듈 경계 시험 4개와 스키마 시험 5개가 포함됐다. PostgreSQL 외부 데이터 API는 호출하지 않았다.
+- Task 9에 넘길 것 — 관광지 기본 ID·지역·테마와 위치 인덱스, `crowd_forecast`, `attraction_station`을 조회한다. 교통과 숙소는 차기 예약 구현에서 생성된 재고의 상태를 사용한다.
 
 ### 계획 단위 마감
 

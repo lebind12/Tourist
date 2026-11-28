@@ -10,6 +10,9 @@ import psycopg
 import typer
 
 from .config import PROJECT, Settings
+from .daily import update_crowd, update_festivals
+from .generate.calendar import DEFAULT_HOLIDAYS, load_holidays
+from .generate.inventory import generate_inventory
 from .http import PublicApi, PublicApiError
 from .load.db import DbSettings
 from .load.lodging import load_lodging
@@ -38,13 +41,14 @@ collect = typer.Typer(
 )
 normalize = typer.Typer(no_args_is_help=True)
 shapes = typer.Typer(no_args_is_help=True)
+daily = typer.Typer(no_args_is_help=True)
 app.add_typer(collect, name="collect")
 app.add_typer(normalize, name="normalize")
 app.add_typer(shapes, name="shapes")
+app.add_typer(daily, name="daily")
 DATA_DIR = PROJECT / "data"
 
-for command in ("generate", "daily", "sample"):
-    app.add_typer(typer.Typer(no_args_is_help=True), name=command)
+app.add_typer(typer.Typer(no_args_is_help=True), name="sample")
 
 
 @contextmanager
@@ -176,15 +180,12 @@ def load(target: str, data_dir: Path = DATA_DIR):
     loaders = {"member": load_member, "lodging": load_lodging, "transport": load_transport}
     if target != "all" and target not in loaders:
         raise typer.BadParameter("Expected all, member, lodging, or transport")
-    try:
+    with database_operation():
         settings = DbSettings.load()
         for schema in loaders if target == "all" else (target,):
             with settings.connect(schema) as db:
                 stats = loaders[schema](db, data_dir / "normalized")
             show_stats(stats)
-    except (OSError, ValueError, KeyError, psycopg.Error) as error:
-        typer.echo(str(error), err=True)
-        raise typer.Exit(1) from None
 
 
 @shapes.command("download-osm")
@@ -217,6 +218,46 @@ def route_shapes(data_dir: Path = DATA_DIR, routes: Path = DEFAULT_ROUTES,
     show_stats(stats)
     for station in unresolved:
         typer.echo(f"Unresolved {station}", err=True)
+
+
+@contextmanager
+def database_operation():
+    try:
+        yield
+    except QuotaPaused as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(75) from None
+    except (OSError, PublicApiError, ValueError, KeyError, psycopg.Error) as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from None
+
+
+@app.command("generate")
+def generate(on: str | None = None, holidays: Path = DEFAULT_HOLIDAYS):
+    with database_operation():
+        day = date.fromisoformat(on) if on is not None else seoul_today()
+        show_stats(generate_inventory(DbSettings.load(), day, load_holidays(holidays)))
+
+
+@daily.command("roll")
+def daily_roll(on: str | None = None, holidays: Path = DEFAULT_HOLIDAYS):
+    with database_operation():
+        day = date.fromisoformat(on) if on is not None else seoul_today()
+        show_stats(generate_inventory(DbSettings.load(), day, load_holidays(holidays), prune=True))
+
+
+@daily.command("festival")
+def daily_festival(data_dir: Path = DATA_DIR, on: str | None = None, from_normalized: bool = False):
+    with database_operation():
+        day = date.fromisoformat(on) if on is not None else seoul_today()
+        show_stats(update_festivals(DbSettings.load(), data_dir, day, from_normalized=from_normalized))
+
+
+@daily.command("crowd")
+def daily_crowd(data_dir: Path = DATA_DIR, on: str | None = None, from_normalized: bool = False):
+    with database_operation():
+        day = date.fromisoformat(on) if on is not None else seoul_today()
+        show_stats(update_crowd(DbSettings.load(), data_dir, day, from_normalized=from_normalized))
 
 
 def main() -> None:
