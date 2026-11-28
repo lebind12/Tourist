@@ -13,6 +13,7 @@ from .config import PROJECT, Settings
 from .daily import update_crowd, update_festivals
 from .generate.calendar import DEFAULT_HOLIDAYS, load_holidays
 from .generate.inventory import generate_inventory
+from .generate.reviews import generate_reviews
 from .http import PublicApi, PublicApiError
 from .load.db import DbSettings
 from .load.lodging import load_lodging
@@ -266,14 +267,22 @@ def generate(on: str | None = None, holidays: Path = DEFAULT_HOLIDAYS):
         show_stats(generate_inventory(DbSettings.load(), day, load_holidays(holidays, start=day), progress=typer.echo))
 
 
+@app.command("generate-reviews")
+def generated_reviews():
+    """Generate demo reviews from public information already loaded for lodging."""
+    with database_operation():
+        show_stats(generate_reviews(DbSettings.load()))
+
+
 @sample.command("load")
 def sample_load(on: str | None = None):
-    """Load the bundled demo dataset and generate 60 days of inventory."""
+    """Load the bundled demo dataset, inventory, and generated reviews."""
     with database_operation():
         day = date.fromisoformat(on) if on else seoul_today()
         settings = DbSettings.load()
         load_dataset(settings, PROJECT / "sample", forecast_on=day)
         show_stats(generate_inventory(settings, day, load_holidays(start=day), progress=typer.echo))
+        show_stats(generate_reviews(settings))
 
 
 @daily.command("roll")

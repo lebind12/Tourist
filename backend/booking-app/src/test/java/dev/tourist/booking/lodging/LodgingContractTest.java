@@ -231,6 +231,10 @@ class LodgingContractTest extends PostgresIntegrationTest {
     }
 
     private ResultActions check(MockHttpServletRequestBuilder request, int expected) throws Exception {
+        return checkResponse(mvc, request, expected);
+    }
+
+    static ResultActions checkResponse(MockMvc mvc, MockHttpServletRequestBuilder request, int expected) throws Exception {
         return mvc.perform(request).andExpect(status().is(expected)).andExpect(exchange -> {
             var response = exchange.getResponse();
             var body = SimpleResponse.Builder.status(response.getStatus()).withContentType(response.getContentType())
