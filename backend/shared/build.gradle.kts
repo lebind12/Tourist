@@ -4,7 +4,12 @@ plugins {
 
 dependencies {
     api(libs.nimbus.jose.jwt)
-    testImplementation(platform(libs.spring.boot.bom))
+    api(platform(libs.spring.boot.bom))
+    api(libs.jackson.databind)
+    implementation(libs.kafka.clients)
+    testImplementation(libs.postgresql.jdbc)
+    testImplementation(libs.testcontainers.postgresql)
+    testImplementation(libs.testcontainers.kafka)
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
