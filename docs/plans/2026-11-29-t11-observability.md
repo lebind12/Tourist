@@ -1,0 +1,45 @@
+---
+title: T11 관측 구현 계획
+date: 2026-11-29
+type: plan
+area: [infra, observability]
+status: active
+related: [docs/plans/2026-11-27-tourist-roadmap.md, docs/adr/0013-infra-deploy.md, docs/adr/0014-load-tests.md, docs/guides/prerequisites.md]
+---
+
+# T11 관측 Implementation Plan
+
+**Goal:** 모든 서버(booking-app, queue-app, support, collector)의 추적·지표·로그를 OpenTelemetry로 모아 Grafana Cloud(도쿄 OTLP)로 보내고, 대시보드 다섯 개(숙소 보호, 대기열, Kafka 지연, 상담 루프 지연, 결제 대사)를 코드로 관리한다.
+
+**Architecture:** [ADR 0013](../adr/0013-infra-deploy.md) 관측 결정. Java는 OpenTelemetry Java 에이전트(코드 변경 없이 실행 인자), Python은 자동 계측. 로컬은 Compose의 수집기(OpenTelemetry Collector 또는 Grafana Alloy)가 받아 Grafana Cloud로 전달하고, 배포(T12)는 클러스터 안 Alloy가 같은 설정으로 전달한다. 서비스 이름은 서버마다(`booking-app`, `queue-app`, `support`, `collector`), 공통 `service.namespace=tourist`. 접속 값은 저장소 루트 `/.env`의 표준 변수 `OTEL_EXPORTER_OTLP_*`(2026-11-29 시험 전송 HTTP 200).
+
+## 범위와 단계
+- **1단계(지금)**: Task 1~3 — 로컬 수집기, 에이전트·실행 스크립트, 대시보드 코드. **기능 모듈 코드는 수정하지 않는다**(다른 워커들이 작업 중). 각 서버의 추적 속성(Kafka 추적 ID 전파, 사용자 정의 지표 이름)은 해당 기능 계획이 넣고, 이 계획은 이름 규칙 문서를 제공한다.
+- **2단계(기능 계획 병합 뒤)**: Task 4 — 대시보드를 실제 지표 이름에 맞추고 로컬에서 데이터가 보이는지 확인.
+
+## Global Constraints
+- 브랜치 `feat/t11-observability`(기준 `main`). 경로 지정 커밋, `git add -A` 금지, 푸시 금지, 하네스·루트 package.json 무변경, `.gitignore`는 추가만.
+- **편집 범위(1단계)**: `deploy/local/**`(추가만, Compose에 수집기 서비스), `deploy/observability/**`(새), `scripts`가 아닌 `deploy/local/run-*.sh`(새), `docs/guides/observability.md`(새). `backend/**`, `support/**`, `frontend/**`, `collector/**`는 수정하지 않는다.
+- Grafana 토큰은 `/.env`에서만 읽는다. 수집기 설정 파일에 값을 쓰지 않고 환경 변수 참조. 로그·커밋에 토큰 금지.
+- 추적 샘플링: 평소 10% + 오류·1초 이상 100%(tail 샘플링은 수집기), 실험 중 100% 스위치(ADR 0013).
+- 무료 한도(시계열 1만, 월 50GB, 14일)를 넘지 않도록 지표 이름·라벨 규칙(높은 기수 라벨 금지)을 문서화.
+
+### Task 1: 로컬 수집기
+- [ ] Compose에 수집기 추가(OTLP gRPC·HTTP 수신, tail 샘플링, 배치, Grafana Cloud OTLP 내보내기, 디버그 내보내기 스위치). 실험 모드 100% 샘플링 스위치.
+- [ ] 시험: 수집기 설정 검증(`otelcol validate` 또는 Alloy fmt/validate), 시험 스팬 하나를 수집기에 보내 Grafana로 전달(HTTP 200)되는지 확인하는 스크립트.
+- [ ] 커밋 `feat(t11): 로컬 OpenTelemetry 수집기`.
+
+### Task 2: 서버별 계측 실행 스크립트와 이름 규칙
+- [ ] Java 에이전트 받기 스크립트(버전 고정·체크섬), booking-app·queue-app 실행 스크립트(에이전트 인자, `OTEL_SERVICE_NAME`, 리소스 속성, 수집기 주소), Python(support, collector) 자동 계측 실행 예시. `.env`의 `OTEL_SERVICE_NAME=Tourist`는 스크립트에서 서버별 값으로 덮어쓴다.
+- [ ] `docs/guides/observability.md`: 서비스 이름, 스팬·지표 이름 규칙(예: `tourist.lodging.overload.rejected`, `tourist.queue.poll.count`, `tourist.support.loop.lag`, `tourist.payment.reconcile.*`, GenAI 의미 규칙), Kafka 추적 ID 전파 방법, 라벨 금지 목록, 한도 계산.
+- [ ] 커밋 `feat(t11): 서버별 계측 실행과 이름 규칙`.
+
+### Task 3: 대시보드 코드
+- [ ] `deploy/observability/dashboards/*.json` 다섯 개(숙소 보호, 대기열, Kafka 지연, 상담 루프 지연, 결제 대사) — 지표 이름은 Task 2 규칙 기준, 아직 없는 지표는 패널에 "구현 예정" 표시. Grafana API로 올리는 스크립트(토큰은 `.env`, 실행은 사용자 확인 뒤).
+- [ ] 커밋 `feat(t11): 관측 대시보드 코드`.
+
+### Task 4: 실제 지표 연결 확인 (2단계)
+- [ ] 기능 계획 병합 뒤 로컬에서 각 대시보드에 데이터가 보이는지 확인, 캡처, 진행 기록.
+
+## 계획 마감
+- 확인 시나리오: 로컬에서 booking-app·queue-app·support를 실행 스크립트로 띄우고 요청 → Grafana Tempo에서 서비스별 추적, 대시보드 패널 데이터.
