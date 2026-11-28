@@ -30,7 +30,7 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 | T04 데이터 적재 | [t04-data](2026-11-29-t04-data.md) | `feat/t04-data` | 승인(직접 확인 보류) | 2026-11-29 | 해당 없음(화면 연결은 T02 Task 5) | 2026-11-29 (T017), 직접 확인 보류 |
 | T05 숙소 예약·결제 | [t05-lodging-booking](2026-11-29-t05-lodging-booking.md) | `feat/t05-lodging-booking` | 구현 중 | 2026-11-29 | – | – |
 | T06 교통 일반 예매 | 작성 예정 | – | 대기 | – | – | – |
-| T07 일정·이벤트·알림 | 작성 예정 | – | 대기 | – | – | – |
+| T07 장바구니·이벤트·알림 | [t07-events-cart](2026-11-29-t07-events-cart.md) | `feat/t07-events` | 대기(T05-B 워커 다음 작업) | – | 해당 없음 | – |
 | T08 명절 대기열·예매 | [t08-holiday-queue](2026-11-29-t08-holiday-queue.md) | `feat/t08-holiday-queue` | 1단계 구현 중 | 2026-11-29 | 해당 없음(T02 화면 사용) | – |
 | T09 트래픽 생성기 | 작성 예정 | – | 대기 | – | – | – |
 | T10 상담 서버 | [t10-support](2026-11-29-t10-support.md) | `feat/t10-support` | 구현 중 | 2026-11-29 | 해당 없음(T02 화면 사용) | – |
