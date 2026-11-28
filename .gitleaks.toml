@@ -37,3 +37,9 @@ description = "Mock account digest for the published demo credentials"
 condition = "AND"
 paths = ['''^frontend/src/mocks/handlers/member-auth-state\.ts$''']
 regexes = ['''^c94cb9d2eef890f244a4bb8d5069712089df461ffe925282f98c9813dbc4d4ba$''']
+
+[[rules.allowlists]]
+description = "Collector HTTP test fake service key"
+condition = "AND"
+paths = ['''^collector/tests/test_http\.py$''']
+regexes = ['''^fixture\+key/=$''']
