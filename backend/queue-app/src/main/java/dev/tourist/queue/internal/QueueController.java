@@ -33,6 +33,11 @@ final class QueueController {
         return queue.poll(eventId, ticketId);
     }
 
+    @PostMapping("/{ticketId}/admission")
+    Mono<QueueService.Admission> admit(@PathVariable String eventId, @PathVariable String ticketId) {
+        return queue.admit(eventId, ticketId);
+    }
+
     @ExceptionHandler(QueueFailure.Rejection.class)
     ResponseEntity<Problem> problem(QueueFailure.Rejection rejection) {
         var failure = rejection.failure;

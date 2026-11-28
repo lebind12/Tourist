@@ -26,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 
 @SpringBootTest(classes = QueueApplication.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
+                "tourist.queue.processor-enabled=false",
                 "tourist.queue.events[0].id=demo",
                 "tourist.queue.events[0].opens-at=2020-01-01T00:00:00Z",
                 "tourist.queue.events[0].capacity=5",

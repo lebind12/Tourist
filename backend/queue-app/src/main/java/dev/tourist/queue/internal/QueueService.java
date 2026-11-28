@@ -2,6 +2,7 @@ package dev.tourist.queue.internal;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
@@ -21,13 +22,15 @@ final class QueueService {
     private final QueueStore store;
     private final QueueTicketCodec codec;
     private final Clock clock;
+    private final AdmissionIssuer issuer;
     private final Map<String, QueueSettings.Event> events;
     private final Map<String, QueueStore.Snapshot> snapshots = new ConcurrentHashMap<>();
 
-    QueueService(QueueStore store, QueueTicketCodec codec, Clock clock, QueueSettings settings) {
+    QueueService(QueueStore store, QueueTicketCodec codec, Clock clock, QueueSettings settings, AdmissionIssuer issuer) {
         this.store = store;
         this.codec = codec;
         this.clock = clock;
+        this.issuer = issuer;
         events = settings.events().stream()
                 .collect(Collectors.toUnmodifiableMap(QueueSettings.Event::id, Function.identity()));
     }
@@ -50,11 +53,44 @@ final class QueueService {
         var event = event(eventId);
         var snapshot = cached(eventId);
         long position = Math.max(0, ticket.sequence() - snapshot.pointer());
+        var status = status(ticket.sequence(), position, snapshot);
         long behind = Math.max(0, snapshot.lastSequence() - ticket.sequence());
         double progress = position == 0 ? 1 : Math.max(0, 1 - (double) position / ticket.initialPosition());
         long estimatedSeconds = Math.ceilDiv(position, event.maxPerSecond());
-        return new Position(position == 0 ? "ADMITTABLE" : "WAITING", position, behind,
+        return new Position(status, position, behind,
                 estimatedSeconds, progress, pollAfterMs(position), snapshot.sampledAt());
+    }
+
+    private Status status(long sequence, long position, QueueStore.Snapshot snapshot) {
+        if (position > 0) {
+            return Status.WAITING;
+        }
+        long now = clock.millis();
+        if (snapshot.active().getOrDefault(sequence, 0L) > now) {
+            return Status.ADMITTED;
+        }
+        if (snapshot.pending().getOrDefault(sequence, 0L) > now) {
+            return Status.ADMITTABLE;
+        }
+        throw QueueFailure.QUEUE_TICKET_EXPIRED.rejection();
+    }
+
+    Mono<Admission> admit(String eventId, String encoded) {
+        var ticket = codec.decode(eventId, encoded);
+        return store.admit(eventId, ticket.sequence(), clock.instant()).map(result -> {
+            if (result == 0) {
+                throw QueueFailure.NOT_YOUR_TURN.rejection();
+            }
+            if (result < 0) {
+                throw QueueFailure.QUEUE_TICKET_EXPIRED.rejection();
+            }
+            var expiresAt = Instant.ofEpochMilli(result);
+            return new Admission(issuer.issue(eventId, ticket, expiresAt), expiresAt);
+        });
+    }
+
+    Collection<QueueSettings.Event> events() {
+        return events.values();
     }
 
     @Scheduled(fixedRate = 1000)
@@ -79,7 +115,7 @@ final class QueueService {
 
     private QueueStore.Snapshot cached(String eventId) {
         var snapshot = snapshots.get(eventId);
-        return snapshot == null ? new QueueStore.Snapshot(0, 0, clock.instant()) : snapshot;
+        return snapshot == null ? new QueueStore.Snapshot(0, 0, Map.of(), Map.of(), clock.instant()) : snapshot;
     }
 
     private static int pollAfterMs(long position) {
@@ -95,7 +131,12 @@ final class QueueService {
     record Joined(String id, long sequence, int pollAfterMs) {
     }
 
-    record Position(String status, long position, long behind, long estimatedSeconds, double progress,
+    enum Status { WAITING, ADMITTABLE, ADMITTED }
+
+    record Position(Status status, long position, long behind, long estimatedSeconds, double progress,
                     int pollAfterMs, Instant sampledAt) {
+    }
+
+    record Admission(String token, Instant expiresAt) {
     }
 }

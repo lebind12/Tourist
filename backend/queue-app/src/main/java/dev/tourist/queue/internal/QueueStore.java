@@ -1,10 +1,15 @@
 package dev.tourist.queue.internal;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
@@ -15,8 +20,12 @@ import reactor.core.scheduler.Schedulers;
 final class QueueStore {
 
     private static final RedisScript<List> SNAPSHOT = RedisScript.of("""
-            return {tonumber(redis.call('GET', KEYS[1]) or 0), tonumber(redis.call('GET', KEYS[2]) or 0)}
+            return {tonumber(redis.call('GET', KEYS[1]) or 0), tonumber(redis.call('GET', KEYS[2]) or 0),
+                    redis.call('ZRANGE', KEYS[3], 0, -1, 'WITHSCORES'),
+                    redis.call('ZRANGE', KEYS[4], 0, -1, 'WITHSCORES')}
             """, List.class);
+    private static final RedisScript<Long> ADVANCE = load("advance.lua", Long.class);
+    private static final RedisScript<Long> ADMIT = load("admit.lua", Long.class);
     private final ReactiveStringRedisTemplate redis;
 
     QueueStore(ReactiveStringRedisTemplate redis) {
@@ -29,10 +38,44 @@ final class QueueStore {
     }
 
     Mono<Snapshot> snapshot(String eventId, Instant sampledAt) {
-        return redis.execute(SNAPSHOT, List.of(key(eventId, "last_seq"), key(eventId, "pointer")), List.of())
+        return execute(SNAPSHOT, eventId, List.of("last_seq", "pointer", "pending", "active"), List.of())
+                .map(values -> new Snapshot((Long) values.get(0), (Long) values.get(1),
+                        deadlines((List<?>) values.get(2)), deadlines((List<?>) values.get(3)), sampledAt));
+    }
+
+    Mono<Long> advance(QueueSettings.Event event, String owner, Instant now) {
+        return execute(ADVANCE, event.id(), List.of("last_seq", "pointer", "pending", "active", "lease", "tick"),
+                List.of(owner, Long.toString(now.toEpochMilli()), Integer.toString(event.capacity()),
+                        Integer.toString(event.maxPerSecond())));
+    }
+
+    Mono<Long> admit(String eventId, long sequence, Instant now) {
+        return execute(ADMIT, eventId, List.of("pointer", "pending", "active"),
+                List.of(Long.toString(sequence), Long.toString(now.toEpochMilli())));
+    }
+
+    private <T> Mono<T> execute(RedisScript<T> script, String eventId, List<String> suffixes, List<String> arguments) {
+        var keys = suffixes.stream().map(suffix -> key(eventId, suffix)).toList();
+        return redis.execute(script, keys, arguments)
                 .subscribeOn(Schedulers.boundedElastic())
-                .single()
-                .map(values -> new Snapshot((Long) values.get(0), (Long) values.get(1), sampledAt));
+                .single();
+    }
+
+    private static <T> RedisScript<T> load(String name, Class<T> resultType) {
+        try {
+            return RedisScript.of(new ClassPathResource("redis/" + name)
+                    .getContentAsString(StandardCharsets.UTF_8), resultType);
+        } catch (IOException error) {
+            throw new UncheckedIOException("Could not load Redis script " + name, error);
+        }
+    }
+
+    private static Map<Long, Long> deadlines(List<?> values) {
+        var deadlines = new HashMap<Long, Long>();
+        for (int index = 0; index < values.size(); index += 2) {
+            deadlines.put(Long.parseLong(values.get(index).toString()), Long.parseLong(values.get(index + 1).toString()));
+        }
+        return Map.copyOf(deadlines);
     }
 
     static String key(String eventId, String suffix) {
@@ -40,6 +83,6 @@ final class QueueStore {
         return "holiday:{" + slot + "}:" + suffix;
     }
 
-    record Snapshot(long lastSequence, long pointer, Instant sampledAt) {
+    record Snapshot(long lastSequence, long pointer, Map<Long, Long> pending, Map<Long, Long> active, Instant sampledAt) {
     }
 }
