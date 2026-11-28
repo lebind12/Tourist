@@ -4,6 +4,7 @@ import unicodedata
 from collections import Counter
 from collections.abc import Iterable, Iterator
 from datetime import datetime
+from html import unescape
 from math import asin, cos, radians, sin, sqrt
 from pathlib import Path
 
@@ -18,6 +19,14 @@ def normalized_name(value: str) -> str:
 
 def text(value) -> str | None:
     return (str(value).strip() or None) if value is not None else None
+
+
+def plain_overview(value) -> str | None:
+    if value is None:
+        return None
+    plain = re.sub(r"""<!--.*?-->|</?[A-Za-z](?:[^>"']|"[^"]*"|'[^']*')*>""",
+                   " ", unescape(str(value)), flags=re.DOTALL)
+    return " ".join(plain.split()) or None
 
 
 def location_error(lat, lng, area=None, address=None) -> str | None:
@@ -94,7 +103,7 @@ def normalize_list(raw: Path, output: Path, *, operation: str, types: tuple[str,
             "name": name, "area_code": area, "sigungu_code": district,
             "address": address, "lat": round(float(lat), 6), "lng": round(float(lng), 6),
             "image_url": text(item.get("firstimage")),
-            "overview": text(details.get(source_id, {}).get("overview")),
+            "overview": plain_overview(details.get(source_id, {}).get("overview")),
             **{f"cat{level}": text(item.get(f"lclsSystm{level}")) or text(item.get(f"cat{level}"))
                for level in (1, 2, 3)},
             "themes": themes_for(item, themes),

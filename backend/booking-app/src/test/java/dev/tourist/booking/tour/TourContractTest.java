@@ -51,7 +51,8 @@ class TourContractTest extends PostgresIntegrationTest {
         jdbc.sql("""
                 INSERT INTO member.attraction
                     (id, source, source_id, content_type, name, area_code, sigungu_code, lat, lng, overview)
-                VALUES (94001, 'tourapi', 'test-beach', '12', '해운대해수욕장', '26', '350', 35.1587, 129.1604, '해변. 다음 문장.'),
+                VALUES (94001, 'tourapi', 'test-beach', '12', '해운대해수욕장', '26', '350', 35.1587, 129.1604,
+                        '<b>해변.</b><br /> &lt;em&gt;다음 문장.&lt;/em&gt;'),
                        (94002, 'tourapi', 'test-village', '12', '감천문화마을', '26', '380', 35.0975, 129.0106, '마을'),
                        (94003, 'tourapi', 'test-park', '12', '해운대 동백섬', '26', '350', 35.1520, 129.1510, '바다를 보는 산책로.'),
                        (94004, 'tourapi', 'test-far', '14', '해운대 문화시설', '26', '350', 35.5110, 129.1510, NULL);
@@ -80,8 +81,22 @@ class TourContractTest extends PostgresIntegrationTest {
     }
 
     @Test
+    void rejectsControlCharactersAndOversizedSearchStrings() throws Exception {
+        for (String name : new String[]{"q", "area", "sigungu", "theme"}) {
+            check(get(ATTRACTIONS).param(name, "a\u0000b"), 400);
+            check(get(ATTRACTIONS).param(name, "a\u0085b"), 400);
+        }
+        check(get(ATTRACTIONS).param("q", "한".repeat(101)), 400);
+        check(get(ATTRACTIONS).param("area", "2".repeat(21)), 400);
+        check(get(ATTRACTIONS).param("sigungu", "3".repeat(21)), 400);
+        check(get(ATTRACTIONS).param("theme", "산".repeat(51)), 400);
+        check(get("/tour/recommendations").param("kind", "rising\t"), 400);
+    }
+
+    @Test
     void readsDetailsWithNearbyPinsForecastAndStationAndOmitsUnavailableForecast() throws Exception {
         check(get(ATTRACTIONS + "/94001"), 200)
+                .andExpect(jsonPath("$.overview").value("해변. 다음 문장."))
                 .andExpect(jsonPath("$.crowdForecast.length()").value(2))
                 .andExpect(jsonPath("$.crowdForecast[0].date").value("2026-11-29"))
                 .andExpect(jsonPath("$.crowdForecast[0].level").value("높음"))
@@ -101,6 +116,9 @@ class TourContractTest extends PostgresIntegrationTest {
                 .andExpect(jsonPath("$.items.length()").value(2));
         check(get(ATTRACTIONS + "/in-bounds").param("minLat", "35.17").param("maxLat", "35.14")
                 .param("minLng", "129.14").param("maxLng", "129.18"), 400);
+        check(get(ATTRACTIONS + "/in-bounds").param("minLat", "35.14").param("maxLat", "35.165")
+                .param("minLng", "129.135").param("maxLng", "129.167").param("limit", "1"), 200)
+                .andExpect(jsonPath("$.items[0].id").value(94003));
         check(get("/tour/recommendations").param("kind", "rising"), 200)
                 .andExpect(jsonPath("$.items[0].id").value(94001))
                 .andExpect(jsonPath("$.items[0].averageRate").value(82.0));

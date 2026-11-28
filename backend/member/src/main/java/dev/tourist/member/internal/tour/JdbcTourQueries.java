@@ -22,6 +22,12 @@ class JdbcTourQueries implements TourQueries {
     private static final int FORECAST_DAYS = 30;
     private static final String COLUMNS =
             "a.id, a.name, a.content_type, a.lat, a.lng, a.area_code, a.sigungu_code, a.address, a.image_url";
+    private static final String DISTANCE_METERS = """
+            12742000 * asin(sqrt(least(1.0,
+                power(sin(radians(a.lat - :lat) / 2), 2)
+                + cos(radians(:lat)) * cos(radians(a.lat))
+                * power(sin(radians(a.lng - :lng) / 2), 2))))
+            """.strip();
     private final JdbcClient jdbc;
     private final Clock clock;
 
@@ -86,21 +92,19 @@ class JdbcTourQueries implements TourQueries {
         var nearby = jdbc.sql("""
                 SELECT id, name, content_type, lat, lng, overview, address
                 FROM (
-                    SELECT a.*, 12742000 * asin(sqrt(least(1.0,
-                            power(sin(radians(a.lat - :lat) / 2), 2)
-                            + cos(radians(:lat)) * cos(radians(a.lat))
-                            * power(sin(radians(a.lng - :lng) / 2), 2)))) AS distance_m
+                    SELECT a.*, %s AS distance_m
                     FROM member.attraction a
                     WHERE id <> :id AND lat BETWEEN :lat - 0.02 AND :lat + 0.02
                         AND lng BETWEEN :lng - 0.03 AND :lng + 0.03
                 ) closest
                 WHERE distance_m <= 2000 ORDER BY distance_m, id LIMIT 8
-                """).param("id", id).param("lat", attraction.lat()).param("lng", attraction.lng())
+                """.formatted(DISTANCE_METERS)).param("id", id).param("lat", attraction.lat()).param("lng", attraction.lng())
                 .query((rs, row) -> new NearbyAttraction(rs.getLong("id"), rs.getString("name"),
                         rs.getString("content_type"), rs.getDouble("lat"), rs.getDouble("lng"),
                         summary(rs.getString("overview"), rs.getString("address"), rs.getString("name"))))
                 .list();
-        return new Detail(attraction, base.overview(), themes, nearby, stations, forecast.isEmpty() ? null : forecast);
+        return new Detail(attraction, plainOverview(base.overview()), themes, nearby, stations,
+                forecast.isEmpty() ? null : forecast);
     }
 
     @Override
@@ -108,9 +112,11 @@ class JdbcTourQueries implements TourQueries {
         return new Pins(jdbc.sql("SELECT " + COLUMNS + " " + """
                  FROM member.attraction a
                  WHERE a.lat BETWEEN :minLat AND :maxLat AND a.lng BETWEEN :minLng AND :maxLng
-                 ORDER BY a.id LIMIT :limit
-                 """).param("minLat", bounds.minLat()).param("maxLat", bounds.maxLat())
+                 ORDER BY %s, a.id LIMIT :limit
+                 """.formatted(DISTANCE_METERS)).param("minLat", bounds.minLat()).param("maxLat", bounds.maxLat())
                 .param("minLng", bounds.minLng()).param("maxLng", bounds.maxLng()).param("limit", limit)
+                .param("lat", (bounds.minLat() + bounds.maxLat()) / 2)
+                .param("lng", (bounds.minLng() + bounds.maxLng()) / 2)
                 .query(JdbcTourQueries::attraction).list());
     }
 
@@ -146,12 +152,18 @@ class JdbcTourQueries implements TourQueries {
     }
 
     private static String summary(String overview, String address, String name) {
-        String text = overview == null ? "" : HtmlUtils.htmlUnescape(overview.replaceAll("<[^>]*>", " "))
-                .replaceAll("\\s+", " ").strip();
-        if (text.isEmpty()) text = address == null || address.isBlank() ? name : address;
+        String text = plainOverview(overview);
+        if (text == null) text = address == null || address.isBlank() ? name : address;
         String sentence = text.split("(?<=[.!?。])\\s+", 2)[0];
         return sentence.substring(0, sentence.offsetByCodePoints(0,
                 Math.min(140, sentence.codePointCount(0, sentence.length()))));
+    }
+
+    private static String plainOverview(String overview) {
+        if (overview == null) return null;
+        String plain = HtmlUtils.htmlUnescape(overview).replaceAll("(?s)<!--.*?-->|</?[A-Za-z][^>]*>", " ")
+                .replaceAll("(?U)\\s+", " ").strip();
+        return plain.isEmpty() ? null : plain;
     }
 
     private record DetailBase(Attraction attraction, String overview) {

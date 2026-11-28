@@ -11,10 +11,10 @@ paths:
       operationId: searchTourAttractions
       summary: Search attraction names and filter the results
       parameters:
-        - { name: q, in: query, schema: { type: string, maxLength: 100 } }
-        - { name: area, in: query, schema: { type: string } }
-        - { name: sigungu, in: query, schema: { type: string } }
-        - { name: theme, in: query, schema: { type: string } }
+        - { name: q, in: query, schema: { type: string, maxLength: 100, pattern: '^(?![\s\S]*[\u0000-\u001F\u007F-\u009F])' } }
+        - { name: area, in: query, schema: { type: string, maxLength: 20, pattern: '^(?![\s\S]*[\u0000-\u001F\u007F-\u009F])' } }
+        - { name: sigungu, in: query, schema: { type: string, maxLength: 20, pattern: '^(?![\s\S]*[\u0000-\u001F\u007F-\u009F])' } }
+        - { name: theme, in: query, schema: { type: string, maxLength: 50, pattern: '^(?![\s\S]*[\u0000-\u001F\u007F-\u009F])' } }
         - { name: page, in: query, schema: { type: integer, minimum: 0, maximum: 2147483647, default: 0 } }
         - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
       responses:
@@ -80,7 +80,7 @@ paths:
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
       responses:
         '200':
-          description: Pins ordered by attraction ID for a stable limit.
+          description: Pins ordered by great-circle distance to the viewport's geographic center, then by attraction ID for equal distances.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/TourAttractionPins' }
@@ -167,7 +167,7 @@ components:
         sigunguCode: { type: string }
         address: { type: string }
         imageUrl: { type: string }
-        overview: { type: string }
+        overview: { type: string, description: Plain text. Escape when rendering as HTML. }
         themes: { type: array, items: { type: string } }
         nearbyAttractions: { type: array, maxItems: 8, items: { $ref: '#/components/schemas/TourNearbyAttraction' } }
         nearestStations: { type: array, items: { $ref: '#/components/schemas/TourNearestStation' } }
@@ -206,6 +206,8 @@ components:
     TourRecommendationKind:
       type: string
       enum: [rising, quiet]
+      maxLength: 6
+      pattern: '^(?![\s\S]*[\u0000-\u001F\u007F-\u009F])'
     TourRecommendation:
       type: object
       additionalProperties: false

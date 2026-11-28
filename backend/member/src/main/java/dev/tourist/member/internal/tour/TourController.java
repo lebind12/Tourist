@@ -28,7 +28,11 @@ class TourController {
     TourQueries.Page search(@RequestParam(name = "q", required = false) String q, @RequestParam(name = "area", required = false) String area,
                             @RequestParam(name = "sigungu", required = false) String sigungu, @RequestParam(name = "theme", required = false) String theme,
                             @RequestParam(name = "page", defaultValue = "0") int page, @RequestParam(name = "size", defaultValue = "20") int size) {
-        require(page >= 0 && size >= 1 && size <= 100 && (q == null || q.codePointCount(0, q.length()) <= 100));
+        require(page >= 0 && size >= 1 && size <= 100);
+        validateText(q, 100);
+        validateText(area, 20);
+        validateText(sigungu, 20);
+        validateText(theme, 50);
         return queries.search(q, area, sigungu, theme, page, size);
     }
 
@@ -47,10 +51,16 @@ class TourController {
     }
 
     @GetMapping("/recommendations")
-    TourQueries.Recommendations recommendations(@RequestParam("kind") RecommendationKind kind,
+    TourQueries.Recommendations recommendations(@RequestParam("kind") String kind,
                                                  @RequestParam(name = "limit", defaultValue = "10") int limit) {
         require(limit >= 1 && limit <= 100);
-        return queries.recommendations(kind, limit);
+        validateText(kind, 6);
+        var parsed = switch (kind) {
+            case "rising" -> RecommendationKind.rising;
+            case "quiet" -> RecommendationKind.quiet;
+            default -> throw new InvalidRequest();
+        };
+        return queries.recommendations(parsed, limit);
     }
 
     @ExceptionHandler({InvalidRequest.class, MethodArgumentTypeMismatchException.class,
@@ -71,6 +81,11 @@ class TourController {
 
     private static void require(boolean valid) {
         if (!valid) throw new InvalidRequest();
+    }
+
+    private static void validateText(String value, int maxLength) {
+        require(value == null || (value.codePointCount(0, value.length()) <= maxLength
+                && value.codePoints().noneMatch(Character::isISOControl)));
     }
 
     private static final class InvalidRequest extends RuntimeException {

@@ -313,6 +313,7 @@ export interface components {
             sigunguCode?: string;
             address?: string;
             imageUrl?: string;
+            /** @description Plain text. Escape when rendering as HTML. */
             overview?: string;
             themes: string[];
             nearbyAttractions: components["schemas"]["TourNearbyAttraction"][];
@@ -896,7 +897,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Pins ordered by attraction ID for a stable limit. */
+            /** @description Pins ordered by great-circle distance to the viewport's geographic center, then by attraction ID for equal distances. */
             200: {
                 headers: {
                     [name: string]: unknown;

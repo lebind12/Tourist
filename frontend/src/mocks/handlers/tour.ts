@@ -44,11 +44,17 @@ const stations: Record<number, Schemas["TourNearestStation"][]> = {
 const base = "*/api/tour";
 const dayMs = 86_400_000;
 
-function distance(a: Attraction, b: Attraction): number {
+type Coordinates = Pick<Attraction, "lat" | "lng">;
+
+function distance(a: Coordinates, b: Coordinates): number {
   const radians = Math.PI / 180;
   const h = Math.sin((a.lat - b.lat) * radians / 2) ** 2
     + Math.cos(a.lat * radians) * Math.cos(b.lat * radians) * Math.sin((a.lng - b.lng) * radians / 2) ** 2;
   return 12_742_000 * Math.asin(Math.sqrt(Math.min(1, h)));
+}
+
+function validText(value: string | null, maxLength: number): boolean {
+  return value === null || (Array.from(value).length <= maxLength && !/\p{Cc}/u.test(value));
 }
 
 function parseNumber(value: string | null): number {
@@ -87,15 +93,19 @@ export const tourHandlers = [
     const q = params.get("q") ?? "";
     const page = integer(params.get("page"), 0, 0, 2_147_483_647);
     const size = integer(params.get("size"), 20, 1, 100);
-    if (page === undefined || size === undefined || Array.from(q).length > 100) return problem(400);
-    const area = params.get("area")?.trim();
-    const sigungu = params.get("sigungu")?.trim();
-    const theme = params.get("theme")?.trim();
+    const area = params.get("area");
+    const sigungu = params.get("sigungu");
+    const theme = params.get("theme");
+    if (page === undefined || size === undefined || !validText(q, 100) || !validText(area, 20)
+      || !validText(sigungu, 20) || !validText(theme, 50)) return problem(400);
+    const areaFilter = area?.trim();
+    const sigunguFilter = sigungu?.trim();
+    const themeFilter = theme?.trim();
     const matches = attractions.filter((item) =>
       item.name.toLowerCase().includes(q.trim().toLowerCase())
-      && (!area || item.areaCode === area)
-      && (!sigungu || item.sigunguCode === sigungu)
-      && (!theme || themes[item.id]?.includes(theme)),
+      && (!areaFilter || item.areaCode === areaFilter)
+      && (!sigunguFilter || item.sigunguCode === sigunguFilter)
+      && (!themeFilter || themes[item.id]?.includes(themeFilter)),
     );
     return HttpResponse.json({
       items: matches.slice(page * size, (page + 1) * size), page, size, total: matches.length,
@@ -111,8 +121,12 @@ export const tourHandlers = [
     const limit = integer(params.get("limit"), 100, 1, 500);
     if (limit === undefined || !(-90 <= minLat && minLat <= maxLat && maxLat <= 90
       && -180 <= minLng && minLng <= maxLng && maxLng <= 180)) return problem(400);
+    const center = { lat: (minLat + maxLat) / 2, lng: (minLng + maxLng) / 2 };
     const items = attractions.filter(({ lat, lng }) => minLat <= lat && lat <= maxLat
-      && minLng <= lng && lng <= maxLng).slice(0, limit);
+      && minLng <= lng && lng <= maxLng)
+      .map((item) => ({ item, distanceM: distance(item, center) }))
+      .sort((a, b) => a.distanceM - b.distanceM || a.item.id - b.item.id)
+      .slice(0, limit).map(({ item }) => item);
     return HttpResponse.json({ items } satisfies Schemas["TourAttractionPins"]);
   }),
 

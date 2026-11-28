@@ -50,3 +50,25 @@ it("searches the viewport and orders rising and quiet recommendations", async ()
   expect(quiet).not.toEqual(rising);
   await check("/tour/recommendations?kind=popular", "/tour/recommendations", 400);
 });
+
+it("orders limited viewport results by distance to the center", async () => {
+  const params = "minLat=35.15&maxLat=35.168312&minLng=129.15&maxLng=129.172006&limit=1";
+  expect(await check(`${attractions}/in-bounds?${params}`)).toMatchObject({
+    items: [{ name: "씨라이프부산아쿠아리움" }],
+  });
+});
+
+it.each([
+  [`${attractions}?size=0`, attractions],
+  [`${attractions}?q=${"a".repeat(101)}`, attractions],
+  [`${attractions}?q=%00`, attractions],
+  [`${attractions}?area=%1F26`, attractions],
+  [`${attractions}?sigungu=%C2%85350`, attractions],
+  [`${attractions}?theme=%09`, attractions],
+  [`${attractions}?theme=${"a".repeat(51)}`, attractions],
+  ["/tour/recommendations?kind=rising%09", "/tour/recommendations"],
+  [`${attractions}/in-bounds?minLat=37&maxLat=35&minLng=129&maxLng=130`, `${attractions}/in-bounds`],
+  [`${attractions}/0`, `${attractions}/{id}`],
+])("rejects invalid requests %s with a contract problem", async (path, template) => {
+  expect(await check(path, template, 400)).toMatchObject({ code: "VALIDATION_FAILED" });
+});
