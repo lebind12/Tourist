@@ -1,0 +1,22 @@
+{
+  "response": {
+    "header": {
+      "resultCode": "00",
+      "resultMsg": "NORMAL SERVICE."
+    },
+    "body": {
+      "items": {
+        "item": [
+          {
+            "cityCode": "11",
+            "cityName": "서울특별시"
+          },
+          {
+            "cityCode": "12",
+            "cityName": "세종특별시"
+          }
+        ]
+      }
+    }
+  }
+}

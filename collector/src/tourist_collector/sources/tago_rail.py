@@ -38,9 +38,9 @@ def resolve_routes(routes: dict, kind: str, stations: Iterable[dict]) -> tuple[l
             ids.add(station["source_id"])
 
     def resolve(name):
-        if name in ids:
-            return name
         for spelling in (name, *aliases.get(name, ())):
+            if spelling in ids:
+                return spelling
             candidates = names[spelling.replace(" ", "").casefold()]
             if len(candidates) == 1:
                 return next(iter(candidates))

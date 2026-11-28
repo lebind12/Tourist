@@ -317,7 +317,7 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 | 3 | 혼잡 예측 | Codex gpt-6.2-sol | – | 구현 완료 | 88c96ed | – | 2026-11-29-T001 |
 | 4 | 숙소·인허가·좌표 변환 | Codex gpt-6.2-sol | – | 구현 완료 | 2ec1ace | – | 2026-11-29-T001 |
 | 5 | 역·터미널·시각표 | Codex gpt-6.2-sol | – | 구현 완료 | c201d1b | – | 2026-11-29-T001 |
-| 6 | 경로 모양 | Codex gpt-6.2-sol | – | 구현 완료 | `feat(t04): 철도·고속버스 경로 모양 사전 계산` | – | 2026-11-29-T001 |
+| 6 | 경로 모양 | Codex gpt-6.2-sol | – | 구현 완료 | 0f52c6c | – | 2026-11-29-T001 |
 | 7 | 스키마·적재기 | Codex gpt-6.2-sol | – | 대기 | – | – | – |
 | 8 | 가상 재고·좌석·매일 작업 | Codex gpt-6.2-sol | – | 대기 | – | – | – |
 | 9 | 관광 조회 계약·백엔드 | Codex gpt-6.2-sol | – | 대기 | – | – | – |
@@ -332,7 +332,7 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 - 한 일: Python 3.12 수집기, CLI, 키 가림, gzip 캐시, 서울 날짜 기준 사용량 장부와 커서를 구현했다. TAGO 철도·버스는 장부의 TAGO 한도를 공유한다.
 - 계획과 달라진 점과 이유: 요청은 정수 건수이므로 한도 10에서는 9건까지 허용하고 10번째 요청 전에 멈춘다. 재시도도 할당량을 쓰므로 매 시도 직전 장부에 원자적으로 예약한다. TAGO에는 공식 명세에 있는 공통 파라미터만 보내고 MobileOS/MobileApp은 TourAPI 계열에서 사용한다. PATH에 없던 uv는 임시 디렉터리에 설치했다.
 - 테스트 결과: 첫 `uv run pytest -q` → 구현 모듈이 없어 수집 오류 2건. 구현 후 `uv run pytest` → `7 passed`. `uv run ruff check` → `All checks passed!`. `uv run tourist-collector --help` → 하위 명령 7개.
-- 확인 필요: 인증키로 실제 오류 응답 코드와 서버 응답을 확인해야 한다.
+- 확인 결과와 남은 항목: 성공 코드 `0000`·`00`·`0`을 실제 응답으로 확인했다. 이번 키에서 승인 오류가 발생하지 않아 실제 인증 실패 본문은 확인하지 않았다.
 - 다음 Task에 넘길 것: `PublicApi.get`의 캐시·사용량 예약과 `QuotaLedger`의 명령별 커서.
 
 #### Task 2 · 2026-11-29 · Codex
@@ -340,7 +340,7 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 - 한 일: TourAPI 지역·시군구, 관광지·축제 페이지, 상세 개요를 수집하는 명령과 정제 명령을 추가했다. 표본 이름·ID·주소·이미지 URL은 형식 시험용이며 실제 API 호출 없이 작성했다. 제주 코드 39·50, 제주 위도대, 국내 좌표 범위 밖, 중복 ID를 걸러 건수를 출력한다.
 - 계획과 달라진 점과 이유: 국문 활용매뉴얼 v4.4의 응답 예제는 법정동·신분류를 사용한다. 기본 명령은 `ldongCode2`를 쓰며, 계획에 명시된 구분류는 `--legacy-codes`로 수집할 수 있다. 정제는 기존 값이 있으면 보존하고 비어 있으면 법정동·신분류 값을 쓴다. [국문 관광정보 서비스 명세 및 매뉴얼](https://www.data.go.kr/data/15101578/openapi.do)
 - 테스트 결과: 최초 `uv run pytest -q` → 정제 모듈 미구현으로 수집 오류 1건. 두 코드 방식 구현 후 `uv run pytest` → `12 passed`. `uv run ruff check` → `All checks passed!`.
-- 확인 필요: 구분류 API의 실제 지원 종료 시점 및 인증키를 발급받은 뒤 운영 응답의 필드 채움 정도.
+- 확인 결과와 남은 항목: 부산 두 구에서 실제 필드와 빈 문자열 형태를 확인했다. 구분류 조회는 여전히 응답했으나 법정동 조회 결과보다 적었다. 구분류 지원 종료 시점은 미확인이다.
 - 다음 Task에 넘길 것: `attractions.jsonl`의 정제 좌표, 출처 ID, 지역 코드와 명령별 원본 디렉터리.
 
 | 작업 | 요청·응답에서 쓰는 필드 |
@@ -355,7 +355,7 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 - 한 일: `collect bigdata`와 `collect bigdata-visitors`로 예측과 지역 방문자 수를 각 원본에 보관하고 같은 빅데이터 한도를 적용한다. `normalize crowd`로 정제 관광지의 ID에 예측을 연결했다. 공백·괄호를 뺀 이름과 시군구가 일치할 때 우선 연결하고, 검증된 별도 좌표가 전달되면 500m 이내 최근접을 찾는다.
 - 계획과 달라진 점과 이유: 집중률은 법정동 2자리 시도 및 5자리 시군구를 쓴다. 법정동 정제 값은 코드를 비교하고 구분류 정제 값은 주소의 시도·시군구를 비교한다. 대상을 명시하려면 `--district`를 반복한다. 좌표는 집중률 API의 공식 응답 필드가 아니므로 별도 보강 입력으로만 받는다.
 - 테스트 결과: 최초 `uv run pytest -q` → 정제 모듈 미구현으로 수집 오류 1건. 구현 후 `uv run pytest` → `17 passed`. `uv run ruff check` → `All checks passed!`. 표본 5곳 × 30일 연결, 잘못된 시군구와 500m 밖 사례를 미연결로 확인했다.
-- 확인 필요: 실제 서비스 커버리지, 제공 지점명과 TourAPI 이름의 일치율, 별도 위치 보강 원천. 지역별 방문자 수는 출처에서 광역·기초 집계 기준이 다르다고 안내하므로 원본을 각각 보존한다.
+- 확인 결과와 남은 항목: 해운대구와 사하구의 예측 대상 수와 이름 일치율을 확인했다. 다른 지역과 예측 좌표를 보강할 원천, 지역별 방문자 수의 최신 데이터 제공 시점은 미확인이다.
 - 다음 Task에 넘길 것: `crowd_forecast.jsonl`의 `source_id`, `date`, `rate`, 미연결 원본 `crowd_unmatched.jsonl`.
 
 | API | 요청과 항목 |
@@ -368,7 +368,7 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 - 한 일: `collect tourapi-lodgings`로 TourAPI 콘텐츠 유형 32를 수집하고 `collect license`로 내려받은 CSV를 보관한다. `normalize lodgings`는 영업 중인 인허가만 EPSG:5174에서 변환한 뒤 이름 및 100m 거리 조건으로 합친다. TourAPI의 기존 필드와 ID를 보존한다.
 - 계획과 달라진 점과 이유: 공공데이터포털이 안내한 LOCALDATA 파일 서비스 상세 URL은 이 환경에서 HTTP 403을 반환했다. 공식 다운로드 후 압축을 푼 CSV를 입력으로 받으며 서울 열린데이터광장에 공개된 숙박업·관광숙박업 컬럼으로 표본을 만들었다. 개방자치단체코드는 TourAPI 지역코드와 체계가 달라 인허가 단독 행의 지역·시군구는 비워 둔다.
 - 테스트 결과: 최초 `uv run pytest -q` → 정제 모듈 미구현으로 수집 오류 1건. EPSG 5191과 기준점 투영을 교차 확인한 뒤 `uv run pytest` → `22 passed`. `uv run ruff check` → `All checks passed!`. 서울교통공사 시청역·을지로3가역 공개 WGS84 좌표를 EPSG 5191 Molodensky–Badekas 식과 Proj4js 투영으로 독립 계산한 고정 입력의 오차는 각각 0.005512m, 0.005442m였다. [공개 역 좌표](https://www.data.go.kr/data/15099316/fileData.do), [EPSG 변환 5191](https://epsg.io/5174-5191)
-- 확인 필요: 전국 다운로드 파일의 실제 인코딩·헤더가 표본과 같은지, 신규 관리번호·행정구역 코드 매핑의 범위. 기준점 평면좌표는 공개 WGS84 좌표로 별도 계산했으므로 실제 인허가 원본의 위치 정확도는 별도 확인이 필요하다.
+- 확인 결과와 남은 항목: 숙박업 조회서비스의 UTF-8 JSON 필드와 두 구의 기관코드·법정동 매핑을 확인했다. 별도 전국 CSV와 관광숙박업 다운로드의 헤더·인코딩, 다른 지역 매핑, 실제 인허가 좌표의 위치 정확도는 미확인이다.
 - 다음 Task에 넘길 것: `lodgings.jsonl`의 출처 ID, 분류, 주소, 좌표와 지역코드. 지원 유형은 호텔·모텔·펜션·게스트하우스·기타다.
 
 | 원천 | 명세와 분류 |
@@ -381,7 +381,7 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 - 한 일: `collect tago-rail`, `collect tago-bus`로 양방향 노선의 날짜별 원본을 수집한다. `normalize transport`로 역·터미널, 요일 시각표, 관광지당 최대 철도역 2곳·터미널 1곳(각 30km 이내)을 출력한다.
 - 계획과 달라진 점과 이유: TAGO 시각표는 요일이 아닌 날짜별 응답이므로 시작일을 고정해 7일치를 합치고 ISO 요일(월=1, 일=7)을 기록한다. 날짜까지 포함한 동일 명령으로 이어받는다. 응답에 출발·도착 ID가 없으므로 키를 제외한 요청 파라미터를 원본 옆 `.request.json`에 기록한다. 버스의 `number`는 운영 차량 번호가 아니라 명세에 있는 노선 ID다.
 - 테스트 결과: 최초 `uv run pytest -q` → 모듈 미구현으로 수집 오류 1건. 구현 후 `uv run pytest` → `26 passed`. `uv run ruff check` → `All checks passed!`. 표본에서 요청 32건을 날짜를 넘겨 중복 없이 처리했다.
-- 확인 필요: 실제 TAGO 노선별 응답 제공 범위, 역·터미널 ID/이름 변형 및 SRT·고속버스 일부 노선의 운행 여부. 버스 시각표는 한 주 표본에서 관측한 운행 요일이며 공휴일 변동은 확인해야 한다.
+- 확인 결과와 남은 항목: 서울↔부산 양방향과 열차 등급을 실제 응답으로 확인했다. 그 외 노선, 동명 터미널 ID별 연결, 공휴일 운행 패턴과 전국 좌표 커버리지는 미확인이다.
 - 다음 Task에 넘길 것: 양방향 `config/routes.yaml`, `stations.jsonl`의 출처 역 ID, 좌표와 노선 이름 해석 함수, `timetables.jsonl`, `attraction_stations.jsonl`.
 
 | 원천 | 명세 및 좌표 보강 |
@@ -399,7 +399,20 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 - 다음 Task에 넘길 것: `data/normalized/`의 JSONL과 `route_shapes.geojson`. Task 7 적재는 `(source, source_id)`를 보존하고 연결·경로의 역 ID를 `kind`와 함께 찾는다. `operating_days`는 ISO 요일 정수 목록이다.
 - 시연 서버 정책: 합리적인 비상업적 소량 이용에 한하며 초당 1회 이하로 요청한다. 서버 가용성과 데이터 갱신은 보장되지 않는다. [OSRM 시연 서버 정책](https://github.com/Project-OSRM/osrm-backend/wiki/Demo-server), [FOSSGIS 운영 안내](https://routing.openstreetmap.de/about.html), [Geofabrik 대한민국 추출본](https://download.geofabrik.de/asia/south-korea.html)
 
-Task 6의 진행표에는 같은 커밋 안에서 식별할 수 있도록 커밋 제목을 기록했다. Task 7 진행 기록을 갱신할 때 Task 6의 해시로 바꾼다.
+#### Task 1~6 보완 · 2026-11-29 · 실제 API 소량 확인
+
+| 항목 | 실제 응답 | 코드·표본 반영 |
+|---|---|---|
+| TourAPI 국문 관광정보 서비스 | 부산 법정동 `26/350` 해운대구, `26/380` 사하구. 관광지·문화시설·레포츠·축제·숙박 유형은 `12/14/28/15/32`였다. 법정동으로 해운대 관광지 41건, 구분류 `6/16`으로 2건이 반환됐다. 둘 다 성공 코드 `0000`이었고, 구분류 값이 채워진 행과 빈 문자열인 행이 섞였다. `detailCommon2` 개요와 이미지의 빈 문자열을 확인했다. | 두 법정동 코드가 있으면 정제에 우선 사용하고 구분류만 있는 원본도 처리한다. 실제 목록·축제·상세·숙박을 표본에 추가했다. [TourAPI 명세](https://www.data.go.kr/data/15101578/openapi.do) |
+| 관광지 집중률 방문자 추이 예측 | `TatsCnctrRateService/tatsCnctrRatedList`에 `areaCd=26`, 시군구 `26350/26380`을 보냈다. 날짜 `baseYmd`, 이름 `tAtsNm`, 집중률 `cnctrRate`가 있었고 좌표는 없었다. 2026-11-28~12-27 예측은 해운대 19곳·570행, 사하 15곳·450행이었다. 두 구 TourAPI 전체 표본(유형 `12/14/28`)과 비교해 정규화 이름·시군구로 해운대 14/19, 사하 11/15를 연결했다. | 같은 장소로 확인한 해운대 표기 2건을 시군구 26350에만 연결했다. 반영 후 해운대 16/19, 사하 11/15로 총 27/34곳·810행을 연결했다. [예측 API](https://www.data.go.kr/data/15128555/openapi.do), [부산관광공사 아쿠아리움](https://www.visitbusan.net/archive/dataSearch/view.nm?dataSid=METADATA015841), [부산관광공사 스파랜드](https://visitbusan.net/archive/dataSearch/view.nm?dataSid=METADATA015555) |
+| 지역별 방문자수 | `DataLabService`의 광역·기초 조회에서 `startYmd/endYmd`로 2026-08-01을 요청해 각각 총 50행·807행을 확인했다. 광역은 `areaCode/areaNm`, 기초는 `signguCode/signguNm`를 쓰며 둘 다 `touNum`을 제공했다. 2026-11-15는 두 조회 모두 HTTP 200에 0행이었다. | 두 응답 형태와 빈 날짜를 각각 표본으로 보관했다. [방문자수 API](https://www.data.go.kr/data/15101972/openapi.do) |
+| 행정안전부 문화 숙박업 조회서비스 | 15155124는 `/1741000/lodgings/info` REST API다. `returnType=json`, HTTP 200, UTF-8 JSON, `resultCode="0"`, `resultMsg="정상"`을 확인했다. 관리번호 `MNG_NO`, EPSG:5174 좌표 `CRD_INFO_X/Y`, 영업상태 `SALS_STTS_CD`는 `01` 영업·`03` 폐업이었다. 기관코드 `3330000/3340000`은 해운대구·사하구다. | `collect license-api --district 3330000`을 추가했다. API 응답은 정제에 쓰는 필드만 캐시에 기록하고 CSV 입력도 지원한다. 두 구만 법정동으로 매핑한다. [인허가 API](https://www.data.go.kr/data/15155124/openapi.do), [기관코드 자료](https://www.hira.or.kr/ebooksc/2026/03/BZ202603163084309.pdf) |
+| TAGO 열차·고속버스 | 철도 서울 `NAT010000`, 부산 `NAT014445`, 신해운대 `NAT750189`를 확인했다. 열차 등급 코드 예시는 `00` KTX, `0A` KTX-산천, `17` SRT, `19` KTX-청룡이다. 철도는 14자리 문자열 시각과 앞 0을 보존해야 하는 열차 번호를, 버스는 12자리 숫자 시각과 `NAEK010700` 같은 노선 ID를 제공했다. 11월 30일(월)·12월 1일(화) 서울↔부산 양방향에서 요일 필드는 없었다. 역·터미널 목록 모두 좌표를 제공하지 않았다. | 철도가 요청한 페이지 크기보다 많은 전체 행을 반환하면 추가 요청을 멈추고, 버스의 일반 페이지네이션은 유지한다. 센트럴시티·동서울의 동명 ID는 `NAEK020/NAEK030`을 기본으로 지정했다. 좌표는 철도공단 철도역 정보와 환승센터·지자체 시설 데이터로 보강한다. [열차정보](https://www.data.go.kr/data/15098552/openapi.do), [고속버스정보](https://www.data.go.kr/data/15098522/openapi.do), [철도역 위치](https://www.data.go.kr/data/15067652/fileData.do), [환승센터 위치](https://www.data.go.kr/data/15034541/standard.do) |
+
+- 호출 장부(서울 기준 2026-11-29): TourAPI 18회, 빅데이터 11회(집중률 5회·방문자수 6회), TAGO 17회(철도 10회·고속버스 7회), 인허가 5회(재시도 1회 포함), 합계 51회. 조율 세션의 사전 TourAPI 1회까지 합하면 52회다.
+- 인증 및 표본: 확인 대상에서 승인 오류가 발생하지 않았다. 실제 JSON은 `collector/tests/fixtures/<source>/real/`에 필요한 행과 필드만 보관했다. 페이지의 원래 메타데이터는 보존했다. 인허가 행은 객실 단위 항목과 전화번호를 제외한 숙박시설로 제한했다.
+- 검증: 실제 표본 회귀 시험에서 변경 전 6개 실패를 확인했다. 변경 후 키를 빈 값으로 덮어쓴 `uv run pytest -q`에서 39개 통과, `uv run ruff check`에서 `All checks passed!`. 표본, 임시 원본, 장부에 키 원문과 URL 인코딩 형태가 없는지 검사했다.
+- 남은 항목: 구분류 지원 종료 시점, 방문자수 공개 지연, 관광지 좌표 보강과 전국 일치율, 별도 인허가 CSV 및 나머지 행정코드 대조, 서울·부산 외 TAGO 운행 범위·좌표, 전국 OSM 연결률·OSRM 경로는 추가 확인이 필요하다.
 
 ### 계획 단위 마감
 

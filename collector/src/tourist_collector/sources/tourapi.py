@@ -49,9 +49,12 @@ def page_job(operation: str, **params) -> dict:
 def next_page(job: dict, payload: dict) -> dict | None:
     body = payload.get("response", payload).get("body") or {}
     params = job["params"]
-    page = params.get("pageNo", 1)
+    page = int(params.get("pageNo", 1))
+    total = int(body.get("totalCount") or 0)
     size = int(body.get("numOfRows") or params.get("numOfRows") or 0)
-    if size and page * size < int(body.get("totalCount") or 0):
+    if page == 1 and len(response_items(payload)) >= total:
+        return None
+    if size and page * size < total:
         return {**job, "params": {**params, "pageNo": page + 1}}
     return None
 

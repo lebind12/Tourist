@@ -14,6 +14,7 @@ from .quota import Checkpoint, QuotaLedger, atomic_write, file_lock
 BASE_URLS = {
     "bigdata": "https://apis.data.go.kr/B551011/TatsCnctrRateService",
     "bigdata_visitors": "https://apis.data.go.kr/B551011/DataLabService",
+    "license": "https://apis.data.go.kr/1741000/lodgings",
     "tourapi": "https://apis.data.go.kr/B551011/KorService2",
     "tago_rail": "https://apis.data.go.kr/1613000/TrainInfo",
     "tago_bus": "https://apis.data.go.kr/1613000/ExpBusInfo",
@@ -54,7 +55,7 @@ def _redact(value, key: str):
     return value
 
 
-def _decode(response: httpx.Response) -> dict:
+def _decode(response: httpx.Response, source: str) -> dict:
     try:
         payload = response.json()
     except ValueError:
@@ -75,7 +76,7 @@ def _decode(response: httpx.Response) -> dict:
     envelope = payload.get("response", payload)
     header = envelope.get("header", {}) if isinstance(envelope, dict) else {}
     code = str(header.get("resultCode", "")) if isinstance(header, dict) else ""
-    if code not in {"0000", "00"}:
+    if code not in ({"0"} if source == "license" else {"0000", "00"}):
         raise PublicApiError(f"data API result code {code or 'missing'}")
     return payload
 
@@ -101,7 +102,12 @@ class PublicApi:
         if not re.fullmatch(r"[a-zA-Z0-9_]+", operation):
             raise ValueError("Invalid operation name")
         base = BASE_URLS[source]
-        query = dict(COMMON if not source.startswith("tago_") else {"_type": "json"})
+        if source == "license":
+            query = {"returnType": "json"}
+        elif source.startswith("tago_"):
+            query = {"_type": "json"}
+        else:
+            query = COMMON.copy()
         for name, value in (params or {}).items():
             if name.casefold() != "servicekey":
                 query[name] = str(value)
@@ -120,6 +126,10 @@ class PublicApi:
             cursor = checkpoint or Checkpoint(f"{source} {operation}", int(query.get("pageNo", 1)), [])
             url = httpx.URL(f"{base}/{operation}", params={**query, "serviceKey": key})
             body = self._request(url, key, group, cursor)
+            if source == "license":
+                from .sources.license import archive_license_response
+
+                body = archive_license_response(body)
             if record_request:
                 atomic_write(metadata, json.dumps(_redact(query, key)).encode())
             atomic_write(path, gzip.compress(json.dumps(body, ensure_ascii=False).encode(), mtime=0))
@@ -145,7 +155,7 @@ class PublicApi:
                         reason = f"HTTP {response.status_code}"
                     else:
                         response.read()
-                        return _redact(_decode(response), key)
+                        return _redact(_decode(response, source), key)
                 finally:
                     response.close()
             except httpx.RequestError as error:

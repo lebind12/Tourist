@@ -1,0 +1,43 @@
+{
+  "response": {
+    "header": {
+      "resultCode": "0000",
+      "resultMsg": "OK"
+    },
+    "body": {
+      "items": {
+        "item": [
+          {
+            "addr1": "부산광역시 사하구 감내1로224번길 7",
+            "addr2": "(감천동)",
+            "areacode": "6",
+            "sigungucode": "10",
+            "cat1": "B02",
+            "cat2": "B0201",
+            "cat3": "B02011100",
+            "contentid": "2571959",
+            "contenttypeid": "32",
+            "createdtime": "20181201001216",
+            "firstimage": "http://tong.visitkorea.or.kr/cms/resource/96/2571096_image2_1.jpg",
+            "firstimage2": "http://tong.visitkorea.or.kr/cms/resource/96/2571096_image2_1.jpg",
+            "cpyrhtDivCd": "Type3",
+            "mapx": "129.0097699096",
+            "mapy": "35.0970840680",
+            "mlevel": "",
+            "modifiedtime": "20251023143000",
+            "title": "방가방가게스트하우스(풍경집)",
+            "zipcode": "49365",
+            "lDongRegnCd": "26",
+            "lDongSignguCd": "380",
+            "lclsSystm1": "AC",
+            "lclsSystm2": "AC06",
+            "lclsSystm3": "AC060200"
+          }
+        ]
+      },
+      "numOfRows": 1,
+      "pageNo": 1,
+      "totalCount": 1
+    }
+  }
+}

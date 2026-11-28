@@ -1,0 +1,37 @@
+{
+  "response": {
+    "header": {
+      "resultCode": "0000",
+      "resultMsg": "OK"
+    },
+    "body": {
+      "items": {
+        "item": [
+          {
+            "signguCode": "11110",
+            "signguNm": "종로구",
+            "daywkDivCd": "6",
+            "daywkDivNm": "토요일",
+            "touDivCd": "1",
+            "touDivNm": "현지인(a)",
+            "touNum": "113946.0",
+            "baseYmd": "20260801"
+          },
+          {
+            "signguCode": "11110",
+            "signguNm": "종로구",
+            "daywkDivCd": "6",
+            "daywkDivNm": "토요일",
+            "touDivCd": "2",
+            "touDivNm": "외지인(b)",
+            "touNum": "402500.0",
+            "baseYmd": "20260801"
+          }
+        ]
+      },
+      "numOfRows": 20,
+      "pageNo": 1,
+      "totalCount": 807
+    }
+  }
+}

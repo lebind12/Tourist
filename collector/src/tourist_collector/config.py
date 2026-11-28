@@ -3,7 +3,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 PROJECT = Path(__file__).resolve().parents[2]
-DEFAULT_LIMITS = {"tourapi": 1000, "bigdata": 1000, "tago": 1000}
+DEFAULT_LIMITS = {"tourapi": 1000, "bigdata": 1000, "tago": 1000, "license": 1000}
 
 
 @dataclass(frozen=True)

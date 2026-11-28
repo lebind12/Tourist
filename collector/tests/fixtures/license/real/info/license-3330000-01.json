@@ -1,0 +1,54 @@
+{
+  "response": {
+    "body": {
+      "dataType": "JSON",
+      "items": {
+        "item": [
+          {
+            "BPLC_NM": "영무파라드 호텔",
+            "BZSTAT_SE_NM": "숙박업(생활)",
+            "CLSBIZ_YMD": "",
+            "CRD_INFO_X": "397334.933024101",
+            "CRD_INFO_Y": "186789.909588542",
+            "DAT_UPDT_PNT": "2026-10-17 22:09:00",
+            "DTL_SALS_STTS_CD": "01",
+            "DTL_SALS_STTS_NM": "영업",
+            "LAST_MDFCN_PNT": "2026-10-16 17:05:35",
+            "LOTNO_ADDR": "부산광역시 해운대구 중동 1124-8 영무 파라드 호텔",
+            "MNG_NO": "3330000-214-2026-00039",
+            "OPN_ATMY_GRP_CD": "3330000",
+            "ROAD_NM_ADDR": "부산광역시 해운대구 해운대해변로298번길 25, 영무 파라드 호텔 809호 (중동)",
+            "SALS_STTS_CD": "01",
+            "SALS_STTS_NM": "영업/정상",
+            "SNTTN_BZSTAT_NM": "숙박업(생활)"
+          },
+          {
+            "BPLC_NM": "해운대스테이호텔",
+            "BZSTAT_SE_NM": "숙박업(생활)",
+            "CLSBIZ_YMD": "",
+            "CRD_INFO_X": "397334.933024101",
+            "CRD_INFO_Y": "186789.909588542",
+            "DAT_UPDT_PNT": "2026-09-16 22:09:00",
+            "DTL_SALS_STTS_CD": "01",
+            "DTL_SALS_STTS_NM": "영업",
+            "LAST_MDFCN_PNT": "2026-09-15 11:15:19",
+            "LOTNO_ADDR": "부산광역시 해운대구 중동 1124-8 영무 파라드 호텔",
+            "MNG_NO": "3330000-214-2026-00029",
+            "OPN_ATMY_GRP_CD": "3330000",
+            "ROAD_NM_ADDR": "부산광역시 해운대구 해운대해변로298번길 25, 영무 파라드 호텔 1003호 (중동)",
+            "SALS_STTS_CD": "01",
+            "SALS_STTS_NM": "영업/정상",
+            "SNTTN_BZSTAT_NM": "숙박업(생활)"
+          }
+        ]
+      },
+      "numOfRows": 5,
+      "pageNo": 1,
+      "totalCount": 135
+    },
+    "header": {
+      "resultCode": "0",
+      "resultMsg": "정상"
+    }
+  }
+}

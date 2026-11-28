@@ -34,6 +34,18 @@ def location_error(lat, lng, area=None, address=None) -> str | None:
     return None
 
 
+def tourapi_region(item: dict) -> tuple[str | None, str | None]:
+    statutory = (text(item.get("lDongRegnCd")), text(item.get("lDongSignguCd")))
+    legacy = (text(item.get("areacode")), text(item.get("sigungucode")))
+    return statutory if all(statutory) or (not all(legacy) and statutory[0]) else legacy
+
+
+def tourapi_location_error(item: dict, area: str | None, address: str | None) -> str | None:
+    if text(item.get("areacode")) == "39" or text(item.get("lDongRegnCd")) == "50":
+        return "jeju"
+    return location_error(item.get("mapy"), item.get("mapx"), area, address)
+
+
 def distance_m(a: tuple[float, float], b: tuple[float, float]) -> float:
     lat1, lng1, lat2, lng2 = map(radians, (*a, *b))
     distance = sin((lat2 - lat1) / 2) ** 2 + cos(lat1) * cos(lat2) * sin((lng2 - lng1) / 2) ** 2
@@ -67,11 +79,10 @@ def normalize_list(raw: Path, output: Path, *, operation: str, types: tuple[str,
         if not source_id or not name:
             stats["required"] += 1
             continue
-        area = text(item.get("areacode")) or text(item.get("lDongRegnCd"))
-        district = text(item.get("sigungucode")) or text(item.get("lDongSignguCd"))
+        area, district = tourapi_region(item)
         address = " ".join(filter(None, map(text, (item.get("addr1"), item.get("addr2"))))) or None
         lat, lng = item.get("mapy"), item.get("mapx")
-        error = "jeju" if str(item.get("lDongRegnCd")) == "50" else location_error(lat, lng, area, address)
+        error = tourapi_location_error(item, area, address)
         if error:
             stats[error] += 1
             continue
@@ -84,7 +95,7 @@ def normalize_list(raw: Path, output: Path, *, operation: str, types: tuple[str,
             "address": address, "lat": round(float(lat), 6), "lng": round(float(lng), 6),
             "image_url": text(item.get("firstimage")),
             "overview": text(details.get(source_id, {}).get("overview")),
-            **{f"cat{level}": text(item.get(f"cat{level}")) or text(item.get(f"lclsSystm{level}"))
+            **{f"cat{level}": text(item.get(f"lclsSystm{level}")) or text(item.get(f"cat{level}"))
                for level in (1, 2, 3)},
             "themes": themes_for(item, themes),
         }

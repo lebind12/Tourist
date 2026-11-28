@@ -12,6 +12,11 @@ from .attractions import (
     write_jsonl,
 )
 
+PREDICTION_ALIASES = {
+    ("26350", normalized_name("SEA LIFE 부산아쿠아리움")): normalized_name("씨라이프부산아쿠아리움"),
+    ("26350", normalized_name("스파랜드 센텀시티")): normalized_name("센텀시티 스파랜드"),
+}
+
 
 def statutory_district(attraction: dict) -> str | None:
     area = str(attraction.get("area_code", ""))
@@ -37,6 +42,11 @@ def _match(entries: list[dict], by_name: dict[str, list[dict]], prediction: dict
     candidates = [row for row in by_name.get(name, []) if _district_matches(row, prediction)]
     if len(candidates) == 1:
         return candidates[0]
+    alias = PREDICTION_ALIASES.get((str(prediction.get("signguCd")), name))
+    if not candidates and alias:
+        candidates = [row for row in by_name.get(alias, []) if _district_matches(row, prediction)]
+        if len(candidates) == 1:
+            return candidates[0]
     if coordinates is None or location_error(*coordinates):
         return None
     nearest = min(

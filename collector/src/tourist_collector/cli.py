@@ -17,7 +17,7 @@ from .normalize.timetables import normalize_timetables
 from .quota import QuotaPaused, seoul_today
 from .shapes.bus import build_shapes
 from .sources.bigdata import collect_forecasts, collect_visitors
-from .sources.license import import_csv
+from .sources.license import collect_license, import_csv
 from .sources.osm import OSM_FILENAME, download_osm
 from .sources.osrm import DEMO_URL, OsrmClient
 from .sources.tago_bus import collect_bus
@@ -72,6 +72,13 @@ def license_csv(files: list[Path], data_dir: Path = DATA_DIR):
         except (OSError, ValueError) as error:
             raise typer.BadParameter(str(error)) from None
         typer.echo(path)
+
+
+@collect.command("license-api")
+def license_api(district: Annotated[list[str], typer.Option()], data_dir: Path = DATA_DIR,
+                refresh: bool = False):
+    with collection_session(data_dir) as api:
+        collect_license(api, district, refresh=refresh)
 
 
 @collect.command("bigdata")

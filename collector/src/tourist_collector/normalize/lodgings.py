@@ -1,9 +1,18 @@
+import re
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from ..sources.license import license_rows, to_wgs84
+from ..sources.license import LICENSE_REGIONS, license_rows, to_wgs84
 from ..sources.tourapi import operation_rows
-from .attractions import distance_m, location_error, normalized_name, text, write_jsonl
+from .attractions import (
+    distance_m,
+    location_error,
+    normalized_name,
+    text,
+    tourapi_location_error,
+    tourapi_region,
+    write_jsonl,
+)
 
 TYPE_KEYWORDS = {
     "게스트하우스": ("게스트하우스", "호스텔", "guesthouse", "hostel"),
@@ -29,10 +38,10 @@ def _tourapi_row(item: dict, stats: Counter) -> dict | None:
     if not source_id or not name:
         stats["required"] += 1
         return None
-    area = text(item.get("areacode")) or text(item.get("lDongRegnCd"))
+    area, district = tourapi_region(item)
     address = " ".join(filter(None, map(text, (item.get("addr1"), item.get("addr2"))))) or None
     lat, lng = item.get("mapy"), item.get("mapx")
-    error = "jeju" if str(item.get("lDongRegnCd")) == "50" else location_error(lat, lng, area, address)
+    error = tourapi_location_error(item, area, address)
     if error:
         stats[error] += 1
         return None
@@ -41,7 +50,7 @@ def _tourapi_row(item: dict, stats: Counter) -> dict | None:
         "type": STAY_CODES.get(item.get("lclsSystm3")) or lodging_type(name),
         "address": address, "lat": round(float(lat), 6), "lng": round(float(lng), 6),
         "image_url": text(item.get("firstimage")), "area_code": area,
-        "sigungu_code": text(item.get("sigungucode")) or text(item.get("lDongSignguCd")),
+        "sigungu_code": district,
     }
 
 
@@ -69,12 +78,13 @@ def _license_row(item: dict, stats: Counter) -> dict | None:
     if error:
         stats[error] += 1
         return None
+    area, district = LICENSE_REGIONS.get(text(item.get("개방자치단체코드")), (None, None))
     return {
         "source": "license", "source_id": source_id, "name": name,
         "type": lodging_type(item.get("관광숙박업상세명"), item.get("위생업태명"),
                              item.get("문화체육업종명"), name),
         "address": address, "lat": round(lat, 6), "lng": round(lng, 6),
-        "image_url": None, "area_code": None, "sigungu_code": None,
+        "image_url": None, "area_code": area, "sigungu_code": district,
     }
 
 
@@ -88,7 +98,9 @@ def _merge_licenses(licenses: Path, lodgings: dict, by_name: dict, stats: Counte
         existing = current.get(source_id)
         if existing is not None:
             stats["duplicate"] += 1
-        if existing is None or (item.get("최종수정일자") or "") > (existing.get("최종수정일자") or ""):
+        updated = re.sub(r"\D", "", item.get("최종수정일자") or "")
+        previous = re.sub(r"\D", "", (existing or {}).get("최종수정일자") or "")
+        if existing is None or updated > previous:
             current[source_id] = item
     for source_id in sorted(current):
         row = _license_row(current[source_id], stats)
