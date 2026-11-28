@@ -974,7 +974,6 @@ questions:
   patterns:
   - 예약\s*시작
   - 홀드
-  pending_scope: true
 - id: Q-112
   topic: cart
   kind: easy
@@ -985,7 +984,6 @@ questions:
   patterns:
   - 예약\s*시작
   - 홀드
-  pending_scope: true
 - id: Q-113
   topic: cart
   kind: easy
@@ -996,7 +994,6 @@ questions:
   patterns:
   - 예약\s*시작
   - 홀드
-  pending_scope: true
 - id: Q-114
   topic: cart
   kind: boundary
@@ -1006,7 +1003,6 @@ questions:
   expected: 같은 숙소·날짜·객실 1개
   patterns:
   - 한\s*번
-  pending_scope: true
 - id: Q-115
   topic: cart
   kind: scenario
@@ -1017,7 +1013,6 @@ questions:
   patterns:
   - 예약\s*시작
   - 홀드
-  pending_scope: true
 - id: Q-116
   topic: cart
   kind: scenario
@@ -1028,7 +1023,6 @@ questions:
   patterns:
   - 담았을\s*때
   - 현재\s*가격
-  pending_scope: true
 - id: Q-117
   topic: cart
   kind: easy
@@ -1039,7 +1033,6 @@ questions:
   patterns:
   - 담았을\s*때
   - 현재\s*가격
-  pending_scope: true
 - id: Q-118
   topic: cart
   kind: boundary
@@ -1049,7 +1042,6 @@ questions:
   expected: 지난 항목은 빼기만 가능
   patterns:
   - 빼기
-  pending_scope: true
 - id: Q-119
   topic: cart
   kind: scenario
@@ -1059,7 +1051,6 @@ questions:
   expected: 지난 항목은 빼기만 가능
   patterns:
   - 빼기
-  pending_scope: true
 - id: Q-120
   topic: cart
   kind: scenario
@@ -1070,4 +1061,3 @@ questions:
   patterns:
   - 담았을\s*때
   - 현재\s*가격
-  pending_scope: true
