@@ -348,8 +348,8 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 | Task | 내용 | 구현 워커 | 검토 워커 | 상태 | 커밋 | 검토 보고서 | 대화 번호 |
 |---|---|---|---|---|---|---|---|
 | 1 | 디자인 토큰·공통 부품 | Codex gpt-6.2-sol | – | 구현 완료, 검토 대기 | `7053e30` | – | 2026-11-29-T001 |
-| 2 | 서비스 앱 계약·목업 응답 | Codex gpt-6.2-sol | – | 구현 완료, 검토 대기 | `feat(t02): 숙소·교통·장바구니 계약 초안과 목업 응답` | – | 2026-11-29-T001 |
-| 3 | 명절·상담·관리 계약·목업 응답 | Codex gpt-6.2-sol | – | 대기 | – | – | – |
+| 2 | 서비스 앱 계약·목업 응답 | Codex gpt-6.2-sol | – | 구현 완료, 검토 대기 | `9310a2e` | – | 2026-11-29-T001 |
+| 3 | 명절·상담·관리 계약·목업 응답 | Codex gpt-6.2-sol | – | 구현 완료, 검토 대기 | `feat(t02): 명절·상담·관리 계약 초안과 목업 응답` | – | 2026-11-29-T001 |
 | 4 | 서비스 앱 셸 | – | – | 대기 | – | – | – |
 | 5 | 지도 화면(T04 병합 뒤) | – | – | 대기 | – | – | – |
 | 6 | 장바구니·내 예약·알림 | – | – | 대기 | – | – | – |
@@ -382,7 +382,28 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 
 #### Task 2 · 2026-11-29 · Codex
 
-- 한 일: 숙소 4개, 교통 4개, 장바구니·내 예약·알림 9개 API 경로의 계약과 MSW 응답을 추가했다. 체험 회원 토큰으로 사용자별 장바구니를 분리하고, 담을 때 가격·현재 가격 차이, 항목별 예약 시작, 취소 환불·알림·읽음, 이용 완료 후 리뷰 작성과 생성 리뷰 집계 제외를 재현한다.
+- 한 일: 숙소 4개, 교통 4개, 장바구니·내 예약·알림 10개 API 경로의 계약과 MSW 응답을 추가했다. 체험 회원 토큰으로 사용자별 장바구니를 분리하고, 담을 때 가격·현재 가격 차이, 항목별 예약 시작, 취소 환불·알림·읽음, 이용 완료 후 리뷰 작성과 생성 리뷰 집계 제외를 재현한다.
 - 계획과 달라진 점과 이유: 장바구니 대안 교체는 `PUT /cart/items/{itemId}` 한 번으로 처리해 기존 항목과 새 항목이 중간 상태에 남지 않게 했다. `demo=fail-next`는 예약 시작 요청 하나에 붙이는 옵션이다. 목업 예약 날짜는 현재 서울 날짜 기준으로 배치해 날짜가 지나도 예정·지난 화면과 취소 수수료를 시연할 수 있다. 목업 숙소 요금과 경로는 A9의 간단한 예시를 따르며, 실제 날짜별 요금과 노선 모양은 백엔드 연결 단계에서 받는다.
 - 시험 결과: 구현 전 장바구니 핸들러 모듈을 찾지 못해 서비스 계약 시험 실패. 구현 후 `npm run contracts:types`, `npm run typecheck`, `npm test`(10파일 62개), `npm run build`(3개 진입점), `npm run contracts:lint`(5개 계약) 통과. 세 계약의 모든 HTTP 응답 상태를 검증했다.
 - 다음 Task에 넘길 것: Task 5는 검색·상세·대안 스키마와 사진 출처 `frontend/public/lodging/CREDITS.md`를, Task 6은 장바구니와 취소·알림 API를 사용한다. T05 연결 전 예약 시작은 성공 안내나 마감 결과를 반환한다.
+
+#### Task 3 · 2026-11-29 · Codex
+
+- 한 일: 명절 8개, 상담 4개, 관리 14개 경로의 계약과 MSW 응답을 추가했다. 번호표·입장권·창 제한·좌석 홀드, 상담 상태·근거 조항·인계 맥락, 관제 수치·트래픽 프리셋·공개 계정 권한을 시연할 수 있다.
+- 계획과 달라진 점과 이유: 같은 출처의 탭은 `BroadcastChannel`로 상태를 받는다. 나중에 연 탭은 `localStorage`의 최신 상태에서 시작하고, 동시에 보낸 메시지는 Web Locks로 차례대로 기록한다. 명절은 상시 행사와 오픈 예정 예시를 각각 제공하고, 일반·명절 앱에서 같은 운행편을 조회한다. 명절 전용 날짜의 해당 운행편은 일반 예매 재고를 0으로 보인다. 번호표·입장권은 목업 서버가 생성한 임의 식별자로 조회한다. 실제 서명과 Redis 처리는 후속 백엔드에서 구현한다.
+- 시험 결과: 변경 전 관리 핸들러 모듈을 찾지 못해 계약 시험이 실패했다. 변경 후 `npm run typecheck`, `npm test`(11파일 68개), `npm run build`(3개 진입점), `npm run contracts:lint`(8개 계약), `npm run contracts:types`가 통과했다. REST에서 아직 쓰이지 않는 WebSocket 스키마에 Redocly 경고 1개가 남는다. 행사 삭제 성공 204는 후속 백엔드의 소유자 계정 응답이다. 공개 계정의 403과 이유를 포함해 이번 목업이 제공하는 모든 HTTP 응답 상태를 검증했다.
+- 브라우저 결과: `VITE_USE_MOCK=true`로 실행한 같은 출처의 서비스와 관리 탭에서 #1042의 상담 인계·배정·답장·해결을 확인했다. #1043에 두 탭에서 동시에 보낸 메시지 두 건도 보존됐다.
+- 다음 Task에 넘길 것: Task 4는 `frontend/src/common/ui`, `frontend/src/common/design`, T03의 `authSession`·`createAuthedClient`를 사용한다. 헤더의 알림은 `GET /cart/notifications`와 항목·전체 읽음 요청을 쓴다. 명절 기본 행사는 `seollal`이고, Task 9는 창별 식별자와 입장권을 메모리에 둔다. Task 7과 8은 상담 REST를 같은 출처에서 호출하고, WebSocket 실연결은 T10에서 한다.
+
+##### Task 1~3 계약 경로
+
+경로는 OpenAPI 기준이다. 브라우저에서는 `/api`를 앞에 붙인다.
+
+| 계약 | 경로 |
+|---|---|
+| `lodging.yaml` | `/lodging/properties`, `/lodging/properties/{lodgingId}`, `/lodging/properties/{lodgingId}/reviews`, `/lodging/alternatives` |
+| `transport.yaml` | `/transport/stops`, `/transport/trips`, `/transport/routes/{routeId}`, `/transport/alternatives` |
+| `cart.yaml` | `/cart/items`, `/cart/items/{itemId}`, `/cart/items/{itemId}/start`, `/cart/reservations`, `/cart/reservations/{reservationId}`, `/cart/reservations/{reservationId}/cancellation-quote`, `/cart/reservations/{reservationId}/cancellation`, `/cart/notifications`, `/cart/notifications/{notificationId}/read`, `/cart/notifications/read` |
+| `holiday.yaml` | `/holiday/events`, `/holiday/events/{eventId}`, `/holiday/events/{eventId}/queue-tickets`, `/holiday/events/{eventId}/queue-tickets/{ticketId}`, `/holiday/events/{eventId}/queue-tickets/{ticketId}/admission`, `/holiday/events/{eventId}/trips`, `/holiday/events/{eventId}/trips/{tripId}/seats`, `/holiday/events/{eventId}/trips/{tripId}/hold` |
+| `support.yaml` | `/support/conversations`, `/support/conversations/{conversationId}`, `/support/conversations/{conversationId}/messages`, `/support/conversations/{conversationId}/messages/{messageId}/reaction` |
+| `admin.yaml` | `/admin/auth/login`, `/admin/support/conversations`, `/admin/support/conversations/{conversationId}`, `/admin/support/conversations/{conversationId}/assignment`, `/admin/support/conversations/{conversationId}/messages`, `/admin/support/conversations/{conversationId}/resolution`, `/admin/bot-metrics`, `/admin/queue`, `/admin/payments`, `/admin/events`, `/admin/events/{eventId}`, `/admin/traffic/runs`, `/admin/traffic/runs/current`, `/admin/traffic/runs/{runId}` |

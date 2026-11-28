@@ -1,6 +1,6 @@
 import { http, HttpResponse } from "msw";
 import { isDate, isInteger, problem, requestObject, type Schemas } from "./mock-http";
-import { scheduledTrip, stops, stopsById, timetable, transportAlternatives, transportRoute, transportSelection } from "./transport-state";
+import { ordinaryTrip, stops, stopsById, timetable, transportAlternatives, transportRoute, transportSelection } from "./transport-state";
 
 const path = "*/api/transport";
 
@@ -22,7 +22,7 @@ export const transportHandlers = [
     if (!from || !to || from === to || !stopsById.has(from) || !stopsById.has(to)
       || !isDate(date) || !isInteger(passengers, 1, 8)) return problem(400, "INVALID_SEARCH");
     const items = timetable.filter((row) => row.from === from && row.to === to)
-      .map((row) => scheduledTrip(row, date));
+      .map((row) => ordinaryTrip(row, date));
     return HttpResponse.json({ items } satisfies Schemas["TransportTrips"]);
   }),
   http.get(path + "/routes/:routeId", ({ params }) => {

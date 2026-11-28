@@ -36,7 +36,7 @@ export async function call<T>(
   return body as T;
 }
 
-export async function expectContractCoverage(...domains: string[]) {
+export async function expectContractCoverage(domains: string[], backendOnly: string[] = []) {
   const missing = [];
   for (const domain of domains) {
     const document = await SwaggerParser.dereference(contractFile(domain));
@@ -46,7 +46,7 @@ export async function expectContractCoverage(...domains: string[]) {
           || !operation.responses || typeof operation.responses !== "object") continue;
         for (const status of Object.keys(operation.responses)) {
           const response = key(domain, path, method, status);
-          if (!exercised.has(response)) missing.push(response);
+          if (!exercised.has(response) && !backendOnly.includes(response)) missing.push(response);
         }
       }
     }

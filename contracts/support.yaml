@@ -1,0 +1,637 @@
+openapi: 3.0.3
+info:
+  title: Tourist Support API
+  version: 0.1.0
+servers:
+  - url: /
+security: []
+paths:
+  /support/conversations:
+    get:
+      operationId: listSupportConversations
+      summary: List the member conversations
+      security:
+        - TouristMemberBearer: []
+      responses:
+        "200":
+          description: List the member conversations.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SupportConversations"
+              example:
+                items:
+                  - id: "1042"
+                    topic: 명절 승차권 날짜 변경
+                    customer: 서하
+                    status: BOT
+                    agent: null
+                    createdAt: 2027-01-26T02:55:00Z
+                    updatedAt: 2027-01-26T03:00:00Z
+                    revision: 1
+                    messageCount: 2
+                    lastMessage: 출발 2일 전까지는 수수료가 없어요.
+        "401":
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/SupportProblem"
+              example:
+                type: about:blank
+                title: Unauthorized
+                status: 401
+                code: INVALID_TOKEN
+    post:
+      operationId: createSupportConversation
+      summary: Start a chatbot conversation
+      security:
+        - TouristMemberBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SupportConversationDraft"
+      responses:
+        "201":
+          description: Start a chatbot conversation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SupportConversation"
+              example:
+                id: "1042"
+                topic: 명절 승차권 날짜 변경
+                customer: 서하
+                status: BOT
+                agent: null
+                createdAt: 2027-01-26T02:55:00Z
+                updatedAt: 2027-01-26T03:00:00Z
+                revision: 1
+                messageCount: 2
+                lastMessage: 출발 2일 전까지는 수수료가 없어요.
+        "400":
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/SupportProblem"
+              example:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                code: INVALID_REQUEST
+        "401":
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/SupportProblem"
+              example:
+                type: about:blank
+                title: Unauthorized
+                status: 401
+                code: INVALID_TOKEN
+  /support/conversations/{conversationId}:
+    get:
+      operationId: getSupportConversation
+      summary: Read conversation status, agent and handoff context
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      security:
+        - TouristMemberBearer: []
+      responses:
+        "200":
+          description: Read conversation status, agent and handoff context.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SupportConversation"
+              example:
+                id: "1042"
+                topic: 명절 승차권 날짜 변경
+                customer: 서하
+                status: WAITING_AGENT
+                agent: null
+                createdAt: 2027-01-26T02:55:00Z
+                updatedAt: 2027-01-26T03:00:00Z
+                revision: 1
+                messageCount: 2
+                lastMessage: 상담원 연결해 주세요
+                handoff:
+                  reason: 사용자 요청
+                  summary: 명절 승차권 변경과 취소·환불 규정을 확인했어요.
+                  reservationId: R-2291
+                  reservationTitle: 설 KTX 서울 → 부산
+                  reservationStatus: CONFIRMED
+                  at: 2027-01-26T03:00:00Z
+        "401":
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/SupportProblem"
+              example:
+                type: about:blank
+                title: Unauthorized
+                status: 401
+                code: INVALID_TOKEN
+        "404":
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/SupportProblem"
+              example:
+                type: about:blank
+                title: Not Found
+                status: 404
+                code: CONVERSATION_NOT_FOUND
+  /support/conversations/{conversationId}/messages:
+    get:
+      operationId: listSupportMessages
+      summary: Read messages in order
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      security:
+        - TouristMemberBearer: []
+      responses:
+        "200":
+          description: Read messages in order.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SupportMessages"
+              example:
+                items:
+                  - id: message-2
+                    role: BOT
+                    author: Tourist 챗봇
+                    text: 출발 2일 전까지는 수수료가 없어요.
+                    createdAt: 2027-01-26T03:00:00Z
+                    citations:
+                      - id: holiday-refund
+                        article: 규정 4.2 명절 승차권 취소
+                        text: 출발 2일 전 23:59까지 취소 수수료를 받지 않는다.
+                    reservationId: R-2291
+                    reaction: null
+        "401":
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/SupportProblem"
+              example:
+                type: about:blank
+                title: Unauthorized
+                status: 401
+                code: INVALID_TOKEN
+        "404":
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/SupportProblem"
+              example:
+                type: about:blank
+                title: Not Found
+                status: 404
+                code: CONVERSATION_NOT_FOUND
+    post:
+      operationId: sendSupportMessage
+      summary: Post a member message and read the updated transcript
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      security:
+        - TouristMemberBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SupportMessageDraft"
+      responses:
+        "201":
+          description: Post a member message and read the updated transcript.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SupportMessages"
+              example:
+                items:
+                  - id: message-2
+                    role: BOT
+                    author: Tourist 챗봇
+                    text: 출발 2일 전까지는 수수료가 없어요.
+                    createdAt: 2027-01-26T03:00:00Z
+                    citations:
+                      - id: holiday-refund
+                        article: 규정 4.2 명절 승차권 취소
+                        text: 출발 2일 전 23:59까지 취소 수수료를 받지 않는다.
+                    reservationId: R-2291
+                    reaction: null
+        "400":
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/SupportProblem"
+              example:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                code: INVALID_REQUEST
+        "401":
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/SupportProblem"
+              example:
+                type: about:blank
+                title: Unauthorized
+                status: 401
+                code: INVALID_TOKEN
+        "404":
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/SupportProblem"
+              example:
+                type: about:blank
+                title: Not Found
+                status: 404
+                code: CONVERSATION_NOT_FOUND
+        "409":
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/SupportProblem"
+              example:
+                type: about:blank
+                title: Conflict
+                status: 409
+                code: CONVERSATION_RESOLVED
+  /support/conversations/{conversationId}/messages/{messageId}/reaction:
+    put:
+      operationId: reactToSupportMessage
+      summary: Set or clear the member reaction to a chatbot answer
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: messageId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      security:
+        - TouristMemberBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SupportReactionDraft"
+      responses:
+        "200":
+          description: Set or clear the member reaction to a chatbot answer.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SupportMessage"
+              example:
+                id: message-2
+                role: BOT
+                author: Tourist 챗봇
+                text: 출발 2일 전까지는 수수료가 없어요.
+                createdAt: 2027-01-26T03:00:00Z
+                citations:
+                  - id: holiday-refund
+                    article: 규정 4.2 명절 승차권 취소
+                    text: 출발 2일 전 23:59까지 취소 수수료를 받지 않는다.
+                reservationId: R-2291
+                reaction: DISLIKE
+        "400":
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/SupportProblem"
+              example:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                code: INVALID_REQUEST
+        "401":
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/SupportProblem"
+              example:
+                type: about:blank
+                title: Unauthorized
+                status: 401
+                code: INVALID_TOKEN
+        "404":
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/SupportProblem"
+              example:
+                type: about:blank
+                title: Not Found
+                status: 404
+                code: MESSAGE_NOT_FOUND
+components:
+  securitySchemes:
+    TouristMemberBearer:
+      type: http
+      scheme: bearer
+  schemas:
+    SupportStatus:
+      type: string
+      enum:
+        - BOT
+        - WAITING_AGENT
+        - ASSIGNED
+        - RESOLVED
+    SupportCitation:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - article
+        - text
+      properties:
+        id:
+          type: string
+          minLength: 1
+        article:
+          type: string
+        text:
+          type: string
+    SupportHandoff:
+      type: object
+      additionalProperties: false
+      required:
+        - reason
+        - summary
+        - at
+      properties:
+        reason:
+          type: string
+        summary:
+          type: string
+        reservationId:
+          type: string
+          minLength: 1
+        reservationTitle:
+          type: string
+        reservationStatus:
+          type: string
+          enum:
+            - CONFIRMED
+            - PAYMENT_CHECKING
+            - EXPIRED
+            - CANCELLED
+        at:
+          type: string
+          format: date-time
+    SupportConversation:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - topic
+        - customer
+        - status
+        - agent
+        - createdAt
+        - updatedAt
+        - revision
+        - messageCount
+        - lastMessage
+      properties:
+        id:
+          type: string
+          minLength: 1
+        topic:
+          type: string
+        customer:
+          type: string
+        status:
+          $ref: "#/components/schemas/SupportStatus"
+        agent:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        revision:
+          type: integer
+          minimum: 0
+        messageCount:
+          type: integer
+          minimum: 0
+        lastMessage:
+          type: string
+          nullable: true
+        handoff:
+          $ref: "#/components/schemas/SupportHandoff"
+    SupportConversations:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/SupportConversation"
+    SupportConversationDraft:
+      type: object
+      additionalProperties: false
+      required:
+        - topic
+      properties:
+        topic:
+          type: string
+          minLength: 1
+          maxLength: 100
+    SupportMessage:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - role
+        - author
+        - text
+        - createdAt
+        - citations
+        - reaction
+      properties:
+        id:
+          type: string
+          minLength: 1
+        role:
+          type: string
+          enum:
+            - MEMBER
+            - BOT
+            - AGENT
+        author:
+          type: string
+        text:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        citations:
+          type: array
+          items:
+            $ref: "#/components/schemas/SupportCitation"
+        reservationId:
+          type: string
+          minLength: 1
+        reaction:
+          type: string
+          enum:
+            - LIKE
+            - DISLIKE
+            - null
+          nullable: true
+    SupportMessages:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/SupportMessage"
+    SupportMessageDraft:
+      type: object
+      additionalProperties: false
+      required:
+        - text
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 2000
+    SupportReactionDraft:
+      type: object
+      additionalProperties: false
+      required:
+        - reaction
+      properties:
+        reaction:
+          type: string
+          enum:
+            - LIKE
+            - DISLIKE
+            - null
+          nullable: true
+    SupportSocketEvent:
+      description: Future WebSocket payload. The mock uses REST.
+      oneOf:
+        - $ref: "#/components/schemas/SupportSocketMessage"
+        - $ref: "#/components/schemas/SupportSocketStatus"
+    SupportSocketMessage:
+      type: object
+      additionalProperties: false
+      required:
+        - type
+        - conversationId
+        - revision
+        - message
+      properties:
+        type:
+          type: string
+          enum:
+            - MESSAGE_CREATED
+        conversationId:
+          type: string
+          minLength: 1
+        revision:
+          type: integer
+          minimum: 0
+        message:
+          $ref: "#/components/schemas/SupportMessage"
+    SupportSocketStatus:
+      type: object
+      additionalProperties: false
+      required:
+        - type
+        - conversationId
+        - revision
+        - conversation
+      properties:
+        type:
+          type: string
+          enum:
+            - CONVERSATION_UPDATED
+        conversationId:
+          type: string
+          minLength: 1
+        revision:
+          type: integer
+          minimum: 0
+        conversation:
+          $ref: "#/components/schemas/SupportConversation"
+    SupportProblem:
+      type: object
+      additionalProperties: false
+      required:
+        - type
+        - title
+        - status
+        - code
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+        code:
+          type: string
+          enum:
+            - INVALID_TOKEN
+            - INVALID_REQUEST
+            - CONVERSATION_NOT_FOUND
+            - CONVERSATION_RESOLVED
+            - MESSAGE_NOT_FOUND
+        detail:
+          type: string

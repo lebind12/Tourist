@@ -30,6 +30,15 @@ export async function requestObject(request: Request): Promise<Record<string, un
   return body && typeof body === "object" && !Array.isArray(body) ? body as Record<string, unknown> : null;
 }
 
+export async function textField(request: Request, name: string, limit: number) {
+  const body = await requestObject(request);
+  if (!body || Object.keys(body).length !== 1) return;
+  const value = body[name];
+  if (typeof value !== "string") return;
+  const text = value.trim();
+  if (text.length && [...text].length <= limit) return text;
+}
+
 export function isString(value: unknown): value is string {
   return typeof value === "string" && value.length > 0;
 }

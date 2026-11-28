@@ -1,4 +1,5 @@
 import { atSeoul, isDate, isInteger, isString, shiftDate, type Schemas } from "./mock-http";
+import { isHolidayExclusive } from "./holiday-calendar";
 
 type Grade = Schemas["TransportGrade"];
 type Trip = Schemas["TransportTrip"];
@@ -10,6 +11,9 @@ export const stops: Schemas["TransportStop"][] = [
   { id: "daejeon", name: "대전역", mode: "RAIL", point: [127.434, 36.3325] },
   { id: "dongdaegu", name: "동대구역", mode: "RAIL", point: [128.6283, 35.8795] },
   { id: "busan", name: "부산역", mode: "RAIL", point: [129.0413, 35.1152] },
+  { id: "yongsan", name: "용산역", mode: "RAIL", point: [126.9645, 37.5299] },
+  { id: "gwangju", name: "광주송정역", mode: "RAIL", point: [126.7907, 35.1376] },
+  { id: "yeosu", name: "여수엑스포역", mode: "RAIL", point: [127.7488, 34.7527] },
   { id: "express", name: "서울고속버스터미널", mode: "BUS", point: [127.0047, 37.5051] },
   { id: "nopo", name: "부산종합버스터미널", mode: "BUS", point: [129.0953, 35.2843] },
 ];
@@ -28,8 +32,10 @@ export const timetable: Timetable[] = [
   { id: "ktx-111", from: "gwangmyeong", to: "busan", vehicle: "KTX", leave: "09:56", arrive: "12:18", fare: 57700, seats: 6 },
   { id: "ktx-105", from: "daejeon", to: "busan", vehicle: "KTX", leave: "08:58", arrive: "10:41", fare: 36200, seats: 8 },
   { id: "ktx-109", from: "dongdaegu", to: "busan", vehicle: "KTX", leave: "09:59", arrive: "10:41", fare: 17100, seats: 8 },
+  { id: "ktx-421", from: "yongsan", to: "gwangju", vehicle: "KTX", leave: "08:19", arrive: "10:08", fare: 46800, seats: 8 },
+  { id: "ktx-509", from: "yongsan", to: "yeosu", vehicle: "KTX", leave: "13:47", arrive: "16:42", fare: 47200, seats: 8 },
   { id: "bus-181", from: "express", to: "nopo", vehicle: "고속버스", leave: "08:20", arrive: "12:20", fare: 39000, seats: 12 },
-  { id: "bus-193", from: "express", to: "nopo", vehicle: "고속버스", leave: "10:20", arrive: "14:20", fare: 39000, seats: 10 },
+  { id: "bus-301", from: "express", to: "nopo", vehicle: "고속버스", leave: "10:20", arrive: "14:20", fare: 39700, seats: 10 },
   { id: "bus-292", from: "nopo", to: "express", vehicle: "고속버스", leave: "15:20", arrive: "19:20", fare: 39000, seats: 12 },
   { id: "bus-296", from: "nopo", to: "express", vehicle: "고속버스", leave: "17:45", arrive: "21:45", fare: 39000, seats: 10 },
 ];
@@ -51,6 +57,14 @@ export function scheduledTrip(row: Timetable, date: string): Trip {
       ]
       : [{ code: "FIRST", name: "우등", fare: row.fare, remaining: row.seats }],
   };
+}
+
+export function ordinaryTrip(row: Timetable, date: string): Trip {
+  const trip = scheduledTrip(row, date);
+  if (isHolidayExclusive(row.id, date)) {
+    return { ...trip, grades: trip.grades.map((grade) => ({ ...grade, remaining: 0 })) };
+  }
+  return trip;
 }
 
 const regionalPath: number[][] = [[127.109, 37.22], [127.145, 36.815], [127.434, 36.3325], [128.117, 36.113], [128.6283, 35.8795], [129.128, 35.496]];
@@ -83,7 +97,7 @@ export function transportSelection(body: Record<string, unknown> | null): Select
 export function tripOffer(selection: Selection) {
   const row = schedule.get(selection.tripId);
   if (!row) throw new Error("Mock transport selection was not validated");
-  const trip = scheduledTrip(row, selection.date);
+  const trip = ordinaryTrip(row, selection.date);
   const grade = trip.grades.find(({ code }) => code === selection.grade);
   if (!grade) throw new Error("Mock transport grade was not validated");
   return {
@@ -111,7 +125,7 @@ export function transportAlternatives(selection: Selection): Schemas["TransportA
     const ordered = [...candidates].sort((a, b) =>
       Math.abs(minutes(a.leave) - departure) - Math.abs(minutes(b.leave) - departure));
     for (const candidate of ordered) {
-      const options = scheduledTrip(candidate, selection.date).grades.filter(({ code }) =>
+      const options = ordinaryTrip(candidate, selection.date).grades.filter(({ code }) =>
         !demoTrainSoldOut({ ...selection, tripId: candidate.id, grade: code }));
       const grade = options.find((grade) => grade.code === selection.grade && grade.remaining >= selection.passengers)
         ?? options.find((grade) => grade.remaining >= selection.passengers);

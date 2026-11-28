@@ -5,6 +5,9 @@ import { systemHandlers } from "./handlers/system";
 import { cartHandlers } from "./handlers/cart";
 import { lodgingHandlers } from "./handlers/lodging";
 import { transportHandlers } from "./handlers/transport";
+import { holidayHandlers } from "./handlers/holiday";
+import { supportHandlers } from "./handlers/support";
+import { adminHandlers } from "./handlers/admin";
 
 const refreshFailureHandlers = import.meta.env.VITE_MOCK_REFRESH_503 === "true"
   ? [http.post("*/api/member/auth/refresh", () => new HttpResponse(null, { status: 503 }))]
@@ -13,4 +16,5 @@ const refreshFailureHandlers = import.meta.env.VITE_MOCK_REFRESH_503 === "true"
 export const worker = setupWorker(
   ...refreshFailureHandlers, ...systemHandlers, ...memberAuthHandlers,
   ...lodgingHandlers, ...transportHandlers, ...cartHandlers,
+  ...holidayHandlers, ...supportHandlers, ...adminHandlers,
 );

@@ -24,7 +24,7 @@ beforeEach(async () => {
 afterAll(async () => {
   vi.useRealTimers();
   server.close();
-  await expectContractCoverage("cart", "lodging", "transport");
+  await expectContractCoverage(["cart", "lodging", "transport"]);
 });
 
 it("filters, pages and prices lodging by location, room capacity and dates", async () => {
