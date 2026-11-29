@@ -19,7 +19,7 @@ type Admission = Exclude<ReturnType<typeof claimAdmission>, string>;
 function admitted(run: (
   context: Context, state: HolidayState, entry: Admission,
   body: Record<string, unknown> | null,
-) => Response, needsBody = false): HttpResponseResolver {
+) => Response, { needsBody = false, canReplaceWindow = false } = {}): HttpResponseResolver {
   return async (context) => {
     const member = await mockMember(context.request);
     if (!member) return problem(401, "INVALID_TOKEN");
@@ -28,7 +28,8 @@ function admitted(run: (
     const body = needsBody ? await requestObject(context.request) : null;
     return holidayStore.update((state) => {
       if (!holidayEvent(state, eventId)) return problem(404, "EVENT_NOT_FOUND");
-      const entry = claimAdmission(state, eventId, headers.get("X-Holiday-Admission"), headers.get("X-Holiday-Window"), member.id);
+      const entry = claimAdmission(state, eventId, headers.get("X-Holiday-Admission"), headers.get("X-Holiday-Window"),
+        member.id, canReplaceWindow ? headers.get("X-Holiday-Abandoned-Window") : undefined);
       if (entry === "OTHER_WINDOW") return problem(409, entry);
       if (entry === "ADMISSION_EXPIRED") return problem(410, entry);
       return run(context, state, entry, body);
@@ -86,7 +87,7 @@ export const holidayHandlers = [
     return result === "NOT_YOUR_TURN" ? problem(409, result) : HttpResponse.json(result);
   })),
   http.get(trips, admitted((_, state, entry) =>
-    HttpResponse.json({ items: holidayTripStock(state, entry.serviceDate) } satisfies Schemas["HolidayTrips"]),
+    HttpResponse.json({ items: holidayTripStock(state, entry.serviceDate) } satisfies Schemas["HolidayTrips"]), { canReplaceWindow: true },
   )),
   http.get(trip + "/seats", admitted(({ params }, state, entry) => {
     const item = lookupTrip(params.tripId, entry);
@@ -106,7 +107,7 @@ export const holidayHandlers = [
     const result = replaceHold(state, entry, item, seats);
     if (result === "INVALID_SEATS") return problem(400, result);
     return result === "SOLD_OUT" ? problem(409, result) : HttpResponse.json(result);
-  }, true)),
+  }, { needsBody: true })),
   http.delete(trip + "/hold", admitted(({ params }, state, entry) => {
     const item = lookupTrip(params.tripId, entry);
     if (!item) return problem(404, "TRIP_NOT_FOUND");

@@ -1,6 +1,7 @@
 import { ScreenTitle } from "./ScreenTitle";
 import { useEffect, useState } from "react";
-import { holidayApi, number, type Admission, type Failure, type Position, type Ticket } from "./data";
+import { holidayApi } from "./api";
+import { number, type Admission, type Failure, type Position, type Ticket } from "./data";
 import { LightIcon } from "./LightIcon";
 
 const steps = 17;
@@ -17,7 +18,7 @@ function QueueArt({ progress }: { progress: number }) {
 
 const estimate = (seconds: number) => seconds === 0 ? "곧 입장" : `약 ${seconds < 60 ? `${seconds}초` : `${Math.ceil(seconds / 60)}분`}`;
 
-export function QueueScreen({ eventId, ticket, rejoined, onAdmit, onExpire }: {
+export default function QueueScreen({ eventId, ticket, rejoined, onAdmit, onExpire }: {
   eventId: string; ticket: Ticket; rejoined: boolean; onAdmit: (ticket: Ticket, admission: Admission) => void; onExpire: (failure: Failure) => void;
 }) {
   const [position, setPosition] = useState<Position>();

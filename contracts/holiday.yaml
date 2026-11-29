@@ -116,6 +116,8 @@ paths:
                 title: Conflict
                 status: 409
                 code: EVENT_NOT_OPEN
+        "503":
+          $ref: "#/components/responses/QueueCatalogUnavailable"
   /holiday/events/{eventId}/queue-tickets/{ticketId}:
     get:
       operationId: getHolidayQueuePosition
@@ -170,11 +172,13 @@ paths:
                 title: Gone
                 status: 410
                 code: QUEUE_TICKET_EXPIRED
+        "503":
+          $ref: "#/components/responses/QueueCatalogUnavailable"
   /holiday/events/{eventId}/queue-tickets/{ticketId}/admission:
     post:
       operationId: issueHolidayAdmission
       summary: Exchange an eligible ticket for a ten-minute admission
-      description: The pending slot expires ten seconds after the queue reaches the ticket.
+      description: The pending slot expires ten seconds after the queue reaches the ticket. Retrying with the same ticket returns the original admission until its expiry.
       parameters:
         - name: eventId
           in: path
@@ -190,7 +194,7 @@ paths:
             minLength: 1
       responses:
         "200":
-          description: Exchange an eligible ticket for a ten-minute admission.
+          description: Returns the admission and its original expiry, including on retry.
           content:
             application/json:
               schema:
@@ -231,11 +235,13 @@ paths:
                 title: Gone
                 status: 410
                 code: QUEUE_TICKET_EXPIRED
+        "503":
+          $ref: "#/components/responses/QueueCatalogUnavailable"
   /holiday/events/{eventId}/trips:
     get:
       operationId: listHolidayTrips
       summary: List exclusive trips after signing in with an admission
-      description: First use binds the admission to the member and window. An account can use one admission per event.
+      description: First use binds the admission to the member and window. An account can use one admission per event. A newly queued admission may replace the departed window of the same member. Its prior holds keep their original expiry.
       parameters:
         - name: eventId
           in: path
@@ -252,6 +258,12 @@ paths:
         - name: X-Holiday-Window
           in: header
           required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: X-Holiday-Abandoned-Window
+          in: header
+          description: Identifier of the previous window from the same member's abandoned attempt. Requires a fresh admission for this event.
           schema:
             type: string
             minLength: 1
@@ -597,6 +609,18 @@ paths:
                 status: 410
                 code: ADMISSION_EXPIRED
 components:
+  responses:
+    QueueCatalogUnavailable:
+      description: The queue event catalog or current queue snapshot is unavailable. Retry with the same ticket if one was already issued.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/HolidayProblem"
+          example:
+            type: about:blank
+            title: Service Unavailable
+            status: 503
+            code: QUEUE_CATALOG_UNAVAILABLE
   securitySchemes:
     TouristMemberBearer:
       type: http
@@ -933,6 +957,7 @@ components:
             - EVENT_NOT_OPEN
             - QUEUE_TICKET_NOT_FOUND
             - QUEUE_TICKET_EXPIRED
+            - QUEUE_CATALOG_UNAVAILABLE
             - NOT_YOUR_TURN
             - OTHER_WINDOW
             - ADMISSION_EXPIRED

@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import type { Manifest } from "vite";
 import { expect, it } from "vitest";
 
-it("keeps the countdown and waiting initial JavaScript below 80 KB gzip and defers booking", async () => {
+it("leaves at least 2 KB beneath the holiday initial JavaScript budget", async () => {
   const outDir = await mkdtemp(join(tmpdir(), "tourist-holiday-budget-"));
   try {
     const root = resolve(import.meta.dirname, "../..");
@@ -28,16 +28,18 @@ it("keeps the countdown and waiting initial JavaScript below 80 KB gzip and defe
     const sizes = await Promise.all(files.map(async (file) => gzipSync(await readFile(join(outDir, file))).length));
     const total = sizes.reduce((sum, size) => sum + size, 0);
     console.info(`Holiday initial JavaScript: ${total} bytes gzip across ${files.length} chunks`);
-    expect(total).toBeLessThanOrEqual(80_000);
+    expect(total).toBeLessThanOrEqual(78_000);
 
     const deferred = new Set(manifest["holiday.html"].dynamicImports);
     for (const key of deferred) manifest[key].dynamicImports?.forEach((child) => deferred.add(child));
-    for (const module of ["EntryLogin", "Booking", "SeatSelection"]) {
+    for (const module of ["EntryLogin", "QueueScreen"]) {
       const key = [...deferred].find((candidate) => manifest[candidate].name === module);
       expect(key && manifest[key].isDynamicEntry, `${module} must have a reachable lazy chunk`).toBe(true);
       expect(key && initial.has(key), `${module} must stay out of the initial JavaScript`).toBe(false);
     }
-    expect(Object.values(manifest).some((chunk) => chunk.name === "DemoPanel")).toBe(false);
+    for (const module of ["DemoPanel", "Booking", "SeatSelection"]) {
+      expect(Object.values(manifest).some((chunk) => chunk.name === module)).toBe(false);
+    }
   } finally {
     await rm(outDir, { recursive: true, force: true });
   }

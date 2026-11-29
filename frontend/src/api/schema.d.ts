@@ -512,7 +512,7 @@ export interface paths {
         put?: never;
         /**
          * Exchange an eligible ticket for a ten-minute admission
-         * @description The pending slot expires ten seconds after the queue reaches the ticket.
+         * @description The pending slot expires ten seconds after the queue reaches the ticket. Retrying with the same ticket returns the original admission until its expiry.
          */
         post: operations["issueHolidayAdmission"];
         delete?: never;
@@ -530,7 +530,7 @@ export interface paths {
         };
         /**
          * List exclusive trips after signing in with an admission
-         * @description First use binds the admission to the member and window. An account can use one admission per event.
+         * @description First use binds the admission to the member and window. An account can use one admission per event. A newly queued admission may replace the departed window of the same member. Its prior holds keep their original expiry.
          */
         get: operations["listHolidayTrips"];
         put?: never;
@@ -887,6 +887,77 @@ export interface paths {
         /** Read the member service's public signing keys */
         get: operations["getJwks"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/support-traces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List recent support turns with optional conversation or message filters */
+        get: operations["listSupportTraces"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/support-traces/{traceId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read a turn and its recorded stages */
+        get: operations["readSupportTrace"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/support-lab/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run a question and stream trace stages
+         * @description Requires an owner token or the explicitly enabled local loopback lab.
+         */
+        post: operations["runSupportLab"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/support-lab/runs/{traceId}/evaluation-question": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Save a lab run as an evaluation draft */
+        put: operations["saveSupportLabQuestion"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1441,7 +1512,7 @@ export interface components {
             title: string;
             status: number;
             /** @enum {string} */
-            code: "ADMIN_AUTH_REQUIRED" | "INVALID_REQUEST" | "INVALID_CREDENTIALS" | "LOGIN_RATE_LIMITED" | "CONVERSATION_NOT_FOUND" | "INVALID_CONVERSATION_STATE" | "EVENT_NOT_FOUND" | "DEMO_FORBIDDEN" | "TRAFFIC_ALREADY_RUNNING" | "TRAFFIC_COOLDOWN" | "TRAFFIC_RUN_NOT_FOUND";
+            code: "ADMIN_AUTH_REQUIRED" | "QUEUE_CATALOG_UNAVAILABLE" | "INVALID_REQUEST" | "INVALID_CREDENTIALS" | "LOGIN_RATE_LIMITED" | "CONVERSATION_NOT_FOUND" | "INVALID_CONVERSATION_STATE" | "EVENT_NOT_FOUND" | "DEMO_FORBIDDEN" | "TRAFFIC_ALREADY_RUNNING" | "TRAFFIC_COOLDOWN" | "TRAFFIC_RUN_NOT_FOUND";
             detail?: string;
         };
         /** @enum {string} */
@@ -1792,7 +1863,7 @@ export interface components {
             title: string;
             status: number;
             /** @enum {string} */
-            code: "INVALID_TOKEN" | "EVENT_NOT_FOUND" | "EVENT_NOT_OPEN" | "QUEUE_TICKET_NOT_FOUND" | "QUEUE_TICKET_EXPIRED" | "NOT_YOUR_TURN" | "OTHER_WINDOW" | "ADMISSION_EXPIRED" | "TRIP_NOT_FOUND" | "SOLD_OUT" | "INVALID_SEATS" | "SEAT_LIMIT_EXCEEDED";
+            code: "INVALID_TOKEN" | "EVENT_NOT_FOUND" | "EVENT_NOT_OPEN" | "QUEUE_TICKET_NOT_FOUND" | "QUEUE_TICKET_EXPIRED" | "QUEUE_CATALOG_UNAVAILABLE" | "NOT_YOUR_TURN" | "OTHER_WINDOW" | "ADMISSION_EXPIRED" | "TRIP_NOT_FOUND" | "SOLD_OUT" | "INVALID_SEATS" | "SEAT_LIMIT_EXCEEDED";
             detail?: string;
         };
         LodgingPhoto: {
@@ -2031,6 +2102,70 @@ export interface components {
             detail?: string;
             instance?: string;
         };
+        SupportTraceProblem: {
+            type: string;
+            title: string;
+            status: number;
+            code: string;
+        };
+        SupportTraceSummary: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            source: "conversation" | "lab" | "evaluation";
+            /** Format: date-time */
+            createdAt: string;
+            conversationId: string | null;
+            /** Format: uuid */
+            messageId: string | null;
+            question: string | null;
+        };
+        SupportTraceDetail: components["schemas"]["SupportTraceSummary"] & {
+            stages: components["schemas"]["SupportTraceStage"][];
+        };
+        SupportTraceStage: {
+            /** @enum {string} */
+            name: "embedding" | "search" | "prompt" | "model" | "tool" | "grounding" | "outcome";
+            /** @enum {string} */
+            status: "ok" | "skipped" | "failed" | "error";
+            durationMs: number;
+            summary: {
+                rankings?: {
+                    rank: number;
+                    number: string;
+                    title: string;
+                    score: number | null;
+                }[];
+                inputTokens?: number;
+                outputTokens?: number;
+                thoughtTokens?: number;
+                calls?: number;
+                citationNumbers?: string[];
+            } & {
+                [key: string]: unknown;
+            };
+            /** @description Inputs and outputs. Omitted for public admin accounts. */
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        SupportLabRequest: {
+            question: string;
+            settings?: {
+                /** @default 5 */
+                k: number;
+                temperature?: number | null;
+                /** @default 1024 */
+                maxOutputTokens: number;
+                /**
+                 * @default LOW
+                 * @enum {string}
+                 */
+                thinkingLevel: "LOW" | "MEDIUM" | "HIGH";
+                /** @default false */
+                blocking: boolean;
+            };
+        };
         SupportConversations: {
             items: components["schemas"]["SupportConversation"][];
         };
@@ -2044,7 +2179,7 @@ export interface components {
             /** @enum {string|null} */
             reaction: "LIKE" | "DISLIKE" | null;
         };
-        /** @description Documentation schema for a future WebSocket payload. The current API uses REST. */
+        /** @description Server event sent on the authenticated support WebSocket. */
         SupportSocketEvent: components["schemas"]["SupportSocketMessage"] | components["schemas"]["SupportSocketStatus"];
         SupportSocketMessage: {
             /** @enum {string} */
@@ -2336,6 +2471,23 @@ export interface components {
                 "application/problem+json": components["schemas"]["CartProblem"];
             };
         };
+        /** @description The queue event catalog or current queue snapshot is unavailable. Retry with the same ticket if one was already issued. */
+        QueueCatalogUnavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "type": "about:blank",
+                 *       "title": "Service Unavailable",
+                 *       "status": 503,
+                 *       "code": "QUEUE_CATALOG_UNAVAILABLE"
+                 *     }
+                 */
+                "application/problem+json": components["schemas"]["HolidayProblem"];
+            };
+        };
         /** @description Unauthorized */
         LodgingBookingUnauthorized: {
             headers: {
@@ -2409,6 +2561,57 @@ export interface components {
                 "application/problem+json": components["schemas"]["LodgingBookingProblem"];
             };
         };
+        /** @description Admin authentication required. */
+        TraceUnauthorized: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "type": "about:blank",
+                 *       "title": "Unauthorized",
+                 *       "status": 401,
+                 *       "code": "ADMIN_AUTH_REQUIRED"
+                 *     }
+                 */
+                "application/problem+json": components["schemas"]["SupportTraceProblem"];
+            };
+        };
+        /** @description Owner or local development lab access required. */
+        TraceLabForbidden: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "type": "about:blank",
+                 *       "title": "Forbidden",
+                 *       "status": 403,
+                 *       "code": "LAB_ACCESS_REQUIRED"
+                 *     }
+                 */
+                "application/problem+json": components["schemas"]["SupportTraceProblem"];
+            };
+        };
+        /** @description The trace is absent or outside the caller's scope. */
+        TraceNotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "type": "about:blank",
+                 *       "title": "Not Found",
+                 *       "status": 404,
+                 *       "code": "TRACE_NOT_FOUND"
+                 *     }
+                 */
+                "application/problem+json": components["schemas"]["SupportTraceProblem"];
+            };
+        };
         /** @description One or more parameters are invalid. */
         TourBadRequest: {
             headers: {
@@ -2431,6 +2634,7 @@ export interface components {
         LodgingReservationId: string;
         /** @description The browser sends the refresh cookie when present. */
         MemberRefreshToken: string;
+        TraceId: string;
     };
     requestBodies: never;
     headers: {
@@ -3190,6 +3394,23 @@ export interface operations {
                      *       "title": "Unauthorized",
                      *       "status": 401,
                      *       "code": "ADMIN_AUTH_REQUIRED"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["AdminProblem"];
+                };
+            };
+            /** @description The queue event catalog has yet to load. Retry the request. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Service Unavailable",
+                     *       "status": 503,
+                     *       "code": "QUEUE_CATALOG_UNAVAILABLE"
                      *     }
                      */
                     "application/problem+json": components["schemas"]["AdminProblem"];
@@ -4833,6 +5054,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["HolidayProblem"];
                 };
             };
+            503: components["responses"]["QueueCatalogUnavailable"];
         };
     };
     getHolidayQueuePosition: {
@@ -4901,6 +5123,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["HolidayProblem"];
                 };
             };
+            503: components["responses"]["QueueCatalogUnavailable"];
         };
     };
     issueHolidayAdmission: {
@@ -4915,7 +5138,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Exchange an eligible ticket for a ten-minute admission. */
+            /** @description Returns the admission and its original expiry, including on retry. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -4981,6 +5204,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["HolidayProblem"];
                 };
             };
+            503: components["responses"]["QueueCatalogUnavailable"];
         };
     };
     listHolidayTrips: {
@@ -4989,6 +5213,8 @@ export interface operations {
             header: {
                 "X-Holiday-Admission": string;
                 "X-Holiday-Window": string;
+                /** @description Identifier of the previous window from the same member's abandoned attempt. Requires a fresh admission for this event. */
+                "X-Holiday-Abandoned-Window"?: string;
             };
             path: {
                 eventId: string;
@@ -6707,6 +6933,143 @@ export interface operations {
                     "application/json": components["schemas"]["MemberJwks"];
                 };
             };
+        };
+    };
+    listSupportTraces: {
+        parameters: {
+            query?: {
+                conversationId?: string;
+                messageId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Trace summaries. Demo admins see conversation traces and masked questions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "items": []
+                     *     }
+                     */
+                    "application/json": {
+                        items: components["schemas"]["SupportTraceSummary"][];
+                    };
+                };
+            };
+            401: components["responses"]["TraceUnauthorized"];
+        };
+    };
+    readSupportTrace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                traceId: components["parameters"]["TraceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A completed trace. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "7d4758c5-89b4-4560-8e35-234c32c1a5d1",
+                     *       "source": "conversation",
+                     *       "createdAt": "2026-11-29T02:00:00Z",
+                     *       "conversationId": "1042",
+                     *       "messageId": null,
+                     *       "question": null,
+                     *       "stages": []
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SupportTraceDetail"];
+                };
+            };
+            401: components["responses"]["TraceUnauthorized"];
+            404: components["responses"]["TraceNotFound"];
+        };
+    };
+    runSupportLab: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupportLabRequest"];
+            };
+        };
+        responses: {
+            /** @description SSE data frames in start, stage, and done order. The done frame includes the final SupportTraceStage array as stages. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example data: {"type":"start","traceId":"7d4758c5-89b4-4560-8e35-234c32c1a5d1"}
+                     *
+                     *     data: {"type":"done","traceId":"7d4758c5-89b4-4560-8e35-234c32c1a5d1","stages":[{"name":"prompt","status":"ok","durationMs":1,"summary":{"inputTokens":258}}]}
+                     */
+                    "text/event-stream": string;
+                };
+            };
+            401: components["responses"]["TraceUnauthorized"];
+            403: components["responses"]["TraceLabForbidden"];
+        };
+    };
+    saveSupportLabQuestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                traceId: components["parameters"]["TraceId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    expected: string;
+                    articles: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Draft saved for the specified lab run. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "traceId": "7d4758c5-89b4-4560-8e35-234c32c1a5d1"
+                     *     }
+                     */
+                    "application/json": {
+                        /** Format: uuid */
+                        traceId: string;
+                    };
+                };
+            };
+            401: components["responses"]["TraceUnauthorized"];
+            403: components["responses"]["TraceLabForbidden"];
+            404: components["responses"]["TraceNotFound"];
         };
     };
     listSupportConversations: {

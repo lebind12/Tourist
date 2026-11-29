@@ -43,6 +43,11 @@ afterAll(async () => {
     "admin /admin/events/{eventId} delete 204", // Owner credentials and event deletion are backend-only.
     // The support server contract test exercises ticket issuance and authorization.
     ...[201, 401, 404, 503].map((status) => `support ${thread}/socket-ticket post ${status}`),
+    // QueueCatalogContractTest covers startup before the backend receives its first catalog.
+    `holiday ${queue} post 503`,
+    `holiday ${ticket} get 503`,
+    `holiday ${admission} post 503`,
+    `admin ${admin}/queue get 503`,
   ]);
 });
 
@@ -146,13 +151,16 @@ it("limits an account to one window, checks stock and holds at most four seats u
   const update = (options = {}) => call<S["HolidayHold"]>("holiday", holdPath, "put", 200, { token, headers, url: rail + "/hold", body, ...options });
   const monitorToken = await adminLogin();
   const monitor = () => call<S["AdminQueueMonitor"]>("admin", admin + "/queue", "get", 200, { token: monitorToken });
-  expect((await monitor()).flows).toContainEqual(expect.objectContaining({ id: first.id, stage: "SEAT_SELECTION", actor: "ACTUAL" }));
+  const firstFingerprint = Array.from(new Uint8Array(await crypto.subtle.digest(
+    "SHA-256", new TextEncoder().encode(first.id),
+  )), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  expect((await monitor()).flows).toContainEqual(expect.objectContaining({ id: firstFingerprint, stage: "SEAT_SELECTION", actor: "ACTUAL" }));
   const hold = await update();
   expect(hold.seats).toEqual(body.seats);
   const holding = await monitor();
   expect(holding.stages.hold.actual).toBe(1);
   expect(holding.stages.paymentComplete.actual).toBe(0);
-  expect(holding.flows).toContainEqual(expect.objectContaining({ id: first.id, stage: "HOLD" }));
+  expect(holding.flows).toContainEqual(expect.objectContaining({ id: firstFingerprint, stage: "HOLD" }));
   expect(await update()).toEqual(hold);
   const selected = await call<S["HolidaySeatMap"]>("holiday", seatsPath, "get", 200, { token, headers, url: rail + "/seats" });
   expect(selected.coaches[0].seats[0].status).toBe("HELD_BY_YOU");
@@ -171,6 +179,46 @@ it("limits an account to one window, checks stock and holds at most four seats u
   expect(afterExpiry.coaches[0].seats[0].status).toBe("AVAILABLE");
   advance(300_000);
   await call("holiday", trips, "get", 410, { token, headers, url: tripsUrl, code: "ADMISSION_EXPIRED" });
+});
+
+it("supersedes only the named previous window and preserves holds until their original deadline", async () => {
+  const old = await join();
+  const other = await join();
+  const fresh = await join();
+  advance(6000);
+  const [oldAdmission, otherAdmission, newAdmission] = await Promise.all(
+    [old, other, fresh].map((row) => getAdmission(row.id)),
+  );
+  const member = await trial();
+  const otherMember = await trial();
+  const oldHeaders = entryHeaders(oldAdmission.token, "old-window");
+  const otherHeaders = { ...entryHeaders(otherAdmission.token, "other-window"), "X-Holiday-Abandoned-Window": "old-window" };
+  const newHeaders = entryHeaders(newAdmission.token, "new-window");
+  const tripsUrl = current + "/trips";
+  const train = tripsUrl + "/ktx-101";
+  const hold = trip + "/hold";
+  const seats = trip + "/seats";
+  const holdSeat = (token: string, headers: Record<string, string>, seatId: string) =>
+    call("holiday", hold, "put", 200, { token, headers, url: train + "/hold", body: { seats: [{ coach: 1, seatId }] } });
+  await holdSeat(member, oldHeaders, "1A");
+  await call("holiday", trips, "get", 200, { token: otherMember, headers: otherHeaders, url: tripsUrl });
+  await holdSeat(otherMember, otherHeaders, "1B");
+  await call("holiday", trips, "get", 409, {
+    token: member, headers: { ...newHeaders, "X-Holiday-Abandoned-Window": "other-window" }, url: tripsUrl, code: "OTHER_WINDOW",
+  });
+  await call("holiday", trips, "get", 200, {
+    token: member, headers: { ...newHeaders, "X-Holiday-Abandoned-Window": "old-window" }, url: tripsUrl,
+  });
+  await call("holiday", hold, "delete", 410, {
+    token: member, headers: oldHeaders, url: train + "/hold", code: "ADMISSION_EXPIRED",
+  });
+  await call("holiday", hold, "delete", 204, { token: member, headers: newHeaders, url: train + "/hold" });
+  const map = () => call<S["HolidaySeatMap"]>("holiday", seats, "get", 200, {
+    token: otherMember, headers: otherHeaders, url: train + "/seats",
+  });
+  expect((await map()).coaches[0].seats.slice(0, 2).map((seat) => seat.status)).toEqual(["HELD", "HELD_BY_YOU"]);
+  advance(300_000);
+  expect((await map()).coaches[0].seats[0].status).toBe("AVAILABLE");
 });
 
 it("runs conversation #1042 from member message through citation, reaction, handoff, reply and resolution", async () => {

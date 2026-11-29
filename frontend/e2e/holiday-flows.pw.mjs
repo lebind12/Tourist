@@ -190,6 +190,73 @@ test("reloading drops the in-memory ticket and the mock panel can preview except
   await page.getByRole("heading", { name: "대상 열차 좌석이 모두 팔렸어요" }).waitFor();
 });
 
+test("a held seat survives reload while the signed-in visitor rejoins with a fresh ticket", async (t) => {
+  const { page } = await mockBrowser(t, { reducedMotion: "reduce" });
+  const queuePath = "/api/holiday/events/seollal/queue-tickets";
+  const joinResponse = () => page.waitForResponse((response) =>
+    new URL(response.url()).pathname === queuePath && response.request().method() === "POST");
+  const trialResponses = [];
+  const seatAndPaymentWrites = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (request.method() !== "GET" && path.startsWith("/api/") && /\/hold$|checkout|payment/.test(path)) {
+      seatAndPaymentWrites.push(request.method());
+    }
+  });
+  page.on("response", (response) => {
+    if (new URL(response.url()).pathname === "/api/member/auth/trial") trialResponses.push(response);
+  });
+
+  await at(page, 1000);
+  await page.goto(livePath);
+  const initial = joinResponse();
+  await join(page);
+  const first = await (await initial).json();
+  await enter(page, 4000);
+  await page.getByRole("button", { name: "체험 계정으로 바로 시작" }).click();
+  const train = page.getByRole("button", { name: "KTX 101 좌석 보기" });
+  await train.click();
+  const oldSeat = page.getByRole("button", { name: /^1호차 1A / });
+  await oldSeat.click();
+  await oldSeat.and(page.getByRole("button", { pressed: true })).waitFor();
+  await capture(page, "reload-before-hold");
+
+  await page.reload();
+  await page.getByRole("heading", { name: "지금 줄을 설 수 있어요" }).waitFor();
+  assert.equal(await page.getByRole("heading", { name: "좌석 선택" }).count(), 0);
+  await capture(page, "reload-event");
+
+  const next = joinResponse();
+  await join(page);
+  const second = await (await next).json();
+  assert.notEqual(second.id, first.id);
+  assert.ok(second.sequence > first.sequence);
+  await at(page, 8000);
+  await train.click();
+  assert.equal(trialResponses.length, 1);
+  assert.ok(await oldSeat.isDisabled());
+  const otherSeat = page.getByRole("button", { name: /^1호차 1B / });
+  await otherSeat.click();
+  await otherSeat.and(page.getByRole("button", { pressed: true })).waitFor();
+  await capture(page, "reload-fresh-hold");
+  await at(page, 305_000);
+  await oldSeat.and(page.getByRole("button", { name: /선택 가능/ })).waitFor();
+  assert.equal(await otherSeat.getAttribute("aria-pressed"), "true");
+  await page.getByRole("button", { name: "결제하기" }).click();
+  const payment = page.getByRole("dialog", { name: "결제 안내" });
+  await payment.getByText(/T05/).waitFor();
+  await payment.getByRole("button", { name: "닫기" }).click();
+
+  await page.evaluate(() => history.pushState(null, "", "#seats"));
+  await page.goBack();
+  await page.getByRole("heading", { name: "지금 줄을 설 수 있어요" }).waitFor();
+  assert.equal(await page.getByRole("heading", { name: "좌석 선택" }).count(), 0);
+  await page.goto(livePath + "/trips/ktx-101");
+  await page.getByRole("heading", { name: "지금 줄을 설 수 있어요" }).waitFor();
+  assert.equal(await page.getByRole("heading", { name: "좌석 선택" }).count(), 0);
+  assert.deepEqual(seatAndPaymentWrites, ["PUT", "PUT"]);
+});
+
 test("the nine mock destinations follow admission and live seat-map requests", async (t) => {
   const { page } = await mockBrowser(t, { reducedMotion: "reduce" });
   await at(page, 1000);

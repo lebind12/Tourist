@@ -43,7 +43,7 @@ class SchemaIsolationTest extends PostgresIntegrationTest {
     @Test
     void flywayInstallsTourDataInEveryServerSchema() throws SQLException {
         var migrations = Map.of("member", Set.of("5", "6", "7", "20", "21", "22", "30"),
-                "lodging", Set.of("6", "7", "8"), "transport", Set.of("3", "20"));
+                "lodging", Set.of("2", "6", "7", "8"), "transport", Set.of("3", "4", "20"));
         try (var connection = connectAsMigrator(); var statement = connection.createStatement()) {
             for (var migration : migrations.entrySet()) {
                 var applied = new HashSet<String>();
@@ -59,7 +59,7 @@ class SchemaIsolationTest extends PostgresIntegrationTest {
                         () -> migration.getKey() + " expected " + migration.getValue() + " in " + applied);
             }
             for (String table : List.of("member.attraction", "member.admin_account", "lodging.room_inventory", "lodging.review",
-                    "transport.seat_inventory")) {
+                    "transport.seat_inventory", "transport.holiday_event", "transport.holiday_event_route")) {
                 try (var result = statement.executeQuery("select count(*) from " + table)) {
                     assertTrue(result.next(), table);
                 }
