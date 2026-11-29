@@ -79,6 +79,9 @@ final class QueueService {
             throw QueueFailure.QUEUE_CATALOG_UNAVAILABLE.rejection();
         }
         boolean closed = snapshot.closed() || (entry.transition() == 0 && event.status() == QueueSettings.Status.CLOSED);
+        if (closed && ticket.sequence() > snapshot.lastSequence()) {
+            throw QueueFailure.QUEUE_CATALOG_UNAVAILABLE.rejection();
+        }
         long position = closed ? 0 : Math.max(0, ticket.sequence() - snapshot.pointer());
         var status = status(ticket, position, snapshot, closed);
         long behind = closed ? 0 : Math.max(0, snapshot.lastSequence() - ticket.sequence());
