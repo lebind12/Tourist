@@ -39,6 +39,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(properties = "tourist.lodging.hold-sweep-ms=3600000")
@@ -85,7 +86,11 @@ class ReservationEventCatchUpTest extends PostgresIntegrationTest {
                 reservation, account, clock.instant(), 2, payload);
         var valid = new EventEnvelope(invalid.eventId(), invalid.type(), reservation, account,
                 clock.instant(), 1, payload);
-        var raw = List.of("{bad json", EventJson.write(invalid), EventJson.write(valid));
+        var badDisplay = payload.deepCopy();
+        badDisplay.putObject("display").put("detail", "객실\u0000");
+        var rejectedByDatabase = new EventEnvelope(valid.eventId(), valid.type(), reservation, account,
+                clock.instant(), 1, badDisplay);
+        var raw = List.of("{bad json", EventJson.write(invalid), EventJson.write(rejectedByDatabase), EventJson.write(valid));
         var offsets = new ArrayList<Long>();
         try (var producer = new KafkaProducer<>(Map.of("bootstrap.servers", KAFKA.getBootstrapServers()),
                 new StringSerializer(), new StringSerializer())) {
@@ -105,10 +110,39 @@ class ReservationEventCatchUpTest extends PostgresIntegrationTest {
                 .query().listOfRows();
         assertThat(dead).containsExactly(
                 Map.of("key", reservation, "value", raw.get(0), "reason", "invalid_envelope"),
-                Map.of("key", reservation, "value", raw.get(1), "reason", "unsupported_version"));
-        assertThat(meters.get("tourist.member.reservation.events.quarantined").counter().count()).isEqualTo(2);
+                Map.of("key", reservation, "value", raw.get(1), "reason", "unsupported_version"),
+                Map.of("key", reservation, "value", raw.get(2), "reason", "invalid_storage_value"));
+        assertThat(meters.get("tourist.member.reservation.events.quarantined").counter().count()).isEqualTo(3);
         assertThat(jdbc.sql("SELECT count(*) FROM member.notification WHERE reservation_id = :id")
                 .param("id", reservation).query(Long.class).single()).isEqualTo(1);
+    }
+
+    @Test
+    void notificationFeedCapsItemsAndCountsOlderUnreadNotifications() throws Exception {
+        var mvc = MockMvcBuilders.webAppContextSetup(context).build();
+        var signup = mvc.perform(post("/member/auth/trial")).andExpect(status().isCreated()).andReturn().getResponse();
+        var session = json.readTree(signup.getContentAsByteArray());
+        String auth = "Bearer " + session.path("accessToken").asString();
+        var account = UUID.fromString(session.path("member").path("id").asString());
+        jdbc.sql("""
+                WITH receipts AS (
+                    INSERT INTO member.processed_event (event_id)
+                    SELECT gen_random_uuid() FROM generate_series(1, 51) RETURNING event_id
+                )
+                INSERT INTO member.notification (id, account_id, kind, title, body, reservation_id, created_at)
+                SELECT event_id, :account, 'EXPIRED', '만료', '본문', 'R-1',
+                       now() + row_number() OVER (ORDER BY event_id) * interval '1 second' FROM receipts
+                """).param("account", account).update();
+
+        var feed = ReservationHoldTest.cartResponse(mvc, get("/cart/notifications").header("Authorization", auth), 200);
+        var data = json.readTree(feed.getContentAsByteArray());
+        assertThat(data.path("items").size()).isEqualTo(50);
+        assertThat(data.path("unreadCount").asInt()).isEqualTo(51);
+        assertThat(data.path("items").get(0).path("createdAt").asString())
+                .isGreaterThan(data.path("items").get(49).path("createdAt").asString());
+        ReservationHoldTest.cartResponse(mvc, put("/cart/notifications/read").header("Authorization", auth), 204);
+        var read = ReservationHoldTest.cartResponse(mvc, get("/cart/notifications").header("Authorization", auth), 200);
+        assertThat(json.readTree(read.getContentAsByteArray()).path("unreadCount").asInt()).isZero();
     }
 
     @Test

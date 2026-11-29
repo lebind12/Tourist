@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Notifications } from "../src/service/ui/Notifications";
 
 const getFeed = vi.hoisted(() => vi.fn());
+const markRead = vi.hoisted(() => vi.fn());
 const feed = { unreadCount: 1, items: [{
   id: "notice-1", kind: "PAYMENT", title: "예약이 확정됐어요", body: "상세에서 확인하세요.",
   createdAt: "2027-01-10T10:00:00+09:00", read: false,
@@ -13,11 +14,14 @@ const feed = { unreadCount: 1, items: [{
 vi.mock("../src/common/auth/client", () => ({
   createAuthedClient: () => ({
     GET: getFeed,
-    PUT: async () => ({ response: new Response(null, { status: 503 }) }),
+    PUT: markRead,
   }),
 }));
 
-beforeEach(() => getFeed.mockReset().mockResolvedValue({ data: feed }));
+beforeEach(() => {
+  getFeed.mockReset().mockResolvedValue({ data: feed });
+  markRead.mockReset().mockResolvedValue({ response: new Response(null, { status: 503 }) });
+});
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
@@ -44,4 +48,14 @@ it("refreshes unread notices after 30 seconds and stops polling on unmount", asy
   view.unmount();
   await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
   expect(getFeed).toHaveBeenCalledTimes(2);
+});
+
+it("keeps older unread notifications in the count after opening a visible notification", async () => {
+  getFeed.mockResolvedValue({ data: { ...feed, unreadCount: 52,
+    items: [{ ...feed.items[0], reservationId: "R-1" }] } });
+  markRead.mockResolvedValue({ response: new Response(null, { status: 204 }) });
+  render(<MemoryRouter><Notifications memberId="member-1" revision={0} onGuest={() => {}} /></MemoryRouter>);
+  fireEvent.click(await screen.findByRole("button", { name: "알림 52개 읽지 않음" }));
+  fireEvent.click(screen.getByRole("link", { name: /예약이 확정됐어요/ }));
+  expect(await screen.findByRole("button", { name: "알림 51개 읽지 않음" })).toBeTruthy();
 });

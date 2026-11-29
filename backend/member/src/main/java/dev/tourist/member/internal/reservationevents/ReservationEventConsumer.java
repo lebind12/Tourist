@@ -47,7 +47,15 @@ public final class ReservationEventConsumer {
     }
 
     public boolean consume(EventEnvelope event) throws SQLException {
-        return consumer.consume(event);
+        try {
+            return consumer.consume(event);
+        } catch (SQLException failure) {
+            String state = failure.getSQLState();
+            if (state != null && (state.startsWith("22") || state.equals("23514"))) {
+                throw new InvalidEvent("invalid_storage_value");
+            }
+            throw failure;
+        }
     }
 
     private static void project(Connection transaction, EventEnvelope event) throws SQLException {

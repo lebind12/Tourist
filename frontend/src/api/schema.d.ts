@@ -1516,6 +1516,7 @@ export interface components {
         };
         CartNotifications: {
             items: components["schemas"]["CartNotification"][];
+            /** @description All unread member notifications, including those outside the recent list. */
             unreadCount: number;
         };
         /**
@@ -4295,7 +4296,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description List member notifications. */
+            /** @description Up to 50 recent notifications, with the unread count across all of the member's notifications. */
             200: {
                 headers: {
                     [name: string]: unknown;

@@ -63,8 +63,9 @@ export function Notifications({ memberId, revision, onGuest }: { memberId?: stri
       readVersion.current += 1;
       setFeed((current) => {
         if (!current) return current;
+        const wasUnread = current.items.some((notice) => notice.id === id && !notice.read);
         const items = current.items.map((notice) => ({ ...notice, read: notice.read || !id || notice.id === id }));
-        return { items, unreadCount: items.filter((item) => !item.read).length };
+        return { items, unreadCount: id ? Math.max(0, current.unreadCount - Number(wasUnread)) : 0 };
       });
     } catch {
       if (!request.signal.aborted) setReadError(true);

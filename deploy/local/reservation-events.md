@@ -29,7 +29,7 @@ Compose 네트워크 내부에서 실행하는 앱은 `kafka:9092`를 사용한�
 
 ## v1 메시지
 
-Kafka 값은 UTF-8 JSON이다. 봉투 필드는 `eventId`와 `accountId`(UUID), `type`, `aggregateId`(예약 번호), `occurredAt`(ISO 8601), `schemaVersion`(1), `payload`이다. OpenTelemetry Java 에이전트 등으로 요청 스팬이 활성화되면 W3C `traceparent`와 선택적인 `tracestate`를 아웃박스에 함께 저장한다. 전달기는 저장한 컨텍스트를 복원해 Kafka로 보내고, 회원 소비자는 레코드 헤더를 표시 행 처리 스팬의 부모로 사용한다.
+Kafka 값은 UTF-8 JSON이다. 봉투 필드는 `eventId`와 `accountId`(UUID), `type`, `aggregateId`(예약 번호), `occurredAt`(ISO 8601), `schemaVersion`(1), `payload`이다. T11의 OpenTelemetry Java 에이전트가 HTTP 요청 스팬을 생성하고 들어오는 W3C 컨텍스트를 이어받는다. 예약 상태를 저장할 때 그 활성 스팬에서 `traceparent`와 선택적인 `tracestate`를 캡처한다. 전달기는 저장한 컨텍스트를 활성화해 Kafka로 보내고, 회원 소비자는 레코드 헤더를 표시 행 처리 스팬의 부모로 사용한다. 활성 스팬 없이 실행된 일괄 작업이나 계측을 끈 로컬 실행에서는 아웃박스의 추적 열이 비어 있을 수 있다. [T11 관측 계획](../../docs/plans/2026-11-29-t11-observability.md)
 
 | 이벤트 종류 | `payload.status` | 알림 |
 | --- | --- | --- |
@@ -50,6 +50,21 @@ Kafka 값은 UTF-8 JSON이다. 봉투 필드는 `eventId`와 `accountId`(UUID), 
 
 [연결 모드 만료 전후 캡처](../../docs/changes/2026-11-29-T004-t07-reservation-events.md)
 
+### 승인 시연과 회원 소비자 제어
+
+`SPRING_PROFILES_ACTIVE=reservation-events,reservation-events-demo`로 예약 앱을 띄우면 HTTP와 관리 포트는 각각 루프백의 `18107`, `18117`이다. 장바구니 홀드는 120초이고, 결제 확인 중 상태를 볼 수 있도록 테스트 승인 요청을 45초 지연한다. 프런트는 `VITE_USE_MOCK=false VITE_API_PROXY_TARGET=http://127.0.0.1:18107 npm run dev -- --host 127.0.0.1 --port 5207`로 띄운다. 시연에서 사용하는 토스 테스트 변수는 `/Users/woolee/Tourist/.env`의 `TOSS_CLIENT_KEY`와 `TOSS_SECRET_KEY`다. 프런트 실행 시 클라이언트 키는 `VITE_TOSS_CLIENT_KEY`로 전달한다.
+
+1. 숙소를 예약하고 토스 테스트 결제를 진행한다. 같은 브라우저의 다른 탭에 내 예약을 열고 결제 확인 중에서 예약 완료로 바뀌는지 확인한다. 자동 갱신은 약 30초마다 이뤄진다. 이미 페이지를 연 상태에서는 탭을 새로고침해 즉시 확인할 수도 있다.
+2. 다른 숙소 홀드를 열고 결제 없이 120초를 기다린다. 알림 종의 읽지 않은 숫자가 늘고, 만료 알림을 연 뒤 **다시 찾기**가 해당 숙소의 지도를 여는지 확인한다.
+3. 확정 예약의 상세를 열어 둔 뒤 아래 첫 명령으로 회원 소비자만 끈다. 열린 상세에서 해당 예약을 취소하고 다른 예약의 결제를 마친다. 내 예약과 알림에는 변경 전 상태가 남는다. 둘째 명령으로 다시 켜면 다음 화면 갱신이 확정·취소와 알림을 따라잡는다. 전달기와 Kafka는 전 과정에서 실행된다.
+
+```sh
+curl -fsS -H 'Content-Type: application/json' -d '{"running":false}' http://127.0.0.1:18117/actuator/reservationconsumer
+curl -fsS -H 'Content-Type: application/json' -d '{"running":true}' http://127.0.0.1:18117/actuator/reservationconsumer
+```
+
+Orca의 **T07 연결 시연** 터미널에서 `Ctrl+C`를 누르면 시연 프로세스와 전용 Compose 볼륨을 정리한다.
+
 ## 따라잡기 시험과 지표
 
 ```sh
@@ -64,7 +79,7 @@ cd backend && ./gradlew :booking-app:test --tests '*ReservationEventCatchUpTest'
 
 ## 격리 알림과 재처리
 
-봉투 파싱, 예약 번호 키, 지원 버전·종류, 필수 표시 값 검증에 실패한 레코드는 다시 시도하지 않고 `member.dead_reservation_event`에 즉시 격리한다. 원본 키와 값은 바이트로 보존한다. 격리 저장이 성공한 뒤 Kafka 위치를 기록하므로 같은 파티션의 뒤 이벤트는 계속 적용된다. DB 연결이나 커밋이 실패하면 위치를 넘기지 않고 다시 시도한다.
+봉투 파싱, 예약 번호 키, 지원 버전·종류, 필수 표시 값 검증에 실패한 레코드는 `member.dead_reservation_event`에 즉시 격리한다. NUL 같은 DB 저장 불가 값과 필드 검사 제약 위반도 회원 트랜잭션을 롤백한 뒤 격리한다. 원본 키와 값은 바이트로 보존한다. 격리가 저장되면 Kafka 위치를 기록하고 같은 파티션의 뒤 이벤트를 처리한다. DB 연결이나 격리 저장·커밋이 실패하면 위치를 유지해 다시 시도한다.
 
 새 격리마다 경고 로그에 토픽·파티션·오프셋과 사유 코드를 남긴다. 지표를 수집하는 환경에서 다음 조건을 운영 경보에 사용한다. 경보가 울리면 로그의 위치로 원본 행을 찾는다.
 
@@ -81,7 +96,7 @@ sum(increase(tourist_member_reservation_events_quarantined_total[5m])) > 0
 
 발행에 실패하면 해당 이벤트의 다음 시도 시각을 저장하고 현재 배치를 끝낸다. 다음 주기에서 준비된 예약부터 처리하므로 브로커 중단 중 한 배치가 발행 타임아웃을 최대 25번 기다리는 일을 피한다. 복구 후 같은 예약의 미전송 이벤트는 원래 순서로 발행된다.
 
-미전송 아웃박스 행은 보존한다. 전송 완료 행은 장애 복구와 격리 조사에 쓰므로 Kafka 재생 기간과 조사 기간이 모두 지난 뒤에만 정리 대상으로 삼는다. `member.processed_event`는 Kafka·아웃박스·격리 행에서 같은 UUID를 다시 보낼 수 있는 동안 보존한다. 알림이 참조하는 처리 기록은 해당 알림의 보존 기간에도 삭제하지 않는다. T13 전에 실제 재생 기간과 정리 주기를 확정한다. 현재 자동 삭제는 없다.
+미전송 아웃박스 행은 보존한다. 전송 완료 행은 장애 복구와 격리 조사에 쓰므로 Kafka 재생 기간과 조사 기간이 모두 지난 뒤에만 정리 대상으로 삼는다. `member.processed_event`는 Kafka·아웃박스·격리 행에서 같은 UUID를 다시 보낼 수 있는 동안 보존한다. 알림이 참조하는 처리 기록은 해당 알림의 보존 기간에도 삭제하지 않는다. 알림 조회는 최근 50건을 반환하며, 숫자와 **모두 읽음**은 계정의 전체 알림에 적용한다. 자동 삭제는 T13 후속 항목으로 두고, 실제 재생 기간과 조사 기간을 확인한 뒤 정리 작업을 추가한다.
 
 ## 기존 데이터와 예약 순서
 

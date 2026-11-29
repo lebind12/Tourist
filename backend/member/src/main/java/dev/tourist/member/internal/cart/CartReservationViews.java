@@ -8,6 +8,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -58,12 +59,25 @@ class CartReservationViews {
     }
 
     Map<String, ?> notifications(UUID account) {
-        var items = jdbc.sql("""
-                SELECT * FROM member.notification WHERE account_id = :account ORDER BY created_at DESC, id DESC
-                """).param("account", account).query((rows, row) -> new Notice(rows.getString("id"),
-                rows.getString("kind"), rows.getString("title"), rows.getString("body"), time(rows, "created_at"),
-                rows.getBoolean("read"), rows.getString("reservation_id"))).list();
-        return Map.of("items", items, "unreadCount", items.stream().filter(notice -> !notice.read()).count());
+        return jdbc.sql("""
+                SELECT recent.*,
+                    (SELECT count(*) FROM member.notification WHERE account_id = :account AND NOT read) AS unread_count
+                FROM (
+                    SELECT * FROM member.notification WHERE account_id = :account
+                    ORDER BY created_at DESC, id DESC LIMIT 50
+                ) recent
+                ORDER BY recent.created_at DESC, recent.id DESC
+                """).param("account", account).query(rows -> {
+                    var items = new ArrayList<Notice>();
+                    if (!rows.next()) return Map.of("items", items, "unreadCount", 0L);
+                    long unreadCount = rows.getLong("unread_count");
+                    do {
+                        items.add(new Notice(rows.getString("id"), rows.getString("kind"), rows.getString("title"),
+                                rows.getString("body"), time(rows, "created_at"), rows.getBoolean("read"),
+                                rows.getString("reservation_id")));
+                    } while (rows.next());
+                    return Map.of("items", items, "unreadCount", unreadCount);
+                });
     }
 
     void readAll(UUID account) {
