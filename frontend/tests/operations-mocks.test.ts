@@ -312,6 +312,25 @@ it.each(lookupTargets)("keeps the explicitly selected lookup target $id through 
     if ("expire" in scenario && scenario.expire) advance(5 * 60_000 + 1);
     pending = await send(scenario.reply);
   }
+  function approveSurface(surfaceId: string | undefined, code: number) {
+    return call<S["SupportMessages"]>("support", thread + "/consent-actions", "post", code, {
+      token, url: url + "/consent-actions", body: { version: "1.0", action: {
+        surfaceId, name: "lookup.approve", sourceComponentId: "approve", context: {}, timestamp: new Date().toISOString(),
+      } },
+    });
+  }
+  let stale: string | undefined;
+  if ("correction" in scenario && scenario.correction) {
+    stale = pending.consent?.[0].createSurface?.surfaceId;
+    expect(stale).toBeDefined();
+    const initial = "reply" in scenario ? scenario.reply : scenario.initial;
+    if (!initial) throw new Error("The case must specify its initial target");
+    expect((await send(initial)).consent).toEqual(pending.consent);
+    const [corrected, retry] = await Promise.all([send(scenario.correction), send(scenario.correction)]);
+    expect(corrected.consent).toEqual(retry.consent);
+    expect(corrected.consent?.[0].createSurface?.surfaceId).not.toBe(stale);
+    pending = corrected;
+  }
   const updated = await call<S["SupportConversation"]>("support", thread, "get", 200, { token, url });
   expect(updated.status).toBe("BOT");
   expect(updated.handoff).toBeUndefined();
@@ -322,17 +341,17 @@ it.each(lookupTargets)("keeps the explicitly selected lookup target $id through 
     if (!("interrupt" in scenario) && !("expire" in scenario)) {
       expect(pending.items.at(-1)?.text).toContain("예약번호를 하나만 알려 주세요");
     }
+    if (stale) await approveSurface(stale, 409);
     return;
   }
 
   const surfaceId = pending.consent?.[0].createSurface?.surfaceId;
   expect(surfaceId).toBeDefined();
   expect(storedPending()).toMatchObject({ surfaceId, reservationId: target });
-  if ("reply" in scenario && scenario.reply) expect((await send(scenario.reply)).consent).toEqual(pending.consent);
-  const approve = { token, url: url + "/consent-actions", body: { version: "1.0", action: {
-    surfaceId, name: "lookup.approve", sourceComponentId: "approve", context: {}, timestamp: new Date().toISOString(),
-  } } };
-  const approved = await call<S["SupportMessages"]>("support", thread + "/consent-actions", "post", 200, approve);
+  const repeated = "correction" in scenario ? scenario.correction : "reply" in scenario ? scenario.reply : undefined;
+  if (repeated) expect((await send(repeated)).consent).toEqual(pending.consent);
+  const [approved] = await Promise.all(stale ? [approveSurface(surfaceId, 200), approveSurface(stale, 409)]
+    : [approveSurface(surfaceId, 200)]);
   expect(approved.consent).toBeUndefined();
   expect(storedPending()).toBeUndefined();
   const stored = await call<S["SupportMessages"]>("support", thread + "/messages", "get", 200, {
@@ -344,7 +363,7 @@ it.each(lookupTargets)("keeps the explicitly selected lookup target $id through 
     expect(stored.items.at(-1)?.text).toContain("예약 상세 화면에서 취소 확인");
   }
   if (!found) expect(stored.items.at(-1)?.text).toContain("찾지 못했어요");
-  await call("support", thread + "/consent-actions", "post", 409, approve);
+  await approveSurface(surfaceId, 409);
   if ("reply" in scenario && scenario.reply) expect((await send(scenario.reply)).consent).toBeUndefined();
 });
 

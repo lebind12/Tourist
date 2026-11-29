@@ -13,7 +13,7 @@ import pytest
 import pytest_asyncio
 
 from tourist_support.app import create_app
-from tourist_support.auth import JwksVerifier
+from tourist_support.auth import JwksVerifier, Member
 from tourist_support.migrate import migrate
 from tourist_support.regulation_cli import run
 from tourist_support.storage import MigrationError, RegulationStore
@@ -325,7 +325,7 @@ async def test_migrate_refuses_implicit_connection_defaults(monkeypatch):
 
 @pytest.mark.asyncio
 @pytest.mark.skipif(not TEST_DB, reason="requires pgvector test DB")
-async def test_runtime_starts_as_support_app_without_ddl_permissions(monkeypatch):
+async def test_runtime_starts_as_support_app_without_ddl_permissions(monkeypatch, tmp_path):
     suffix = uuid4().hex
     database = f"support_deploy_{suffix}"
     role = f"support_app_{suffix}"
@@ -373,11 +373,57 @@ async def test_runtime_starts_as_support_app_without_ddl_permissions(monkeypatch
                 await migrate()
             async with RegulationStore(urlunsplit(parts._replace(path=f"/{database}"))) as owner:
                 await owner.pool.execute("ALTER EXTENSION vector SET SCHEMA extensions")
-            await migrate()
-            await migrate()
-            assert (await client.get("/ready")).json() == {"status": "ready"}
-
+            # Install only the files an existing 007 database would have seen.
+            sql = ROOT / "src/tourist_support/sql"
+            for migration in sorted(sql.glob("*.sql")):
+                if migration.name < "008":
+                    (tmp_path / migration.name).write_bytes(migration.read_bytes())
+            with monkeypatch.context() as old_version:
+                old_version.setattr("tourist_support.storage.SQL", tmp_path)
+                await migrate()
             pool = app.state.runtime.conversations.pool
+            member = Member(uuid4(), "fixture-owner")
+            original = await app.state.runtime.conversations.create(member.id, "회원", "기존 상담")
+            original_id = int(original["id"])
+            message_id, surface_id = uuid4(), uuid4()
+            await pool.execute(
+                """INSERT INTO support.message (id,conversation_id,position,role,author,text)
+                   VALUES ($1,$2,1,'MEMBER','회원','기존 메시지')""", message_id, original_id,
+            )
+            await pool.execute(
+                """INSERT INTO support.pending_lookup VALUES ($1,$2,$3,'R-111',false,now()+interval '5 minutes')""",
+                original_id, message_id, surface_id,
+            )
+            assert await pool.fetchval("SELECT to_regclass('support.pending_lookup_target')") is None
+            await readiness_status(client, 503)
+            await migrate()
+            await migrate()
+            await readiness_status(client, 200)
+            assert await pool.fetchval("SELECT text FROM support.message WHERE id=$1", message_id) == "기존 메시지"
+            original_consent = await pool.fetchrow(
+                "SELECT reservation_id,surface_id FROM support.pending_lookup WHERE conversation_id=$1", original_id,
+            )
+            assert tuple(original_consent) == ("R-111", surface_id)
+
+            async def verify(token):
+                return member if token == member.token else None
+
+            app.state.runtime.verify = verify
+            updated = await app.state.runtime.conversations.create(member.id, "회원", "업그레이드 뒤 상담")
+            created = await client.post(
+                f"/support/conversations/{updated['id']}/messages",
+                headers={"Authorization": f"Bearer {member.token}"},
+                json={"text": "제 예약 R-2294와 R-222 중 하나를 조회해 주세요."},
+            )
+            assert created.status_code == 201 and "consent" not in created.json()
+            assert await pool.fetchval(
+                "SELECT EXISTS(SELECT 1 FROM support.pending_lookup_target WHERE conversation_id=$1)", int(updated["id"]),
+            )
+            async with RegulationStore(database_url(migrator, password, database)) as owner:
+                await owner.pool.execute(f"REVOKE SELECT ON support.pending_lookup_target FROM {role}")
+                await readiness_status(client, 503)
+                await owner.pool.execute(f"GRANT SELECT ON support.pending_lookup_target TO {role}")
+            await readiness_status(client, 200)
             async with pool.acquire() as conn, conn.transaction():
                 await conn.execute("SELECT 1 FROM support.socket_ticket LIMIT 0")
                 async with asyncio.timeout(5):

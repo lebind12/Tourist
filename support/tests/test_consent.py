@@ -348,6 +348,23 @@ async def test_explicit_lookup_target_survives_approval(case):
                     )
                 sent = await client.post(path + "/messages", json={"text": case["reply"]})
                 assert sent.status_code == 201 and calls == []
+            stale = None
+            if "correction" in case:
+                original = sent.json()["consent"]
+                first = case.get("reply", case.get("initial"))
+                duplicate = await client.post(path + "/messages", json={"text": first})
+                assert duplicate.json()["consent"] == original
+                stale = {"version": "1.0", "action": {
+                    "surfaceId": original[0]["createSurface"]["surfaceId"], "sourceComponentId": "approve",
+                    "name": "lookup.approve", "context": {}, "timestamp": datetime.now(UTC).isoformat(),
+                }}
+                sent, retry = await asyncio.gather(*(
+                    client.post(path + "/messages", json={"text": case["correction"]}) for _ in range(2)
+                ))
+                assert sent.status_code == retry.status_code == 201
+                assert sent.json().get("consent") == retry.json().get("consent")
+                assert sent.json().get("consent") != original
+                assert calls == []
             pending = await db.pool.fetchrow(
                 "SELECT reservation_id, surface_id, confirmation FROM support.pending_lookup WHERE conversation_id=$1", cid
             )
@@ -356,6 +373,9 @@ async def test_explicit_lookup_target_survives_approval(case):
                 assert pending is None and "consent" not in sent.json()
                 if "interrupt" not in case and not case.get("expire"):
                     assert "예약번호를 하나만 알려 주세요" in sent.json()["items"][-1]["text"]
+                if stale:
+                    assert (await client.post(path + "/consent-actions", json=stale)).status_code == 409
+                    assert calls == []
                 return
 
             assert pending is not None and pending["reservation_id"] == target
@@ -366,11 +386,18 @@ async def test_explicit_lookup_target_survives_approval(case):
                 "surfaceId": str(pending["surface_id"]), "sourceComponentId": "approve",
                 "name": "lookup.approve", "context": {}, "timestamp": datetime.now(UTC).isoformat(),
             }}
-            if "reply" in case:
-                duplicate = await client.post(path + "/messages", json={"text": case["reply"]})
+            if "reply" in case or "correction" in case:
+                duplicate = await client.post(path + "/messages", json={"text": case.get("correction", case.get("reply"))})
                 assert duplicate.json()["consent"] == sent.json()["consent"]
                 assert calls == []
-            approved = await client.post(path + "/consent-actions", json=event)
+            if stale:
+                rejected, approved = await asyncio.gather(
+                    client.post(path + "/consent-actions", json=stale),
+                    client.post(path + "/consent-actions", json=event),
+                )
+                assert rejected.status_code == 409
+            else:
+                approved = await client.post(path + "/consent-actions", json=event)
             assert approved.status_code == 200 and calls == [target]
             assert "consent" not in approved.json()
             stored = (await client.get(path + "/messages")).json()["items"][-1]

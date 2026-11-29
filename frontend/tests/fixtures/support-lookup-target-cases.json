@@ -35,5 +35,11 @@
   {"id":"unrelated-next-turn-clears-clarification","text":"제 예약 R-2294와 R-222 중 하나를 조회해 주세요.","interrupt":"취소 수수료를 알려 주세요.","reply":"R-2294","target":null,"found":false},
   {"id":"withdrawal-clears-clarification","text":"제 예약 R-2294와 R-222 중 하나를 조회해 주세요.","interrupt":"조회하지 말아 주세요.","reply":"R-2294","target":null,"found":false},
   {"id":"expired-clarification-cannot-be-resumed","text":"제 예약 R-2294와 R-222 중 하나를 조회해 주세요.","expire":true,"reply":"R-2294","target":null,"found":false},
-  {"id":"clarified-change-preserves-confirmation-intent","text":"제 숙소 예약 R-2294와 R-222 중 하나를 취소해 주세요.","reply":"R-2294","target":"R-2294","found":true,"confirmation":true}
+  {"id":"clarified-change-preserves-confirmation-intent","text":"제 숙소 예약 R-2294와 R-222 중 하나를 취소해 주세요.","reply":"R-2294","target":"R-2294","found":true,"confirmation":true},
+  {"id":"only-number-excluded-from-lookup-scope","text":"제 예약 R-2294는 조회 대상에서 제외하고 다른 예약을 조회해 주세요.","target":null,"found":false},
+  {"id":"lookup-scope-exclusion-with-alternate","text":"제 예약 R-2294는 조회 대상에서 제외하고 ‘예약 R-222’를 조회해 주세요.","target":"R-222","found":false},
+  {"id":"correction-replaces-clarified-consent","text":"제 예약 R-2294와 R-222 중 하나를 조회해 주세요.","reply":"R-2294","correction":"R-222","target":"R-222","found":false},
+  {"id":"correction-to-existing-reservation","text":"제 예약 R-222와 R-2294 중 하나를 조회해 주세요.","reply":"R-222","correction":"‘r-2294’","target":"R-2294","found":true},
+  {"id":"correction-of-explicit-consent","text":"제 예약 R-2294를 조회해 주세요.","initial":"R-2294","correction":"R-222","target":"R-222","found":false},
+  {"id":"correction-cannot-select-excluded-number","text":"제 예약 R-2294는 조회 대상에서 제외해 주세요. 제 예약 R-222를 조회해 주세요.","initial":"R-222","correction":"R-2294","target":null,"found":false}
 ]
