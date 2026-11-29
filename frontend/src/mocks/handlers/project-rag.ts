@@ -145,51 +145,55 @@ export const projectRagHandlers = [
     if (/생성 장애|검증 장애/.test(question)) {
       return HttpResponse.json<ChatResponse>({ state: "unavailable", statements: [], hits });
     }
-    if (hits.length === 0 || question.includes("근거 부족") || (operatingEffectQuestion && !matches.includes(queue))) {
+    const hasQueue = matches.includes(queue);
+    const hasSupport = matches.includes(llm);
+    const supportEffectOnly = operatingEffectQuestion && !hasQueue && !implementationQuestion &&
+      !/모델|임베딩|gemini|vertex/i.test(question);
+    if (hits.length === 0 || question.includes("근거 부족") || supportEffectOnly) {
       return HttpResponse.json<ChatResponse>({ state: "insufficient", statements: [], hits });
     }
+
+    let limitation = "";
     if (operatingEffectQuestion) {
-      return HttpResponse.json<ChatResponse>({
-        state: "answered",
-        coverage: "partial",
-        statements: [{
-          text: "명절 예매에서는 번호표를 받고 입장할 차례가 되면 로그인하도록 설계했어요. 실제 운영 효과는 문서에서 확인하지 못했어요.",
-          sourceIds: [queue.id],
-        }],
-        hits,
-      });
-    }
-    if (queueReasonQuestion && !implementationQuestion) {
-      const reason = toHit(queue, queueReason);
-      const background = toHit(queue, queueBackground);
-      return HttpResponse.json<ChatResponse>({
-        state: "answered",
-        coverage: "full",
-        statements: [
-          {
-            text: "예매 시작 때 로그인 요청이 한꺼번에 몰리는 것을 줄이기 위해서예요.",
-            sourceIds: [reason.id, background.id],
-          },
-          {
-            text: "먼저 번호표를 받고, 입장할 차례가 되면 로그인하도록 설계했어요.",
-            sourceIds: [queue.id],
-          },
-        ],
-        hits: [reason, background, ...hits],
-      });
+      limitation = implementationQuestion
+        ? "현재 구현 여부와 실제 운영 효과는 문서에서 확인하지 못했어요."
+        : "실제 운영 효과는 문서에서 확인하지 못했어요.";
+    } else if (implementationQuestion) {
+      limitation = "현재 구현 여부를 확인하기 어려워요.";
     }
 
-    const statements = matches.map(({ id }) => {
-      const design = id === queue.id
-        ? "명절 예매 설계에서는 대기열 번호표를 먼저 받고, 차례가 된 뒤 로그인해요. 화면은 주기적으로 순번을 확인해요."
-        : "상담 서버 설계에서는 FastAPI를 사용하고, 답변에는 gemini-3.5-flash, 임베딩에는 gemini-embedding-001을 사용해요.";
-      return {
-        text: implementationQuestion ? `${design} 현재 구현 여부를 확인하기 어려워요.` : design,
-        sourceIds: [id],
-      };
-    });
+    const statements: ChatResponse["statements"] = [];
+    const includeQueueDetail = !limitation || !hasSupport;
+    if (queueReasonQuestion) {
+      const reason = toHit(queue, queueReason);
+      const background = toHit(queue, queueBackground);
+      hits.unshift(reason, background);
+      statements.push({
+        text: "예매 시작 때 로그인 요청이 한꺼번에 몰리는 것을 줄이기 위해서예요.",
+        sourceIds: [reason.id, background.id],
+      });
+    }
+    if (hasQueue && (!queueReasonQuestion || includeQueueDetail)) {
+      let text = "명절 예매 설계에서는 대기열 번호표를 먼저 받고, 차례가 된 뒤 로그인해요.";
+      if (operatingEffectQuestion) {
+        text = "명절 예매에서는 번호표를 받고 입장할 차례가 되면 로그인하도록 설계했어요.";
+      } else if (queueReasonQuestion) {
+        text = "먼저 번호표를 받고, 입장할 차례가 되면 로그인하도록 설계했어요.";
+      } else if (includeQueueDetail) {
+        text += " 화면은 주기적으로 순번을 확인해요.";
+      }
+      statements.push({ text, sourceIds: [queue.id] });
+    }
+    if (hasSupport) {
+      statements.push({
+        text: "상담 서버 설계에서는 FastAPI를 사용하고, 답변에는 gemini-3.5-flash, 임베딩에는 gemini-embedding-001을 사용해요.",
+        sourceIds: [llm.id],
+      });
+    }
+    const lastStatement = statements.at(-1);
+    if (limitation && lastStatement) lastStatement.text += ` ${limitation}`;
     return HttpResponse.json<ChatResponse>({
-      state: "answered", coverage: implementationQuestion ? "partial" : "full", statements, hits,
+      state: "answered", coverage: limitation ? "partial" : "full", statements, hits,
     });
   }),
   http.get<PathParams, DefaultBodyType, Schemas["ProjectRagSourceResponse"] | Schemas["ProjectRagSourceChanged"] | Problem>("*/api/project/source", ({ request }) => {

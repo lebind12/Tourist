@@ -3,7 +3,7 @@ import createClient from "openapi-fetch";
 import { setupServer } from "msw/node";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
-import type { paths } from "../src/api/schema";
+import type { components, paths } from "../src/api/schema";
 import { projectRagHandlers } from "../src/mocks/handlers/project-rag";
 import { responseValidator } from "./contract";
 
@@ -170,6 +170,75 @@ it("returns a fully cited design answer and a partial follow-up about real opera
         expect(reply.hits).toContainEqual(expect.objectContaining({ id }));
       }
     }
+  }
+});
+
+it.each([
+  {
+    question: "명절에는 왜 로그인 전에 줄을 서고 상담 서버는 어떤 모델을 써요?",
+    coverage: "full",
+    queueText: /로그인 요청이 한꺼번에/,
+    queueSourceId: "queue-decision-line-before-login",
+    limitText: null,
+  },
+  {
+    question: "명절 대기열과 상담 서버는 구현됐어?",
+    coverage: "partial",
+    queueText: /번호표.*로그인/,
+    queueSourceId: "queue-decision",
+    limitText: /현재 구현 여부를 확인하기 어려워요/g,
+  },
+  {
+    question: "명절 예매는 왜 로그인 전에 줄을 서고 운영 효과는 확인됐어? 상담 서버는 어떤 모델을 써요?",
+    coverage: "partial",
+    queueText: /로그인 요청이 한꺼번에/,
+    queueSourceId: "queue-decision-line-before-login",
+    limitText: /실제 운영 효과는 문서에서 확인하지 못했어요/g,
+  },
+  {
+    question: "명절 대기열과 상담 서버의 실제 운영 효과도 확인했어?",
+    coverage: "partial",
+    queueText: /번호표.*로그인/,
+    queueSourceId: "queue-decision",
+    limitText: /실제 운영 효과는 문서에서 확인하지 못했어요/g,
+  },
+])("answers both topics within three sentences for $question", async ({
+  question, coverage, queueText, queueSourceId, limitText,
+}) => {
+  const response = await post("/project/chat", { question, history: [] });
+  await expectContract(response, "/project/chat", "post", 200);
+  const data: components["schemas"]["ProjectRagChatResponse"] = await response.json();
+  expect(data).toMatchObject({ state: "answered", coverage });
+
+  const { statements, hits } = data;
+  const answer = statements.map(({ text }) => text).join(" ");
+  const sentences = new Intl.Segmenter("ko", { granularity: "sentence" }).segment(answer);
+  expect([...sentences].length).toBeLessThanOrEqual(3);
+  expect(statements).toEqual(expect.arrayContaining([
+    expect.objectContaining({ text: expect.stringMatching(queueText), sourceIds: expect.arrayContaining([queueSourceId]) }),
+    expect.objectContaining({ text: expect.stringMatching(/gemini-3\.5-flash.*gemini-embedding-001/), sourceIds: ["llm-decision"] }),
+  ]));
+  if (limitText) expect(answer.match(limitText)).toHaveLength(1);
+
+  expect(hits).toEqual(expect.arrayContaining([
+    expect.objectContaining({
+      id: queueSourceId,
+      url: expect.stringContaining("path=docs%2Fadr%2F0008-holiday-queue.md"),
+    }),
+    expect.objectContaining({
+      id: "llm-decision",
+      url: expect.stringContaining("path=docs%2Fadr%2F0011-support-llm.md&version=b1&section=decision"),
+    }),
+  ]));
+  for (const id of new Set(statements.flatMap(({ sourceIds }) => sourceIds))) {
+    const hit = hits.find((candidate) => candidate.id === id);
+    expect(hit).toBeDefined();
+    const url = new URL(hit?.url ?? "", "http://localhost");
+    const source = await fetch(`http://localhost/api${url.pathname}${url.search}`);
+    await expectContract(source, sourcePath, "get", 200);
+    expect((await source.json()).sections).toContainEqual(expect.objectContaining({
+      id: url.searchParams.get("section"), heading: hit?.heading,
+    }));
   }
 });
 
