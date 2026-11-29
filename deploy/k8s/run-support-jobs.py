@@ -14,6 +14,10 @@ POLL_SECONDS = 3
 WAIT_SECONDS = 660
 
 
+class UnstartedConflict(RuntimeError):
+    pass
+
+
 def kubectl(*args, **kwargs):
     return subprocess.run(
         ["kubectl", "-n", "tourist", "--request-timeout=30s", *args],
@@ -62,12 +66,12 @@ def archive(path):
 
 def archive_failure(job, directory):
     name = job["metadata"]["name"]
+    evidence = archive_path(job, directory, "unstarted.json")
+    if evidence.is_file() or evidence.with_suffix(".conflict.json").is_file():
+        archive_unstarted(job, evidence)
+        return
     path = archive_path(job, directory, "log")
     if not path.is_file():
-        evidence = archive_path(job, directory, "unstarted.json")
-        if evidence.is_file():
-            check_archived_unstarted(job, evidence)
-            return
         with archive(path) as output:
             kubectl("logs", f"job/{name}", "--all-containers=true", stdout=output)
     print(f"Archived failed Job {name} in {path}", flush=True)
@@ -98,7 +102,7 @@ def support_never_started(pod):
     )
 
 
-def check_unstarted(job, pods, events):
+def check_unstarted(job, pods, events, *, known_pod_uids=(), require_evidence=True):
     uid = job["metadata"]["uid"]
     status = job["status"]
     uncounted = status.get("uncountedTerminatedPods") or {}
@@ -106,14 +110,15 @@ def check_unstarted(job, pods, events):
     if (any(status.get(count) for count in ("active", "succeeded", "terminating"))
             or status.get("failed", 0) > len(pods) or uncounted.get("succeeded")
             or set(uncounted.get("failed", [])) - pod_uids):
-        raise RuntimeError("Job status contains Pod history that does not establish a pre-start failure")
+        raise UnstartedConflict("Job status contains Pod history that does not establish a pre-start failure")
     for pod in pods:
         owned = any(owner.get("controller") and owner["kind"] == "Job" and owner["uid"] == uid
                     for owner in pod["metadata"].get("ownerReferences", []))
         if not owned or not support_never_started(pod):
-            raise RuntimeError(f"Cannot verify that {pod['metadata']['name']} never started support")
+            raise UnstartedConflict(f"Cannot verify that {pod['metadata']['name']} never started support")
 
     retained_names = {pod["metadata"]["name"] for pod in pods}
+    pod_uids.update(known_pod_uids)
     failed_create = False
     for event in events:
         subject = event.get("involvedObject", {})
@@ -123,7 +128,7 @@ def check_unstarted(job, pods, events):
             prefix, _, pod_name = message.partition(": ")
             if (prefix != "Created pod" or pod_name not in retained_names
                     or (event.get("count") or 0) > 1 or (event.get("series") or {}).get("count", 0) > 1):
-                raise RuntimeError(f"Job {uid} has unexplained SuccessfulCreate history: {message!r}")
+                raise UnstartedConflict(f"Job {uid} has unexplained SuccessfulCreate history: {message!r}")
             retained_names.remove(pod_name)
         elif subject.get("uid") == uid and reason == "FailedCreate":
             failed_create = True
@@ -131,8 +136,8 @@ def check_unstarted(job, pods, events):
             field = subject.get("fieldPath") or ""
             container = re.fullmatch(r"spec\.(?:containers|initContainers|ephemeralContainers)\{([^{}]+)\}", field)
             if not container or container[1] == "support" or event.get("message") == "Started container support":
-                raise RuntimeError(f"Pod {subject['uid']} has a Started event that may be for support")
-    if not pods and not failed_create:
+                raise UnstartedConflict(f"Pod {subject['uid']} has a Started event that may be for support")
+    if require_evidence and not pods and not failed_create:
         raise RuntimeError("No retained Pod or Job event establishes that support never started")
 
 
@@ -146,25 +151,47 @@ def check_archived_unstarted(job, path):
         pods, events = evidence["pods"], evidence["events"]
         if not isinstance(pods, list) or not isinstance(events, list):
             raise RuntimeError("Archived Pods and events must be lists")
-        check_unstarted(job, pods, events)
+        check_unstarted(archived_job, pods, events)
+        return pods
     except (RuntimeError, ValueError, KeyError, TypeError, AttributeError) as error:
         raise RuntimeError(f"Cannot use archived pre-start evidence in {path}: {error}") from error
 
 
-def archive_unstarted(job, directory):
+def archive_unstarted(job, path):
+    conflict = path.with_suffix(".conflict.json")
+    if conflict.is_file():
+        raise RuntimeError(f"Pre-start approval revoked by conflict recorded in {conflict}")
+    approved = path.is_file()
+    archived_pods = check_archived_unstarted(job, path) if approved else []
+
     uid = job["metadata"]["uid"]
     pods = list_objects("pods", "-l", f"batch.kubernetes.io/controller-uid={uid}")
-    events = list_objects("events", "--field-selector", f"involvedObject.uid={uid}")
-    for pod in pods:
-        events.extend(list_objects("events", "--field-selector", f"involvedObject.uid={pod['metadata']['uid']}"))
-    check_unstarted(job, pods, events)
+    pod_uids = {pod["metadata"]["uid"] for pod in pods + archived_pods}
+    events = []
+    lookup_error = None
+    try:
+        for object_uid in (uid, *sorted(pod_uids)):
+            events.extend(list_objects("events", "--field-selector", f"involvedObject.uid={object_uid}"))
+    except (OSError, subprocess.CalledProcessError) as error:
+        lookup_error = error
 
-    path = archive_path(job, directory, "unstarted.json")
-    if path.is_file():
-        check_archived_unstarted(job, path)
-    else:
+    evidence = {"job": job, "pods": pods, "events": events}
+    try:
+        check_unstarted(job, pods, events, known_pod_uids=pod_uids,
+                        require_evidence=not approved and lookup_error is None)
+    except UnstartedConflict as error:
+        if not approved:
+            raise
+        with archive(conflict) as output:
+            json.dump({**evidence, "reason": str(error)}, output, indent=2)
+            output.write("\n")
+        raise RuntimeError(f"{error}. Pre-start approval revoked in {conflict}") from error
+
+    if lookup_error is not None:
+        raise lookup_error
+    if not approved:
         with archive(path) as output:
-            json.dump({"job": job, "pods": pods, "events": events}, output, indent=2)
+            json.dump(evidence, output, indent=2)
             output.write("\n")
     print(f"Archived pre-start failure in {path}", flush=True)
 
@@ -223,7 +250,7 @@ def resume_unstarted(name, sha, image, directory):
         raise RuntimeError(f"{name} has archived logs. Rerun the regular release command.")
     if stage == "support-regulations":
         ensure_stage("support-migrate", sha, image, directory, require_complete=True)
-    archive_unstarted(job, directory)
+    archive_unstarted(job, archive_path(job, directory, "unstarted.json"))
     ensure_stage(stage, sha, image, directory, attempts=(attempt + 1,))
 
 

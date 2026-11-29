@@ -280,7 +280,9 @@ python3 deploy/k8s/run-support-jobs.py "${SUPPORT_IMAGE_SHA:?}" "${SUPPORT_JOB_L
 
 컨테이너가 시작되지 않아 로그가 없으면 실패 Job 이름을 `SUPPORT_UNSTARTED_JOB`에 넣고 같은 SHA로 해당 단계만 재개한다. 같은 Job UID의 `SuccessfulCreate` 기록마다 보관된 상태를 검증할 수 있는 소유 Pod가 하나씩 남아 있어야 한다. Pod가 하나도 없다면 같은 Job UID의 `FailedCreate` 이벤트와 실행 이력이 없는 Job 상태가 필요하다. 남아 있는 Pod UID의 `Started` 이벤트가 `support` 시작을 가리키거나 시작된 컨테이너를 확인할 수 없으면 재개를 중단한다.
 
-명령은 미기동을 확인한 Job·Pod 상태와 이벤트를 `*.unstarted.json`에 보관한 뒤 다음 시도를 실행한다. 서로 모순되거나 설명되지 않는 이력은 오류로 출력한다. 일반 릴리스 명령도 기존 버전에서 저장한 `*.unstarted.json`을 같은 기준으로 검증한다. 로그 또는 상태 조회가 실패하면 접근을 복구한 뒤 재실행한다. 마이그레이션 단계를 명시적으로 재개한 뒤 규정 적재를 계속하려면 일반 릴리스 명령을 실행한다.
+명시적 재개는 미기동을 확인한 Job·Pod 상태와 이벤트를 `*.unstarted.json`에 보관한 뒤 다음 시도를 실행한다. 두 명령 모두 기존 파일을 사용할 때 저장된 증거와 현재 Job·Pod 상태 및 이벤트를 검증한다. 보관된 Pod가 사라졌으면 해당 UID의 이벤트도 조회한다. 조회가 성공하고 충돌이 없으면 원래의 `FailedCreate` 이벤트가 만료된 뒤에도 기존 증거를 사용할 수 있다.
+
+기존 파일과 충돌하는 현재 이력을 확인하면 해당 Job UID의 미기동 승인을 무효화한다. 원본 파일을 보존하고, 관측한 상태와 이벤트는 `*.unstarted.conflict.json`에 기록한다. 이벤트가 만료된 뒤에도 두 명령은 해당 승인을 사용할 때 오류로 종료한다. 충돌 파일을 보관하고 해당 Job의 실행 이력을 확인한다. 조회 오류가 발생하면 접근을 복구한 뒤 재실행한다. 마이그레이션 단계를 명시적으로 재개한 뒤 규정 적재를 계속하려면 일반 릴리스 명령을 실행한다.
 
 ```bash
 python3 deploy/k8s/run-support-jobs.py "${SUPPORT_IMAGE_SHA:?}" "${SUPPORT_JOB_LOG_DIR:?}" \

@@ -59,6 +59,8 @@ if (command, target) == ("get", "service"):
 if command == "delete":
     sys.exit(0)
 if command == "create":
+    if os.environ.get("TEST_CREATE_ERROR"):
+        sys.exit("Job creation unavailable")
     raw = sys.stdin.read()
     if raw.startswith("{"):
         job = json.loads(raw)
@@ -96,9 +98,9 @@ if (command, target) == ("get", "pods"):
     print(json.dumps({"items": [pod]}))
     sys.exit(0)
 if (command, target) == ("get", "events"):
-    if os.environ.get("TEST_EVENT_ERROR"):
-        sys.exit("events access failed")
     uid = args[args.index("--field-selector") + 1].split("=")[1]
+    if os.environ.get("TEST_EVENT_ERROR") or (uid.endswith("-pod") and os.environ.get("TEST_POD_EVENT_ERROR")):
+        sys.exit("events access failed")
     source = "TEST_POD_EVENTS" if uid.endswith("-pod") else "TEST_JOB_EVENTS"
     default = [{"reason": os.environ.get("TEST_EVENT_REASON", "Failed")}]
     events = json.loads(os.environ[source]) if source in os.environ else default
@@ -159,6 +161,9 @@ class RunbookTest(unittest.TestCase):
 
     def jobs(self):
         return {p.name: json.loads(p.read_text()) for p in self.root.glob("support-*")}
+
+    def calls(self):
+        return [json.loads(line) for line in (self.root / "calls").read_text().splitlines()]
 
     def test_release_rerun_then_new_release(self):
         first_run = self.support(SHA_A)
@@ -311,9 +316,97 @@ class RunbookTest(unittest.TestCase):
 
         path.write_text(json.dumps({"job": job, "pods": [], "events": [failed_create]}))
         archived = path.read_bytes()
-        replay = self.support(SHA_A, TEST_STATUS_ERROR="1", TEST_EVENT_ERROR="1")
+        for error in ("TEST_STATUS_ERROR", "TEST_EVENT_ERROR"):
+            with self.subTest(error=error):
+                before = len(self.calls())
+                replay = self.support(SHA_A, **{error: "1"})
+                self.assertEqual(replay.returncode, 1, replay.stdout)
+                self.assertFalse(any("create" in call for call in self.calls()[before:]))
+                self.assertEqual(self.jobs(), initial)
+                self.assertEqual(list(self.logs.iterdir()), [path])
+                self.assertEqual(path.read_bytes(), archived)
+        # A valid archive remains usable when the original FailedCreate event has expired.
+        replay = self.support(SHA_A, TEST_NO_PODS="1")
         self.assertEqual(replay.returncode, 0, replay.stderr)
         self.assertIn(f"support-migrate-{SHA_A}-2 Complete", replay.stdout)
+        self.assertEqual(path.read_bytes(), archived)
+
+    def test_new_event_conflict_revokes_unstarted_archive_after_create_failure(self):
+        no_pods = {"TEST_NO_PODS": "1", "TEST_EVENT_REASON": "FailedCreate"}
+        started = json.dumps([{"reason": "Started", "message": "Started container support"}])
+        scenarios = (
+            ("SuccessfulCreate", no_pods, {**no_pods, "TEST_JOB_EVENTS": json.dumps([
+                {"reason": "FailedCreate"},
+                {"reason": "SuccessfulCreate", "message": "Created pod: deleted-pod"},
+            ])}),
+            ("Started", {}, {"TEST_POD_EVENTS": started}),
+            ("Started after Pod removal", {}, {**no_pods, "TEST_POD_EVENTS": started}),
+            ("SuccessfulCreate before a Pod event lookup fails", {}, {
+                "TEST_POD_EVENT_ERROR": "1",
+                "TEST_JOB_EVENTS": json.dumps([
+                    {"reason": "SuccessfulCreate", "message": "Created pod: deleted-pod"},
+                ]),
+            }),
+        )
+        for index, (scenario, clean, conflicting) in enumerate(scenarios):
+            for explicit in (False, True):
+                with self.subTest(scenario=scenario, explicit=explicit):
+                    sha = f"{100 + 2 * index + explicit:040x}"
+                    name = f"support-migrate-{sha}-1"
+                    logs = self.root / sha
+                    self.env["SUPPORT_JOB_LOG_DIR"] = str(logs)
+                    first = self.support(sha, TEST_FAIL_STAGE="support-migrate", TEST_UNSTARTED="1")
+                    self.assertEqual(first.returncode, 1, first.stdout)
+                    initial = self.jobs()
+                    interrupted = self.resume(sha, name, **clean, TEST_CREATE_ERROR="1")
+                    self.assertEqual(interrupted.returncode, 1, interrupted.stdout)
+                    self.assertIn("Job creation unavailable", interrupted.stderr)
+                    self.assertEqual(self.jobs(), initial)
+                    path, = logs.glob("*.unstarted.json")
+                    archived = path.read_bytes()
+
+                    before = len(self.calls())
+                    result = (self.resume(sha, name, **conflicting) if explicit
+                              else self.support(sha, **conflicting))
+                    reason = scenario.split()[0]
+                    self.assertEqual(result.returncode, 1, result.stdout)
+                    self.assertIn(reason, result.stderr)
+                    self.assertFalse(any("create" in call for call in self.calls()[before:]))
+                    self.assertEqual(self.jobs(), initial)
+                    self.assertEqual(path.read_bytes(), archived)
+                    diagnostics = set(logs.iterdir()) - {path}
+                    self.assertEqual(len(diagnostics), 1)
+                    evidence, = diagnostics
+                    recorded = evidence.read_bytes()
+                    self.assertIn(reason, {event["reason"] for event in json.loads(recorded)["events"]})
+
+                    before = len(self.calls())
+                    for retry in (self.support(sha, **conflicting), self.support(sha, **clean),
+                                  self.resume(sha, name, **clean)):
+                        with self.subTest(step="retry after revocation"):
+                            self.assertEqual(retry.returncode, 1, retry.stdout)
+                            self.assertIn("approval revoked", retry.stderr)
+                    self.assertFalse(any("create" in call for call in self.calls()[before:]))
+                    self.assertEqual(self.jobs(), initial)
+                    self.assertEqual(path.read_bytes(), archived)
+                    self.assertEqual(evidence.read_bytes(), recorded)
+
+    def test_regular_retry_recovers_from_create_failure_with_unstarted_archive(self):
+        name = f"support-migrate-{SHA_A}-1"
+        first = self.support(SHA_A, TEST_FAIL_STAGE="support-migrate", TEST_UNSTARTED="1")
+        self.assertEqual(first.returncode, 1, first.stdout)
+        interrupted = self.resume(SHA_A, name, TEST_CREATE_ERROR="1")
+        self.assertEqual(interrupted.returncode, 1, interrupted.stdout)
+        self.assertIn("Job creation unavailable", interrupted.stderr)
+        path, = self.logs.glob("*.unstarted.json")
+        archived = path.read_bytes()
+        self.assertEqual(list(self.jobs()), [name])
+
+        replay = self.support(SHA_A)
+        self.assertEqual(replay.returncode, 0, replay.stderr)
+        self.assertEqual(set(self.jobs()), {
+            name, f"support-migrate-{SHA_A}-2", f"support-regulations-{SHA_A}-1",
+        })
         self.assertEqual(path.read_bytes(), archived)
 
     def test_explicit_resume_rejects_access_errors_and_started_containers(self):

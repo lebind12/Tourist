@@ -4,7 +4,7 @@ date: 2026-11-29
 type: troubleshooting
 area: [support, deploy]
 status: resolved
-related: [2026-11-29-T002, docs/guides/deploy.md]
+related: [2026-11-29-T002, 2026-11-29-T004, docs/guides/deploy.md]
 ---
 
 # 상담 Job 미기동 재개에서 이벤트 충돌 확인
@@ -13,18 +13,24 @@ related: [2026-11-29-T002, docs/guides/deploy.md]
 
 상담 마이그레이션 Job의 소유 Pod가 사라진 뒤 같은 Job UID에 `FailedCreate`와 `SuccessfulCreate`가 남아 있어도 다음 시도가 생성됐다. 소유 Pod가 `ImagePullBackOff` 상태여도 같은 Pod UID에 `support`가 시작됐다는 `Started` 이벤트가 있으면 재개를 중단해야 한다. 기존 배포 안내 명령은 이 경우에도 다음 시도를 생성했다.
 
+`1677636`에서는 명시적 재개가 미기동 증거를 저장한 뒤 Job 생성에 실패하면 승인 파일이 남았다. 이후 같은 UID의 이벤트에서 충돌을 발견해 명시적 재개가 실패해도 일반 실행은 마이그레이션과 규정 Job을 생성했다.
+
 ## 원인
 
 명시적 재개는 Job 상태와 남은 Pod 상태를 확인했다. Pod가 없으면 `FailedCreate`를 찾았고, 나머지 이벤트는 JSON에 저장했다. 일반 릴리스는 그 JSON 파일이 있으면 내용을 읽지 않고 다음 시도를 만들었다.
+
+`1677636`은 일반 실행에서 저장된 증거를 검증했다. 현재 이력을 조회하는 경로는 명시적 재개에만 있었고, 그 경로에서 새로 확인한 충돌도 디스크에 남지 않았다.
 
 ## 시도
 
 고정 커밋 `c5d179e`에서 검토의 재현 스크립트로 두 명령 모두 종료 코드 0과 새 Job 생성을 확인했다. 새 회귀 시험은 사라진 Pod, 남은 Pod와 별개로 생성된 뒤 사라진 Pod, 메시지나 컨테이너 경로에 시작 증거가 있는 Pod, 이전 버전의 보관 파일 경로에서 실패했다.
 
+후속 시험에서는 대역에서 다음 Job의 생성 요청만 실패시켰다. 기존 코드는 명시적 재개를 먼저 실행하지 않은 경우 두 충돌을 모두 놓쳤다. 명시적 재개에서 확인한 충돌도 다음 일반 실행까지 보존하지 못했다.
+
 ## 해결
 
-Job의 `SuccessfulCreate`마다 소유 Pod의 이름과 상태를 확인한다. 같은 Pod UID의 `Started`가 `support` 시작을 가리키거나 컨테이너를 식별할 수 없으면 중단한다. 모순은 오류로 출력한다. 검증을 통과한 스냅샷만 `*.unstarted.json`에 기록하고, 일반 실행은 이 파일을 다시 검증한다.
+Job의 `SuccessfulCreate`마다 소유 Pod의 이름과 상태를 확인한다. 같은 Pod UID의 `Started`가 `support` 시작을 가리키거나 컨테이너를 식별할 수 없으면 중단한다. 두 명령 모두 보관된 스냅샷과 현재 이력을 검증한다. 이미 승인된 Job의 현재 이력에서 충돌을 확인하면 원본 스냅샷을 보존하고 별도 충돌 파일을 기록한다. 이후 실행은 같은 UID의 충돌 파일이 있으면 중단한다.
 
 ## 재발 방지
 
-`python3 -B deploy/k8s/test-deploy-runbook.py`로 배포 안내의 쉘 명령을 실행한다. 충돌 시 종료 코드 1, 새 Job과 재개 증거 미생성, 후속 일반 실행의 중단을 확인한다. 같은 시험에서 정상 `FailedCreate`, `ImagePullBackOff`, 유효한 기존 파일의 재개를 확인한다. Kubernetes API 응답은 로컬 대역을 사용한다.
+`python3 -B deploy/k8s/test-deploy-runbook.py`로 배포 안내의 셸 명령을 실행한다. 승인 파일이 저장되고 다음 Job 생성이 실패한 뒤 두 이벤트를 각각 주입한다. 두 명령 모두 종료 코드 1을 반환하고, 이후 이벤트가 만료돼도 마이그레이션·규정 Job 생성 요청이 0회인지 확인한다. 같은 시험에서 정상 `FailedCreate`, `ImagePullBackOff`, 기존 파일의 재개와 조회 오류에서의 복구를 확인한다. Kubernetes API 응답은 로컬 대역을 사용한다.
