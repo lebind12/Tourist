@@ -77,5 +77,15 @@
   {"id":"affirms-intention-to-withdraw-handoff","text":"상담원 연결해 주세요. 연결 요청을 철회할 의사가 있습니다. 제 예약만 확인해 주세요.","outcome":"lookup"},
   {"id":"denies-intention-to-withdraw-handoff","text":"상담원 연결해 주세요. 연결 요청을 철회할 의사가 없습니다. 제 예약도 확인해 주세요.","outcome":"handoff"},
   {"id":"quoted-withdrawal-keeps-request","text":"상담원 연결해 주세요. 어제는 이렇게 말했어요: ‘연결 요청은 취소할 생각이 있어요.’","outcome":"handoff"},
-  {"id":"ambiguous-cancellation-without-handoff","text":"상담원 연결 요청을 취소할까요?","outcome":"clarify"}
+  {"id":"ambiguous-cancellation-without-handoff","text":"상담원 연결 요청을 취소할까요?","outcome":"clarify"},
+  {"id":"retroactive-quote-scope","text":"어제 이렇게 썼어요: 예약에 문제가 생겨서, 지금 상담원 연결해 주세요. 그건 어제 얘기고 오늘은 제 예약만 확인해 주세요.","outcome":"lookup"},
+  {"id":"retroactive-quote-scope-without-dependent-clause","text":"지난번 이렇게 입력했어요: 예약 확인, 지금은 상담원 연결해 주세요. 앞의 말은 지난번 문의였고 이번에는 제 예약만 조회해 주세요.","outcome":"lookup"},
+  {"id":"dependent-clause-inside-quote","text":"어제 이렇게 말했어요: 예약이 누락돼서, 지금 상담원 연결해 주세요. 제 예약만 확인해 주세요.","outcome":"lookup"},
+  {"id":"current-handoff-after-retrospective-quote","text":"어제 이렇게 썼어요: 예약이 누락돼서, 지금 상담원 연결해 주세요. 그건 어제 얘기고 오늘은 직원에게 넘겨 주시겠어요?","outcome":"handoff"},
+  {"id":"polite-handoff-cancellation","text":"상담원 연결해 주세요. 연결 요청은 취소해 주실 수 있나요? 제 예약만 확인해 주세요.","outcome":"lookup"},
+  {"id":"polite-handoff-withdrawal","text":"상담원 연결해 주세요. 그 연결 요청을 철회해 주실 수 있을까요? 제 예약만 조회해 주세요.","outcome":"lookup"},
+  {"id":"polite-booking-cancellation","text":"상담원 연결해 주세요. 제 예약은 취소해 주실 수 있나요? 제 예약도 확인해 주세요.","outcome":"handoff"},
+  {"id":"polite-booking-cancellation-after-correction","text":"상담원 연결해 주세요. 아니요, 제 예약은 취소해 주실 수 있나요?","outcome":"handoff"},
+  {"id":"polite-cancellation-negation","text":"상담원 연결해 주세요. 연결 요청은 취소해 주실 필요 없어요. 제 예약도 확인해 주세요.","outcome":"handoff"},
+  {"id":"renewed-handoff-after-polite-withdrawal","text":"상담원 연결해 주세요. 연결 요청을 철회해 주실 수 있나요? 지금은 상담사 연결해 주시겠어요?","outcome":"handoff"}
 ]
