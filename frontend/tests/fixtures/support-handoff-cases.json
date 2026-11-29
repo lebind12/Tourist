@@ -171,5 +171,9 @@
   {"id":"introduced-reported-copula-explanation","text":"어제 이렇게 썼어요: 예약 확인, 지금은 상담원 연결해 주세요. 그건 어제 문의였다고 답변을 받았기 때문이에요.","outcome":"handoff"},
   {"id":"introduced-embedded-reason-then-withdrawal","text":"어제 이렇게 썼어요: 예약 확인, 지금은 상담원 연결해 주세요. 그건 어제 문의였는지 확인하고 싶어서예요. 연결하지 마세요. 오늘은 제 예약만 확인해 주세요.","outcome":"lookup"},
   {"id":"unintroduced-retrospective-keeps-unrelated-current-request","text":"상담원 연결해 주세요. 지금은 직원에게 넘겨 주시겠어요? 그건 어제 요청이었거든요. 오늘은 제 예약만 확인해 주세요.","outcome":"handoff"},
-  {"id":"introduced-complete-copula-with-unseparated-noun-reason","text":"어제 이렇게 썼어요: 예약 확인, 지금은 상담원 연결해 주세요. 그건 어제 문의였어요 하는 기록이 필요해서예요.","outcome":"handoff"}
+  {"id":"introduced-complete-copula-with-unseparated-noun-reason","text":"어제 이렇게 썼어요: 예약 확인, 지금은 상담원 연결해 주세요. 그건 어제 문의였어요 하는 기록이 필요해서예요.","outcome":"handoff"},
+  {"id":"introduced-past-connective-comma-inside-causal-sentence","text":"어제 이렇게 썼어요: 예약 확인, 지금은 상담원 연결해 주세요. 그건 어제 요청이었는데, 답이 없어서예요. 제 예약도 확인해 주세요.","outcome":"handoff"},
+  {"id":"introduced-past-connective-comma-before-current-lookup","text":"어제 이렇게 썼어요: 예약 확인, 지금은 상담원 연결해 주세요. 그건 어제 요청이었는데, 제 예약만 확인해 주세요.","outcome":"lookup"},
+  {"id":"unintroduced-past-connective-comma-before-current-lookup","text":"상담원 연결해 주세요, 그건 어제 요청이었는데, 제 예약만 확인해 주세요.","outcome":"lookup"},
+  {"id":"unintroduced-past-connective-comma-inside-causal-sentence","text":"상담원 연결해 주세요, 그건 어제 요청이었는데, 오늘은 답이 없어서예요.","outcome":"handoff"}
 ]
