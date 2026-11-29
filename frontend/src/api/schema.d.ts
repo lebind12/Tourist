@@ -123,6 +123,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/project/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Find sections in public project documents */
+        post: operations["searchProjectDocuments"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/project/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Answer a question using public project documents */
+        post: operations["chatAboutProject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/project/source": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read a section in a currently published document version */
+        get: operations["readProjectSource"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/system/ping": {
         parameters: {
             query?: never;
@@ -274,6 +325,62 @@ export interface components {
             detail?: string;
             instance?: string;
         };
+        ProjectRagNonBlankText: string;
+        ProjectRagInput: string;
+        /** @description Same-origin browser URL with path, version, and section query parameters. */
+        ProjectRagSourceUrl: string;
+        ProjectRagSearchRequest: {
+            query: components["schemas"]["ProjectRagInput"];
+        };
+        ProjectRagChatRequest: {
+            question: components["schemas"]["ProjectRagInput"];
+            /** @description Previous turns in chronological order, excluding the current question. */
+            history: components["schemas"]["ProjectRagTurn"][];
+        };
+        ProjectRagTurn: {
+            /** @enum {string} */
+            role: "user" | "assistant";
+            text: components["schemas"]["ProjectRagInput"];
+        };
+        ProjectRagHit: {
+            id: components["schemas"]["ProjectRagNonBlankText"];
+            title: components["schemas"]["ProjectRagNonBlankText"];
+            heading: components["schemas"]["ProjectRagNonBlankText"];
+            excerpt: string;
+            url: components["schemas"]["ProjectRagSourceUrl"];
+            kind: string;
+            status: string;
+        };
+        ProjectRagSearchResponse: {
+            hits: components["schemas"]["ProjectRagHit"][];
+        };
+        ProjectRagStatement: {
+            text: components["schemas"]["ProjectRagNonBlankText"];
+            /** @description IDs of cited sections in the same response's hits. */
+            sourceIds: components["schemas"]["ProjectRagNonBlankText"][];
+        };
+        ProjectRagChatResponse: {
+            /** @enum {string} */
+            state: "answered" | "insufficient" | "unavailable";
+            /** @description Empty when no grounded answer can be shown. */
+            statements: components["schemas"]["ProjectRagStatement"][];
+            hits: components["schemas"]["ProjectRagHit"][];
+        };
+        ProjectRagSourceResponse: {
+            title: components["schemas"]["ProjectRagNonBlankText"];
+            sections: components["schemas"]["ProjectRagSection"][];
+        };
+        ProjectRagSection: {
+            id: components["schemas"]["ProjectRagNonBlankText"];
+            heading: components["schemas"]["ProjectRagNonBlankText"];
+            text: string;
+        };
+        ProjectRagSourceChanged: {
+            latestUrl: components["schemas"]["ProjectRagSourceUrl"];
+        };
+        ProjectRagProblem: {
+            message: components["schemas"]["ProjectRagNonBlankText"];
+        };
         SystemPing: {
             /** @enum {string} */
             status: "ok";
@@ -373,6 +480,53 @@ export interface components {
         };
     };
     responses: {
+        /** @description Invalid input. */
+        422: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "message": "요청 내용을 확인해 주세요."
+                 *     }
+                 */
+                "application/json": components["schemas"]["ProjectRagProblem"];
+            };
+        };
+        /** @description Request limit exceeded. */
+        429: {
+            headers: {
+                /**
+                 * @description Seconds to wait before retrying the request.
+                 * @example 30
+                 */
+                "Retry-After": number;
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "message": "잠시 후 다시 시도해 주세요."
+                 *     }
+                 */
+                "application/json": components["schemas"]["ProjectRagProblem"];
+            };
+        };
+        /** @description Document search is unavailable. */
+        503: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "message": "문서 검색에 연결하지 못했어요."
+                 *     }
+                 */
+                "application/json": components["schemas"]["ProjectRagProblem"];
+            };
+        };
         /** @description One or more parameters are invalid. */
         TourBadRequest: {
             headers: {
@@ -730,6 +884,166 @@ export interface operations {
                     "application/json": components["schemas"]["MemberJwks"];
                 };
             };
+        };
+    };
+    searchProjectDocuments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectRagSearchRequest"];
+            };
+        };
+        responses: {
+            /** @description Matching public document sections in ranked order. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "hits": [
+                     *         {
+                     *           "id": "queue-decision",
+                     *           "title": "ADR 0008 · 명절 예매 대기열",
+                     *           "heading": "결정",
+                     *           "excerpt": "대기 신청(로그인 없음)",
+                     *           "url": "/project/source?path=docs%2Fadr%2F0008-holiday-queue.md&version=a1&section=decision",
+                     *           "kind": "adr",
+                     *           "status": "accepted"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ProjectRagSearchResponse"];
+                };
+            };
+            422: components["responses"]["422"];
+            429: components["responses"]["429"];
+            503: components["responses"]["503"];
+        };
+    };
+    chatAboutProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectRagChatRequest"];
+            };
+        };
+        responses: {
+            /** @description Search succeeded. Hits remain available if generation fails. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "state": "answered",
+                     *       "statements": [
+                     *         {
+                     *           "text": "명절 예매 설계는 로그인보다 먼저 대기열에 입장하도록 정했어요.",
+                     *           "sourceIds": [
+                     *             "queue-decision"
+                     *           ]
+                     *         }
+                     *       ],
+                     *       "hits": [
+                     *         {
+                     *           "id": "queue-decision",
+                     *           "title": "ADR 0008 · 명절 예매 대기열",
+                     *           "heading": "결정",
+                     *           "excerpt": "대기 신청(로그인 없음)",
+                     *           "url": "/project/source?path=docs%2Fadr%2F0008-holiday-queue.md&version=a1&section=decision",
+                     *           "kind": "adr",
+                     *           "status": "accepted"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ProjectRagChatResponse"];
+                };
+            };
+            422: components["responses"]["422"];
+            429: components["responses"]["429"];
+            503: components["responses"]["503"];
+        };
+    };
+    readProjectSource: {
+        parameters: {
+            query: {
+                path: components["schemas"]["ProjectRagNonBlankText"];
+                version: components["schemas"]["ProjectRagNonBlankText"];
+                section: components["schemas"]["ProjectRagNonBlankText"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The document and its current public sections. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "title": "ADR 0008 · 명절 예매 대기열",
+                     *       "sections": [
+                     *         {
+                     *           "id": "decision",
+                     *           "heading": "결정",
+                     *           "text": "대기 신청(로그인 없음) → 번호표 → 폴링 → 입장권 → 로그인 → 좌석 → 결제."
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ProjectRagSourceResponse"];
+                };
+            };
+            /** @description The requested source is unavailable in the public index. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "message": "이 출처는 더 이상 공개되지 않아요."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ProjectRagProblem"];
+                };
+            };
+            /** @description The public document has a new version. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "latestUrl": "/project/source?path=docs%2Fadr%2F0008-holiday-queue.md&version=a1&section=decision"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ProjectRagSourceChanged"];
+                };
+            };
+            422: components["responses"]["422"];
+            429: components["responses"]["429"];
+            503: components["responses"]["503"];
         };
     };
     getSystemPing: {
