@@ -219,6 +219,52 @@ class OutboxIntegrationTest {
         assertEquals(1, count("state"));
     }
 
+    @Test
+    void kafkaOffsetWaitsForTheDatabaseCommitAndRedeliveryIsDeduplicated() throws Exception {
+        String group = "member-test-" + UUID.randomUUID();
+        var held = event("held");
+        var confirmed = event("confirmed");
+        publisher.publish(held, null);
+        publisher.publish(held, null);
+        publisher.publish(confirmed, null);
+
+        try (var subscriber = new KafkaEventSubscriber(KAFKA.getBootstrapServers(), topic, group)) {
+            assertThrows(SQLException.class, () -> awaitOne(subscriber, event -> {
+                assertEquals(held, event);
+                throw new SQLException("database offline");
+            }));
+        }
+        assertEquals(0, count("processed_event"));
+
+        var projection = new JdbcEventConsumer(DATA_SOURCE, "test_events",
+                (connection, event) -> insertState(connection, event.eventId().toString()));
+        var observed = new ArrayList<EventEnvelope>();
+        try (var restarted = new KafkaEventSubscriber(KAFKA.getBootstrapServers(), topic, group)) {
+            for (int index = 0; index < 3; index++) {
+                awaitOne(restarted, event -> {
+                    projection.consume(event);
+                    observed.add(event);
+                });
+            }
+        }
+        assertEquals(List.of(held, held, confirmed), observed);
+        assertEquals(2, count("processed_event"));
+        assertEquals(2, count("state"));
+        try (var admin = Admin.create(Map.of("bootstrap.servers", KAFKA.getBootstrapServers()))) {
+            var offsets = admin.listConsumerGroupOffsets(group).partitionsToOffsetAndMetadata(group)
+                    .get(10, TimeUnit.SECONDS);
+            assertEquals(List.of(3L), offsets.values().stream().map(offset -> offset.offset()).toList());
+        }
+    }
+
+    private static void awaitOne(KafkaEventSubscriber subscriber, KafkaEventSubscriber.Handler handler) throws SQLException {
+        long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+        while (System.nanoTime() < deadline) {
+            if (subscriber.receiveOne(Duration.ofMillis(250), handler)) return;
+        }
+        fail("Kafka event was not delivered before the deadline");
+    }
+
     private OutboxRelay relay(OutboxRelay.Publisher send) {
         return new OutboxRelay(DATA_SOURCE, "test_events", send, clock, Duration.ofSeconds(1), Duration.ofMinutes(1));
     }
