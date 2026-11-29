@@ -18,9 +18,22 @@ paths:
           schema:
             type: string
             minLength: 1
+        - name: X-Transport-Payment-Key
+          in: header
+          description: Read a recorded outcome for this payment attempt on the owner's reservation.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
       responses:
         "200":
           description: Current reservation.
+          headers:
+            X-Transport-Payment-Result:
+              description: Recorded rejection for the supplied payment key. Omitted when no rejection is recorded.
+              schema:
+                type: string
+                enum: [PAYMENT_DECLINED, HOLD_EXPIRED]
           content:
             application/json:
               schema:

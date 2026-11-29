@@ -817,6 +817,18 @@ class TransportBookingTest extends PostgresIntegrationTest {
                 .withRequestBody(matchingJsonPath("$.paymentKey", equalTo(declinedKey))));
         assertThat(exchange(get("/transport/reservations/{id}", id).header("Authorization", auth), 200)
                 .path("status").asString()).isEqualTo("PAYMENT_PENDING");
+        var recorded = mvc.perform(get("/transport/reservations/{id}", id).header("Authorization", auth)
+                .header("X-Transport-Payment-Key", declinedKey)).andReturn().getResponse();
+        assertThat(recorded.getStatus()).isEqualTo(200);
+        assertThat(recorded.getHeader("X-Transport-Payment-Result")).isEqualTo("PAYMENT_DECLINED");
+        var unknown = mvc.perform(get("/transport/reservations/{id}", id).header("Authorization", auth)
+                .header("X-Transport-Payment-Key", nextKey)).andReturn().getResponse();
+        assertThat(unknown.getStatus()).isEqualTo(200);
+        assertThat(unknown.getHeader("X-Transport-Payment-Result")).isNull();
+        var other = mvc.perform(get("/transport/reservations/{id}", id).header("Authorization", token())
+                .header("X-Transport-Payment-Key", declinedKey)).andReturn().getResponse();
+        assertThat(other.getStatus()).isEqualTo(404);
+        assertThat(other.getHeader("X-Transport-Payment-Result")).isNull();
         exchange(holiday(post(base), auth, pass, "decline"), 200);
         TOSS.stubFor(com.github.tomakehurst.wiremock.client.WireMock.post(urlEqualTo(keyPath))
                 .withRequestBody(matchingJsonPath("$.paymentKey", equalTo(nextKey)))

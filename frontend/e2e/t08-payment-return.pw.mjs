@@ -25,7 +25,7 @@ test("holiday payment return preserves the original order across browser and aut
   t.after(() => browser.close());
 
   async function setup(scope, { refresh = () => session("owner"), lookup = () => ({ status: 503, json: {} }),
-    confirm = () => ({ json: { id: hold, status: "CONFIRMED" } }), lose = undefined, legacy = false } = {}) {
+    confirm = () => ({ json: { id: hold, status: "CONFIRMED" } }), lose = undefined, legacy = false, stored = {} } = {}) {
     const context = await browser.newContext({
       baseURL: `http://127.0.0.1:${server.httpServer.address().port}`, serviceWorkers: "block",
     });
@@ -35,7 +35,7 @@ test("holiday payment return preserves the original order across browser and aut
     const calls = [];
     await context.route("**/api/member/auth/refresh", (route) => route.fulfill(refresh()));
     await context.route("**/api/member/auth/login", (route) => route.fulfill(session(route.request().postDataJSON().email.split("@")[0])));
-    await context.route(`**/api/transport/reservations/${hold}`, (route) => route.fulfill(lookup()));
+    await context.route(`**/api/transport/reservations/${hold}`, (route) => route.fulfill(lookup(route.request().headers())));
     let first = true;
     await context.route(`**/api/holiday/events/${event}/trips/11/hold/${hold}/payment/confirm`, (route) => {
       const lost = first && lose;
@@ -45,14 +45,14 @@ test("holiday payment return preserves the original order across browser and aut
       const response = confirm();
       return lost === "after-response" ? route.abort("connectionreset") : route.fulfill(response);
     });
-    await page.addInitScript(({ event, hold, amount, legacy }) => {
+    await page.addInitScript(({ event, hold, amount, legacy, stored }) => {
       if (sessionStorage.getItem("initialized")) return;
-      const checkout = { eventId: event, holdId: hold, amount, tripId: "11", windowId: "window", admission: "admission" };
+      const checkout = { eventId: event, holdId: hold, amount, tripId: "11", windowId: "window", admission: "admission", ...stored };
       if (!legacy) checkout.memberId = "owner";
       sessionStorage.setItem("tourist-holiday-payment", JSON.stringify(checkout));
       if (!legacy) sessionStorage.setItem(`tourist-holiday-payment:${event}:${hold}`, JSON.stringify(checkout));
       sessionStorage.setItem("initialized", "yes");
-    }, { event, hold, amount, legacy });
+    }, { event, hold, amount, legacy, stored });
     return { page, calls };
   }
 
@@ -220,6 +220,69 @@ test("holiday payment return preserves the original order across browser and aut
     assert.equal(calls.length, 0);
   });
 
+  for (const [key, recorded] of [[approval.paymentKey, true], [approval.paymentKey, false], [undefined, false]]) {
+    await t.test(`older checking order with ${recorded ? "recorded decline" : key ? "missing decline" : "no saved key"} offers a new payment without resubmitting`, async (scope) => {
+      const keys = [];
+      const { page, calls } = await setup(scope, {
+        stored: { phase: "checking", paymentKey: key },
+        lookup: (headers) => {
+          keys.push(headers["x-transport-payment-key"]);
+          if (keys.length === 1) return reservation("CONFIRMING");
+          const detail = reservation("PAYMENT_PENDING");
+          return recorded ? { ...detail, headers: { "X-Transport-Payment-Result": "PAYMENT_DECLINED" } } : detail;
+        },
+      });
+      await page.goto(callback());
+      await heading(page, pending);
+      assert.equal(await page.getByRole("button", { name: "다른 결제수단으로 다시 시도" }).count(), 0);
+      await heading(page, recorded ? "결제가 거절됐어요" : "이전 결제 결과를 확인하지 못했어요");
+      await page.getByRole("button", { name: "다른 결제수단으로 다시 시도" }).waitFor();
+      assert.deepEqual(keys, [key, key]);
+      assert.equal(calls.length, 0);
+    });
+  }
+
+  for (const terminal of ["CONFIRMED", "EXPIRED"]) {
+    await t.test(`revisited decline waits for lookup and displays ${terminal}`, async (scope) => {
+      let reads = 0;
+      const { page, calls } = await setup(scope, {
+        stored: { phase: "declined", paymentKey: approval.paymentKey },
+        lookup: () => ++reads === 1 ? { status: 503, json: {} } : reservation(terminal),
+      });
+      await page.goto(callback());
+      await heading(page, pending);
+      await page.getByText("예약 상태를 불러오지 못했어요. 연결을 확인해 주세요.").waitFor();
+      assert.equal(await page.getByRole("button", { name: "다른 결제수단으로 다시 시도" }).count(), 0);
+      await heading(page, terminal === "CONFIRMED" ? confirmed : "예매 시간이 지났어요");
+      assert.equal(calls.length, 0);
+    });
+  }
+
+  await t.test("a stale pending snapshot cannot reopen an expired hold", async (scope) => {
+    const { page, calls } = await setup(scope, {
+      stored: { phase: "declined", paymentKey: approval.paymentKey },
+      lookup: () => ({ json: { ...reservation("PAYMENT_PENDING").json, holdExpiresAt: "2020-01-01T00:00:00Z" } }),
+    });
+    await page.goto(callback());
+    await heading(page, "예매 시간이 지났어요");
+    assert.equal(await page.getByRole("button", { name: "다른 결제수단으로 다시 시도" }).count(), 0);
+    assert.equal(calls.length, 0);
+  });
+
+  await t.test("a revisited decline belongs only to the original account", async (scope) => {
+    let reads = 0;
+    const { page, calls } = await setup(scope, {
+      stored: { phase: "declined", paymentKey: approval.paymentKey },
+      refresh: () => session("other"),
+      lookup: () => { reads++; return reservation("PAYMENT_PENDING"); },
+    });
+    await page.goto(callback());
+    await heading(page, "로그인하고 결제를 확인해 주세요");
+    assert.equal(await page.getByRole("button", { name: "다른 결제수단으로 다시 시도" }).count(), 0);
+    assert.equal(reads, 0);
+    assert.equal(calls.length, 0);
+  });
+
   await t.test("a checkout saved by the previous version verifies ownership before approval", async (scope) => {
     let reads = 0;
     const { page, calls } = await setup(scope, {
@@ -252,5 +315,5 @@ function session(id) {
 }
 
 function reservation(status) {
-  return { json: { id: hold, amount, status } };
+  return { json: { id: hold, amount, status, holdExpiresAt: new Date(Date.now() + 120_000).toISOString() } };
 }
