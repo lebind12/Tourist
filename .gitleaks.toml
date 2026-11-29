@@ -43,3 +43,9 @@ description = "Collector HTTP test fake service key"
 condition = "AND"
 paths = ['''^collector/tests/test_http\.py$''']
 regexes = ['''^fixture\+key/=$''']
+
+[[rules.allowlists]]
+description = "Alloy local OTLP test mock bearer value (base64 of test:token)"
+condition = "AND"
+paths = ['''^deploy/k8s/platform/test-alloy\.py$''']
+regexes = ['''^dGVzdDp0b2tlbg==$''']
