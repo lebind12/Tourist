@@ -163,6 +163,22 @@ def test_literal_document_identifiers_outrank_vector_neighbors(indexed, query):
     assert query_params(hits[0].url)["path"] == SUPPORT
 
 
+@pytest.mark.parametrize("duplicate_sections", [1, 21])
+def test_full_path_outranks_duplicate_basename(repo, indexed, duplicate_sections):
+    filename = "shared-name.md"
+    decoy = "\n\n".join(
+        f"## 참고 {number}\n\n순번표 guides" for number in range(duplicate_sections)
+    )
+    write(repo, filename, decoy)
+    target = f"docs/guides/{filename}"
+    (repo / target).parent.mkdir()
+    (repo / target).write_text("# 운영 지침\n\n문서 작성 규칙")
+    indexed()
+
+    hits = asyncio.run(retrieve(target))
+    assert query_params(hits[0].url)["path"] == target
+
+
 def test_korean_keyword_rank_fuses_with_vector_rank_instead_of_appending(indexed):
     hits = asyncio.run(retrieve("폴링으로"))
     assert [hit.heading for hit in hits[:2]] == ["입장", "대기열"]

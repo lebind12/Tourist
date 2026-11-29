@@ -42,33 +42,37 @@ WITH semantic AS (
     FROM project_rag.documents d JOIN project_rag.chunks c USING (path)
 ), matches AS (
     SELECT path, section_id, position,
-           (full_path = $4 OR filename = $4 OR filename = ANY($2::text[])
-            OR (adr_path AND coalesce(
-                adr_title_number = ANY($3::text[])
-                OR substring(filename from '^([0-9]{4})(?:[-_.]|$)') = ANY($3::text[]),
-                false
-            ))) AS exact,
+           CASE
+               WHEN full_path = $4 THEN 2
+               WHEN filename = $4 OR filename = ANY($2::text[])
+                    OR (adr_path AND (
+                        adr_title_number = ANY($3::text[])
+                        OR substring(filename from '^([0-9]{4})(?:[-_.]|$)') = ANY($3::text[])
+                    )) THEN 1
+               ELSE 0
+           END AS identifier_priority,
            (SELECT count(*) FROM unnest($2::text[]) AS term
             WHERE strpos(contents, term) > 0) AS matches
     FROM searchable
 ), keyword AS (
-    SELECT path, section_id, exact,
-           row_number() OVER (ORDER BY exact DESC, matches DESC, path, position) AS rank
+    SELECT path, section_id, identifier_priority,
+           row_number() OVER (ORDER BY identifier_priority DESC, matches DESC, path, position) AS rank
     FROM matches
-    WHERE exact OR matches > 0
+    WHERE identifier_priority > 0 OR matches > 0
     ORDER BY rank
     LIMIT $5
 ), fused AS (
-    SELECT path, section_id, bool_or(exact) AS exact,
+    SELECT path, section_id, max(identifier_priority) AS identifier_priority,
            sum(1.0::double precision / ($6::integer + rank)) AS score
     FROM (
-        SELECT path, section_id, false AS exact, rank FROM semantic
+        SELECT path, section_id, 0 AS identifier_priority, rank FROM semantic
         UNION ALL
-        SELECT path, section_id, exact, rank FROM keyword
+        SELECT path, section_id, identifier_priority, rank FROM keyword
     ) AS candidates
     GROUP BY path, section_id
 )
-SELECT d.path, d.version, d.title, d.kind, d.status, c.section_id, c.heading, c.text, f.exact
+SELECT d.path, d.version, d.title, d.kind, d.status, c.section_id, c.heading, c.text,
+       f.identifier_priority
 FROM fused f JOIN project_rag.chunks c USING (path, section_id)
              JOIN project_rag.documents d USING (path)
 ORDER BY f.score DESC, c.path, c.position
@@ -163,10 +167,14 @@ async def retrieve(query: str) -> list[Hit]:
             RRF_OFFSET,
         )
 
-    # Pin the best exact document match and keep the fused ordering of the other hits.
-    exact_index = next((index for index, row in enumerate(rows) if row["exact"]), None)
-    if exact_index is not None:
-        rows.insert(0, rows.pop(exact_index))
+    # Within the highest identifier priority, pin the first hit in fused order.
+    pinned_index = max(
+        range(len(rows)),
+        key=lambda index: rows[index]["identifier_priority"],
+        default=None,
+    )
+    if pinned_index is not None and rows[pinned_index]["identifier_priority"]:
+        rows.insert(0, rows.pop(pinned_index))
     hits = []
     for row in rows[:HIT_LIMIT]:
         url = _source_url(row["path"], row["version"], row["section_id"])
