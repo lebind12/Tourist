@@ -33,6 +33,7 @@ services:
       PGDATABASE: tourist
       PGUSER: tourist_migrator
       PGPASSWORD: ${TOURIST_MIGRATOR_PASSWORD:-}
+      SUPPORT_VECTOR_SCHEMA: public
 
   redis:
     image: redis:8.12.0

@@ -8,28 +8,30 @@ Python 3.12와 uv, pgvector가 활성화된 PostgreSQL을 사용한다. Vertex �
 cd support
 export GOOGLE_APPLICATION_CREDENTIALS=/path/to/.service_account.json
 uv sync
-uv run python -m tourist_support.migrate
+SUPPORT_VECTOR_SCHEMA=public uv run python -m tourist_support.migrate
 uv run python -m tourist_support.regulation_cli load
 SUPPORT_LOCAL_LAB=1 SUPPORT_TRACE_ORIGINS=http://127.0.0.1:5173 \
   uv run uvicorn tourist_support.app:app --host 127.0.0.1 --port 8082 --no-access-log
 ```
 
-`migrate`는 `SUPPORT_MIGRATION_DATABASE_URL` 또는 PostgreSQL의 `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD`에서 마이그레이션 접속 정보를 읽는다. `regulation_cli generate`는 Vertex에서 기준 규정을 문서로 다시 생성한다. `load`는 기준값과 문서를 대조하고, 이미 적재한 버전이면 임베딩을 다시 요청하지 않는다.
+`migrate`에는 `SUPPORT_MIGRATION_DATABASE_URL` 또는 `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER` 네 값을 지정한다. 암호 인증이 필요한 경우 `PGPASSWORD` 등 PostgreSQL 인증 설정을 사용한다. 접속 설정이 빠지면 DB 연결을 시도하기 전에 종료한다. `regulation_cli generate`는 Vertex에서 기준 규정을 문서로 다시 생성한다. `load`는 기준값과 문서를 대조하고, 이미 적재한 버전이면 임베딩을 다시 요청하지 않는다.
 
 ## 배포 계약
 
 1. Supabase 관리자가 pgvector를 `extensions`에 설치한 뒤 [bootstrap.sql](../deploy/supabase/bootstrap.sql)을 적용한다. 이 스크립트로 `tourist_migrator` 소유의 `support` 스키마와 데이터 접근 권한만 있는 `support_app`을 준비한다.
-2. 스키마 적용 작업에서 `SUPPORT_MIGRATION_DATABASE_URL`을 `tourist_migrator` 접속 문자열로 설정하고 `python -m tourist_support.migrate`를 실행한다. 지원 이미지에서 실행 명령으로 `python -m tourist_support.migrate`를 지정하면 기본 Uvicorn 진입점을 대체할 수 있다. 세션 풀러를 쓰면 사용자명은 `tourist_migrator.<project-ref>`이며 SSL 검증과 마운트한 CA를 사용한다.
+2. 스키마 적용 작업에서 `SUPPORT_MIGRATION_DATABASE_URL`을 `tourist_migrator` 접속 문자열로 설정하고 `python -m tourist_support.migrate`를 실행한다. 지원 이미지의 실행 명령으로 지정하면 기본 Uvicorn 진입점을 대체할 수 있다. 세션 풀러를 쓰면 사용자명은 `tourist_migrator.<project-ref>`이며 SSL 검증과 마운트한 CA를 사용한다. pgvector 스키마 기본값은 `extensions`다. 잠금을 얻는 데 2초를 넘기면 트랜잭션을 되돌리고 실패를 알린다. 실행 중인 트랜잭션이 끝난 뒤 명령을 다시 실행할 수 있다.
 3. 마이그레이션 성공 뒤 지원 이미지에서 `python -m tourist_support.regulation_cli load`를 실행한다. `SUPPORT_DATABASE_URL`은 `support_app.<project-ref>`로 설정하고, `GOOGLE_APPLICATION_CREDENTIALS`에는 Vertex 서비스 계정 파일을 마운트한다. 같은 규정을 반복 적재하면 활성 버전과 행을 재사용한다. 규정을 변경할 때 다시 실행한다.
 4. 앱에는 `support_app`의 `SUPPORT_DATABASE_URL`, `SUPPORT_DB_POOL_MAX=4`, `SUPPORT_BOOKING_URL=http://booking-app:8080`, 브라우저 출처를 쉼표로 구분한 `SUPPORT_SOCKET_ORIGINS`, `GOOGLE_APPLICATION_CREDENTIALS`를 전달한다. 등록된 값과 같은 SSL 검증·CA 설정을 쓴다. 운영에서는 `SUPPORT_LOCAL_LAB`과 `SUPPORT_BLOCKING_LLM`을 끈다.
 
-`GET /health`는 프로세스 생존 확인으로 `200 {"status":"ok"}`를 반환한다. `GET /ready`는 DB 연결과 동의 테이블 조회를 확인해 `200 {"status":"ready"}` 또는 `503 SUPPORT_UNAVAILABLE`을 반환한다. 준비 요청의 DB 확인은 2초 한도다. 현재 [Kubernetes 매니페스트](../deploy/k8s/apps.yaml)는 두 프로브에 `/health`를 쓴다. T12 배포 설정에서 readiness를 `/ready`로 바꾸고 프로브 제한 시간을 DB 확인 한도보다 길게 잡는다. liveness는 `/health`를 쓴다. 로컬 Compose의 PostgreSQL healthcheck는 `pg_isready`로 DB 기동을 확인한다.
+`GET /health`는 프로세스 생존 확인으로 `200 {"status":"ok"}`를 반환한다. `GET /ready`는 전용 연결 풀에서 DB 연결과 동의 테이블 조회를 2초 안에 확인해 `200 {"status":"ready"}` 또는 `503 SUPPORT_UNAVAILABLE`을 반환한다. 이 풀은 상담 요청과 연결을 공유하지 않으며, Pod당 `SUPPORT_DB_POOL_MAX` 외에 DB 연결을 최대 1개 더 사용한다. `SUPPORT_DB_POOL_MAX=4`이면 DB 풀러 용량을 Pod당 최대 5개로 계산한다. 현재 [Kubernetes 매니페스트](../deploy/k8s/apps.yaml)는 두 프로브에 `/health`를 쓴다. T12 배포 설정에서 readiness를 `/ready`로 바꾸고 프로브 제한 시간을 DB 확인 한도보다 길게 잡는다. liveness는 `/health`를 쓴다. 로컬 Compose의 PostgreSQL healthcheck는 `pg_isready`로 DB 기동을 확인한다.
 
 로컬 Compose의 기본 `tourist` DB는 PostgreSQL 초기화에서 스키마와 역할을 만든다. 저장소 루트에서 아래 명령으로 상담 서버 시작 전에 같은 마이그레이션 명령을 한 번 실행한다. 이후 `support_app` 접속 문자열을 사용해 규정을 적재하고 앱을 띄운다.
 
 ```sh
 docker compose --env-file deploy/local/.env -f deploy/local/compose.yaml run --rm support-migrate
 ```
+
+로컬 Compose는 `SUPPORT_VECTOR_SCHEMA=public`을 지정한다. 이전 안내로 만든 별도 `tourist_support` DB를 계속 쓰려면 `SUPPORT_MIGRATION_DATABASE_URL`과 `SUPPORT_DATABASE_URL`에 기존 테이블 소유 계정의 접속 문자열을 사용한다. pgvector가 `public`에 있는 기존 DB에서는 마이그레이션 명령에 `SUPPORT_VECTOR_SCHEMA=public`도 지정한다.
 
 ## 서비스·관리 앱 연결
 
@@ -68,7 +70,7 @@ uv run ruff check
 
 ```sh
 cd support
-uv run python -m tourist_support.migrate
+SUPPORT_VECTOR_SCHEMA=public uv run python -m tourist_support.migrate
 SUPPORT_BOOKING_URL=http://127.0.0.1:8188 SUPPORT_SOCKET_ORIGINS=http://127.0.0.1:5298 \
   uv run uvicorn connected_support_app:app --app-dir tests --host 127.0.0.1 --port 8198
 ```
@@ -90,7 +92,7 @@ TOURIST_SUPPORT_CONNECTED_URL=http://127.0.0.1:5298 node --test e2e/connected-su
 uv run uvicorn consent_demo:booking --app-dir tests --host 127.0.0.1 --port 8298 --no-access-log
 
 # support/에서 두 번째 터미널. 두 DB URL은 같은 시연용 DB를 가리킨다.
-uv run python -m tourist_support.migrate
+SUPPORT_VECTOR_SCHEMA=public uv run python -m tourist_support.migrate
 SUPPORT_BOOKING_URL=http://127.0.0.1:8298 SUPPORT_SOCKET_ORIGINS=http://127.0.0.1:5299 \
   uv run uvicorn consent_demo:support_app --app-dir tests --host 127.0.0.1 --port 8299 --no-access-log
 

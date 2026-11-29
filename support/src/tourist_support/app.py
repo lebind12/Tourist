@@ -32,6 +32,7 @@ from .traces import RunOptions, enable_otlp
 from .vertex import Vertex
 
 ROOT = Path(__file__).resolve().parents[2]
+READY_TIMEOUT = 2
 
 
 @dataclass
@@ -40,6 +41,7 @@ class Runtime:
     verify: Callable[[str], Awaitable[Member | None]]
     profile: Callable[[str], Awaitable[str]]
     verify_admin: Callable[[str], Awaitable[Member | None]] | None = None
+    readiness_pool: asyncpg.Pool | None = None
 
     async def admin(self, token: str) -> Member | None:
         if not token:
@@ -66,6 +68,7 @@ async def service_lifespan(app: FastAPI):
     company = load_company(Path(os.getenv("SUPPORT_COMPANY_FILE", ROOT / "config/company.yaml")))
     async with (
         RegulationStore(dsn) as store, app.state.model_factory() as model,
+        asyncpg.create_pool(dsn, min_size=0, max_size=1, command_timeout=READY_TIMEOUT) as readiness_pool,
         httpx.AsyncClient(base_url=booking_url, timeout=5) as client,
     ):
         rag = Rag(model, store, company, Reservations(client), options=RunOptions(blocking=blocking))
@@ -86,6 +89,7 @@ async def service_lifespan(app: FastAPI):
         app.state.runtime = Runtime(
             Conversations(store.pool, rag), verifier, profile,
             partial(verifier.verify_audience, audience="support-admin"),
+            readiness_pool=readiness_pool,
         )
         try:
             yield
@@ -197,10 +201,12 @@ def create_app(runtime: Runtime | None = None, *, model_factory=Vertex) -> FastA
 
     @app.get("/ready")
     async def ready(request: Request):
-        runtime = get_runtime(request)
+        pool = get_runtime(request).readiness_pool
+        if pool is None:
+            raise SupportError(503, "SUPPORT_UNAVAILABLE")
         try:
-            async with asyncio.timeout(2):
-                await runtime.conversations.pool.execute("SELECT 1 FROM support.pending_lookup LIMIT 0")
+            async with asyncio.timeout(READY_TIMEOUT):
+                await pool.execute("SELECT 1 FROM support.pending_lookup LIMIT 0")
         except (asyncpg.PostgresError, asyncpg.InterfaceError, OSError, TimeoutError):
             raise SupportError(503, "SUPPORT_UNAVAILABLE") from None
         return {"status": "ready"}

@@ -46,7 +46,7 @@ JDK 21, Node.js 22, Python 3.12, uv와 pgvector가 있는 PostgreSQL을 준비�
    java -jar booking-app/build/libs/booking-app.jar --server.address=127.0.0.1 --server.port=8188
    ```
 
-3. 상담 서버 터미널에 환경 변수를 준비한다. `GOOGLE_APPLICATION_CREDENTIALS`에는 로컬 Vertex 서비스 계정 파일 경로를, `SUPPORT_DATABASE_URL`에는 마이그레이션을 적용한 DB의 `support_app` 접속 정보를 지정한다. 별도 시연 DB를 쓰는 경우 그 DB의 소유 계정 접속 문자열을 `SUPPORT_MIGRATION_DATABASE_URL`로 지정해 `uv run python -m tourist_support.migrate`를 먼저 실행한다. 새 DB에는 `load`로 기준 규정을 적재한다. 같은 버전을 다시 적재하면 임베딩 요청을 건너뛴다. [상담 서버 배포 계약](../../support/README.md#배포-계약)
+3. 상담 서버 터미널에 환경 변수를 준비한다. `GOOGLE_APPLICATION_CREDENTIALS`에는 로컬 Vertex 서비스 계정 파일 경로를, `SUPPORT_DATABASE_URL`에는 마이그레이션을 적용한 Compose DB의 `support_app` 접속 정보를 지정한다. 이전에 만들었던 별도 `tourist_support` DB를 계속 쓰면 기존 테이블 소유 계정의 접속 문자열을 `SUPPORT_DATABASE_URL`과 `SUPPORT_MIGRATION_DATABASE_URL` 양쪽에 설정한다. 이 DB의 pgvector가 `public`에 있으면 `SUPPORT_VECTOR_SCHEMA=public uv run python -m tourist_support.migrate`를 먼저 실행한다. 새 DB에는 `load`로 기준 규정을 적재한다. 같은 버전을 다시 적재하면 임베딩 요청을 건너뛴다. [상담 서버 배포 계약](../../support/README.md#배포-계약)
 
    | 환경 변수 | 용도 |
    | --- | --- |

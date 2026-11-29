@@ -19,6 +19,10 @@ turn_connection: ContextVar[tuple[asyncpg.Pool, asyncpg.Connection] | None] = Co
 )
 
 
+class MigrationError(RuntimeError):
+    pass
+
+
 class RegulationStore:
     def __init__(self, dsn: str | None):
         self.dsn = dsn
@@ -33,16 +37,28 @@ class RegulationStore:
     async def __aexit__(self, *_):
         await self.pool.close()
 
-    async def migrate(self):
-        async with self.pool.acquire() as conn, conn.transaction():
-            await conn.execute("SELECT pg_advisory_xact_lock(hashtext('tourist-support-migrate'))")
-            if not await conn.fetchval("SELECT 1 FROM pg_extension WHERE extname = 'vector'"):
-                await conn.execute("CREATE EXTENSION vector")
-            if not await conn.fetchval("SELECT to_regnamespace('support')"):
-                await conn.execute("CREATE SCHEMA support")
-            await conn.execute("SET LOCAL search_path TO pg_catalog, support, extensions, public")
-            for path in sorted(SQL.glob("*.sql")):
-                await conn.execute(path.read_text(encoding="utf-8"))
+    async def migrate(self, *, vector_schema: str = "public"):
+        if vector_schema not in {"extensions", "public"}:
+            raise MigrationError("SUPPORT_VECTOR_SCHEMA must be extensions or public.")
+        try:
+            async with self.pool.acquire() as conn, conn.transaction():
+                await conn.execute("SET LOCAL lock_timeout = '2s'")
+                await conn.execute("SELECT pg_advisory_xact_lock(hashtext('tourist-support-migrate'))")
+                installed = await conn.fetchval(
+                    """SELECT n.nspname FROM pg_extension e JOIN pg_namespace n ON n.oid=e.extnamespace
+                       WHERE e.extname='vector'""",
+                )
+                if installed is None and vector_schema == "public":
+                    await conn.execute("CREATE EXTENSION vector WITH SCHEMA public")
+                elif installed != vector_schema:
+                    raise MigrationError(f"Expected pgvector in {vector_schema}, found {installed or 'no installation'}.")
+                if not await conn.fetchval("SELECT to_regnamespace('support')"):
+                    await conn.execute("CREATE SCHEMA support")
+                await conn.execute(f"SET LOCAL search_path TO pg_catalog, {vector_schema}")
+                for path in sorted(SQL.glob("*.sql")):
+                    await conn.execute(path.read_text(encoding="utf-8"))
+        except asyncpg.LockNotAvailableError as exc:
+            raise MigrationError("Support migration timed out waiting for a database lock (2s). Retry when idle.") from exc
 
     async def load(
         self,

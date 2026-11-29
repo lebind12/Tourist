@@ -1,6 +1,7 @@
+import asyncio
 import os
 from argparse import Namespace
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import urlsplit, urlunsplit
@@ -14,7 +15,7 @@ from tourist_support.app import create_app
 from tourist_support.auth import JwksVerifier
 from tourist_support.migrate import migrate
 from tourist_support.regulation_cli import run
-from tourist_support.storage import RegulationStore
+from tourist_support.storage import MigrationError, RegulationStore
 
 TEST_DB = os.getenv("SUPPORT_TEST_DATABASE_URL")
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,6 +29,15 @@ def database_url(role: str, password: str, database: str) -> str:
 @asynccontextmanager
 async def model_stub():
     yield object()
+
+
+@pytest.mark.asyncio
+async def test_migrate_refuses_implicit_connection_defaults(monkeypatch):
+    for name in ("SUPPORT_MIGRATION_DATABASE_URL", "PGHOST", "PGPORT", "PGDATABASE", "PGUSER"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("PGHOST", "fixture.invalid")
+    with pytest.raises(MigrationError, match="Missing: PGPORT, PGDATABASE, PGUSER"):
+        await migrate()
 
 
 @pytest.mark.asyncio
@@ -46,7 +56,7 @@ async def test_runtime_starts_as_support_app_without_ddl_permissions(monkeypatch
         parts = urlsplit(TEST_DB)
         async with RegulationStore(urlunsplit(parts._replace(path=f"/{database}"))) as owner:
             await owner.pool.execute("CREATE SCHEMA extensions")
-            await owner.pool.execute("CREATE EXTENSION vector WITH SCHEMA extensions")
+            await owner.pool.execute("CREATE EXTENSION vector WITH SCHEMA public")
             await owner.pool.execute(f"CREATE SCHEMA support AUTHORIZATION {migrator}")
             await owner.pool.execute(f"GRANT USAGE ON SCHEMA extensions TO {role}, {migrator}")
             await owner.pool.execute(f"GRANT USAGE ON SCHEMA support TO {role}")
@@ -68,6 +78,7 @@ async def test_runtime_starts_as_support_app_without_ddl_permissions(monkeypatch
 
         monkeypatch.setattr(JwksVerifier, "warm", warm)
         monkeypatch.setenv("SUPPORT_DATABASE_URL", database_url(role, password, database))
+        monkeypatch.setenv("SUPPORT_DB_POOL_MAX", "4")
         monkeypatch.setenv("SUPPORT_MIGRATION_DATABASE_URL", database_url(migrator, password, database))
         app = create_app(model_factory=model_stub)
         async with app.router.lifespan_context(app), httpx.AsyncClient(
@@ -75,9 +86,37 @@ async def test_runtime_starts_as_support_app_without_ddl_permissions(monkeypatch
         ) as client:
             assert (await client.get("/health")).status_code == 200
             assert (await client.get("/ready")).status_code == 503
+            with pytest.raises(MigrationError, match="Expected pgvector in extensions, found public"):
+                await migrate()
+            async with RegulationStore(urlunsplit(parts._replace(path=f"/{database}"))) as owner:
+                await owner.pool.execute("ALTER EXTENSION vector SET SCHEMA extensions")
             await migrate()
             await migrate()
             assert (await client.get("/ready")).json() == {"status": "ready"}
+
+            pool = app.state.runtime.conversations.pool
+            async with pool.acquire() as conn, conn.transaction():
+                await conn.execute("SELECT 1 FROM support.socket_ticket LIMIT 0")
+                async with asyncio.timeout(5):
+                    with pytest.raises(MigrationError, match="timed out waiting for a database lock"):
+                        await migrate()
+            await migrate()
+
+            async with AsyncExitStack() as held:
+                for _ in range(4):
+                    await held.enter_async_context(pool.acquire())
+                assert pool.get_idle_size() == 0
+                ready = await client.get("/ready")
+                assert ready.status_code == 200, ready.text
+
+            await admin.execute(f"ALTER DATABASE {database} ALLOW_CONNECTIONS false")
+            try:
+                await admin.fetch("SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity WHERE datname=$1", database)
+                assert (await client.get("/health")).status_code == 200
+                assert (await client.get("/ready")).status_code == 503
+            finally:
+                await admin.execute(f"ALTER DATABASE {database} ALLOW_CONNECTIONS true")
+            assert (await client.get("/ready")).status_code == 200
 
         calls = []
 
