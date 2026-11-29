@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Request
 from fastapi.responses import PlainTextResponse
 
+from .admin_view import admin_view
 from .conversations import message
 from .evaluation import DEFAULT_QUESTIONS
 from .trace_routes import access
@@ -107,22 +108,23 @@ async def get_metrics(request: Request):
             "errorRate": ratio(evaluation["wrong_count"], evaluation["question_count"]),
             "wrongQuestions": json.loads(evaluation["wrong_questions"]),
         }
+    answers = []
+    for row in disliked:
+        item = admin_view({"conversationId": str(row["conversation_id"]), "question": row["question"],
+                           "message": message(row)}, full=full)
+        if not full:
+            item["messageId"] = item.pop("message")["id"]
+        answers.append(item)
     return {
         "windowDays": WINDOW_DAYS, **summary, "evaluation": report,
-        "dislikedAnswers": [
-            {"conversationId": str(row["conversation_id"])} | (
-                {"question": row["question"], "message": message(row)} if full
-                else {"question": "비공개 상담 질문", "messageId": str(row["id"])}
-            )
-            for row in disliked
-        ],
+        "dislikedAnswers": answers,
         "trend": trend,
     }
 
 
 @router.get("/internal/metrics")
-async def loop_metrics(request: Request):
-    lag = request.app.state.loop_monitor.prometheus()
+async def loop_metrics(request: Request, after: int | None = None):
+    lag = request.app.state.loop_monitor.prometheus(after)
     blocking = int(request.app.state.blocking_llm)
     body = lag + f"# TYPE tourist_support_blocking_llm gauge\ntourist_support_blocking_llm {blocking}\n"
     return PlainTextResponse(body, media_type="text/plain; version=0.0.4")

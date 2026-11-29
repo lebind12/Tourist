@@ -65,6 +65,64 @@ async def test_admin_inbox_roles_assignment_and_reply_contract(monkeypatch):
             assert (await api.put(thread + "/resolution", headers=auth("demo"))).json()["status"] == "RESOLVED"
             detail = (await api.get(thread, headers=auth("demo"))).json()
             assert set(detail) == {"conversation", "messages"}
-            assert detail["messages"][-1]["text"] == "도와드릴게요."
+            assert detail["messages"][-1]["text"] == "비공개 메시지"
+            owner_detail = (await api.get(thread, headers=auth("owner"))).json()
+            assert owner_detail["messages"][-1]["text"] == "도와드릴게요."
             assert (await api.post("/admin/support-lab/runs", headers=auth("owner"),
                                    json={"question": "문의"})).status_code == 200
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(not os.getenv("SUPPORT_TEST_DATABASE_URL"), reason="requires pgvector test DB")
+async def test_public_inbox_metrics_and_trace_hide_the_same_conversation_fields():
+    from tourist_support.regulations import Article
+    from tourist_support.reservations import Reservation
+
+    private_name = "박비공개"
+    private_reservation = "R-998821"
+
+    class PrivateBot:
+        notice = "시연"
+
+        async def answer(self, text, token, previous):
+            return Answer(
+                "answer", f"{private_name}님의 {private_reservation}을 확인했어요.",
+                (Article("1.3", "예약 조회", "본인의 예약을 조회할 수 있다.", None),),
+                reservation=Reservation(id=private_reservation, title="비공개호텔", kind="LODGING", status="CONFIRMED"),
+            )
+
+    visitor = Member(uuid4(), "visitor")
+    identities = {"demo": Member(uuid4(), "demo", "DEMO"), "owner": Member(uuid4(), "owner", "OWNER")}
+
+    async def verify(token):
+        return visitor if token == "visitor" else identities.get(token)
+
+    async def profile(token):
+        return private_name
+
+    async with RegulationStore(os.environ["SUPPORT_TEST_DATABASE_URL"]) as store:
+        await store.migrate()
+        service = Conversations(store.pool, PrivateBot())
+        cid = int((await service.create(visitor.id, private_name, f"{private_name}의 예약 {private_reservation}"))["id"])
+        messages = await service.send(cid, visitor, f"{private_name}의 {private_reservation} 조회")
+        await service.react(cid, visitor.id, messages[-1]["id"], "DISLIKE")
+        trace_id = await store.pool.fetchval(
+            "SELECT id FROM support.turn_trace WHERE conversation_id=$1", cid,
+        )
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=create_app(Runtime(service, verify, profile))), base_url="http://test",
+        ) as api:
+            for path in (
+                "/admin/support/conversations",
+                f"/admin/support/conversations/{cid}",
+                "/admin/bot-metrics",
+                f"/admin/support-traces/{trace_id}",
+            ):
+                owner = await api.get(path, headers={"Authorization": "Bearer owner"})
+                demo = await api.get(path, headers={"Authorization": "Bearer demo"})
+                assert owner.status_code == demo.status_code == 200
+                assert private_reservation in owner.text and private_name in owner.text, path
+                assert private_reservation not in demo.text and private_name not in demo.text, path
+            customer = await api.get(f"/support/conversations/{cid}/messages",
+                                     headers={"Authorization": "Bearer visitor"})
+            assert private_reservation in customer.text

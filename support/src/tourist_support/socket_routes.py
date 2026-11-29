@@ -8,6 +8,7 @@ from contextlib import suppress
 from fastapi import APIRouter, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse
 
+from .admin_view import admin_view
 from .conversations import SupportError
 
 PROTOCOL = "tourist.support.v1"
@@ -30,12 +31,13 @@ def socket_router(identity, parse_id):
         async with pool.acquire() as conn, conn.transaction():
             await conn.execute("DELETE FROM support.socket_ticket WHERE expires_at <= now()")
             stored = await conn.fetchval(
-                """INSERT INTO support.socket_ticket (token_hash, conversation_id, expires_at)
-                   SELECT $1,id,clock_timestamp()+make_interval(secs => $5)
+                """INSERT INTO support.socket_ticket (token_hash, conversation_id, expires_at, public_view)
+                   SELECT $1,id,clock_timestamp()+make_interval(secs => $5),$6
                    FROM support.conversation
                    WHERE id=$2 AND (owner_id=$3 OR ($4 AND agent_id=$3))
                    RETURNING conversation_id""",
                 ticket_hash(token), conversation_id, member.id, member.role in {"OWNER", "DEMO"}, LIFETIME_SECONDS,
+                member.role == "DEMO",
             )
         if stored is None:
             raise SupportError(404, "CONVERSATION_NOT_FOUND")
@@ -66,18 +68,18 @@ def socket_router(identity, parse_id):
             return
 
         pool = runtime.conversations.pool
-        current = await pool.fetchval(
+        consumed = await pool.fetchrow(
             """DELETE FROM support.socket_ticket t USING support.conversation c
                WHERE t.token_hash=$1 AND t.conversation_id=$2 AND t.expires_at>clock_timestamp()
                  AND c.id=t.conversation_id AND ($3::bigint IS NULL OR c.revision >= $3)
-               RETURNING c.revision""",
+               RETURNING c.revision, t.public_view""",
             ticket_hash(protocols[1]), conversation_id, cursor,
         )
-        if current is None:
+        if consumed is None:
             await ws.close(code=1008)
             return
         if cursor is None:
-            cursor = current
+            cursor = consumed["revision"]
 
         await ws.accept(subprotocol=PROTOCOL)
         incoming = asyncio.create_task(ws.receive())
@@ -90,7 +92,7 @@ def socket_router(identity, parse_id):
                 )
                 for row in rows:
                     async with asyncio.timeout(5):
-                        await ws.send_json(json.loads(row["payload"]))
+                        await ws.send_json(admin_view(json.loads(row["payload"]), full=not consumed["public_view"]))
                     cursor = row["revision"]
                 done, _ = await asyncio.wait({incoming}, timeout=0 if rows else POLL_SECONDS)
                 if done:

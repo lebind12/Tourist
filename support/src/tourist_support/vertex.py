@@ -2,6 +2,8 @@ import asyncio
 from contextlib import AsyncExitStack
 from dataclasses import dataclass
 
+import httpx
+import httpx2
 from google import auth, genai
 from google.genai import errors, types
 
@@ -119,8 +121,8 @@ class Vertex:
             except errors.APIError as exc:
                 if exc.code not in {429, 500, 502, 503, 504}:
                     raise ModelUnavailable(f"Vertex HTTP {exc.code}") from None
-            except (TimeoutError, OSError):
-                pass
+            except (TimeoutError, OSError, httpx.TransportError, httpx2.TransportError) as exc:
+                model_observation(transportError=type(exc).__name__)
             if attempt == 0:
                 await asyncio.sleep(0.5)
         raise ModelUnavailable("Vertex 요청 재시도 한도를 넘었습니다")

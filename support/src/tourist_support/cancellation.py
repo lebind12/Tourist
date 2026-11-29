@@ -352,3 +352,18 @@ def rate_claims_match(number: str, facts: dict[str, str], required: list[str], t
     return expected <= found and (not differences or differences == {approved_difference}) and (
         not asserts_different or approved_difference not in {None, Decimal(0)}
     )
+
+
+
+def lodging_pairs_match(facts: dict[str, str], text: str) -> bool:
+    clauses = CLAUSE_BREAK.split(normalize_rate_prose(text))
+    for key, period in PERIODS["2.3"].items():
+        rule = rate_clause(period, "refund")
+        canonical = rule.fullmatch(facts[key].removesuffix("."))
+        if canonical is None:
+            raise ValueError(f"규정 2.3의 {key} 기준 문장에서 환불률을 읽을 수 없습니다")
+        for clause in clauses:
+            candidate = LEADING_EXPLANATION.sub("", clause.strip())
+            if (assertion := rule.fullmatch(candidate)) and clause_rate(assertion) != clause_rate(canonical):
+                return False
+    return True

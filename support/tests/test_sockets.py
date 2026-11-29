@@ -121,8 +121,11 @@ async def test_websocket_ticket_origin_owner_order_reconnect_and_agent(monkeypat
                         assert assigned["conversation"]["status"] == "ASSIGNED"
                         await service.reply(cid, agent.id, "상담원 답변")
                         events = await asyncio.wait_for(asyncio.gather(user.recv(), helper.recv()), 3)
-                        assert events[0] == events[1]
-                        assert json.loads(events[0])["message"]["role"] == "AGENT"
+                        member_event, admin_event = map(json.loads, events)
+                        assert member_event["revision"] == admin_event["revision"]
+                        assert member_event["message"]["role"] == admin_event["message"]["role"] == "AGENT"
+                        assert member_event["message"]["text"] == "상담원 답변"
+                        assert admin_event["message"]["text"] == "비공개 메시지"
                     expired = await ticket()
                     await db.pool.execute(
                         """UPDATE support.socket_ticket SET expires_at=now()-interval '1s'

@@ -7,7 +7,7 @@ from typing import Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from .cancellation import NATIVE_DAYS, PERIODS
+from .cancellation import NATIVE_DAYS, PERIODS, lodging_pairs_match
 from .regulations import Article, Company
 from .reservations import RESERVATION_ID, Reservation
 from .traces import RunOptions, Trace, active_trace, run_options, scrub
@@ -89,6 +89,7 @@ class Rag:
         self.model = model
         self.index = index
         self.notice = company.notice
+        self.company = company
         self.reservations = reservations
         self.include_cart = include_cart
         self.options = options or RunOptions()
@@ -203,6 +204,11 @@ clarify는 text를 빈 문자열로 두세요. clarify와 fallback의 evidence�
                 return Answer("fallback", FALLBACK, retrieved=retrieved)
             if decision.kind == "answer":
                 citations = grounded_citations(decision, articles, detail, question)
+                if any(article.number == "2.3" for article in citations) and not lodging_pairs_match(
+                    self.company.articles["2.3"].facts, normalize_units(text),
+                ):
+                    detail.update(passed=False, reason="취소 기간과 환불률의 조합이 기준값과 다름")
+                    return Answer("fallback", FALLBACK, retrieved=retrieved)
                 if citations:
                     if any(article.number in PERIODS for article in citations):
                         text = render_cancellation(decision, citations, question)

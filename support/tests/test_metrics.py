@@ -205,3 +205,14 @@ async def test_model_blocking_switch_controls_when_the_event_loop_can_run(enable
         assert order == expected
     finally:
         run_options.reset(marker)
+
+
+def test_loop_report_after_cursor_excludes_previous_load():
+    monitor = LoopMonitor()
+    monitor.observe(0.8)
+    cursor = monitor.report()["sequence"]
+    monitor.observe(0.01)
+    monitor.observe(0.02)
+    current = monitor.report(after=cursor)
+    assert current["maxSeconds"] == 0.02
+    assert current["samples"] == 2

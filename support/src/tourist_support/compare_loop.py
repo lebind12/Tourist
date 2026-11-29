@@ -14,14 +14,15 @@ async def exercise(url: str, token: str, question: str, count: int, blocking: bo
         base_url=url, headers={"Authorization": f"Bearer {token}"}, timeout=300,
         limits=httpx.Limits(max_connections=count, max_keepalive_connections=count),
     ) as client:
-        async def sample() -> dict[str, float]:
-            response = await client.get("/internal/metrics")
+        async def sample(after: int | None = None) -> dict[str, float]:
+            params = {"after": after} if after is not None else None
+            response = await client.get("/internal/metrics", params=params)
             response.raise_for_status()
             return {line.split()[0]: float(line.split()[1]) for line in response.text.splitlines()
                     if line and not line.startswith("#")}
 
-        baseline = await sample()
-        if baseline["tourist_support_blocking_llm"] != int(blocking):
+        profile = await sample()
+        if profile["tourist_support_blocking_llm"] != int(blocking):
             raise ValueError("동기 장애 주입 모드가 비교 대상 설정과 다릅니다")
 
         async def create():
@@ -41,9 +42,14 @@ async def exercise(url: str, token: str, question: str, count: int, blocking: bo
                 grounded = bool(items and items[-1]["role"] == "BOT" and items[-1]["citations"])
             return elapsed, response.status_code, grounded
 
+        baseline = await sample()
+        cursor = int(baseline["tourist_support_event_loop_lag_sequence"])
         results = await asyncio.gather(*(send(cid) for cid in ids))
         await asyncio.sleep(0.1)
-        samples = await sample()
+        samples = await sample(after=cursor)
+        measured = samples["tourist_support_event_loop_lag_sequence"] - cursor
+        if measured <= 0 or measured != samples["tourist_support_event_loop_lag_samples"]:
+            raise RuntimeError("실행 구간의 루프 지연 표본을 모두 가져오지 못했습니다")
 
     latencies = sorted(elapsed for elapsed, _, _ in results)
     return {

@@ -152,7 +152,7 @@ async def test_holiday_schedule_uses_verified_rule_sentences_even_if_model_swaps
      ("before", "after"), " 수수료율 차이는 10%포인트예요."),
     ("3.1", "일반 열차를 출발 30분 전에 취소하면 수수료는요?", "출발 30분 전이라 5%예요.",
      ("before",), ""),
-    ("2.3", "체크인 사흘 전과 이틀 전 숙소 취소 환불률은?", "체크인 3일 전은 50%, 2일 전은 70%예요.",
+    ("2.3", "체크인 사흘 전과 이틀 전 숙소 취소 환불률은?", "체크인 3일 전은 70%, 2일 전은 50%예요.",
      ("partial70", "partial50"), ""),
     ("2.3", "체크인 5일 전 숙소 취소 환불률은?", "70퍼센트 수수료예요.",
      ("partial70",), ""),
@@ -298,3 +298,20 @@ def test_grounding_accepts_numeric_equivalent_of_korean_day_in_question():
         "evidence": [{"article": article.number, "quote": article.text}],
     })
     assert grounded_citations(decision, [article], {}, "출발 사흘 전에 취소해도 공짜인가요?") == (article,)
+
+
+@pytest.mark.asyncio
+async def test_rejects_swapped_refund_period_and_rate_in_service():
+    root = Path(__file__).resolve().parents[1]
+    company = load_company(root / "config/company.yaml")
+    article = next(a for a in parse_document((root / "regulations/policy.md").read_text(), company) if a.number == "2.3")
+
+    class PolicyIndex:
+        async def search(self, *_):
+            return [article]
+
+    model = Model({"kind": "answer", "text": "체크인 3일 전에는 50%, 2일 전에는 70% 환불합니다.",
+                   "evidence": [{"article": article.number, "quote": article.text}]})
+    result = await Rag(model, PolicyIndex(), company).answer("체크인 사흘 전과 이틀 전에 취소하면 각각 몇 퍼센트인가요?")
+    assert result.text == FALLBACK
+    assert not result.citations

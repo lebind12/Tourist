@@ -17,6 +17,8 @@ from opentelemetry.sdk.trace.export import BatchSpanProcessor
 from opentelemetry.trace import Status, StatusCode
 from pydantic import BaseModel, ConfigDict, Field
 
+from .admin_view import admin_view
+
 STAGES = ("embedding", "search", "prompt", "model", "tool", "grounding", "outcome")
 OPS = {"embedding": "embeddings", "model": "generate_content", "tool": "execute_tool"}
 SECRET = re.compile(
@@ -186,7 +188,4 @@ def trace_summary(row, *, full: bool):
 
 def trace_detail(row, *, full: bool):
     stages = json.loads(row["stages"])
-    if not full:
-        for stage in stages:
-            stage.pop("details", None)
-    return trace_summary(row, full=full) | {"stages": stages}
+    return admin_view(trace_summary(row, full=full) | {"stages": stages}, full=full)

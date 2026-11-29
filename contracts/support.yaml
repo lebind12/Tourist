@@ -636,7 +636,7 @@ components:
             - null
           nullable: true
     SupportSocketEvent:
-      description: Documentation schema for a future WebSocket payload. The current API uses REST.
+      description: Server event sent on the authenticated support WebSocket.
       oneOf:
         - $ref: "#/components/schemas/SupportSocketMessage"
         - $ref: "#/components/schemas/SupportSocketStatus"
