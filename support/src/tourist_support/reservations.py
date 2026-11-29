@@ -87,6 +87,7 @@ _dependent_inquiry_tail = re.compile(_policy["reservationInquiryDependentTail"])
 _inquiry_cue = re.compile(_policy["reservationInquiryCue"])
 _inquiry_context_cue = re.compile(_policy["reservationInquiryContextCue"])
 _inquiry_request_cue = re.compile(_policy["reservationInquiryRequestCue"])
+_inquiry_request_transition = re.compile(_policy["reservationInquiryRequestTransition"])
 _comparison_reference = re.compile(_policy["reservationInquiryComparisonReference"])
 _inquiry_subject_marker = re.compile(r"[은는이가]")
 _inquiry_numbers = _policy["reservationInquiryNumbers"]
@@ -287,7 +288,10 @@ def _current_inquiry_scope(clause: str, question: bool) -> tuple[list[re.Match[s
         predicate = tail[condition.end():] if condition else tail
         context = _inquiry_context_cue.search(predicate)
         request = _inquiry_request_cue.search(predicate)
-        if context and (not request or context.start() < request.start()):
+        if context and (not request or (
+            context.start() < request.start()
+            and not _inquiry_request_transition.search(predicate[context.end():request.start()])
+        )):
             contextual = True
             continue
         if condition and (

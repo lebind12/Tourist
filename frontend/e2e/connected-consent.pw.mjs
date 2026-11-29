@@ -307,6 +307,26 @@ test("excluded reservations stay blocked and an allowed number completes the nex
 
   const ownershipCases = [
     {
+      name: "negation-purpose-negative-clear",
+      text: "지금은 R-2234의 수수료만 알려 주세요. 두 예약의 수수료 비교는 필요 없네요.\nR-3401\n그리고 R-222 두 예약은 제외해 주세요.",
+      inquiry: ["R-2234"], excluded: ["R-3401", "R-222"], separate: "R-2233",
+    },
+    {
+      name: "negation-purpose-negative-control",
+      text: "지금은 R-2234의 수수료만 알려 주세요. 두 예약의 수수료 비교는 필요 없어요.\nR-3401\n그리고 R-222 두 예약은 제외해 주세요.",
+      inquiry: ["R-2234"], excluded: ["R-3401", "R-222"], separate: "R-2233",
+    },
+    {
+      name: "negation-purpose-purpose-now",
+      text: "다음 두 예약의 수수료를 내일 비교해야 해서 지금 알려 주세요.\nR-2234\nR-3401\n그리고 R-222만 제외해 주세요.",
+      inquiry: ["R-2234", "R-3401"], excluded: ["R-222"], separate: "R-2233",
+    },
+    {
+      name: "negation-purpose-purpose-control",
+      text: "다음 두 예약의 수수료를 지금 알려 주세요. 비교는 내일 할게요.\nR-2234\nR-3401\n그리고 R-222만 제외해 주세요.",
+      inquiry: ["R-2234", "R-3401"], excluded: ["R-222"], separate: "R-2233",
+    },
+    {
       name: "predicate-scope-waiver-now",
       text: "두 예약의 수수료는 내일 비교하고 지금은 R-2234의 수수료가 필요 없는지 알려 주세요.\nR-3401\n그리고 R-222 두 예약은 제외해 주세요.",
       inquiry: ["R-2234"], excluded: ["R-3401", "R-222"], separate: "R-2233",

@@ -66,6 +66,7 @@ const dependentInquiryTail = new RegExp(`^${policy.reservationInquiryDependentTa
 const inquiryCue = new RegExp(policy.reservationInquiryCue);
 const inquiryContextCue = new RegExp(policy.reservationInquiryContextCue);
 const inquiryRequestCue = new RegExp(policy.reservationInquiryRequestCue);
+const inquiryRequestTransition = new RegExp(policy.reservationInquiryRequestTransition);
 const comparisonReference = new RegExp(`^${policy.reservationInquiryComparisonReference}`);
 const inquirySubjectMarker = /^[은는이가]/;
 const inquiryNumbers: Readonly<Record<string, number | undefined>> = policy.reservationInquiryNumbers;
@@ -252,7 +253,10 @@ function currentInquiryScope(clause: string, question: boolean): { selected: Reg
     const predicate = condition ? tail.slice(condition[0].length) : tail;
     const context = inquiryContextCue.exec(predicate);
     const request = inquiryRequestCue.exec(predicate);
-    if (context && (!request || context.index < request.index)) {
+    if (context && (!request || (
+      context.index < request.index
+      && !inquiryRequestTransition.test(predicate.slice(context.index + context[0].length, request.index))
+    ))) {
       contextual = true;
       continue;
     }
