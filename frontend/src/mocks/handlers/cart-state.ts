@@ -22,6 +22,7 @@ export type CartState = {
   checkouts?: Record<string, MockCheckout>;
   busyStarts?: string[];
   paymentCustomerKey?: string;
+  transportCheckouts?: Record<string, { booking: Schemas["TransportBooking"]; reconcileAt?: number }>;
 };
 
 const store = sharedMockState("cart", 1, () => ({ members: {} as Record<string, CartState> }));
@@ -88,8 +89,12 @@ export function cartState(memberId: string): CartState {
   return store.read(({ members }) => members[memberId] ?? seedCart());
 }
 
-export function updateMemberCart<R>(memberId: string, operation: (state: CartState) => R) {
-  return store.update(({ members }) => operation(members[memberId] ??= seedCart()));
+export function readMemberCarts<R>(read: (carts: readonly CartState[]) => R) {
+  return store.read(({ members }) => read(Object.values(members)));
+}
+
+export function updateMemberCart<R>(memberId: string, operation: (state: CartState, carts: readonly CartState[]) => R) {
+  return store.update(({ members }) => operation(members[memberId] ??= seedCart(), Object.values(members)));
 }
 
 export const resetCartMock = store.reset;
@@ -204,6 +209,8 @@ export function cancelReservation(state: CartState, original: Reservation): Sche
   state.reservations[reservation.id] = reservation;
   const checkout = state.checkouts?.[reservation.id];
   if (checkout) checkout.reservation.status = "CANCELLED";
+  const transport = state.transportCheckouts?.[reservation.id];
+  if (transport) transport.booking.status = "CANCELLED";
   const id = crypto.randomUUID();
   state.notifications[id] = {
     id, kind: "CANCELLED", title: "예약이 취소됐어요", body: "환불 금액은 ₩" + won.format(quote.refundAmount) + "이에요.",

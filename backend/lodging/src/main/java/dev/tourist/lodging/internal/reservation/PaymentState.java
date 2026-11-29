@@ -1,5 +1,6 @@
 package dev.tourist.lodging.internal.reservation;
 
+import dev.tourist.shared.api.payment.TossGateway;
 import dev.tourist.lodging.api.LodgingBookings.HoldReleased;
 import dev.tourist.lodging.api.LodgingBookings.PaymentConfirmed;
 import dev.tourist.lodging.api.LodgingBookings.Reservation;
@@ -145,8 +146,7 @@ class PaymentState {
     }
 
     static boolean matches(Stored row, TossGateway.Payment payment) {
-        return PaymentService.orderId(row.reservation().id()).equals(payment.order())
-                && row.paymentKey().equals(payment.key()) && row.reservation().amount() == payment.amount();
+        return payment.matches(row.paymentKey(), PaymentService.orderId(row.reservation().id()), row.reservation().amount());
     }
 
     private Stored owned(UUID account, String id) {

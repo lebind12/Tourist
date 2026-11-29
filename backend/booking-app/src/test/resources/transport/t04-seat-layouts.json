@@ -1,0 +1,150 @@
+{
+  "KTX8_V1": {
+    "direction": "forward",
+    "cars": [
+      {"number": 1, "class": "standard", "rows": [
+        {"number": 1, "aisle_after": "B", "seats": [{"number": "1A", "column": "A", "window": true}, {"number": "1B", "column": "B", "window": false}, {"number": "1C", "column": "C", "window": false}, {"number": "1D", "column": "D", "window": true}]},
+        {"number": 2, "aisle_after": "B", "seats": [{"number": "2A", "column": "A", "window": true}, {"number": "2B", "column": "B", "window": false}, {"number": "2C", "column": "C", "window": false}, {"number": "2D", "column": "D", "window": true}]},
+        {"number": 3, "aisle_after": "B", "seats": [{"number": "3A", "column": "A", "window": true}, {"number": "3B", "column": "B", "window": false}, {"number": "3C", "column": "C", "window": false}, {"number": "3D", "column": "D", "window": true}]},
+        {"number": 4, "aisle_after": "B", "seats": [{"number": "4A", "column": "A", "window": true}, {"number": "4B", "column": "B", "window": false}, {"number": "4C", "column": "C", "window": false}, {"number": "4D", "column": "D", "window": true}]},
+        {"number": 5, "aisle_after": "B", "seats": [{"number": "5A", "column": "A", "window": true}, {"number": "5B", "column": "B", "window": false}, {"number": "5C", "column": "C", "window": false}, {"number": "5D", "column": "D", "window": true}]},
+        {"number": 6, "aisle_after": "B", "seats": [{"number": "6A", "column": "A", "window": true}, {"number": "6B", "column": "B", "window": false}, {"number": "6C", "column": "C", "window": false}, {"number": "6D", "column": "D", "window": true}]},
+        {"number": 7, "aisle_after": "B", "seats": [{"number": "7A", "column": "A", "window": true}, {"number": "7B", "column": "B", "window": false}, {"number": "7C", "column": "C", "window": false}, {"number": "7D", "column": "D", "window": true}]},
+        {"number": 8, "aisle_after": "B", "seats": [{"number": "8A", "column": "A", "window": true}, {"number": "8B", "column": "B", "window": false}, {"number": "8C", "column": "C", "window": false}, {"number": "8D", "column": "D", "window": true}]},
+        {"number": 9, "aisle_after": "B", "seats": [{"number": "9A", "column": "A", "window": true}, {"number": "9B", "column": "B", "window": false}, {"number": "9C", "column": "C", "window": false}, {"number": "9D", "column": "D", "window": true}]},
+        {"number": 10, "aisle_after": "B", "seats": [{"number": "10A", "column": "A", "window": true}, {"number": "10B", "column": "B", "window": false}, {"number": "10C", "column": "C", "window": false}, {"number": "10D", "column": "D", "window": true}]},
+        {"number": 11, "aisle_after": "B", "seats": [{"number": "11A", "column": "A", "window": true}, {"number": "11B", "column": "B", "window": false}, {"number": "11C", "column": "C", "window": false}, {"number": "11D", "column": "D", "window": true}]},
+        {"number": 12, "aisle_after": "B", "seats": [{"number": "12A", "column": "A", "window": true}, {"number": "12B", "column": "B", "window": false}, {"number": "12C", "column": "C", "window": false}, {"number": "12D", "column": "D", "window": true}]},
+        {"number": 13, "aisle_after": "B", "seats": [{"number": "13A", "column": "A", "window": true}, {"number": "13B", "column": "B", "window": false}, {"number": "13C", "column": "C", "window": false}, {"number": "13D", "column": "D", "window": true}]},
+        {"number": 14, "aisle_after": "B", "seats": [{"number": "14A", "column": "A", "window": true}, {"number": "14B", "column": "B", "window": false}, {"number": "14C", "column": "C", "window": false}, {"number": "14D", "column": "D", "window": true}]}
+      ]},
+      {"number": 2, "class": "first", "rows": [
+        {"number": 1, "aisle_after": "B", "seats": [{"number": "1A", "column": "A", "window": true}, {"number": "1B", "column": "B", "window": false}, {"number": "1C", "column": "C", "window": true}]},
+        {"number": 2, "aisle_after": "B", "seats": [{"number": "2A", "column": "A", "window": true}, {"number": "2B", "column": "B", "window": false}, {"number": "2C", "column": "C", "window": true}]},
+        {"number": 3, "aisle_after": "B", "seats": [{"number": "3A", "column": "A", "window": true}, {"number": "3B", "column": "B", "window": false}, {"number": "3C", "column": "C", "window": true}]},
+        {"number": 4, "aisle_after": "B", "seats": [{"number": "4A", "column": "A", "window": true}, {"number": "4B", "column": "B", "window": false}, {"number": "4C", "column": "C", "window": true}]},
+        {"number": 5, "aisle_after": "B", "seats": [{"number": "5A", "column": "A", "window": true}, {"number": "5B", "column": "B", "window": false}, {"number": "5C", "column": "C", "window": true}]},
+        {"number": 6, "aisle_after": "B", "seats": [{"number": "6A", "column": "A", "window": true}, {"number": "6B", "column": "B", "window": false}, {"number": "6C", "column": "C", "window": true}]},
+        {"number": 7, "aisle_after": "B", "seats": [{"number": "7A", "column": "A", "window": true}, {"number": "7B", "column": "B", "window": false}, {"number": "7C", "column": "C", "window": true}]},
+        {"number": 8, "aisle_after": "B", "seats": [{"number": "8A", "column": "A", "window": true}, {"number": "8B", "column": "B", "window": false}, {"number": "8C", "column": "C", "window": true}]},
+        {"number": 9, "aisle_after": "B", "seats": [{"number": "9A", "column": "A", "window": true}, {"number": "9B", "column": "B", "window": false}, {"number": "9C", "column": "C", "window": true}]},
+        {"number": 10, "aisle_after": "B", "seats": [{"number": "10A", "column": "A", "window": true}, {"number": "10B", "column": "B", "window": false}, {"number": "10C", "column": "C", "window": true}]},
+        {"number": 11, "aisle_after": "B", "seats": [{"number": "11A", "column": "A", "window": true}, {"number": "11B", "column": "B", "window": false}, {"number": "11C", "column": "C", "window": true}]},
+        {"number": 12, "aisle_after": "B", "seats": [{"number": "12A", "column": "A", "window": true}, {"number": "12B", "column": "B", "window": false}, {"number": "12C", "column": "C", "window": true}]}
+      ]},
+      {"number": 3, "class": "standard", "rows": [
+        {"number": 1, "aisle_after": "B", "seats": [{"number": "1A", "column": "A", "window": true}, {"number": "1B", "column": "B", "window": false}, {"number": "1C", "column": "C", "window": false}, {"number": "1D", "column": "D", "window": true}]},
+        {"number": 2, "aisle_after": "B", "seats": [{"number": "2A", "column": "A", "window": true}, {"number": "2B", "column": "B", "window": false}, {"number": "2C", "column": "C", "window": false}, {"number": "2D", "column": "D", "window": true}]},
+        {"number": 3, "aisle_after": "B", "seats": [{"number": "3A", "column": "A", "window": true}, {"number": "3B", "column": "B", "window": false}, {"number": "3C", "column": "C", "window": false}, {"number": "3D", "column": "D", "window": true}]},
+        {"number": 4, "aisle_after": "B", "seats": [{"number": "4A", "column": "A", "window": true}, {"number": "4B", "column": "B", "window": false}, {"number": "4C", "column": "C", "window": false}, {"number": "4D", "column": "D", "window": true}]},
+        {"number": 5, "aisle_after": "B", "seats": [{"number": "5A", "column": "A", "window": true}, {"number": "5B", "column": "B", "window": false}, {"number": "5C", "column": "C", "window": false}, {"number": "5D", "column": "D", "window": true}]},
+        {"number": 6, "aisle_after": "B", "seats": [{"number": "6A", "column": "A", "window": true}, {"number": "6B", "column": "B", "window": false}, {"number": "6C", "column": "C", "window": false}, {"number": "6D", "column": "D", "window": true}]},
+        {"number": 7, "aisle_after": "B", "seats": [{"number": "7A", "column": "A", "window": true}, {"number": "7B", "column": "B", "window": false}, {"number": "7C", "column": "C", "window": false}, {"number": "7D", "column": "D", "window": true}]},
+        {"number": 8, "aisle_after": "B", "seats": [{"number": "8A", "column": "A", "window": true}, {"number": "8B", "column": "B", "window": false}, {"number": "8C", "column": "C", "window": false}, {"number": "8D", "column": "D", "window": true}]},
+        {"number": 9, "aisle_after": "B", "seats": [{"number": "9A", "column": "A", "window": true}, {"number": "9B", "column": "B", "window": false}, {"number": "9C", "column": "C", "window": false}, {"number": "9D", "column": "D", "window": true}]},
+        {"number": 10, "aisle_after": "B", "seats": [{"number": "10A", "column": "A", "window": true}, {"number": "10B", "column": "B", "window": false}, {"number": "10C", "column": "C", "window": false}, {"number": "10D", "column": "D", "window": true}]},
+        {"number": 11, "aisle_after": "B", "seats": [{"number": "11A", "column": "A", "window": true}, {"number": "11B", "column": "B", "window": false}, {"number": "11C", "column": "C", "window": false}, {"number": "11D", "column": "D", "window": true}]},
+        {"number": 12, "aisle_after": "B", "seats": [{"number": "12A", "column": "A", "window": true}, {"number": "12B", "column": "B", "window": false}, {"number": "12C", "column": "C", "window": false}, {"number": "12D", "column": "D", "window": true}]},
+        {"number": 13, "aisle_after": "B", "seats": [{"number": "13A", "column": "A", "window": true}, {"number": "13B", "column": "B", "window": false}, {"number": "13C", "column": "C", "window": false}, {"number": "13D", "column": "D", "window": true}]},
+        {"number": 14, "aisle_after": "B", "seats": [{"number": "14A", "column": "A", "window": true}, {"number": "14B", "column": "B", "window": false}, {"number": "14C", "column": "C", "window": false}, {"number": "14D", "column": "D", "window": true}]}
+      ]},
+      {"number": 4, "class": "standard", "rows": [
+        {"number": 1, "aisle_after": "B", "seats": [{"number": "1A", "column": "A", "window": true}, {"number": "1B", "column": "B", "window": false}, {"number": "1C", "column": "C", "window": false}, {"number": "1D", "column": "D", "window": true}]},
+        {"number": 2, "aisle_after": "B", "seats": [{"number": "2A", "column": "A", "window": true}, {"number": "2B", "column": "B", "window": false}, {"number": "2C", "column": "C", "window": false}, {"number": "2D", "column": "D", "window": true}]},
+        {"number": 3, "aisle_after": "B", "seats": [{"number": "3A", "column": "A", "window": true}, {"number": "3B", "column": "B", "window": false}, {"number": "3C", "column": "C", "window": false}, {"number": "3D", "column": "D", "window": true}]},
+        {"number": 4, "aisle_after": "B", "seats": [{"number": "4A", "column": "A", "window": true}, {"number": "4B", "column": "B", "window": false}, {"number": "4C", "column": "C", "window": false}, {"number": "4D", "column": "D", "window": true}]},
+        {"number": 5, "aisle_after": "B", "seats": [{"number": "5A", "column": "A", "window": true}, {"number": "5B", "column": "B", "window": false}, {"number": "5C", "column": "C", "window": false}, {"number": "5D", "column": "D", "window": true}]},
+        {"number": 6, "aisle_after": "B", "seats": [{"number": "6A", "column": "A", "window": true}, {"number": "6B", "column": "B", "window": false}, {"number": "6C", "column": "C", "window": false}, {"number": "6D", "column": "D", "window": true}]},
+        {"number": 7, "aisle_after": "B", "seats": [{"number": "7A", "column": "A", "window": true}, {"number": "7B", "column": "B", "window": false}, {"number": "7C", "column": "C", "window": false}, {"number": "7D", "column": "D", "window": true}]},
+        {"number": 8, "aisle_after": "B", "seats": [{"number": "8A", "column": "A", "window": true}, {"number": "8B", "column": "B", "window": false}, {"number": "8C", "column": "C", "window": false}, {"number": "8D", "column": "D", "window": true}]},
+        {"number": 9, "aisle_after": "B", "seats": [{"number": "9A", "column": "A", "window": true}, {"number": "9B", "column": "B", "window": false}, {"number": "9C", "column": "C", "window": false}, {"number": "9D", "column": "D", "window": true}]},
+        {"number": 10, "aisle_after": "B", "seats": [{"number": "10A", "column": "A", "window": true}, {"number": "10B", "column": "B", "window": false}, {"number": "10C", "column": "C", "window": false}, {"number": "10D", "column": "D", "window": true}]},
+        {"number": 11, "aisle_after": "B", "seats": [{"number": "11A", "column": "A", "window": true}, {"number": "11B", "column": "B", "window": false}, {"number": "11C", "column": "C", "window": false}, {"number": "11D", "column": "D", "window": true}]},
+        {"number": 12, "aisle_after": "B", "seats": [{"number": "12A", "column": "A", "window": true}, {"number": "12B", "column": "B", "window": false}, {"number": "12C", "column": "C", "window": false}, {"number": "12D", "column": "D", "window": true}]},
+        {"number": 13, "aisle_after": "B", "seats": [{"number": "13A", "column": "A", "window": true}, {"number": "13B", "column": "B", "window": false}, {"number": "13C", "column": "C", "window": false}, {"number": "13D", "column": "D", "window": true}]},
+        {"number": 14, "aisle_after": "B", "seats": [{"number": "14A", "column": "A", "window": true}, {"number": "14B", "column": "B", "window": false}, {"number": "14C", "column": "C", "window": false}, {"number": "14D", "column": "D", "window": true}]}
+      ]},
+      {"number": 5, "class": "standard", "rows": [
+        {"number": 1, "aisle_after": "B", "seats": [{"number": "1A", "column": "A", "window": true}, {"number": "1B", "column": "B", "window": false}, {"number": "1C", "column": "C", "window": false}, {"number": "1D", "column": "D", "window": true}]},
+        {"number": 2, "aisle_after": "B", "seats": [{"number": "2A", "column": "A", "window": true}, {"number": "2B", "column": "B", "window": false}, {"number": "2C", "column": "C", "window": false}, {"number": "2D", "column": "D", "window": true}]},
+        {"number": 3, "aisle_after": "B", "seats": [{"number": "3A", "column": "A", "window": true}, {"number": "3B", "column": "B", "window": false}, {"number": "3C", "column": "C", "window": false}, {"number": "3D", "column": "D", "window": true}]},
+        {"number": 4, "aisle_after": "B", "seats": [{"number": "4A", "column": "A", "window": true}, {"number": "4B", "column": "B", "window": false}, {"number": "4C", "column": "C", "window": false}, {"number": "4D", "column": "D", "window": true}]},
+        {"number": 5, "aisle_after": "B", "seats": [{"number": "5A", "column": "A", "window": true}, {"number": "5B", "column": "B", "window": false}, {"number": "5C", "column": "C", "window": false}, {"number": "5D", "column": "D", "window": true}]},
+        {"number": 6, "aisle_after": "B", "seats": [{"number": "6A", "column": "A", "window": true}, {"number": "6B", "column": "B", "window": false}, {"number": "6C", "column": "C", "window": false}, {"number": "6D", "column": "D", "window": true}]},
+        {"number": 7, "aisle_after": "B", "seats": [{"number": "7A", "column": "A", "window": true}, {"number": "7B", "column": "B", "window": false}, {"number": "7C", "column": "C", "window": false}, {"number": "7D", "column": "D", "window": true}]},
+        {"number": 8, "aisle_after": "B", "seats": [{"number": "8A", "column": "A", "window": true}, {"number": "8B", "column": "B", "window": false}, {"number": "8C", "column": "C", "window": false}, {"number": "8D", "column": "D", "window": true}]},
+        {"number": 9, "aisle_after": "B", "seats": [{"number": "9A", "column": "A", "window": true}, {"number": "9B", "column": "B", "window": false}, {"number": "9C", "column": "C", "window": false}, {"number": "9D", "column": "D", "window": true}]},
+        {"number": 10, "aisle_after": "B", "seats": [{"number": "10A", "column": "A", "window": true}, {"number": "10B", "column": "B", "window": false}, {"number": "10C", "column": "C", "window": false}, {"number": "10D", "column": "D", "window": true}]},
+        {"number": 11, "aisle_after": "B", "seats": [{"number": "11A", "column": "A", "window": true}, {"number": "11B", "column": "B", "window": false}, {"number": "11C", "column": "C", "window": false}, {"number": "11D", "column": "D", "window": true}]},
+        {"number": 12, "aisle_after": "B", "seats": [{"number": "12A", "column": "A", "window": true}, {"number": "12B", "column": "B", "window": false}, {"number": "12C", "column": "C", "window": false}, {"number": "12D", "column": "D", "window": true}]},
+        {"number": 13, "aisle_after": "B", "seats": [{"number": "13A", "column": "A", "window": true}, {"number": "13B", "column": "B", "window": false}, {"number": "13C", "column": "C", "window": false}, {"number": "13D", "column": "D", "window": true}]},
+        {"number": 14, "aisle_after": "B", "seats": [{"number": "14A", "column": "A", "window": true}, {"number": "14B", "column": "B", "window": false}, {"number": "14C", "column": "C", "window": false}, {"number": "14D", "column": "D", "window": true}]}
+      ]},
+      {"number": 6, "class": "standard", "rows": [
+        {"number": 1, "aisle_after": "B", "seats": [{"number": "1A", "column": "A", "window": true}, {"number": "1B", "column": "B", "window": false}, {"number": "1C", "column": "C", "window": false}, {"number": "1D", "column": "D", "window": true}]},
+        {"number": 2, "aisle_after": "B", "seats": [{"number": "2A", "column": "A", "window": true}, {"number": "2B", "column": "B", "window": false}, {"number": "2C", "column": "C", "window": false}, {"number": "2D", "column": "D", "window": true}]},
+        {"number": 3, "aisle_after": "B", "seats": [{"number": "3A", "column": "A", "window": true}, {"number": "3B", "column": "B", "window": false}, {"number": "3C", "column": "C", "window": false}, {"number": "3D", "column": "D", "window": true}]},
+        {"number": 4, "aisle_after": "B", "seats": [{"number": "4A", "column": "A", "window": true}, {"number": "4B", "column": "B", "window": false}, {"number": "4C", "column": "C", "window": false}, {"number": "4D", "column": "D", "window": true}]},
+        {"number": 5, "aisle_after": "B", "seats": [{"number": "5A", "column": "A", "window": true}, {"number": "5B", "column": "B", "window": false}, {"number": "5C", "column": "C", "window": false}, {"number": "5D", "column": "D", "window": true}]},
+        {"number": 6, "aisle_after": "B", "seats": [{"number": "6A", "column": "A", "window": true}, {"number": "6B", "column": "B", "window": false}, {"number": "6C", "column": "C", "window": false}, {"number": "6D", "column": "D", "window": true}]},
+        {"number": 7, "aisle_after": "B", "seats": [{"number": "7A", "column": "A", "window": true}, {"number": "7B", "column": "B", "window": false}, {"number": "7C", "column": "C", "window": false}, {"number": "7D", "column": "D", "window": true}]},
+        {"number": 8, "aisle_after": "B", "seats": [{"number": "8A", "column": "A", "window": true}, {"number": "8B", "column": "B", "window": false}, {"number": "8C", "column": "C", "window": false}, {"number": "8D", "column": "D", "window": true}]},
+        {"number": 9, "aisle_after": "B", "seats": [{"number": "9A", "column": "A", "window": true}, {"number": "9B", "column": "B", "window": false}, {"number": "9C", "column": "C", "window": false}, {"number": "9D", "column": "D", "window": true}]},
+        {"number": 10, "aisle_after": "B", "seats": [{"number": "10A", "column": "A", "window": true}, {"number": "10B", "column": "B", "window": false}, {"number": "10C", "column": "C", "window": false}, {"number": "10D", "column": "D", "window": true}]},
+        {"number": 11, "aisle_after": "B", "seats": [{"number": "11A", "column": "A", "window": true}, {"number": "11B", "column": "B", "window": false}, {"number": "11C", "column": "C", "window": false}, {"number": "11D", "column": "D", "window": true}]},
+        {"number": 12, "aisle_after": "B", "seats": [{"number": "12A", "column": "A", "window": true}, {"number": "12B", "column": "B", "window": false}, {"number": "12C", "column": "C", "window": false}, {"number": "12D", "column": "D", "window": true}]},
+        {"number": 13, "aisle_after": "B", "seats": [{"number": "13A", "column": "A", "window": true}, {"number": "13B", "column": "B", "window": false}, {"number": "13C", "column": "C", "window": false}, {"number": "13D", "column": "D", "window": true}]},
+        {"number": 14, "aisle_after": "B", "seats": [{"number": "14A", "column": "A", "window": true}, {"number": "14B", "column": "B", "window": false}, {"number": "14C", "column": "C", "window": false}, {"number": "14D", "column": "D", "window": true}]}
+      ]},
+      {"number": 7, "class": "standard", "rows": [
+        {"number": 1, "aisle_after": "B", "seats": [{"number": "1A", "column": "A", "window": true}, {"number": "1B", "column": "B", "window": false}, {"number": "1C", "column": "C", "window": false}, {"number": "1D", "column": "D", "window": true}]},
+        {"number": 2, "aisle_after": "B", "seats": [{"number": "2A", "column": "A", "window": true}, {"number": "2B", "column": "B", "window": false}, {"number": "2C", "column": "C", "window": false}, {"number": "2D", "column": "D", "window": true}]},
+        {"number": 3, "aisle_after": "B", "seats": [{"number": "3A", "column": "A", "window": true}, {"number": "3B", "column": "B", "window": false}, {"number": "3C", "column": "C", "window": false}, {"number": "3D", "column": "D", "window": true}]},
+        {"number": 4, "aisle_after": "B", "seats": [{"number": "4A", "column": "A", "window": true}, {"number": "4B", "column": "B", "window": false}, {"number": "4C", "column": "C", "window": false}, {"number": "4D", "column": "D", "window": true}]},
+        {"number": 5, "aisle_after": "B", "seats": [{"number": "5A", "column": "A", "window": true}, {"number": "5B", "column": "B", "window": false}, {"number": "5C", "column": "C", "window": false}, {"number": "5D", "column": "D", "window": true}]},
+        {"number": 6, "aisle_after": "B", "seats": [{"number": "6A", "column": "A", "window": true}, {"number": "6B", "column": "B", "window": false}, {"number": "6C", "column": "C", "window": false}, {"number": "6D", "column": "D", "window": true}]},
+        {"number": 7, "aisle_after": "B", "seats": [{"number": "7A", "column": "A", "window": true}, {"number": "7B", "column": "B", "window": false}, {"number": "7C", "column": "C", "window": false}, {"number": "7D", "column": "D", "window": true}]},
+        {"number": 8, "aisle_after": "B", "seats": [{"number": "8A", "column": "A", "window": true}, {"number": "8B", "column": "B", "window": false}, {"number": "8C", "column": "C", "window": false}, {"number": "8D", "column": "D", "window": true}]},
+        {"number": 9, "aisle_after": "B", "seats": [{"number": "9A", "column": "A", "window": true}, {"number": "9B", "column": "B", "window": false}, {"number": "9C", "column": "C", "window": false}, {"number": "9D", "column": "D", "window": true}]},
+        {"number": 10, "aisle_after": "B", "seats": [{"number": "10A", "column": "A", "window": true}, {"number": "10B", "column": "B", "window": false}, {"number": "10C", "column": "C", "window": false}, {"number": "10D", "column": "D", "window": true}]},
+        {"number": 11, "aisle_after": "B", "seats": [{"number": "11A", "column": "A", "window": true}, {"number": "11B", "column": "B", "window": false}, {"number": "11C", "column": "C", "window": false}, {"number": "11D", "column": "D", "window": true}]},
+        {"number": 12, "aisle_after": "B", "seats": [{"number": "12A", "column": "A", "window": true}, {"number": "12B", "column": "B", "window": false}, {"number": "12C", "column": "C", "window": false}, {"number": "12D", "column": "D", "window": true}]},
+        {"number": 13, "aisle_after": "B", "seats": [{"number": "13A", "column": "A", "window": true}, {"number": "13B", "column": "B", "window": false}, {"number": "13C", "column": "C", "window": false}, {"number": "13D", "column": "D", "window": true}]},
+        {"number": 14, "aisle_after": "B", "seats": [{"number": "14A", "column": "A", "window": true}, {"number": "14B", "column": "B", "window": false}, {"number": "14C", "column": "C", "window": false}, {"number": "14D", "column": "D", "window": true}]}
+      ]},
+      {"number": 8, "class": "standard", "rows": [
+        {"number": 1, "aisle_after": "B", "seats": [{"number": "1A", "column": "A", "window": true}, {"number": "1B", "column": "B", "window": false}, {"number": "1C", "column": "C", "window": false}, {"number": "1D", "column": "D", "window": true}]},
+        {"number": 2, "aisle_after": "B", "seats": [{"number": "2A", "column": "A", "window": true}, {"number": "2B", "column": "B", "window": false}, {"number": "2C", "column": "C", "window": false}, {"number": "2D", "column": "D", "window": true}]},
+        {"number": 3, "aisle_after": "B", "seats": [{"number": "3A", "column": "A", "window": true}, {"number": "3B", "column": "B", "window": false}, {"number": "3C", "column": "C", "window": false}, {"number": "3D", "column": "D", "window": true}]},
+        {"number": 4, "aisle_after": "B", "seats": [{"number": "4A", "column": "A", "window": true}, {"number": "4B", "column": "B", "window": false}, {"number": "4C", "column": "C", "window": false}, {"number": "4D", "column": "D", "window": true}]},
+        {"number": 5, "aisle_after": "B", "seats": [{"number": "5A", "column": "A", "window": true}, {"number": "5B", "column": "B", "window": false}, {"number": "5C", "column": "C", "window": false}, {"number": "5D", "column": "D", "window": true}]},
+        {"number": 6, "aisle_after": "B", "seats": [{"number": "6A", "column": "A", "window": true}, {"number": "6B", "column": "B", "window": false}, {"number": "6C", "column": "C", "window": false}, {"number": "6D", "column": "D", "window": true}]},
+        {"number": 7, "aisle_after": "B", "seats": [{"number": "7A", "column": "A", "window": true}, {"number": "7B", "column": "B", "window": false}, {"number": "7C", "column": "C", "window": false}, {"number": "7D", "column": "D", "window": true}]},
+        {"number": 8, "aisle_after": "B", "seats": [{"number": "8A", "column": "A", "window": true}, {"number": "8B", "column": "B", "window": false}, {"number": "8C", "column": "C", "window": false}, {"number": "8D", "column": "D", "window": true}]},
+        {"number": 9, "aisle_after": "B", "seats": [{"number": "9A", "column": "A", "window": true}, {"number": "9B", "column": "B", "window": false}, {"number": "9C", "column": "C", "window": false}, {"number": "9D", "column": "D", "window": true}]},
+        {"number": 10, "aisle_after": "B", "seats": [{"number": "10A", "column": "A", "window": true}, {"number": "10B", "column": "B", "window": false}, {"number": "10C", "column": "C", "window": false}, {"number": "10D", "column": "D", "window": true}]},
+        {"number": 11, "aisle_after": "B", "seats": [{"number": "11A", "column": "A", "window": true}, {"number": "11B", "column": "B", "window": false}, {"number": "11C", "column": "C", "window": false}, {"number": "11D", "column": "D", "window": true}]},
+        {"number": 12, "aisle_after": "B", "seats": [{"number": "12A", "column": "A", "window": true}, {"number": "12B", "column": "B", "window": false}, {"number": "12C", "column": "C", "window": false}, {"number": "12D", "column": "D", "window": true}]},
+        {"number": 13, "aisle_after": "B", "seats": [{"number": "13A", "column": "A", "window": true}, {"number": "13B", "column": "B", "window": false}, {"number": "13C", "column": "C", "window": false}, {"number": "13D", "column": "D", "window": true}]},
+        {"number": 14, "aisle_after": "B", "seats": [{"number": "14A", "column": "A", "window": true}, {"number": "14B", "column": "B", "window": false}, {"number": "14C", "column": "C", "window": false}, {"number": "14D", "column": "D", "window": true}]}
+      ]}
+    ]
+  },
+  "BUS_DELUXE28_V1": {
+    "direction": "forward",
+    "cars": [
+      {"number": 1, "class": "standard", "rows": [
+        {"number": 1, "aisle_after": "A", "seats": [{"number": "1A", "column": "A", "window": true}, {"number": "1B", "column": "B", "window": false}, {"number": "1C", "column": "C", "window": true}]},
+        {"number": 2, "aisle_after": "A", "seats": [{"number": "2A", "column": "A", "window": true}, {"number": "2B", "column": "B", "window": false}, {"number": "2C", "column": "C", "window": true}]},
+        {"number": 3, "aisle_after": "A", "seats": [{"number": "3A", "column": "A", "window": true}, {"number": "3B", "column": "B", "window": false}, {"number": "3C", "column": "C", "window": true}]},
+        {"number": 4, "aisle_after": "A", "seats": [{"number": "4A", "column": "A", "window": true}, {"number": "4B", "column": "B", "window": false}, {"number": "4C", "column": "C", "window": true}]},
+        {"number": 5, "aisle_after": "A", "seats": [{"number": "5A", "column": "A", "window": true}, {"number": "5B", "column": "B", "window": false}, {"number": "5C", "column": "C", "window": true}]},
+        {"number": 6, "aisle_after": "A", "seats": [{"number": "6A", "column": "A", "window": true}, {"number": "6B", "column": "B", "window": false}, {"number": "6C", "column": "C", "window": true}]},
+        {"number": 7, "aisle_after": "A", "seats": [{"number": "7A", "column": "A", "window": true}, {"number": "7B", "column": "B", "window": false}, {"number": "7C", "column": "C", "window": true}]},
+        {"number": 8, "aisle_after": "A", "seats": [{"number": "8A", "column": "A", "window": true}, {"number": "8B", "column": "B", "window": false}, {"number": "8C", "column": "C", "window": true}]},
+        {"number": 9, "aisle_after": "A", "seats": [{"number": "9A", "column": "A", "window": true}, {"number": "9B", "column": "B", "window": false}, {"number": "9C", "column": "C", "window": true}]},
+        {"number": 10, "aisle_after": null, "seats": [{"number": "10B", "column": "B", "window": false}]}
+      ]}
+    ]
+  }
+}

@@ -49,11 +49,15 @@ export async function openTossPayment(payment: Schemas["LodgingPayment"], path: 
   });
 }
 
-export function returnedPayment(query: URLSearchParams, reservation: Pick<Schemas["LodgingReservation"], "id" | "amount">): Schemas["LodgingPaymentConfirmation"] | undefined {
+export function returnedPayment(
+  query: URLSearchParams,
+  reservation: Pick<Schemas["LodgingReservation"], "id" | "amount">,
+  kind: "lodging" | "transport",
+): Schemas["LodgingPaymentConfirmation"] | undefined {
   const paymentKey = query.get("paymentKey");
   const orderId = query.get("orderId");
   const amount = query.get("amount");
-  if (!paymentKey || !orderId || orderId !== "lodging-" + reservation.id
+  if (!paymentKey || !orderId || orderId !== kind + "-" + reservation.id
     || amount !== String(reservation.amount)) return;
   return { paymentKey, orderId, amount: reservation.amount };
 }

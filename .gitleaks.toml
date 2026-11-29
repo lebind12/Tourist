@@ -59,3 +59,16 @@ paths = [
   '''^frontend/src/api/schema\.d\.ts$''',
 ]
 regexes = ['''^d304f8b1-28f0-4b65-a2a3-de08a414f579$''']
+
+[[rules.allowlists]]
+description = "Historical transport payment example and generated OpenAPI type"
+condition = "AND"
+commits = [
+  "d0ce4cec39e6195d18bd5e32d44690964f12f06a",
+  "c33070f68a9475e5a24198e81a59f7725f511ff4",
+]
+paths = [
+  '''^contracts/transport-booking\.yaml$''',
+  '''^frontend/src/api/schema\.d\.ts$''',
+]
+regexes = ['''^cb45d737-b46a-4396-9c9c-20e9398a82df$''']

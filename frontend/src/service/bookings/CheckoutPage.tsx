@@ -13,7 +13,7 @@ type LodgingReservation = components["schemas"]["LodgingReservation"];
 type Payment = components["schemas"]["LodgingPayment"];
 type PaymentConfirmation = components["schemas"]["LodgingPaymentConfirmation"];
 type Step = Parameters<typeof CheckoutSteps>[0]["current"];
-type DemoOutcome = "success" | "declined" | "unknown";
+export type DemoOutcome = "success" | "declined" | "unknown";
 
 const fallback = "예약 정보를 불러오지 못했어요. 다시 시도해 주세요.";
 const loadCart = async (signal: AbortSignal, run: RunRequest) => requestData(await run(() => bookingApi.GET("/cart/items", { signal })), "");
@@ -37,18 +37,19 @@ function CheckoutSummary({ reservation }: { reservation: LodgingReservation }) {
   </section>;
 }
 
-function HoldClock({ until }: { until: number }) {
+export function HoldClock({ until, seats = false }: { until: number; seats?: boolean }) {
   const seconds = useSecondsUntil(until);
   const label = [Math.floor(seconds / 60), seconds % 60].map((value) => String(value).padStart(2, "0")).join(":");
   return <div className="checkout-hold" data-warning={seconds <= 60}>
     <div><Clock3 size={19} aria-hidden /><strong>결제까지 남은 시간</strong></div>
     <p className="checkout-countdown" role="timer" aria-label="결제까지 남은 시간">{label}</p>
     <p role="status">{seconds === 0 ? "예약 상태를 확인하고 있어요."
-      : seconds <= 60 ? "1분도 남지 않았어요. 지금 결제를 완료해 주세요." : "시간 안에 결제할 수 있도록 객실을 잡아 뒀어요."}</p>
+      : seconds <= 60 ? "1분도 남지 않았어요. 지금 결제를 완료해 주세요."
+      : seats ? "시간 안에 결제할 수 있도록 좌석을 잡아 뒀어요." : "시간 안에 결제할 수 있도록 객실을 잡아 뒀어요."}</p>
   </div>;
 }
 
-function PaymentWindow({ payment, close, onPay }: { payment: Payment; close: () => void; onPay: (outcome: DemoOutcome) => void }) {
+export function PaymentWindow({ payment, close, onPay }: { payment: Payment; close: () => void; onPay: (outcome: DemoOutcome) => void }) {
   const [outcome, setOutcome] = useState<DemoOutcome>("success");
   return <Modal open title="테스트 결제" onClose={close} footer={<div className="checkout-actions">
     <Button variant="secondary" onClick={close}>돌아가기</Button><Button onClick={() => onPay(outcome)}>결제 요청</Button>
@@ -159,7 +160,7 @@ function Checkout({ id }: { id: string }) {
         clearQuery();
         return;
       }
-      const returned = returnedPayment(query, current);
+      const returned = returnedPayment(query, current, "lodging");
       if (!returned || query.get("payment") === "failed") {
         setReservation(current);
         setError("결제 인증을 완료하지 못했어요. 결제를 다시 시도해 주세요.");

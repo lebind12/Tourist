@@ -12,6 +12,13 @@
   border: 1px solid var(--color-line); border-radius: var(--radius-panel); background: var(--color-surface);
 }
 .checkout-body { min-width: 0; }
+.transport-seat-picker {
+  display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr); gap: var(--space-md);
+}
+.transport-seat-picker button[aria-pressed="true"] { background: var(--color-accent-soft); }
+.transport-alternatives ul { display: grid; gap: 8px; padding: 0; list-style: none; }
+.transport-alternatives li { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+.transport-alternatives li p { margin: 0; color: var(--color-muted); font-size: 14px; }
 .checkout-body > p { color: var(--color-muted); }
 .checkout-body > .booking-error { color: var(--color-coral-text); }
 .checkout-summary h2 { display: flex; align-items: center; gap: 8px; color: var(--color-accent-strong); }

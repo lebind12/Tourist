@@ -1,5 +1,6 @@
 package dev.tourist.lodging.internal.reservation;
 
+import dev.tourist.shared.api.payment.TossGateway;
 import dev.tourist.lodging.api.LodgingBookings.Status;
 import dev.tourist.lodging.api.LodgingReservations;
 import dev.tourist.lodging.internal.reservation.ReservationStore.Stored;
@@ -67,7 +68,7 @@ class CancellationService implements LodgingReservations {
             var now = clock.instant();
             var quote = refund(row, now);
             if (quote.refundAmount() == 0) return new RefundAttempt(quote, null);
-            var request = toss.prepareCancellation(row.paymentKey(), quote.refundAmount(), "cancel-" + id)
+            var request = toss.prepareCancellation(row.paymentKey(), quote.refundAmount(), "cancel-" + id, "고객의 숙소 예약 취소")
                     .orElseThrow(() -> new Rejected(Reason.REFUND_FAILED));
             if (row.cancellationQuoteAt() == null) {
                 // Persist the amount before dispatch. A lost response must reuse the same provider request.
@@ -101,9 +102,8 @@ class CancellationService implements LodgingReservations {
     }
 
     private static boolean refundMatches(Stored row, Quote quote, TossGateway.Result result) {
-        return result instanceof TossGateway.Payment payment && PaymentState.matches(row, payment)
-                && (payment.status().equals("CANCELED") || payment.status().equals("PARTIAL_CANCELED"))
-                && payment.balance() == quote.originalAmount() - quote.refundAmount();
+        return result instanceof TossGateway.Payment payment && payment.refunded(row.paymentKey(), PaymentService.orderId(quote.reservationId()),
+                        quote.originalAmount(), quote.refundAmount());
     }
 
     private Optional<Stored> owned(UUID account, String id, boolean lock) {

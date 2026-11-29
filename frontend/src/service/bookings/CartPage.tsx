@@ -22,7 +22,7 @@ type Flow =
   | { state: "sold-out"; itemId: string; result: SoldOut };
 
 const steps = {
-  SAME_PROPERTY: "같은 숙소 · 다른 객실", NEARBY_PROPERTY: "주변 · 비슷한 가격", NEARBY_TIME: "같은 구간 · 가까운 시간",
+  SAME_PROPERTY: "같은 숙소 · 다른 객실", NEARBY_PROPERTY: "주변 · 비슷한 가격", NEARBY_TIME: "같은 구간 · 다른 출발 시각",
   OTHER_ROUTE: "다른 역·터미널 · 비슷한 시간", OTHER_DATE: "날짜를 바꾸면 예약 가능",
 };
 const loadCart = async (signal: AbortSignal, run: RunRequest) => requestData(await run(() => bookingApi.GET("/cart/items", { signal })), "장바구니를 불러오지 못했어요.");
@@ -59,6 +59,8 @@ function CartAlternatives({ item, result, onChoose, busy }: {
         onPointerEnter={() => setSelected(candidate.key)} onPointerLeave={() => setSelected(undefined)}
         onFocus={() => setSelected(candidate.key)} onBlur={() => setSelected(undefined)}>
         <div><p>{candidate.step}</p><strong>{candidate.title}</strong><span>{candidate.detail}</span>
+          {item.kind === "TRANSPORT" && candidate.draft.kind === "TRANSPORT"
+            && item.selection.grade !== candidate.draft.selection.grade && <small>좌석 등급이 달라요</small>}
           {candidate.key === "OTHER_DATE" && <small className="date-change"><CalendarDays size={12} aria-hidden />{shortDate(selectionDate(item))} → {shortDate(selectionDate(candidate.draft))}</small>}
         </div>
         <div><strong>{won(candidate.price)}</strong><Button variant="secondary" onClick={() => onChoose(candidate.draft)} disabled={busy}
@@ -113,6 +115,7 @@ export function CartPage() {
   const [pending, setPending] = useState(false);
   const [recent, setRecent] = useState<string>();
   const [error, setError] = useState("");
+  const [holidayOnly, setHolidayOnly] = useState(false);
   useEffect(() => {
     if (!recent) return;
     const timer = window.setTimeout(() => setRecent(undefined), 2400);
@@ -133,6 +136,7 @@ export function CartPage() {
     const { signal } = scope.current;
     setPending(true);
     setError("");
+    setHolidayOnly(false);
     try { await work(); }
     catch (failure) {
       if (!signal.aborted) setError(failure instanceof RequestFailure ? failure.message : "요청을 처리하지 못했어요. 다시 시도해 주세요.");
@@ -157,6 +161,7 @@ export function CartPage() {
         params: { path: { itemId: item.id }, query: demo ? { demo } : undefined }, signal,
       }), signal, setRetryAt);
       if (signal.aborted) return;
+      if (response.error?.code === "HOLIDAY_ONLY") setHolidayOnly(true);
       if (response.error?.code === "SOLD_OUT" && response.error.alternatives) {
         const { items } = response.error.alternatives;
         const result: SoldOut = item.kind === "LODGING"
@@ -215,6 +220,7 @@ export function CartPage() {
         </select>
       </label>}
       {error && <p className="booking-error" role="alert">{error}</p>}
+      {holidayOnly && <a className="service-text-link" href="/holiday/seollal">명절 특별 예매 보기</a>}
       {!items.length && <div className="booking-empty"><h2>담은 일정이 없어요</h2><p>가고 싶은 곳의 숙소나 교통편을 찾아보세요.</p></div>}
       <div className="cart-items">{items.map((item) => <ItemRow key={item.id} item={item} flow={flow} pending={pending}
         latest={recent === item.id} start={() => start(item)} remove={() => remove(item)} replace={(draft) => replace(item, draft)} />)}</div>

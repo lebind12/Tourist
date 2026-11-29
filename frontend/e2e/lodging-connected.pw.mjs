@@ -8,8 +8,8 @@ import { capture } from "./mock-browser.mjs";
 
 const service = process.env.TOURIST_CONNECTED_URL;
 const connectedTest = { timeout: 120_000, skip: !service && "Set TOURIST_CONNECTED_URL for the WireMock profile" };
-const management = "http://127.0.0.1:18086";
-const provider = "http://127.0.0.1:18087";
+const management = process.env.TOURIST_CONNECTED_MANAGEMENT_URL ?? "http://127.0.0.1:18086";
+const provider = process.env.TOURIST_CONNECTED_PROVIDER_URL ?? "http://127.0.0.1:18087";
 const charges = "/v1/payments/confirm";
 const dateInSeoul = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" });
 const daysFromNow = (days) => dateInSeoul.format(Date.now() + days * 86_400_000);

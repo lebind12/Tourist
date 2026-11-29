@@ -21,8 +21,8 @@ const fullMocks = import.meta.env.VITE_USE_MOCK === "true";
 export const worker = setupWorker(
   ...(fullMocks ? [
     ...refreshFailureHandlers, ...systemHandlers, ...memberAuthHandlers,
-    ...tourHandlers, ...lodgingHandlers, ...cartHandlers,
+    ...tourHandlers, ...lodgingHandlers, ...cartHandlers, ...transportHandlers,
   ] : []),
-  ...transportHandlers, ...notificationHandlers, ...holidayHandlers,
+  ...notificationHandlers, ...holidayHandlers,
   ...(usesMockSupport ? [...supportHandlers, ...adminHandlers, ...supportTraceHandlers] : []),
 );

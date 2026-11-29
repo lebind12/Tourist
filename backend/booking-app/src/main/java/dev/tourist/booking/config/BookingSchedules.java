@@ -19,6 +19,14 @@ class BookingSchedules {
     }
 
     @Bean
+    ThreadPoolTaskScheduler transportPaymentScheduler() {
+        var scheduler = new ThreadPoolTaskScheduler();
+        scheduler.setDaemon(true);
+        scheduler.setThreadNamePrefix("transport-reconciliation-");
+        return scheduler;
+    }
+
+    @Bean
     ThreadPoolTaskScheduler taskScheduler() {
         var scheduler = new ThreadPoolTaskScheduler();
         scheduler.setDaemon(true);
