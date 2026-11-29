@@ -178,7 +178,7 @@ class AdminTrafficContractTest(unittest.IsolatedAsyncioTestCase):
         _, restarted = self.open_manager(self.state_file)
         self.assertEqual(public, self.assert_response(await restarted.get(CURRENT, headers=PUBLIC), 200))
 
-    async def test_queue_failure_records_reason_and_allows_immediate_public_retry(self):
+    async def test_queue_failure_records_reason_and_applies_short_public_cooldown(self):
         bad_gateway = httpx.Response(503, request=httpx.Request("POST", "http://127.0.0.1/internal/queue"))
         for failure in (TimeoutError("queue details"), httpx.ReadTimeout("queue details"),
                         httpx.HTTPStatusError("queue details", request=bad_gateway.request, response=bad_gateway)):
@@ -197,13 +197,34 @@ class AdminTrafficContractTest(unittest.IsolatedAsyncioTestCase):
                                  (state["run"]["id"], state["run"]["status"],
                                   state["run"].get("endReason"), state["run"]["remainingSeconds"]))
                 self.assertNotIn("queue details", reply.text)
-                self.assertIsNone(state["cooldownUntil"])
+                self.assertEqual(self.now + timedelta(seconds=30), datetime.fromisoformat(state["cooldownUntil"]))
                 repeated_stop = await client.delete(f"{RUNS}/{start['id']}", headers=PUBLIC)
                 self.assertEqual(state["run"], self.assert_response(repeated_stop, 200))
                 _, restarted = self.open_manager(state_file)
                 self.assertEqual(state, self.assert_response(await restarted.get(CURRENT, headers=PUBLIC), 200))
+                self.now += timedelta(seconds=29)
+                self.assert_response(await restarted.post(RUNS, headers=PUBLIC, json=draft), 429, "TRAFFIC_COOLDOWN")
+                self.now += timedelta(seconds=1)
                 retry = self.assert_response(await restarted.post(RUNS, headers=PUBLIC, json=draft), 201)
                 self.assertNotEqual(start["id"], retry["id"])
+
+    async def test_cleanup_failure_during_manual_cancellation_does_not_record_a_queue_failure(self):
+        entered = asyncio.Event()
+
+        async def generate(_limits):
+            entered.set()
+            try:
+                await asyncio.Future()
+            finally:
+                raise RuntimeError("cleanup failed")
+
+        _, client = self.open_manager(self.state_file, generate=generate)
+        start = self.assert_response(await client.post(RUNS, headers=PUBLIC, json={"preset": "BUSY"}), 201)
+        await asyncio.wait_for(entered.wait(), 1)
+        stopped = self.assert_response(await client.delete(f"{RUNS}/{start['id']}", headers=PUBLIC), 200)
+        self.assertEqual("MANUAL", stopped.get("endReason"))
+        current = self.assert_response(await client.get(CURRENT, headers=PUBLIC), 200)
+        self.assertEqual(self.now + timedelta(minutes=5), datetime.fromisoformat(current["cooldownUntil"]))
 
     async def test_legacy_terminal_record_keeps_cooldown_without_inventing_a_reason(self):
         run = self.assert_response(await self.client.post(RUNS, headers=PUBLIC, json={"preset": "NORMAL"}), 201)

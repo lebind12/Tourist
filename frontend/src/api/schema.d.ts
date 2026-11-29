@@ -1175,7 +1175,7 @@ export interface components {
             run?: components["schemas"]["AdminTrafficRun"];
             /**
              * Format: date-time
-             * @description 공개 계정이 다시 실행할 수 있는 시각. 장애로 끝난 실행에는 대기 시간을 적용하지 않는다.
+             * @description 공개 계정이 다시 실행할 수 있는 시각. 장애 종료 뒤에는 30초, 수동 중지와 정상 완료 뒤에는 5분을 기다린다.
              */
             cooldownUntil: string | null;
         };

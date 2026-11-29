@@ -23,6 +23,7 @@ from .generator import MAX_ARRIVALS_PER_SECOND, MAX_WAITING, Limits
 
 MAX_DURATION_SECONDS = 600
 COOLDOWN = timedelta(minutes=5)
+FAILURE_COOLDOWN = timedelta(seconds=30)
 DEFAULT_ABANDONMENT = 0.1
 RUNS = "/admin/traffic/runs"
 LOG = logging.getLogger("uvicorn.error")
@@ -249,9 +250,10 @@ class RunManager:
                 path.unlink(missing_ok=True)
 
     def _cooldown_until(self) -> datetime | None:
-        if self._run is None or self._run.status == RunStatus.RUNNING or self._run.end_reason == EndReason.FAILED:
+        if self._run is None or self._run.status == RunStatus.RUNNING:
             return None
-        until = self._run.ends_at + COOLDOWN
+        delay = FAILURE_COOLDOWN if self._run.end_reason == EndReason.FAILED else COOLDOWN
+        until = self._run.ends_at + delay
         return until if until > self._now() else None
 
     def _mark_ended(self, run: Run, reason: EndReason | None, *, at_deadline: bool = False) -> None:
@@ -267,6 +269,9 @@ class RunManager:
             async with deadline:
                 await self._generate(run.plan.limits)
         except Exception as failure:
+            task = asyncio.current_task()
+            if task is not None and task.cancelling() > 0:
+                raise asyncio.CancelledError from failure
             if not (isinstance(failure, TimeoutError) and deadline.expired()):
                 LOG.exception("Traffic run %s failed", run.id)
                 reason = EndReason.FAILED

@@ -17,7 +17,7 @@ const presets = [
 export function Traffic({ api, role, connected = false }: { api: AdminApi; role: AdminSchemas["AdminSession"]["role"]; connected?: boolean }) {
   const [selection, setSelection] = useState<{runId: string | undefined; preset: Preset}>();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<{message: string; snapshot: string}>();
+  const [error, setError] = useState<{message: string; snapshot: string | null}>();
   const request = useRef<AbortController | null>(null);
   const load = useCallback(async (signal: AbortSignal) => readAdmin(await api.GET("/admin/traffic/runs/current", { signal })), [api]);
   const { resource, refresh } = useAdminData(load, 1000);
@@ -37,7 +37,11 @@ export function Traffic({ api, role, connected = false }: { api: AdminApi; role:
     : run?.status === "STOPPED" ? "중지됨" : run?.status === "FINISHED" ? "완료됨" : "대기 중";
   useEffect(() => () => request.current?.abort(), []);
   useEffect(() => {
-    if (freshSnapshot !== undefined) setError((previous) => previous?.snapshot === freshSnapshot ? previous : undefined);
+    if (freshSnapshot === undefined) return;
+    setError((previous) => {
+      if (previous?.snapshot === null) return { ...previous, snapshot: freshSnapshot };
+      return previous?.snapshot === freshSnapshot ? previous : undefined;
+    });
   }, [freshSnapshot]);
 
   async function change(command: Command) {
@@ -53,7 +57,10 @@ export function Traffic({ api, role, connected = false }: { api: AdminApi; role:
         readAdmin(await api.POST("/admin/traffic/runs", { signal: controller.signal, body: command.draft }));
       }
     } catch (failure) {
-      if (!controller.signal.aborted) setError({ message: trafficError(failure), snapshot });
+      if (!controller.signal.aborted) {
+        const code = failure instanceof AdminRequestError ? failure.code : undefined;
+        setError({ message: trafficError(failure), snapshot: code === "TRAFFIC_ALREADY_RUNNING" || code === "TRAFFIC_COOLDOWN" ? null : snapshot });
+      }
     } finally {
       request.current = null;
       if (!controller.signal.aborted) { refresh(true); setBusy(false); }
@@ -80,8 +87,8 @@ export function Traffic({ api, role, connected = false }: { api: AdminApi; role:
     <div className="ops-stack">
       {resource.kind !== "ready" && <LoadNotice kind={resource.kind} refresh={refresh} />}
       {resource.kind === "ready" && resource.stale && <LoadNotice kind="failed" refresh={refresh} />}
-      {failed && <p className="ops-error" role="status">대기열 문제로 실행이 멈췄어요. 바로 다시 시작할 수 있어요.</p>}
-      {error && (freshSnapshot === undefined || error.snapshot === freshSnapshot) && <p className="ops-error" role="alert">{error.message}</p>}
+      {failed && <p className="ops-error" role="status">대기열 문제로 실행이 멈췄어요. {cooldown ? "30초 뒤 다시 시작할 수 있어요." : "지금 다시 시작할 수 있어요."}</p>}
+      {error && (error.snapshot === null || freshSnapshot === undefined || error.snapshot === freshSnapshot) && <p className="ops-error" role="alert">{error.message}</p>}
       <section className="ops-card ops-traffic">
         <CardTitle title="트래픽 프리셋" description="한 번에 하나씩, 최대 10분까지 실행할 수 있어요."><span className="ops-button ops-static"><Clock3 size={15} aria-hidden /> 최대 10분</span></CardTitle>
         <fieldset disabled={!canStart}><legend className="ops-sr">트래픽 프리셋 선택</legend>

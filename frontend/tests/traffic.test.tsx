@@ -70,8 +70,9 @@ it("refreshes after manual stop, retains the last preset, and shows the public c
   expect(screen.getByRole("button", { name: /^실행$/ }).matches(":disabled")).toBe(true);
 });
 
-it("shows a queue failure and sends the last preset on an immediate public retry", async () => {
+it("shows a queue failure and sends the last preset after the short public cooldown", async () => {
   const failed = { ...run, status: "STOPPED", endReason: "FAILED", remainingSeconds: 0 };
+  let cooldownUntil: string | null = new Date(Date.now() + 30_000).toISOString();
   let retried = false;
   const api = createClient<paths>({
     baseUrl: "http://127.0.0.1/api",
@@ -81,17 +82,40 @@ it("shows a queue failure and sends the last preset on an immediate public retry
         retried = true;
         return Response.json(run, { status: 201 });
       }
-      return Response.json({ run: retried ? run : failed, cooldownUntil: null });
+      return Response.json({ run: retried ? run : failed, cooldownUntil });
     },
   });
   render(<MemoryRouter><Traffic api={api} role="DEMO" connected /></MemoryRouter>);
   expect(await screen.findByText("대기열 장애")).toBeTruthy();
-  expect(screen.getByText(/바로 다시 시작할 수 있어요/)).toBeTruthy();
-  expect(screen.queryByRole("timer", { name: "재실행까지 남은 시간" })).toBeNull();
+  expect(screen.getByText(/30초 뒤 다시 시작할 수 있어요/)).toBeTruthy();
+  expect(screen.getByRole("timer", { name: "재실행까지 남은 시간" })).toBeTruthy();
   const start = screen.getByRole("button", { name: /^실행$/ });
-  expect(start.matches(":disabled")).toBe(false);
+  expect(start.matches(":disabled")).toBe(true);
+  cooldownUntil = null;
+  await waitFor(() => expect(start.matches(":disabled")).toBe(false), { timeout: 2500 });
   fireEvent.click(start);
   expect(await screen.findByRole("heading", { name: "혼잡 프리셋 실행 중" })).toBeTruthy();
+});
+
+it.each([
+  [409, "TRAFFIC_ALREADY_RUNNING", { run, cooldownUntil: null }, "이미 실행 중인 트래픽이 있어요."],
+  [429, "TRAFFIC_COOLDOWN", { cooldownUntil: new Date(Date.now() + 30_000).toISOString() }, "다음 프리셋을 실행하기까지 잠시 기다려 주세요."],
+] as const)("keeps %s visible after the immediate refresh changes the state", async (status, code, next, message) => {
+  let snapshot: object = { cooldownUntil: null };
+  const api = createClient<paths>({
+    baseUrl: "http://127.0.0.1/api",
+    fetch: async (request) => {
+      if (request.method === "GET") return Response.json(snapshot);
+      snapshot = next;
+      return Response.json({ code }, { status });
+    },
+  });
+  render(<MemoryRouter><Traffic api={api} role="DEMO" connected /></MemoryRouter>);
+  const start = screen.getByRole("button", { name: /^실행$/ });
+  await waitFor(() => expect(start.matches(":disabled")).toBe(false));
+  fireEvent.click(start);
+  await screen.findByRole("timer");
+  expect(screen.getByRole("alert").textContent).toContain(message);
 });
 
 it("clears a past conflict when a subsequent poll observes a new run state", async () => {
