@@ -1,4 +1,4 @@
-package dev.tourist.lodging.internal.reservation;
+package dev.tourist.shared.api.payment;
 
 import java.io.IOException;
 import java.net.URI;
@@ -11,15 +11,12 @@ import java.util.Base64;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Component;
 import org.springframework.web.util.UriComponentsBuilder;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-@Component
-class TossGateway {
+public final class TossGateway {
     private static final Set<String> DEFINITE_DECLINES = Set.of("REJECT_CARD_PAYMENT", "REJECT_CARD_COMPANY",
             "PAY_PROCESS_CANCELED", "INVALID_CARD_NUMBER", "INVALID_CARD_EXPIRATION", "EXCEED_MAX_DAILY_PAYMENT_COUNT",
             "EXCEED_MAX_PAYMENT_AMOUNT", "BELOW_MINIMUM_AMOUNT", "INVALID_STOPPED_CARD", "INVALID_REJECT_CARD");
@@ -32,10 +29,7 @@ class TossGateway {
     private final String authorization;
     private final Duration timeout;
 
-    TossGateway(JsonMapper json,
-                @Value("${tourist.lodging.toss.base-url:https://api.tosspayments.com}") URI origin,
-                @Value("${tourist.lodging.toss.secret-key:${TOSS_SECRET_KEY:}}") String secret,
-                @Value("${tourist.lodging.toss.timeout-ms:5000}") long timeoutMs) {
+    public TossGateway(JsonMapper json, URI origin, String secret, long timeoutMs) {
         this.json = json;
         this.origin = origin;
         this.authorization = secret.isBlank() ? null : "Basic " + Base64.getEncoder()
@@ -44,13 +38,13 @@ class TossGateway {
         this.client = HttpClient.newBuilder().connectTimeout(timeout).followRedirects(HttpClient.Redirect.NEVER).build();
     }
 
-    boolean configured() { return authorization != null; }
+    public boolean configured() { return authorization != null; }
 
-    long approvalLeaseSeconds(int delay) {
+    public long approvalLeaseSeconds(int delay) {
         return Math.max(1, timeout.toSeconds() * 2 + delay + 5);
     }
 
-    Result approve(String key, String order, long amount, String idempotency, int delay, boolean drop) {
+    public Result approve(String key, String order, long amount, String idempotency, int delay, boolean drop) {
         if (delay > 0) {
             try { TimeUnit.SECONDS.sleep(delay); }
             catch (InterruptedException interrupted) {
@@ -62,12 +56,12 @@ class TossGateway {
         return drop ? new Unavailable() : result;
     }
 
-    Result lookup(String order) {
+    public Result lookup(String order) {
         return send(uri("v1", "payments", "orders", order), null, null);
     }
 
-    Result cancel(String key, long amount, String idempotency) {
-        return send(uri("v1", "payments", key, "cancel"), Map.of("cancelReason", "고객의 숙소 예약 취소",
+    public Result cancel(String key, long amount, String idempotency, String reason) {
+        return send(uri("v1", "payments", key, "cancel"), Map.of("cancelReason", reason,
                 "cancelAmount", amount), idempotency);
     }
 
@@ -112,9 +106,19 @@ class TossGateway {
         return new Payment(key, order, status, total, body.path("balanceAmount").asLong(-1));
     }
 
-    sealed interface Result permits Payment, Declined, Missing, Unavailable { }
-    record Payment(String key, String order, String status, long amount, long balance) implements Result { }
-    record Declined() implements Result { }
-    record Missing() implements Result { }
-    record Unavailable() implements Result { }
+    public sealed interface Result permits Payment, Declined, Missing, Unavailable { }
+    public record Payment(String key, String order, String status, long amount, long balance) implements Result {
+        public boolean matches(String expectedKey, String expectedOrder, long expectedAmount) {
+            return key.equals(expectedKey) && order.equals(expectedOrder) && amount == expectedAmount;
+        }
+
+        public boolean refunded(String expectedKey, String expectedOrder, long expectedAmount, long refund) {
+            return matches(expectedKey, expectedOrder, expectedAmount)
+                    && (status.equals("CANCELED") || status.equals("PARTIAL_CANCELED"))
+                    && balance == expectedAmount - refund;
+        }
+    }
+    public record Declined() implements Result { }
+    public record Missing() implements Result { }
+    public record Unavailable() implements Result { }
 }

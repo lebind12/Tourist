@@ -1,5 +1,6 @@
 package dev.tourist.lodging.internal.reservation;
 
+import dev.tourist.shared.api.payment.TossGateway;
 import dev.tourist.lodging.api.LodgingBookings.Reservation;
 import dev.tourist.lodging.api.LodgingBookings.Status;
 import dev.tourist.lodging.api.LodgingFaultControls;

@@ -22,7 +22,7 @@ class CartStore {
 
     record Draft(Kind kind, long target, String choice, LocalDate from, LocalDate to, int quantity) { }
 
-    record Item(UUID id, Draft draft, long addedPrice, String activeReservation) { }
+    record Item(UUID id, Draft draft, long addedPrice, String activeReservation, String transportKey) { }
 
     List<Item> list(UUID account) {
         return jdbc.sql("SELECT * FROM member.cart_item WHERE account_id=:account")
@@ -34,19 +34,22 @@ class CartStore {
                 .param("account", account).param("id", id).query(CartStore::read).optional();
     }
 
-    boolean insert(UUID account, UUID id, Draft draft, long price, Instant now) {
+    boolean insert(UUID account, UUID id, Draft draft, long price, Instant now, String transportKey) {
         return fields("""
-                INSERT INTO member.cart_item(id,account_id,kind,target_id,choice,from_date,to_date,quantity,added_price,created_at)
-                VALUES(:id,:account,:kind,:target,:choice,:arrival,:departure,:quantity,:price,:now)
-                ON CONFLICT(account_id,kind,target_id,choice,from_date,to_date) DO NOTHING
-                """, account, id, draft, price).param("now", now.atOffset(ZoneOffset.UTC)).update() == 1;
+                INSERT INTO member.cart_item(id,account_id,kind,target_id,choice,from_date,to_date,quantity,added_price,
+                    created_at,transport_key)
+                VALUES(:id,:account,:kind,:target,:choice,:arrival,:departure,:quantity,:price,:now,:transportKey)
+                ON CONFLICT DO NOTHING
+                """, account, id, draft, price).param("now", now.atOffset(ZoneOffset.UTC))
+                .param("transportKey", transportKey).update() == 1;
     }
 
-    void replace(UUID account, UUID id, Draft draft, long price) {
+    void replace(UUID account, UUID id, Draft draft, long price, String transportKey) {
         fields("""
                 UPDATE member.cart_item SET kind=:kind,target_id=:target,choice=:choice,from_date=:arrival,to_date=:departure,
-                    quantity=:quantity,added_price=:price,active_reservation_id=NULL WHERE account_id=:account AND id=:id
-                """, account, id, draft, price).update();
+                    quantity=:quantity,added_price=:price,active_reservation_id=NULL,transport_key=:transportKey
+                WHERE account_id=:account AND id=:id
+                """, account, id, draft, price).param("transportKey", transportKey).update();
     }
 
     private JdbcClient.StatementSpec fields(String sql, UUID account, UUID id, Draft draft, long price) {
@@ -78,6 +81,7 @@ class CartStore {
     private static Item read(ResultSet rs, int row) throws SQLException {
         var draft = new Draft(Kind.valueOf(rs.getString("kind")), rs.getLong("target_id"), rs.getString("choice"),
                 rs.getObject("from_date", LocalDate.class), rs.getObject("to_date", LocalDate.class), rs.getInt("quantity"));
-        return new Item(rs.getObject("id", UUID.class), draft, rs.getLong("added_price"), rs.getString("active_reservation_id"));
+        return new Item(rs.getObject("id", UUID.class), draft, rs.getLong("added_price"),
+                rs.getString("active_reservation_id"), rs.getString("transport_key"));
     }
 }

@@ -46,7 +46,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest(classes = BookingApplication.class)
+@SpringBootTest(classes = BookingApplication.class, properties = "spring.datasource.hikari.minimum-idle=0")
 @Import(TransportContractTest.TestClock.class)
 class TransportContractTest extends PostgresIntegrationTest {
     private static final String CONTRACT = Path.of(
@@ -109,12 +109,15 @@ class TransportContractTest extends PostgresIntegrationTest {
                 INSERT INTO transport.trip (timetable_id, service_date, layout_code)
                 SELECT t.id, day, CASE WHEN t.service_type = 'KTX' THEN 'TEST_FIRST' ELSE 'TEST_STANDARD' END
                 FROM transport.timetable t CROSS JOIN (VALUES (DATE '2026-11-30'), (DATE '2026-12-01')) AS dates(day)
-                WHERE extract(isodow FROM day) = ANY(t.operating_days);
+                WHERE extract(isodow FROM day) = ANY(t.operating_days)
+                    AND EXISTS (SELECT 1 FROM transport.station f WHERE f.id=t.from_station_id
+                                AND f.source IN ('tago_rail','tago_bus'));
                 INSERT INTO transport.seat_inventory (trip_id, car_no, seat_no, class, status)
                 SELECT trip.id, car.car_no, seat.number || 'A', car.class,
                        CASE WHEN seat.number = 1 THEN 'held' WHEN seat.number = 2 THEN 'sold' ELSE 'available' END
                 FROM transport.trip trip JOIN transport.car car USING (layout_code)
-                CROSS JOIN generate_series(1, 4) AS seat(number);
+                CROSS JOIN generate_series(1, 4) AS seat(number)
+                WHERE trip.layout_code IN ('TEST_STANDARD','TEST_FIRST');
                 """).update();
         try (var input = TransportContractTest.class.getResourceAsStream("/transport/t04-seat-layouts.json")) {
             assertThat(input).as("T04 generated seat layouts").isNotNull();

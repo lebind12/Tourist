@@ -245,7 +245,7 @@ paths:
     post:
       operationId: startCartBooking
       summary: Start booking exactly one cart item
-      description: Holds a lodging room. Returns 409 for sold-out rooms, past items, or unavailable transport booking.
+      description: Holds a lodging room or starts transport seat selection. Returns 409 for sold-out or past items and holiday-only departures.
       parameters:
         - name: itemId
           in: path
@@ -870,16 +870,16 @@ components:
     CartStartReady:
       type: object
       additionalProperties: false
-      required: [reservationId, holdExpiresAt]
+      required: [reservationId]
       properties:
         reservationId:
           type: string
           minLength: 1
-          description: Lodging reservation created by this start request.
+          description: Reservation created by this start request.
         holdExpiresAt:
           type: string
           format: date-time
-          description: When the lodging hold expires while payment is pending.
+          description: When the hold expires. Omitted for transport until seats are selected.
     CartLodgingReservation:
       type: object
       additionalProperties: false
@@ -1125,7 +1125,7 @@ components:
         type: about:blank
         title: Conflict
         status: 409
-        code: TRANSPORT_NOT_READY
+        code: HOLIDAY_ONLY
       required:
         - type
         - title
@@ -1153,7 +1153,8 @@ components:
             - NOT_CANCELLABLE
             - REFUND_FAILED
             - NOTIFICATION_NOT_FOUND
-            - TRANSPORT_NOT_READY
+            - HOLIDAY_ONLY
+            - BOOKING_ACTIVE
             - SOLD_OUT
             - TOO_MANY_REQUESTS
         detail:

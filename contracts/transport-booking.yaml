@@ -1,0 +1,561 @@
+openapi: 3.0.3
+info:
+  title: Tourist Transport Booking API
+  version: 0.1.0
+servers:
+  - url: /
+security:
+  - TouristMemberBearer: []
+paths:
+  /transport/reservations/{id}:
+    get:
+      operationId: getTransportBooking
+      summary: Read a transport reservation
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        "200":
+          description: Current reservation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransportBooking"
+              example:
+                id: T-e882910f-4a40-4bfe-aaee-86c21797be47
+                cartItemId: 9781c862-dbe7-4b80-b8e1-cc9f72222068
+                status: SEAT_SELECTION
+                selection:
+                  tripId: "101"
+                  date: 2027-01-29
+                  grade: STANDARD
+                  passengers: 2
+                title: KTX 서울 → 부산
+                detail: 일반실
+                routeId: 1-2
+                amount: 108800
+                startsAt: 2027-01-29T01:00:00Z
+                endsAt: 2027-01-29T03:30:00Z
+                holdExpiresAt: null
+                paidAt: null
+                seats: []
+                mode: RAIL
+        "401":
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/TransportBookingProblem"
+              example:
+                type: about:blank
+                title: Unauthorized
+                status: 401
+                code: INVALID_TOKEN
+        "404":
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/TransportBookingProblem"
+              example:
+                type: about:blank
+                title: Not Found
+                status: 404
+                code: RESERVATION_NOT_FOUND
+  /transport/reservations/{id}/seats:
+    put:
+      operationId: holdTransportSeats
+      summary: Hold all requested seats for the reservation
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TransportSeatRequest"
+            example:
+              seats:
+                - carNumber: 1
+                  seatNumber: 1A
+                - carNumber: 1
+                  seatNumber: 1B
+      responses:
+        "200":
+          description: Seats held.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransportBooking"
+              example:
+                id: T-e882910f-4a40-4bfe-aaee-86c21797be47
+                cartItemId: 9781c862-dbe7-4b80-b8e1-cc9f72222068
+                status: PAYMENT_PENDING
+                selection:
+                  tripId: "101"
+                  date: 2027-01-29
+                  grade: STANDARD
+                  passengers: 2
+                title: KTX 서울 → 부산
+                detail: 일반실
+                routeId: 1-2
+                amount: 108800
+                startsAt: 2027-01-29T01:00:00Z
+                endsAt: 2027-01-29T03:30:00Z
+                holdExpiresAt: 2027-01-28T03:05:00Z
+                paidAt: null
+                seats:
+                  - carNumber: 1
+                    seatNumber: 1A
+                  - carNumber: 1
+                    seatNumber: 1B
+                mode: RAIL
+        "400":
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/TransportBookingProblem"
+              example:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                code: INVALID_SEATS
+        "401":
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/TransportBookingProblem"
+              example:
+                type: about:blank
+                title: Unauthorized
+                status: 401
+                code: INVALID_TOKEN
+        "404":
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/TransportBookingProblem"
+              example:
+                type: about:blank
+                title: Not Found
+                status: 404
+                code: RESERVATION_NOT_FOUND
+        "409":
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/TransportBookingProblem"
+              example:
+                type: about:blank
+                title: Conflict
+                status: 409
+                code: SOLD_OUT
+        "410":
+          description: Gone
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/TransportBookingProblem"
+              example:
+                type: about:blank
+                title: Gone
+                status: 410
+                code: HOLD_EXPIRED
+  /transport/reservations/{id}/payment:
+    post:
+      operationId: prepareTransportPayment
+      summary: Prepare a Toss order for held seats
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        "200":
+          description: Provider order.
+          content:
+            application/json:
+              schema:
+                $ref: ./lodging.yaml#/components/schemas/LodgingPayment
+              example:
+                orderId: transport-T-e882910f-4a40-4bfe-aaee-86c21797be47
+                amount: 108800
+                orderName: KTX 서울 → 부산
+                customerKey: cb45d737-b46a-4396-9c9c-20e9398a82df
+        "401":
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/TransportBookingProblem"
+              example:
+                type: about:blank
+                title: Unauthorized
+                status: 401
+                code: INVALID_TOKEN
+        "404":
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/TransportBookingProblem"
+              example:
+                type: about:blank
+                title: Not Found
+                status: 404
+                code: RESERVATION_NOT_FOUND
+        "409":
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/TransportBookingProblem"
+              example:
+                type: about:blank
+                title: Conflict
+                status: 409
+                code: HOLIDAY_ONLY
+        "410":
+          description: Gone
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/TransportBookingProblem"
+              example:
+                type: about:blank
+                title: Gone
+                status: 410
+                code: HOLD_EXPIRED
+  /transport/payments/confirm:
+    post:
+      operationId: confirmTransportPayment
+      summary: Confirm a Toss payment for held seats
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ./lodging.yaml#/components/schemas/LodgingPaymentConfirmation
+            example:
+              paymentKey: test-payment
+              orderId: transport-T-e882910f-4a40-4bfe-aaee-86c21797be47
+              amount: 108800
+      responses:
+        "200":
+          description: Paid reservation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransportBooking"
+              example:
+                id: T-e882910f-4a40-4bfe-aaee-86c21797be47
+                cartItemId: 9781c862-dbe7-4b80-b8e1-cc9f72222068
+                status: CONFIRMED
+                selection:
+                  tripId: "101"
+                  date: 2027-01-29
+                  grade: STANDARD
+                  passengers: 2
+                title: KTX 서울 → 부산
+                detail: 일반실
+                routeId: 1-2
+                amount: 108800
+                startsAt: 2027-01-29T01:00:00Z
+                endsAt: 2027-01-29T03:30:00Z
+                holdExpiresAt: 2027-01-28T03:05:00Z
+                paidAt: 2027-01-28T03:01:00Z
+                seats:
+                  - carNumber: 1
+                    seatNumber: 1A
+                  - carNumber: 1
+                    seatNumber: 1B
+                mode: RAIL
+        "400":
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/TransportBookingProblem"
+              example:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                code: INVALID_PAYMENT_REQUEST
+        "401":
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/TransportBookingProblem"
+              example:
+                type: about:blank
+                title: Unauthorized
+                status: 401
+                code: INVALID_TOKEN
+        "404":
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/TransportBookingProblem"
+              example:
+                type: about:blank
+                title: Not Found
+                status: 404
+                code: RESERVATION_NOT_FOUND
+        "409":
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/TransportBookingProblem"
+              example:
+                type: about:blank
+                title: Conflict
+                status: 409
+                code: HOLIDAY_ONLY
+        "410":
+          description: Gone
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/TransportBookingProblem"
+              example:
+                type: about:blank
+                title: Gone
+                status: 410
+                code: HOLD_EXPIRED
+        "503":
+          description: Service Unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/TransportBookingProblem"
+              example:
+                type: about:blank
+                title: Service Unavailable
+                status: 503
+                code: PAYMENT_UNKNOWN
+  /transport/payments/webhook:
+    post:
+      operationId: reconcileTransportPayment
+      summary: Reconcile a payment against Toss
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TransportPaymentEvent"
+            example:
+              eventType: PAYMENT_STATUS_CHANGED
+              data:
+                orderId: transport-T-e882910f-4a40-4bfe-aaee-86c21797be47
+      responses:
+        "200":
+          description: Webhook received.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransportWebhookReceipt"
+              example:
+                received: true
+        "400":
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/TransportBookingProblem"
+              example:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                code: INVALID_WEBHOOK
+components:
+  securitySchemes:
+    TouristMemberBearer:
+      type: http
+      scheme: bearer
+  schemas:
+    TransportBooking:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - cartItemId
+        - status
+        - selection
+        - title
+        - detail
+        - routeId
+        - amount
+        - startsAt
+        - endsAt
+        - holdExpiresAt
+        - paidAt
+        - seats
+        - mode
+      properties:
+        id:
+          type: string
+          minLength: 1
+        cartItemId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+            - SEAT_SELECTION
+            - PAYMENT_PENDING
+            - CONFIRMING
+            - CONFIRMED
+            - EXPIRED
+            - CANCELLED
+        selection:
+          $ref: ./transport.yaml#/components/schemas/TransportSelection
+        title:
+          type: string
+          minLength: 1
+        detail:
+          type: string
+          minLength: 1
+        routeId:
+          type: string
+          minLength: 1
+        amount:
+          type: integer
+          minimum: 0
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+        holdExpiresAt:
+          type: string
+          format: date-time
+          nullable: true
+        paidAt:
+          type: string
+          format: date-time
+          nullable: true
+        seats:
+          type: array
+          maxItems: 8
+          items:
+            $ref: "#/components/schemas/TransportSeatReference"
+        mode:
+          type: string
+          enum:
+            - RAIL
+            - BUS
+    TransportSeatReference:
+      type: object
+      additionalProperties: false
+      required:
+        - carNumber
+        - seatNumber
+      properties:
+        carNumber:
+          type: integer
+          minimum: 1
+          maximum: 32767
+        seatNumber:
+          type: string
+          minLength: 1
+          maxLength: 16
+    TransportSeatRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - seats
+      properties:
+        seats:
+          type: array
+          minItems: 1
+          maxItems: 8
+          uniqueItems: true
+          items:
+            $ref: "#/components/schemas/TransportSeatReference"
+    TransportPaymentEvent:
+      type: object
+      required:
+        - eventType
+        - data
+      properties:
+        eventType:
+          type: string
+          enum:
+            - PAYMENT_STATUS_CHANGED
+        data:
+          type: object
+          required:
+            - orderId
+          properties:
+            orderId:
+              type: string
+              minLength: 1
+              maxLength: 64
+    TransportWebhookReceipt:
+      type: object
+      additionalProperties: false
+      required:
+        - received
+      properties:
+        received:
+          type: boolean
+    TransportBookingProblem:
+      type: object
+      additionalProperties: false
+      required:
+        - type
+        - title
+        - status
+        - code
+      properties:
+        type:
+          type: string
+          minLength: 1
+        title:
+          type: string
+          minLength: 1
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+        code:
+          type: string
+          enum:
+            - INVALID_TOKEN
+            - INVALID_SEATS
+            - INVALID_PAYMENT_REQUEST
+            - INVALID_WEBHOOK
+            - AMOUNT_MISMATCH
+            - RESERVATION_NOT_FOUND
+            - BOOKING_ACTIVE
+            - HOLIDAY_ONLY
+            - SOLD_OUT
+            - HOLD_EXPIRED
+            - PAYMENT_DECLINED
+            - PAYMENT_NOT_AVAILABLE
+            - PAYMENT_UNKNOWN
+        reservationId:
+          type: string
+          minLength: 1
+        alternatives:
+          $ref: ./transport.yaml#/components/schemas/TransportAlternatives

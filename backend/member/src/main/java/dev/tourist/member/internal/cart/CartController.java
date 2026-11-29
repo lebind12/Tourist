@@ -57,6 +57,11 @@ class CartController {
             case "INVALID_ITEM" -> HttpStatus.BAD_REQUEST;
             default -> HttpStatus.CONFLICT;
         };
+        if ("SOLD_OUT".equals(failure.getMessage()) && failure.transportSelection != null) {
+            var body = body(status, failure.getMessage());
+            body.put("alternatives", Map.of("items", cart.alternatives(failure.transportSelection)));
+            return response(status, body);
+        }
         return problem(status, failure.getMessage());
     }
 

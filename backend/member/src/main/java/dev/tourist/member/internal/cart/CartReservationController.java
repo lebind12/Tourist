@@ -3,10 +3,14 @@ package dev.tourist.member.internal.cart;
 import dev.tourist.lodging.api.LodgingBookings.Selection;
 import dev.tourist.lodging.api.LodgingReservations;
 import dev.tourist.shared.api.auth.CurrentMember;
+import dev.tourist.transport.api.TransportBookings;
+import dev.tourist.transport.api.TransportQueries;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -24,30 +28,46 @@ import static dev.tourist.member.internal.cart.CartController.problem;
 @RequestMapping("/cart")
 class CartReservationController {
     private final LodgingReservations lodging;
+    private final TransportBookings transport;
 
-    CartReservationController(LodgingReservations lodging) { this.lodging = lodging; }
+    CartReservationController(LodgingReservations lodging, TransportBookings transport) {
+        this.lodging = lodging;
+        this.transport = transport;
+    }
 
     @GetMapping("/reservations")
     ResponseEntity<?> list(@CurrentMember UUID account, @RequestParam(name = "period", required = false) String period) {
         if (!"UPCOMING".equals(period) && !"PAST".equals(period)) return problem(HttpStatus.BAD_REQUEST, "INVALID_PERIOD");
         // Temporary synchronous lodging projection. T07 reads member reservation rows from events.
-        return ResponseEntity.ok(Map.of("items", lodging.list(account, "PAST".equals(period)).stream()
-                .map(CartReservationController::view).toList()));
+        boolean past = "PAST".equals(period);
+        Comparator<Summary> order = Comparator.comparing(Summary::startsAt).thenComparing(Summary::id);
+        var views = Stream.<Summary>concat(lodging.list(account, past).stream().map(CartReservationController::view),
+                transport.list(account, past).stream().map(CartReservationController::view));
+        return ResponseEntity.ok(Map.of("items", views.sorted(past ? order.reversed() : order).toList()));
     }
 
     @GetMapping("/reservations/{reservationId}")
-    View detail(@CurrentMember UUID account, @PathVariable("reservationId") String id) {
+    Summary detail(@CurrentMember UUID account, @PathVariable("reservationId") String id) {
+        if (id.startsWith("T-")) return transport.find(account, id)
+                .filter(booking -> booking.status() != TransportBookings.Status.SEAT_SELECTION
+                        && booking.status() != TransportBookings.Status.PAYMENT_PENDING)
+                .map(CartReservationController::view)
+                .orElseThrow(() -> new TransportBookings.Rejected("RESERVATION_NOT_FOUND"));
         return lodging.entry(account, id).map(CartReservationController::view)
                 .orElseThrow(() -> new LodgingReservations.Rejected(LodgingReservations.Reason.RESERVATION_NOT_FOUND));
     }
 
     @GetMapping("/reservations/{reservationId}/cancellation-quote")
-    LodgingReservations.Quote quote(@CurrentMember UUID account, @PathVariable("reservationId") String id) {
-        return lodging.quote(account, id);
+    Object quote(@CurrentMember UUID account, @PathVariable("reservationId") String id) {
+        return id.startsWith("T-") ? transport.quote(account, id) : lodging.quote(account, id);
     }
 
     @PostMapping("/reservations/{reservationId}/cancellation")
     Cancellation cancel(@CurrentMember UUID account, @PathVariable("reservationId") String id) {
+        if (id.startsWith("T-")) {
+            var cancelled = transport.cancel(account, id);
+            return new Cancellation(view(cancelled.reservation()), cancelled.quote());
+        }
         var cancelled = lodging.cancel(account, id);
         return new Cancellation(detail(account, id), cancelled.quote());
     }
@@ -76,6 +96,17 @@ class CartReservationController {
         return problem(status, failure.reason().name());
     }
 
+    @ExceptionHandler(TransportBookings.Rejected.class)
+    ResponseEntity<Map<String, Object>> transportRejected(TransportBookings.Rejected failure) {
+        String code = failure.getMessage();
+        HttpStatus status = switch (code) {
+            case "RESERVATION_NOT_FOUND" -> HttpStatus.NOT_FOUND;
+            case "REFUND_FAILED" -> HttpStatus.BAD_GATEWAY;
+            default -> HttpStatus.CONFLICT;
+        };
+        return problem(status, code);
+    }
+
     private static View view(LodgingReservations.Entry entry) {
         var reservation = entry.reservation();
         String status = switch (reservation.status()) {
@@ -87,8 +118,25 @@ class CartReservationController {
                 reservation.amount(), entry.point(), reservation.selection());
     }
 
-    record View(String id, String kind, String status, String title, String detail, String party, Instant startsAt,
-                Instant endsAt, Instant paidAt, long amount, List<Double> point, Selection selection) { }
+    private static TransportView view(TransportBookings.Reservation reservation) {
+        String status = reservation.status() == TransportBookings.Status.CONFIRMING
+                ? "PAYMENT_CHECKING" : reservation.status().name();
+        return new TransportView(reservation.id(), "TRANSPORT", status, reservation.title(), reservation.detail(),
+                reservation.selection().passengers() + "명", reservation.startsAt(), reservation.endsAt(),
+                reservation.paidAt(), reservation.amount(), reservation.routeId(), reservation.selection());
+    }
 
-    record Cancellation(View reservation, LodgingReservations.Quote quote) { }
+    interface Summary {
+        String id();
+        Instant startsAt();
+    }
+
+    record View(String id, String kind, String status, String title, String detail, String party, Instant startsAt,
+                Instant endsAt, Instant paidAt, long amount, List<Double> point, Selection selection) implements Summary {}
+
+    record TransportView(String id, String kind, String status, String title, String detail, String party,
+                         Instant startsAt, Instant endsAt, Instant paidAt, long amount, String routeId,
+                         TransportQueries.Selection selection) implements Summary {}
+
+    record Cancellation(Summary reservation, Object quote) { }
 }

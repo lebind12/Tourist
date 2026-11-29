@@ -1,0 +1,346 @@
+package dev.tourist.booking.transport;
+
+import com.atlassian.oai.validator.OpenApiInteractionValidator;
+import com.atlassian.oai.validator.model.Request;
+import com.atlassian.oai.validator.model.SimpleResponse;
+import com.github.tomakehurst.wiremock.WireMockServer;
+import dev.tourist.booking.PostgresIntegrationTest;
+import java.nio.file.Path;
+import java.sql.DriverManager;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.core.env.Environment;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.web.context.WebApplicationContext;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static com.github.tomakehurst.wiremock.client.WireMock.*;
+import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+
+@SpringBootTest(properties = {"tourist.transport.expiry-sweep-ms=3600000", "tourist.transport.payment-sweep-ms=3600000",
+        "spring.datasource.hikari.minimum-idle=0"})
+class TransportBookingTest extends PostgresIntegrationTest {
+    private static final WireMockServer TOSS = new WireMockServer(options().dynamicPort());
+    private static final OpenApiInteractionValidator TRANSPORT = contract("transport-booking.yaml");
+    private static final OpenApiInteractionValidator CART = contract("cart.yaml");
+    static { TOSS.start(); }
+
+    @DynamicPropertySource
+    static void provider(DynamicPropertyRegistry registry) {
+        registry.add("tourist.lodging.toss.base-url", TOSS::baseUrl);
+        registry.add("tourist.lodging.toss.secret-key", () -> "transport-test-provider");
+    }
+
+    @AfterAll
+    static void stopProvider() {
+        TOSS.stop();
+    }
+
+    @Autowired WebApplicationContext context;
+    @Autowired JdbcClient jdbc;
+    @Autowired JsonMapper json;
+    @Autowired Clock clock;
+    @Autowired Environment env;
+    MockMvc mvc;
+    long trip;
+    long schedule;
+    LocalDate day;
+
+    @BeforeEach
+    void seed() {
+        TOSS.resetAll();
+        mvc = MockMvcBuilders.webAppContextSetup(context).build();
+        day = LocalDate.now(clock.withZone(ZoneId.of("Asia/Seoul"))).plusDays(2);
+        var stops = jdbc.sql("""
+                INSERT INTO transport.station(kind,source,source_id,name,lat,lng)
+                VALUES ('rail','transport-test',:from,'시험출발',37,127),('rail','transport-test',:to,'시험도착',36,128)
+                RETURNING id
+                """).param("from", UUID.randomUUID().toString()).param("to", UUID.randomUUID().toString())
+                .query(Long.class).list();
+        schedule = jdbc.sql("""
+                INSERT INTO transport.timetable(kind,service_type,number,from_station_id,to_station_id,
+                  depart_time,arrive_time,base_fare,operating_days)
+                VALUES ('rail','KTX','00007',:from,:to,TIME '10:00',TIME '12:00',10000,ARRAY[1,2,3,4,5,6,7]::smallint[])
+                RETURNING id
+                """).param("from", stops.getFirst()).param("to", stops.getLast()).query(Long.class).single();
+        jdbc.sql("""
+                INSERT INTO transport.seat_layout VALUES ('TRANSPORT_BOOKING_TEST','{}') ON CONFLICT DO NOTHING;
+                INSERT INTO transport.car VALUES ('TRANSPORT_BOOKING_TEST',1,'standard') ON CONFLICT DO NOTHING
+                """).update();
+        trip = insertTrip();
+    }
+
+    private long insertTrip() {
+        var id = jdbc.sql("""
+                INSERT INTO transport.trip(timetable_id,service_date,layout_code)
+                VALUES (:schedule,:day,'TRANSPORT_BOOKING_TEST') RETURNING id
+                """).param("schedule", schedule).param("day", day).query(Long.class).single();
+        jdbc.sql("""
+                INSERT INTO transport.seat_inventory(trip_id,car_no,seat_no,class)
+                VALUES (:trip,1,'1A','standard'),(:trip,1,'1B','standard')
+                """).param("trip", id).update();
+        return id;
+    }
+
+    @Test
+    void startsCartSelectionThenHoldsExactlyTwoSeatsOrNone() throws Exception {
+        String auth = token();
+        String reservation = start(auth);
+        String challenger = token();
+        String competingReservation = start(challenger);
+        assertThat(statuses()).containsExactly("available", "available");
+        exchange(hold(auth, reservation, "1Z"), 409);
+        assertThat(statuses()).containsExactly("available", "available");
+        var held = exchange(hold(auth, reservation, "1B"), 200);
+        assertThat(held.path("status").asString()).isEqualTo("PAYMENT_PENDING");
+        assertThat(statuses()).containsExactly("held", "held");
+        var retry = exchange(hold(auth, reservation, "1B"), 200);
+        assertThat(retry.path("holdExpiresAt")).isEqualTo(held.path("holdExpiresAt"));
+        exchange(hold(challenger, competingReservation, "1B"), 409);
+        exchange(hold(challenger, reservation, "1B"), 404);
+    }
+
+    @Test
+    void concurrentHoldsHaveOnlyOneWinnerAndExpiryReleasesBothSeats() throws Exception {
+        String owner = token();
+        String other = token();
+        String first = start(owner);
+        String second = start(other);
+        var begin = new CountDownLatch(1);
+        try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            var a = workers.submit(() -> { begin.await(); return status(hold(owner, first, "1B")); });
+            var b = workers.submit(() -> { begin.await(); return status(hold(other, second, "1B")); });
+            begin.countDown();
+            var aStatus = a.get();
+            assertThat(List.of(aStatus, b.get())).containsExactlyInAnyOrder(200, 409);
+            var id = aStatus == 200 ? first : second;
+            var auth = aStatus == 200 ? owner : other;
+            jdbc.sql("UPDATE transport.reservation SET hold_expires_at=:time WHERE id=:id")
+                    .param("time", OffsetDateTime.ofInstant(clock.instant().minusSeconds(1), ZoneOffset.UTC))
+                    .param("id", id).update();
+            assertThat(exchange(get("/transport/reservations/{id}", id).header("Authorization", auth), 200)
+                    .path("status").asString()).isEqualTo("EXPIRED");
+            assertThat(statuses()).containsExactly("available", "available");
+        }
+    }
+
+    @Test
+    void confirmsOnlyOnceAndUsesTheTransportRefundRules() throws Exception {
+        String auth = token();
+        String id = start(auth);
+        exchange(hold(auth, id, "1B"), 200);
+        String path = "/transport/reservations/" + id + "/payment";
+        var prepared = exchange(post(path).header("Authorization", auth), 200);
+        String order = prepared.path("orderId").asString();
+        assertThat(prepared.path("amount").asLong()).isEqualTo(20000);
+        assertThat(exchange(confirm(auth, order, 19999, "paid"), 400).path("code").asString()).isEqualTo("AMOUNT_MISMATCH");
+        TOSS.stubFor(com.github.tomakehurst.wiremock.client.WireMock.post(urlEqualTo("/v1/payments/confirm"))
+                .withHeader("Idempotency-Key", matching(".*" + id + ".*"))
+                .willReturn(okJson(payment(order, "paid", "DONE", 20000))));
+        exchange(confirm(auth, order, 20000, "paid"), 200);
+        exchange(confirm(auth, order, 20000, "paid"), 200);
+        TOSS.verify(1, postRequestedFor(urlEqualTo("/v1/payments/confirm")));
+        assertThat(statuses()).containsExactly("sold", "sold");
+        assertThat(exchange(get("/cart/reservations").param("period", "UPCOMING").header("Authorization", auth), 200)
+                .path("items").get(0).path("kind").asString()).isEqualTo("TRANSPORT");
+        String cancellation = "/cart/reservations/" + id;
+        assertThat(exchange(get(cancellation + "/cancellation-quote").header("Authorization", auth), 200)
+                .path("feeRate").asInt()).isZero();
+        jdbc.sql("UPDATE transport.reservation SET service_date=:day WHERE id=:id")
+                .param("day", LocalDate.now(clock.withZone(ZoneId.of("Asia/Seoul")))).param("id", id).update();
+        assertThat(exchange(get(cancellation + "/cancellation-quote").header("Authorization", auth), 200)
+                .path("feeRate").asInt()).isEqualTo(5);
+        jdbc.sql("UPDATE transport.reservation SET starts_at=:starts WHERE id=:id")
+                .param("starts", OffsetDateTime.ofInstant(clock.instant().minusSeconds(1), ZoneOffset.UTC))
+                .param("id", id).update();
+        assertThat(exchange(get(cancellation + "/cancellation-quote").header("Authorization", auth), 200)
+                .path("feeRate").asInt()).isEqualTo(15);
+        TOSS.stubFor(com.github.tomakehurst.wiremock.client.WireMock.post(urlEqualTo("/v1/payments/paid/cancel"))
+                .withRequestBody(matchingJsonPath("$.cancelAmount", equalTo("17000")))
+                .willReturn(okJson(payment(order, "paid", "PARTIAL_CANCELED", 3000))));
+        assertThat(exchange(post(cancellation + "/cancellation").header("Authorization", auth), 200)
+                .path("quote").path("refundAmount").asLong()).isEqualTo(17000);
+        assertThat(statuses()).containsExactly("available", "available");
+    }
+
+    @Test
+    void ambiguousApprovalKeepsSeatsAndWebhookChecksTheProvider() throws Exception {
+        String auth = token();
+        String id = start(auth);
+        exchange(hold(auth, id, "1B"), 200);
+        String order = "transport-" + id;
+        TOSS.stubFor(com.github.tomakehurst.wiremock.client.WireMock.post(urlEqualTo("/v1/payments/confirm"))
+                .willReturn(serverError()));
+        exchange(confirm(auth, order, 20000, "unknown"), 503);
+        jdbc.sql("UPDATE transport.reservation SET hold_expires_at=:past WHERE id=:id")
+                .param("past", OffsetDateTime.ofInstant(clock.instant().minusSeconds(1), ZoneOffset.UTC))
+                .param("id", id).update();
+        assertThat(exchange(get("/transport/reservations/{id}", id).header("Authorization", auth), 200)
+                .path("status").asString()).isEqualTo("CONFIRMING");
+        assertThat(statuses()).containsExactly("held", "held");
+        TOSS.stubFor(com.github.tomakehurst.wiremock.client.WireMock.get(urlEqualTo("/v1/payments/orders/" + order))
+                .willReturn(okJson(payment(order, "unknown", "DONE", 20000))));
+        exchange(post("/transport/payments/webhook").contentType("application/json").content("""
+                {"eventType":"PAYMENT_STATUS_CHANGED","data":{"orderId":"%s","status":"ABORTED"}}
+                """.formatted(order)), 200);
+        assertThat(statuses()).containsExactly("sold", "sold");
+        assertThat(jdbc.sql("SELECT resolution FROM transport.payment_reconciliation WHERE reservation_id=:id")
+                .param("id", id).query(String.class).single()).isEqualTo("CONFIRMED");
+    }
+
+    @Test
+    void cartKeepsTheSameDepartureAfterItsDatabaseIdChanges() throws Exception {
+        String auth = token();
+        String cartItem = add(auth);
+        long original = trip;
+        jdbc.sql("DELETE FROM transport.trip WHERE id=:id").param("id", original).update();
+        trip = insertTrip();
+        assertThat(trip).isNotEqualTo(original);
+        var item = exchange(get("/cart/items").header("Authorization", auth), 200).path("items").get(0);
+        assertThat(item.path("selection").path("tripId").asString()).isEqualTo(Long.toString(trip));
+        assertThat(start(auth, cartItem)).startsWith("T-");
+    }
+
+    @Test
+    void rejectsAnOpenHolidayRouteAtCartStartAndBeforeHolding() throws Exception {
+        String auth = token();
+        String item = add(auth);
+        String booking = start(auth, item);
+        installHolidayFixture();
+        try {
+            var response = exchange(post("/cart/items/{id}/start", item).header("Authorization", auth), 409);
+            assertThat(response.path("code").asString()).isEqualTo("HOLIDAY_ONLY");
+            assertThat(exchange(hold(auth, booking, "1B"), 409).path("code").asString()).isEqualTo("HOLIDAY_ONLY");
+            assertThat(statuses()).containsExactly("available", "available");
+        } finally {
+            jdbc.sql("DELETE FROM transport.holiday_event_route WHERE event_id='transport-test'").update();
+            jdbc.sql("DELETE FROM transport.holiday_event WHERE id='transport-test'").update();
+        }
+    }
+
+    private void installHolidayFixture() throws Exception {
+        try (var conn = DriverManager.getConnection(env.getRequiredProperty("tourist.migration.url"),
+                env.getRequiredProperty("tourist.migration.username"), env.getRequiredProperty("tourist.migration.password"));
+                var statement = conn.createStatement()) {
+            statement.execute("""
+                    CREATE TABLE IF NOT EXISTS transport.holiday_event (
+                        id text PRIMARY KEY, name text, opens_at timestamptz, travel_from date, travel_to date,
+                        capacity int, max_per_second int, max_seats int, always_open boolean
+                    );
+                    CREATE TABLE IF NOT EXISTS transport.holiday_event_route (
+                        event_id text, mode text, source text, from_source_id text, to_source_id text,
+                        from_name text, to_name text
+                    )
+                    """);
+        }
+        jdbc.sql("""
+                INSERT INTO transport.holiday_event(id,name,opens_at,travel_from,travel_to,
+                    capacity,max_per_second,max_seats,always_open)
+                VALUES ('transport-test','시험 행사',:opens,:day,:day,100,10,4,false)
+                """).param("opens", OffsetDateTime.ofInstant(clock.instant().minusSeconds(60), ZoneOffset.UTC))
+                .param("day", day).update();
+        jdbc.sql("""
+                INSERT INTO transport.holiday_event_route(event_id,mode,source,from_source_id,to_source_id,
+                    from_name,to_name)
+                SELECT 'transport-test','RAIL',f.source,f.source_id,d.source_id,f.name,d.name
+                FROM transport.timetable t JOIN transport.station f ON f.id=t.from_station_id
+                JOIN transport.station d ON d.id=t.to_station_id WHERE t.id=:id
+                """).param("id", schedule).update();
+    }
+
+    private java.util.List<String> statuses() {
+        return jdbc.sql("SELECT status FROM transport.seat_inventory WHERE trip_id=:id ORDER BY seat_no")
+                .param("id", trip).query(String.class).list();
+    }
+
+    private MockHttpServletRequestBuilder hold(String auth, String reservation, String second) {
+        return put("/transport/reservations/{id}/seats", reservation).header("Authorization", auth)
+                .contentType("application/json")
+                .content(("""
+                        {"seats":[{"carNumber":1,"seatNumber":"1A"},{"carNumber":1,"seatNumber":"%s"}]}
+                        """).formatted(second));
+    }
+
+    private String token() throws Exception {
+        return "Bearer " + exchange(post("/member/auth/trial"), 201).path("accessToken").asString();
+    }
+
+    private String start(String auth) throws Exception {
+        return start(auth, add(auth));
+    }
+
+    private String add(String auth) throws Exception {
+        String draft = """
+                {"kind":"TRANSPORT","selection":{"tripId":"%d","date":"%s","grade":"STANDARD","passengers":2}}
+                """.formatted(trip, day);
+        var item = exchange(post("/cart/items").header("Authorization", auth)
+                .contentType("application/json").content(draft), 201);
+        return item.path("id").asString();
+    }
+
+    private String start(String auth, String item) throws Exception {
+        return exchange(post("/cart/items/{id}/start", item).header("Authorization", auth), 200)
+                .path("reservationId").asString();
+    }
+
+    private JsonNode exchange(MockHttpServletRequestBuilder request, int expected) throws Exception {
+        var exchange = mvc.perform(request).andReturn();
+        var response = exchange.getResponse();
+        assertThat(response.getStatus()).as(response.getContentAsString()).isEqualTo(expected);
+        var inbound = exchange.getRequest();
+        String path = inbound.getRequestURI();
+        var validator = path.startsWith("/transport/") ? TRANSPORT : path.startsWith("/cart/") ? CART : null;
+        if (validator != null) {
+            var body = SimpleResponse.Builder.status(expected).withContentType(response.getContentType())
+                    .withBody(response.getContentAsByteArray()).build();
+            assertThat(validator.validateResponse(path, Request.Method.valueOf(inbound.getMethod()), body).getMessages())
+                    .isEmpty();
+        }
+        return json.readTree(response.getContentAsByteArray());
+    }
+
+    private int status(MockHttpServletRequestBuilder request) throws Exception {
+        return mvc.perform(request).andReturn().getResponse().getStatus();
+    }
+
+    private static OpenApiInteractionValidator contract(String name) {
+        return OpenApiInteractionValidator.createForSpecificationUrl(
+                Path.of(System.getProperty("tourist.contracts.dir"), name).toUri().toString()).build();
+    }
+
+    private static MockHttpServletRequestBuilder confirm(String auth, String order, long amount, String key) {
+        return post("/transport/payments/confirm").header("Authorization", auth).contentType("application/json")
+                .content("""
+                        {"paymentKey":"%s","orderId":"%s","amount":%d}
+                        """.formatted(key, order, amount));
+    }
+
+    private static String payment(String order, String key, String status, long balance) {
+        return """
+                {"orderId":"%s","paymentKey":"%s","status":"%s","totalAmount":20000,"balanceAmount":%d}
+                """.formatted(order, key, status, balance);
+    }
+}
