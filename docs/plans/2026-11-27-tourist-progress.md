@@ -34,7 +34,7 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 | T08 명절 대기열·예매 | [t08-holiday-queue](2026-11-29-t08-holiday-queue.md) | `feat/t08-holiday-queue` | 1단계 구현 중 | 2026-11-29 | 해당 없음(T02 화면 사용) | – |
 | T09 트래픽 생성기 | [t09-traffic](2026-11-29-t09-traffic.md) | `feat/t09-traffic` | 1단계 구현 중 | 2026-11-29 | 해당 없음 | – |
 | T10 상담 서버 | [t10-support](2026-11-29-t10-support.md) | `feat/t10-support` | 구현 중 | 2026-11-29 | 해당 없음(T02 화면 사용) | – |
-| T11 관측 | [t11-observability](2026-11-29-t11-observability.md) | `feat/t11-observability` | 1단계 구현 중 | 2026-11-29 | 해당 없음 | – |
+| T11 관측 | [t11-observability](2026-11-29-t11-observability.md) | `feat/t11-observability` | [1단계 검토 1 반영](2026-11-29-t11-observability.md#1단계-독립-검토-1-반영) | 2026-11-29 | 해당 없음 | 기능 병합 뒤 Task 4에서 확인 |
 | T12 인프라·배포 | [t12-infra](2026-11-29-t12-infra.md) | `feat/t12-infra` | 1단계(코드) 구현 중 | 2026-11-29 | 해당 없음 | – |
 | T13 정식 실험 1차 | 작성 예정 | – | 대기 | – | – | – |
 | T14 2단계 분리 | 작성 예정 | – | 대기 | – | – | – |
