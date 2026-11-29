@@ -89,7 +89,11 @@ export function useBookingData<T>(load: (signal: AbortSignal, run: RunRequest) =
       }
     }, nextInterval);
   }, [load, revision, interval]);
-  return { result, retryAt, update: (data: T) => setResult({ state: "ready", data }), retry: () => setRevision((n) => n + 1) };
+  function retry() {
+    syncingSince.current = undefined;
+    setRevision((n) => n + 1);
+  }
+  return { result, retryAt, update: (data: T) => setResult({ state: "ready", data }), retry };
 }
 
 const number = new Intl.NumberFormat("ko-KR");

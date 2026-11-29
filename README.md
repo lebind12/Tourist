@@ -35,11 +35,14 @@ T01 기반 구축이 끝나면 저장소 루트에서 아래 순서로 실행한
    ```sh
    [ -f deploy/local/.env ] || cp deploy/local/.env.example deploy/local/.env
    docker compose -f deploy/local/compose.yaml --env-file deploy/local/.env up -d --wait
+   sh deploy/local/init-reservation-topic.sh
    ```
 
    PostgreSQL 초기화 스크립트는 볼륨이 비어 있을 때 한 번만 실행된다. 비밀번호나 계정 SQL을 바꾼 뒤 `docker compose -f deploy/local/compose.yaml down -v`로 로컬 DB 볼륨을 삭제하고 다시 띄운다.
 
 2. 예약 백엔드를 시작한다. 상태 확인 주소는 `http://localhost:8080/actuator/health`다.
+
+   `reservation-events` 프로필은 예약 이벤트를 Kafka로 전달하고 내 예약과 알림을 갱신한다. [예약 이벤트 로컬 실행 안내](deploy/local/reservation-events.md)
 
    예약 앱에는 `BOOKING_APP_PASSWORD`, `TOURIST_MIGRATOR_PASSWORD`, 서명 키 파일과 키 ID가 필요하다. PostgreSQL 호스트 포트를 바꿨다면 `TOURIST_PG_PORT`도 사용한다.
 
@@ -62,6 +65,8 @@ T01 기반 구축이 끝나면 저장소 루트에서 아래 순서로 실행한
    ```sh
    set -a
    . deploy/local/.env
+   SPRING_PROFILES_ACTIVE=reservation-events
+   TOURIST_KAFKA_BOOTSTRAP_SERVERS="localhost:${TOURIST_KAFKA_PORT:-9092}"
    TOURIST_JWT_KID=${TOURIST_JWT_KID:-local-1}
    TOURIST_JWT_PRIVATE_KEY_PATH=${TOURIST_JWT_PRIVATE_KEY_PATH:-deploy/local/keys/local-1.pem}
    case "$TOURIST_JWT_PRIVATE_KEY_PATH" in
@@ -71,6 +76,8 @@ T01 기반 구축이 끝나면 저장소 루트에서 아래 순서로 실행한
    set +a
    cd backend && ./gradlew :booking-app:bootRun
    ```
+
+   예약 API가 `UP`이면 새 터미널에서 `(cd collector && uv run tourist-collector sample load)`를 실행해 예약에 사용할 부산 표본을 적재한다.
 
    키 교체 후 이전 공개 키가 필요하면 `tourist.auth.signing.retired-public-keys[0].key-id`와 `tourist.auth.signing.retired-public-keys[0].public-key-path`에 이전 키 ID와 공개 PEM 경로를 설정한다.
 
@@ -92,6 +99,8 @@ T01 기반 구축이 끝나면 저장소 루트에서 아래 순서로 실행한
    npm ci
    VITE_USE_MOCK=false npm run dev -- --host localhost
    ```
+
+   교통 결제와 내 예약을 직접 확인하려면 [일반 교통 연결 시연](deploy/local/reservation-events.md#일반-교통-연결-시연)에서 테스트 결제 설정과 확인 순서를 따른다.
 
    **목업 모드**는 프런트엔드 디렉터리에서 실행한다. 복원 실패를 확인할 때는 5315 포트에서 두 번째 명령을 실행하고 `http://localhost:5315/me`를 연다.
 

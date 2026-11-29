@@ -54,7 +54,7 @@ Kafka 값은 UTF-8 JSON이다. 봉투 필드는 `eventId`와 `accountId`(UUID), 
 
 ### 승인 시연과 회원 소비자 제어
 
-`SPRING_PROFILES_ACTIVE=reservation-events,reservation-events-demo`로 예약 앱을 띄우면 HTTP와 관리 포트는 각각 루프백의 `18107`, `18117`이다. 장바구니 홀드는 120초이고, 결제 확인 중 상태를 볼 수 있도록 테스트 승인 요청을 45초 지연한다. 프런트는 `VITE_USE_MOCK=false VITE_API_PROXY_TARGET=http://127.0.0.1:18107 npm run dev -- --host 127.0.0.1 --port 5207`로 띄운다. 시연에서 사용하는 토스 테스트 변수는 `/Users/woolee/Tourist/.env`의 `TOSS_CLIENT_KEY`와 `TOSS_SECRET_KEY`다. 프런트 실행 시 클라이언트 키는 `VITE_TOSS_CLIENT_KEY`로 전달한다.
+`SPRING_PROFILES_ACTIVE=reservation-events,reservation-events-demo`로 예약 앱을 띄우면 HTTP와 관리 포트는 각각 루프백의 `18107`, `18117`이다. 장바구니 홀드는 120초이고, 결제 확인 중 상태를 볼 수 있도록 테스트 승인 요청을 45초 지연한다. 프런트는 `VITE_USE_MOCK=false VITE_API_PROXY_TARGET=http://127.0.0.1:18107 npm run dev -- --host 127.0.0.1 --port 5207`로 띄운다. 시연에서 사용하는 토스 테스트 변수는 `"${TOURIST_ENV_FILE:-.env}"`의 `TOSS_CLIENT_KEY`와 `TOSS_SECRET_KEY`다. 프런트 실행 시 클라이언트 키는 `VITE_TOSS_CLIENT_KEY`로 전달한다.
 
 1. 숙소를 예약하고 토스 테스트 결제를 진행한다. 같은 브라우저의 다른 탭에 내 예약을 열고 결제 확인 중에서 예약 완료로 바뀌는지 확인한다. 자동 갱신은 약 30초마다 이뤄진다. 이미 페이지를 연 상태에서는 탭을 새로고침해 즉시 확인할 수도 있다.
 2. 다른 숙소 홀드를 열고 결제 없이 120초를 기다린다. 알림 종의 읽지 않은 숫자가 늘고, 만료 알림을 연 뒤 **다시 찾기**가 해당 숙소의 지도를 여는지 확인한다.
@@ -132,7 +132,7 @@ TOURIST_CONNECTED_URL=http://127.0.0.1:5268 \
 TOURIST_CONNECTED_MANAGEMENT_URL=http://127.0.0.1:18170 \
 TOURIST_CONNECTED_PROVIDER_URL=http://127.0.0.1:18368 \
 TOURIST_CONNECTED_POSTGRES_CONTAINER=tourist-t06-t07-approval-postgres-1 \
-TOURIST_E2E_CAPTURES=/tmp/t06-t07-final-captures \
+TOURIST_E2E_CAPTURES="$(mktemp -d)" \
 node --test frontend/e2e/transport-connected.pw.mjs
 ```
 
