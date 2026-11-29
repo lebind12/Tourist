@@ -29,7 +29,7 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 | T03 인증 | [t03-auth](2026-11-27-t03-auth.md) | `feat/t03-auth` | 승인(직접 확인 보류) | 2026-11-27 | 2026-11-28 (T007) | 2026-11-29 (T017), 직접 확인 보류 |
 | T04 데이터 적재 | [t04-data](2026-11-29-t04-data.md) | `feat/t04-data` | 승인(직접 확인 보류) | 2026-11-29 | 해당 없음(화면 연결은 T02 Task 5) | 2026-11-29 (T017), 직접 확인 보류 |
 | T05 숙소 예약·결제 | [t05-lodging-booking](2026-11-29-t05-lodging-booking.md) | `feat/t05-lodging-booking` | 구현 중 | 2026-11-29 | 2026-11-29 | – |
-| T06 교통 일반 예매 | [t06-transport](2026-11-29-t06-transport.md) | `feat/t06-transport` | 검토 2 반영, 직접 확인 대기 | 2026-11-29 | 해당 없음(T02 화면 사용) | 대기 |
+| T06 교통 일반 예매 | [t06-transport](2026-11-29-t06-transport.md) | `feat/t06-transport` | 재검토 완료, 직접 확인 대기 | 2026-11-29 | 해당 없음(T02 화면 사용) | 대기 |
 | T07 장바구니·이벤트·알림 | [t07-events-cart](2026-11-29-t07-events-cart.md) | `feat/t07-events` | 대기(T05-B 워커 다음 작업) | – | 해당 없음 | – |
 | T08 명절 대기열·예매 | [t08-holiday-queue](2026-11-29-t08-holiday-queue.md) | `feat/t08-holiday-queue` | 1단계 구현 중 | 2026-11-29 | 해당 없음(T02 화면 사용) | – |
 | T09 트래픽 생성기 | 작성 예정 | – | 대기 | – | – | – |
@@ -734,7 +734,9 @@ GET /tour/recommendations?kind=quiet → 200, 5곳, 첫 항목 아미산 전망�
 | 1 | 교통 조회·대안 | Codex gpt-6.2-sol | Claude Sonnet | 검토 1 반영 | `b314039` | With fixes. Important 1건 반영. [반영 기록](2026-11-29-t06-transport.md#검토-1-반영--2026-11-29-t003) | 2026-11-29-T001, 2026-11-29-T003 |
 | 2 | 좌석 배치·상태 조회 | Codex gpt-6.2-sol | – | 후속 검토 대기 | `8a643b9` | 검토 1 반영과 함께 후속 검토 | 2026-11-29-T002 |
 | 3 | 좌석 홀드·결제·대사·취소 | Codex gpt-6.2-sol | – | 구현·검증 | `d0ce4ce`, T05 검토 C 병합 `25a8020` | 대기 | 2026-11-29-T004 |
-| 4 | 교통 예매 화면 연결 | Codex gpt-6.2-sol | Claude Sonnet | 검토 2 반영 | `c33070f` | With fixes(Sonnet, ctx_650f5a749e54), 반영 커밋 [`fix(t06): 검토 2 반영 — 좌석 경합 목업, 실패 대안, 실행 안내`](2026-11-29-t06-transport.md#검토-2-반영--2026-11-29-t005) | 2026-11-29-T004, 2026-11-29-T005 |
-| 5 | 로컬 실행 안내와 전후 캡처 | Codex gpt-6.2-sol | Claude Sonnet | 직접 확인 대기 | `20fc6fb` | With fixes(Sonnet, ctx_650f5a749e54), 반영 커밋 [`fix(t06): 검토 2 반영 — 좌석 경합 목업, 실패 대안, 실행 안내`](2026-11-29-t06-transport.md#검토-2-반영--2026-11-29-t005) | 2026-11-29-T004, 2026-11-29-T005 |
+| 4 | 교통 예매 화면 연결 | Codex gpt-6.2-sol | Claude Sonnet | 재검토 완료 | `c33070f` | With fixes(Sonnet, ctx_650f5a749e54), 반영 커밋 [`ef4efad`](2026-11-29-t06-transport.md#검토-2-반영--2026-11-29-t005). 재검토 Yes(Sonnet, ctx_a7721f823843) | 2026-11-29-T004, 2026-11-29-T005, 2026-11-29-T006 |
+| 5 | 로컬 실행 안내와 전후 캡처 | Codex gpt-6.2-sol | Claude Sonnet | 직접 확인 대기 | `20fc6fb` | With fixes(Sonnet, ctx_650f5a749e54), 반영 커밋 [`ef4efad`](2026-11-29-t06-transport.md#검토-2-반영--2026-11-29-t005). 재검토 Yes(Sonnet, ctx_a7721f823843) | 2026-11-29-T004, 2026-11-29-T005, 2026-11-29-T006 |
+
+`ef4efad` 재검토는 Critical·Important 없이 통과했다. 사용자 승인 뒤에는 커밋 해시를 보존하는 `git merge --no-ff`로 병합한다. `rebase`, `squash`, `cherry-pick`으로 이력을 다시 쓰면 Gitleaks의 커밋별 허용 규칙과 일치하지 않는다. [재검토 보고서](/tmp/t06-review-ef4efad.md)
 
 [T06 2단계 구현 기록](2026-11-29-t06-transport.md#task-3-좌석-홀드결제취소-2단계) · [전후 화면 비교](../changes/2026-11-29-T004-t06-checkout.md)
