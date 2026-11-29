@@ -85,10 +85,12 @@ class QueueClient:
     async def state(self) -> tuple[int, int]:
         response = await self._client.get(INTERNAL_PATH + "/state")
         data = response.raise_for_status().json()
-        return data["waiting"], data["pointer"]
+        return data["waitingActual"] + data["waitingSimulated"], data["pointer"]
 
-    async def join(self, count: int, *, opening: bool) -> list[Ticket]:
-        response = await self._client.post(INTERNAL_PATH + "/arrivals", json={"count": count, "opening": opening})
+    async def join(self, count: int, *, target_waiting: int, opening: bool) -> list[Ticket]:
+        response = await self._client.post(
+            INTERNAL_PATH + "/arrivals", json={"count": count, "targetWaiting": target_waiting, "opening": opening},
+        )
         data = response.raise_for_status().json()
         return [Ticket(**ticket) for ticket in data["tickets"]]
 
@@ -137,7 +139,7 @@ class Crowd:
         if count <= 0:
             self._opening_pending = False
             return
-        joined = await self.queue.join(count, opening=self.limits.opening)
+        joined = await self.queue.join(count, target_waiting=self.limits.target_waiting, opening=self.limits.opening)
         for ticket in joined:
             heappush(self._waiting, ticket)
         self.metrics.introduced += len(joined)

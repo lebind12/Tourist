@@ -218,6 +218,7 @@ class AdminTrafficContractTest(unittest.IsolatedAsyncioTestCase):
         with (
             patch.dict("os.environ", env),
             patch.object(sys, "argv", ["tourist_crowd"]),
+            patch("tourist_crowd.__main__.state_file_for", return_value=self.state_file),
             patch("tourist_crowd.__main__.uvicorn.run") as serve,
             patch("tourist_crowd.__main__.Crowd.run", stub),
         ):

@@ -1,8 +1,11 @@
-local tail, waiting, actors, stats, tick, ticketIds, lifecycle = unpack(KEYS)
+local tail, waiting, actors, stats, tick, ticketIds, lifecycle, pointerKey = unpack(KEYS)
 if redis.call('HGET', lifecycle, 'closed') == '1' then
     return {-1}
 end
-local count = math.min(tonumber(ARGV[1]), 1500 - redis.call('ZCARD', waiting))
+local tailSequence = tonumber(redis.call('GET', tail) or 0)
+local pointer = tonumber(redis.call('GET', pointerKey) or 0)
+local remaining = tonumber(ARGV[3]) - math.max(0, tailSequence - pointer)
+local count = math.min(tonumber(ARGV[1]), remaining)
 if count <= 0 or not redis.call('SET', tick, '1', 'NX', 'PX', 1000) then
     return {}
 end

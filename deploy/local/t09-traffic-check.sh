@@ -21,6 +21,7 @@ scratch=$(mktemp -d "${TMPDIR:-/tmp}/tourist-t09.XXXXXX")
 queue_pid=
 crowd_pid=
 redis_id=
+state_file=
 cleanup() {
     for pid in "$crowd_pid" "$queue_pid"; do
         if [[ -n "$pid" ]]; then
@@ -30,6 +31,20 @@ cleanup() {
     done
     if [[ -n "$redis_id" ]]; then
         docker stop "$redis_id" >/dev/null
+    fi
+    if [[ -n "$state_file" ]]; then
+        if [[ -f "$state_file" ]]; then
+            cp "$state_file" "$scratch/run.json"
+        fi
+        "$python" -c '
+from pathlib import Path
+import sys
+state = Path(sys.argv[1])
+state.unlink(missing_ok=True)
+state.with_name(state.name + ".lock").unlink(missing_ok=True)
+if state.parent.exists():
+    state.parent.rmdir()
+' "$state_file"
     fi
     rm -f "$scratch/queue.pem" "$scratch/queue.pub.pem"
     printf 'Logs: %s\n' "$scratch"
@@ -52,7 +67,13 @@ CROWD_ADMIN_TOKEN=$(openssl rand -hex 24)
 CROWD_PUBLIC_TOKEN=$(openssl rand -hex 24)
 export TOURIST_QUEUE_TICKET_SECRET TOURIST_QUEUE_LOCAL_ADMIN_TOKEN TOURIST_QUEUE_CROWD_TOKEN
 export CROWD_ADMIN_TOKEN CROWD_PUBLIC_TOKEN
-export CROWD_STATE_FILE="$scratch/run.json"
+state_candidate=$("$python" -c 'import sys; from tourist_crowd.__main__ import state_file_for; print(state_file_for(sys.argv[1]))' "$queue_port")
+if [[ -e "$(dirname "$state_candidate")" ]]; then
+    printf 'The temporary queue port already has a state directory. Run the check again.\n' >&2
+    exit 1
+fi
+state_file=$state_candidate
+export CROWD_STATE_FILE="$scratch/legacy-run.json"
 export CROWD_MAX_WAITING=1500
 export CROWD_QUEUE_INTERNAL_URL="http://127.0.0.1:$queue_port/internal/queue"
 

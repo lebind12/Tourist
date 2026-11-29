@@ -13,6 +13,10 @@ from .config import load
 from .generator import Crowd, Limits, QueueClient, queue_port
 
 
+def state_file_for(port: str) -> Path:
+    return Path("/var/tmp") / f"tourist-crowd-{int(port)}" / "run.json"
+
+
 @contextmanager
 def own_state_file(path: Path):
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -33,7 +37,8 @@ def main() -> None:
     try:
         config = load()
         port = queue_port(config.queue_internal_url)
-        state_file = Path(os.environ.get("CROWD_STATE_FILE", ".tourist-crowd/run.json")).resolve()
+        state_file = state_file_for(port)
+        legacy_file = Path(os.environ.get("CROWD_STATE_FILE", ".tourist-crowd/run.json")).resolve()
         queue_token = os.environ.get("TOURIST_QUEUE_CROWD_TOKEN", "")
         admin_token = os.environ.get("CROWD_ADMIN_TOKEN", "")
         public_token = os.environ.get("CROWD_PUBLIC_TOKEN", "")
@@ -49,7 +54,8 @@ def main() -> None:
                     logging.getLogger("uvicorn.error").info("Traffic metrics %s", asdict(crowd.metrics))
 
         with own_state_file(state_file):
-            manager = RunManager(generate, state_file=state_file, max_waiting=config.max_waiting)
+            manager = RunManager(generate, state_file=state_file, legacy_state_file=legacy_file,
+                                 max_waiting=config.max_waiting)
             app = create_app(manager, admin_token=admin_token, public_token=public_token)
             uvicorn.run(app, host="127.0.0.1", port=args.port, workers=1, proxy_headers=False)
     except (ValueError, OSError) as error:

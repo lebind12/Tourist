@@ -13,9 +13,8 @@ T09 1단계의 로컬 관리 API에서 가상 대기자를 만들고, 명절 대
 결과를 확인한다. 이 단계의 확인은 HTTP 요청으로 진행한다. 관리 화면 연결과
 가상 구매는 2단계에서 진행한다.
 
-이 안내의 실행 기준은 `integ/t08-t09`다. 이 브랜치는 T09 `bd675c1`과 T08
-`59a2cec`을 포함한다. 묶음 입장은 T08의 행사 마감 상태와 Redis에 저장된 입장권
-응답을 공유한다. queue-app과 생성기를 같은 통합 커밋에서 시작한다.
+이 안내의 실행 기준은 `feat/t09-traffic`이다. 묶음 입장은 T08의 행사 마감 상태와
+Redis에 저장된 입장권 응답을 공유한다. queue-app과 생성기를 같은 커밋에서 시작한다.
 
 ## 새 로컬 환경에서 통합 확인
 
@@ -36,7 +35,7 @@ bash deploy/local/t09-traffic-check.sh
 | --- | --- | --- |
 | 1 | queue-app `POST /holiday/events/seollal/queue-tickets`와 `GET /holiday/events/seollal/queue-tickets/{ticketId}` | 새 번호표는 HTTP 201이다. 프리셋 시작 전 순번은 0 또는 1이고 관제의 누적 가상 유입은 0명이다. |
 | 2 | 생성기 `POST /admin/traffic/runs`에 `{"preset":"BUSY"}` 전송 | HTTP 201이다. 목표 800명, 초당 최대 45명, 최대 남은 시간 600초를 반환한다. |
-| 3 | queue-app `GET /admin/queue` | 관제의 `waiting.simulated`가 780명 이상이 될 때까지 확인한다. 입장권 발급 누계도 증가한다. |
+| 3 | queue-app `GET /admin/queue` | 관제의 실제·가상 대기 합계가 800명이 될 때까지 확인한다. 입장권 발급 누계도 증가한다. |
 | 4 | queue-app에서 새 번호표를 발급받고 순번 조회와 관제 조회를 반복 | 순번은 700 이상에서 시작해 입장 처리 뒤 작아진다. 관제에서 실제 대기 인원과 해당 번호표의 `ACTUAL` 표시가 보인다. |
 | 5 | 생성기 `DELETE /admin/traffic/runs/{runId}`, queue-app `GET /admin/queue` | `STOPPED`, 남은 시간 0초다. 중지 직후와 2초 뒤의 `totals.simulatedArrivals`가 같다. |
 | 6 | 생성기 `GET /admin/traffic/runs/current`와 공개 계정으로 재시작 요청 | `cooldownUntil`은 종료 300초 뒤이며 대기 중 시작 요청은 HTTP 429다. |
@@ -98,18 +97,22 @@ bash deploy/local/t09-traffic-check.sh
 
 ## 1단계에서 허용하는 실행 설정
 
-- `NORMAL`은 목표 300명에 초당 최대 15명, `BUSY`는 800명에 초당 최대 45명이다.
+- 목표는 실제 방문자와 가상 사용자를 합한 전체 대기 인원이다. Redis에서 최신 전체 인원을
+  다시 확인하고 부족한 수만 추가한다. `NORMAL`은 목표 300명에 초당 최대 15명,
+  `BUSY`는 800명에 초당 최대 45명이다.
   `OPENING`은 최대 1,500명까지 부족분을 한 묶음으로 넣는다. 0명 수락은 다음 주기에
   다시 신청하고 양수를 수락하면 추가 투입을 끝낸다.
 - 관리자 `CUSTOM` 설정은 최대 600초, 한 번에 목표 1,500명, 초당 45명이다.
   `CROWD_MAX_WAITING`을 더 낮게 설정하면 해당 상한보다 큰 프리셋과 세부 설정의
   시작 요청에 HTTP 400을 반환한다. `purchase: true`와 속도 상한을 넘는 요청도
   HTTP 400이며 응답의 `detail`에서 이유를 읽을 수 있다.
-- 생성기는 기본적으로 시작한 디렉터리의 `.tourist-crowd/run.json`에 마지막 실행을
-  저장한다. 다른 위치는 `CROWD_STATE_FILE`로 지정한다. 같은 파일을 사용해 다시
-  시작하면 마지막 실행과 공개 계정의 대기 시간을 복원한다. 이전 실행이 중단됐다면
-  종료 시각을 기록하고 가상 사용자 생성은 재개하지 않는다. 같은 상태 파일을 쓰는
-  프로세스가 이미 실행 중이면 새 프로세스는 서버를 열기 전에 종료한다.
+- 생성기는 `/var/tmp/tourist-crowd-<queue-app 포트>/run.json`에 마지막 실행을
+  저장한다. 같은 호스트에서 같은 대기열 포트를 사용하면 작업 디렉터리와 관리 API 포트가
+  달라도 실행 소유권과 5분 대기 기록을 공유한다. 다른 생성기가 소유 중이면 새 프로세스는
+  서버를 열기 전에 종료한다. 강제 종료 뒤 재시작하면 이전 실행을 중지 상태로 복원한다.
+- 이전 버전에서 전환할 때는 이전 생성기를 종료하고 같은 디렉터리에서 새 생성기를 실행한다.
+  이전에 `CROWD_STATE_FILE`을 사용했다면 그 값을 유지해 첫 실행에서 기록을 가져온다.
+  가져온 뒤에는 대기열 포트의 상태 파일을 사용한다.
 - 생성기의 내부 경로는 로컬 프로필과 루프백 연결에서 별도 토큰과 bot 헤더를 받을 때
   동작한다. 생성기는 `GET /internal/queue/state`, `POST /internal/queue/arrivals`,
   `POST /internal/queue/admissions`를 호출한다. 외부 프록시에는 이 경로를 연결하지

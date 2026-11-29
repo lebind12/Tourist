@@ -64,7 +64,7 @@ async def check(queue_port, crowd_port):
         assert started.status_code == 201, started.text
         run = started.json()
         assert (run["targetWaiting"], run["arrivalsPerSecond"], run["remainingSeconds"]) == (800, 45, 600), run
-        reading = await wait_for(monitor, lambda data: data["waiting"]["simulated"] >= 780)
+        reading = await wait_for(monitor, lambda data: sum(data["waiting"].values()) == 800)
         assert reading["totals"]["admissionsIssued"] > 0, reading["totals"]
 
         ticket = await join()

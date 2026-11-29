@@ -36,7 +36,13 @@ final class CrowdQueueController {
     private static final int MAX_ARRIVALS = 45;
     private static final int MAX_CLAIMS = 100;
     private static final RedisScript<List> STATE = RedisScript.of("""
-            return {redis.call('ZCARD', KEYS[1]), tonumber(redis.call('GET', KEYS[2]) or 0)}
+            local pointer = tonumber(redis.call('GET', KEYS[2]) or 0)
+            if redis.call('HGET', KEYS[4], 'closed') == '1' then
+                return {0, 0, pointer}
+            end
+            local simulated = redis.call('ZCARD', KEYS[1])
+            local tail = tonumber(redis.call('GET', KEYS[3]) or 0)
+            return {math.max(0, tail - pointer - simulated), simulated, pointer}
             """, List.class);
     private static final RedisScript<List> JOIN = RedisScript.of(script("crowd_join.lua"), List.class);
     private static final RedisScript<List> ADMIT = RedisScript.of(
@@ -60,13 +66,14 @@ final class CrowdQueueController {
 
     @GetMapping("/state")
     Mono<State> state() {
-        return execute(STATE, List.of("waiting_bot", "pointer"), List.of())
-                .map(row -> new State((long) row.get(0), (long) row.get(1)));
+        return execute(STATE, List.of("waiting_bot", "pointer", "last_seq", "lifecycle"), List.of())
+                .map(row -> new State((long) row.get(0), (long) row.get(1), (long) row.get(2)));
     }
 
     @PostMapping("/arrivals")
     Mono<Joined> join(@RequestBody ArrivalRequest request) {
-        if (request.count() <= 0 || request.count() > (request.opening() ? MAX_WAITING : MAX_ARRIVALS)) {
+        if (request.count() <= 0 || request.count() > (request.opening() ? MAX_WAITING : MAX_ARRIVALS)
+                || request.targetWaiting() <= 0 || request.targetWaiting() > MAX_WAITING) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
         if (!catalog.joinableEvent(eventId).isOpen(clock.instant())) {
@@ -75,8 +82,9 @@ final class CrowdQueueController {
         return Mono.fromSupplier(() -> UUID.randomUUID().toString())
                 .subscribeOn(Schedulers.boundedElastic())
                 .flatMap(identity -> execute(JOIN,
-                        List.of("last_seq", "waiting_bot", "actors", "stats", "crowd_tick", "ticket_ids", "lifecycle"),
-                        List.of(Integer.toString(request.count()), identity)))
+                        List.of("last_seq", "waiting_bot", "actors", "stats", "crowd_tick", "ticket_ids", "lifecycle",
+                                "pointer"),
+                        List.of(Integer.toString(request.count()), identity, Integer.toString(request.targetWaiting()))))
                 .map(CrowdQueueController::joined);
     }
 
@@ -176,9 +184,9 @@ final class CrowdQueueController {
         }
     }
 
-    record ArrivalRequest(int count, boolean opening) {}
+    record ArrivalRequest(int count, boolean opening, int targetWaiting) {}
     record AdmissionRequest(List<Ticket> tickets) {}
-    record State(long waiting, long pointer) {}
+    record State(long waitingActual, long waitingSimulated, long pointer) {}
     record Ticket(long sequence, String identity) {
         boolean valid() {
             return sequence > 0 && identity != null && !identity.isBlank() && identity.length() <= 64;

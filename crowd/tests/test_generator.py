@@ -8,8 +8,9 @@ from tourist_crowd.generator import Crowd, Limits, QueueClient, queue_origin, qu
 
 
 class QueueDouble:
-    def __init__(self, waiting=0, accepted=(), retry_once=()):
+    def __init__(self, waiting=0, accepted=(), retry_once=(), actual_waiting=0):
         self.waiting = waiting
+        self.actual_waiting = actual_waiting
         self.pointer = 100
         self.tail = 100
         self.requests = []
@@ -23,7 +24,7 @@ class QueueDouble:
         assert request.headers["Authorization"] == "Bearer queue-secret"
         path = request.url.path
         if path.endswith("/state"):
-            return httpx.Response(200, json={"waiting": self.waiting, "pointer": self.pointer})
+            return httpx.Response(200, json={"waitingActual": self.actual_waiting, "waitingSimulated": self.waiting, "pointer": self.pointer})
         if path.endswith("/arrivals"):
             accepted = next(self.accepted, body["count"])
             first = self.tail + 1
@@ -61,6 +62,16 @@ class CrowdTest(unittest.IsolatedAsyncioTestCase):
             crowd.metrics.introduced, crowd.metrics.waiting, crowd.metrics.admitted, crowd.metrics.abandoned,
         ))
 
+    async def test_counts_actual_and_simulated_waiting_toward_the_goal(self):
+        for actual, simulated, expected in ((300, 0, []), (190, 105, [5])):
+            with self.subTest(actual=actual, simulated=simulated):
+                queue = QueueDouble(waiting=simulated, actual_waiting=actual)
+                async with self.client(queue) as client:
+                    crowd = Crowd(QueueClient(client), Limits(300, 15))
+                    await crowd.tick()
+                arrivals = [body["count"] for _, path, body in queue.requests if path.endswith("/arrivals")]
+                self.assertEqual(expected, arrivals)
+
     async def test_one_opening_batch_then_no_refill(self):
         queue = QueueDouble()
         async with self.client(queue) as client:
@@ -70,7 +81,7 @@ class CrowdTest(unittest.IsolatedAsyncioTestCase):
             queue.pointer += 10
             await crowd.tick()
         batches = [body for _, path, body in queue.requests if path.endswith("/arrivals")]
-        self.assertEqual([{"count": 1500, "opening": True}], batches)
+        self.assertEqual([{"count": 1500, "targetWaiting": 1500, "opening": True}], batches)
         self.assertEqual(10, crowd.metrics.admitted)
 
     async def test_opening_retries_zero_acceptance_then_stops_after_one_accepted_batch(self):
@@ -84,7 +95,7 @@ class CrowdTest(unittest.IsolatedAsyncioTestCase):
                     await crowd.tick()
                     await crowd.tick()
                 arrivals = [body for _, path, body in queue.requests if path.endswith("/arrivals")]
-                self.assertEqual([{"count": 1500, "opening": True}] * 2, arrivals)
+                self.assertEqual([{"count": 1500, "targetWaiting": 1500, "opening": True}] * 2, arrivals)
                 self.assertEqual(accepted, crowd.metrics.introduced)
 
     async def test_stopping_a_rate_limited_opening_cancels_the_retry(self):

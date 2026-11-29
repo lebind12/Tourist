@@ -145,6 +145,7 @@ class RunManager:
         generate: Callable[[Limits], Awaitable[None]],
         *,
         state_file: Path,
+        legacy_state_file: Path | None = None,
         max_waiting: int = MAX_WAITING,
         now=lambda: datetime.now(UTC),
     ):
@@ -152,7 +153,7 @@ class RunManager:
         self._now = now
         self._max_waiting = min(max_waiting, MAX_WAITING)
         self._state_file = state_file
-        self._run = self._load()
+        self._run = self._load(legacy_state_file)
         self._task: asyncio.Task | None = None
         self._lock = asyncio.Lock()
 
@@ -201,14 +202,23 @@ class RunManager:
                 self._mark_stopped(self._run)
                 self._save(self._run)
 
-    def _load(self) -> Run | None:
+    def _load(self, legacy_state_file: Path | None) -> Run | None:
+        source = self._state_file
         try:
-            record = json.loads(self._state_file.read_text(encoding="utf-8"))
+            raw = source.read_text(encoding="utf-8")
         except FileNotFoundError:
-            return None
-        run = Run.restore(record)
-        if run.status == RunStatus.RUNNING:
+            if legacy_state_file is None:
+                return None
+            try:
+                source = legacy_state_file
+                raw = source.read_text(encoding="utf-8")
+            except FileNotFoundError:
+                return None
+        run = Run.restore(json.loads(raw))
+        interrupted = run.status == RunStatus.RUNNING
+        if interrupted:
             self._mark_stopped(run)
+        if interrupted or source != self._state_file:
             self._save(run)
         return run
 
