@@ -32,11 +32,13 @@ final class QueueStore {
                 return slots
             end
             return {tonumber(redis.call('GET', KEYS[1]) or 0), tonumber(redis.call('GET', KEYS[2]) or 0),
-                    slots(KEYS[3]), slots(KEYS[4])}
+                    slots(KEYS[3]), slots(KEYS[4]), tonumber(redis.call('HGET', KEYS[7], 'transition') or 0),
+                    tonumber(redis.call('HGET', KEYS[7], 'closed') or 0)}
             """, List.class);
     private static final RedisScript<Long> ADVANCE = load("advance.lua", Long.class);
-    private static final RedisScript<Long> ADMIT = load("admit.lua", Long.class);
+    private static final RedisScript<List> ADMIT = load("admit.lua", List.class);
     private static final RedisScript<Long> JOIN = load("join.lua", Long.class);
+    private static final RedisScript<Long> OBSERVE_EVENT = load("observe_event.lua", Long.class);
     private static final RedisScript<Long> REMEMBER_PRESENCE = load("remember_presence.lua", Long.class);
     private static final RedisScript<List> MONITOR = load("monitor.lua", List.class);
     private final ReactiveStringRedisTemplate redis;
@@ -46,8 +48,16 @@ final class QueueStore {
     }
 
     Mono<Long> join(String eventId, boolean simulated, String identity) {
-        return execute(JOIN, eventId, List.of("last_seq", "waiting_bot", "waiting_actual", "actors", "stats", "ticket_ids"),
+        return execute(JOIN, eventId, List.of("last_seq", "waiting_bot", "waiting_actual", "actors", "stats", "ticket_ids",
+                        "lifecycle"),
                 List.of(simulated ? "bot" : "actual", identity));
+    }
+
+    Mono<Long> observe(QueueSettings.Event event, Instant observedAt) {
+        long micros = observedAt.getEpochSecond() * 1_000_000 + observedAt.getNano() / 1_000;
+        return execute(OBSERVE_EVENT, event.id(), List.of("lifecycle", "last_seq", "pointer", "pending", "waiting_bot",
+                        "waiting_actual", "actors", "ticket_ids"),
+                List.of(Long.toString(micros), closedFlag(event)));
     }
 
     Mono<Long> rememberPresence(String eventId, QueueTicketCodec.Ticket ticket, String fingerprint) {
@@ -56,30 +66,50 @@ final class QueueStore {
     }
 
     Mono<Snapshot> snapshot(String eventId, Instant sampledAt) {
-        return execute(SNAPSHOT, eventId, List.of("last_seq", "pointer", "pending", "active", "ticket_ids", "actors"), List.of())
+        return execute(SNAPSHOT, eventId, List.of("last_seq", "pointer", "pending", "active", "ticket_ids", "actors",
+                        "lifecycle"), List.of())
                 .map(values -> new Snapshot((Long) values.get(0), (Long) values.get(1),
-                        slots((List<?>) values.get(2)), slots((List<?>) values.get(3)), sampledAt));
+                        slots((List<?>) values.get(2)), slots((List<?>) values.get(3)), sampledAt,
+                        (Long) values.get(4), (Long) values.get(5) == 1));
     }
 
     Mono<Long> advance(QueueSettings.Event event, String owner, Instant now) {
         return execute(ADVANCE, event.id(), List.of("last_seq", "pointer", "pending", "active", "lease", "tick",
-                        "waiting_bot", "waiting_actual", "actors", "stats", "recent_expired", "ticket_ids"),
+                        "waiting_bot", "waiting_actual", "actors", "stats", "recent_expired", "ticket_ids", "lifecycle"),
                 List.of(owner, Long.toString(now.toEpochMilli()), Integer.toString(event.capacity()),
-                        Integer.toString(event.isOpen(now) ? event.maxPerSecond() : 0),
-                        event.status() == QueueSettings.Status.CLOSED ? "1" : "0"));
+                        Integer.toString(event.isOpen(now) ? event.maxPerSecond() : 0)));
     }
 
-    Mono<Long> admit(String eventId, QueueTicketCodec.Ticket ticket, Instant now, Instant expiresAt) {
-        return execute(ADMIT, eventId, List.of("pointer", "pending", "active", "stats", "ticket_ids", "actors"),
+    Mono<Exchange> exchange(QueueSettings.Event event, QueueTicketCodec.Ticket ticket, Instant now, Receipt candidate) {
+        return execute(ADMIT, event.id(), List.of("pointer", "pending", "active", "stats", "ticket_ids", "actors",
+                        "lifecycle", "admission_receipt:" + ticket.sequence()),
                 List.of(Long.toString(ticket.sequence()), Long.toString(now.toEpochMilli()), ticket.identity(),
-                        Long.toString(expiresAt.toEpochMilli())));
+                        candidate == null ? "" : Long.toString(candidate.expiresAt().toEpochMilli()),
+                        candidate == null ? "" : candidate.token(), closedFlag(event)))
+                .map(values -> {
+                    long result = (Long) values.getFirst();
+                    if (result == -1) {
+                        return ExchangeStatus.EXPIRED;
+                    }
+                    if (result == 0) {
+                        return ExchangeStatus.WAITING;
+                    }
+                    if (result == 1) {
+                        return ExchangeStatus.READY;
+                    }
+                    return new Receipt(values.get(1).toString(), Instant.ofEpochMilli(result));
+                });
     }
 
     Mono<QueueMonitor.Readings> monitor(QueueSettings.Event event, Instant now) {
         return execute(MONITOR, event.id(), List.of("last_seq", "pointer", "pending", "active",
-                        "waiting_bot", "waiting_actual", "actors", "stats", "recent_expired"),
-                List.of(Long.toString(now.toEpochMilli()), event.status() == QueueSettings.Status.CLOSED ? "1" : "0"))
+                        "waiting_bot", "waiting_actual", "actors", "stats", "recent_expired", "lifecycle"),
+                List.of(Long.toString(now.toEpochMilli()), closedFlag(event)))
                 .map(QueueMonitor.Readings::fromRedis);
+    }
+
+    private static String closedFlag(QueueSettings.Event event) {
+        return event.status() == QueueSettings.Status.CLOSED ? "1" : "0";
     }
 
     private <T> Mono<T> execute(RedisScript<T> script, String eventId, List<String> suffixes, List<String> arguments) {
@@ -119,6 +149,13 @@ final class QueueStore {
         }
     }
 
-    record Snapshot(long lastSequence, long pointer, Map<Long, Slot> pending, Map<Long, Slot> active, Instant sampledAt) {
+    record Snapshot(long lastSequence, long pointer, Map<Long, Slot> pending, Map<Long, Slot> active, Instant sampledAt,
+                    long transition, boolean closed) {
     }
+
+    sealed interface Exchange permits ExchangeStatus, Receipt {}
+
+    enum ExchangeStatus implements Exchange { EXPIRED, WAITING, READY }
+
+    record Receipt(String token, Instant expiresAt) implements Exchange {}
 }

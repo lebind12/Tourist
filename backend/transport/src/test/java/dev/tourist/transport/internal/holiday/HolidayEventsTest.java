@@ -74,7 +74,9 @@ class HolidayEventsTest {
 
         var queue = get("/internal/holiday/queue-events");
         assertEquals(200, queue.statusCode(), queue.body());
-        var configuration = JSON.readTree(queue.body()).get("items").get(0);
+        var catalog = JSON.readTree(queue.body());
+        assertEquals(holidayEventClock.instant(), Instant.parse(catalog.get("sampledAt").asString()));
+        var configuration = catalog.get("items").get(0);
         assertEquals("seollal", configuration.get("id").asString());
         assertEquals(120, configuration.get("capacity").asInt());
         assertEquals(25, configuration.get("maxPerSecond").asInt());

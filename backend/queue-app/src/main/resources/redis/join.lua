@@ -1,4 +1,7 @@
-local tail, waitingBot, waitingActual, actors, stats, ticketIds = unpack(KEYS)
+local tail, waitingBot, waitingActual, actors, stats, ticketIds, lifecycle = unpack(KEYS)
+if redis.call('HGET', lifecycle, 'closed') == '1' then
+    return 0
+end
 local sequence = redis.call('INCR', tail)
 redis.call('HSET', ticketIds, sequence, ARGV[2])
 if ARGV[1] == 'bot' then

@@ -42,7 +42,7 @@ final class HolidayEventsController {
     QueueEvents queueEvents() {
         Instant now = clock.instant();
         return new QueueEvents(events.list().stream().map(event -> new QueueEvent(event.id(),
-                event.opensAt(), event.capacity(), event.maxPerSecond(), event.statusAt(now))).toList());
+                event.opensAt(), event.capacity(), event.maxPerSecond(), event.statusAt(now))).toList(), now);
     }
 
     record PublicEvents(List<PublicEvent> items) {
@@ -62,7 +62,7 @@ final class HolidayEventsController {
     record PublicRoute(String from, String to, HolidayEvent.Mode mode) {
     }
 
-    record QueueEvents(List<QueueEvent> items) {
+    record QueueEvents(List<QueueEvent> items, Instant sampledAt) {
     }
 
     record QueueEvent(String id, Instant opensAt, int capacity, int maxPerSecond, HolidayEvent.Status status) {

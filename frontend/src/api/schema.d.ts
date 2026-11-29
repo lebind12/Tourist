@@ -509,7 +509,7 @@ export interface paths {
         put?: never;
         /**
          * Exchange an eligible ticket for a ten-minute admission
-         * @description The pending slot expires ten seconds after the queue reaches the ticket.
+         * @description The pending slot expires ten seconds after the queue reaches the ticket. Retrying with the same ticket returns the original admission until its expiry.
          */
         post: operations["issueHolidayAdmission"];
         delete?: never;
@@ -1876,7 +1876,7 @@ export interface components {
         };
     };
     responses: {
-        /** @description The queue event catalog is unavailable. Retry with the same ticket if one was already issued. */
+        /** @description The queue event catalog or current queue snapshot is unavailable. Retry with the same ticket if one was already issued. */
         QueueCatalogUnavailable: {
             headers: {
                 [name: string]: unknown;
@@ -4376,7 +4376,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Exchange an eligible ticket for a ten-minute admission. */
+            /** @description Returns the admission and its original expiry, including on retry. */
             200: {
                 headers: {
                     [name: string]: unknown;

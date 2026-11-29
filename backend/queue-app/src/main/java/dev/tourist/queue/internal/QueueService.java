@@ -48,7 +48,11 @@ final class QueueService {
         return Mono.fromSupplier(() -> UUID.randomUUID().toString())
                 .subscribeOn(Schedulers.boundedElastic())
                 .flatMap(identity -> store.join(eventId, simulated, identity).flatMap(sequence -> {
-                    long position = Math.max(0, sequence - cached(eventId).pointer());
+                    if (sequence == 0) {
+                        return Mono.error(QueueFailure.EVENT_NOT_OPEN.rejection());
+                    }
+                    var snapshot = snapshots.get(eventId);
+                    long position = Math.max(0, sequence - (snapshot == null ? 0 : snapshot.pointer()));
                     var ticket = new QueueTicketCodec.Ticket(sequence, now, position, identity);
                     var joined = new Joined(codec.encode(eventId, ticket), sequence, pollAfterMs(position));
                     if (simulated) {
@@ -62,9 +66,19 @@ final class QueueService {
     Position poll(String eventId, String encoded) {
         experiments.onPoll();
         var ticket = codec.decode(eventId, encoded);
-        var event = ticketEvent(eventId);
-        var snapshot = cached(eventId);
-        boolean closed = event.status() == QueueSettings.Status.CLOSED;
+        var entry = ticketEvent(eventId);
+        var event = entry.event();
+        var snapshot = snapshots.get(eventId);
+        if (snapshot == null) {
+            if (entry.transition() != 0 || event.status() == QueueSettings.Status.CLOSED) {
+                throw QueueFailure.QUEUE_CATALOG_UNAVAILABLE.rejection();
+            }
+            snapshot = new QueueStore.Snapshot(0, 0, Map.of(), Map.of(), clock.instant(), 0, false);
+        }
+        if (snapshot.transition() < entry.transition()) {
+            throw QueueFailure.QUEUE_CATALOG_UNAVAILABLE.rejection();
+        }
+        boolean closed = snapshot.closed() || (entry.transition() == 0 && event.status() == QueueSettings.Status.CLOSED);
         long position = closed ? 0 : Math.max(0, ticket.sequence() - snapshot.pointer());
         var status = status(ticket, position, snapshot, closed);
         long behind = closed ? 0 : Math.max(0, snapshot.lastSequence() - ticket.sequence());
@@ -92,28 +106,28 @@ final class QueueService {
 
     Mono<Admission> admit(String eventId, String encoded) {
         var ticket = codec.decode(eventId, encoded);
-        if (ticketEvent(eventId).status() == QueueSettings.Status.CLOSED) {
-            return Mono.error(QueueFailure.QUEUE_TICKET_EXPIRED.rejection());
-        }
-        return Mono.fromSupplier(() -> {
-                    var expiresAt = clock.instant().truncatedTo(SECONDS).plus(LIFETIME);
-                    return new Admission(issuer.issue(eventId, ticket, expiresAt), expiresAt);
-                })
-                .subscribeOn(Schedulers.boundedElastic())
-                .flatMap(pass -> {
-                    if (ticketEvent(eventId).status() == QueueSettings.Status.CLOSED) {
-                        return Mono.error(QueueFailure.QUEUE_TICKET_EXPIRED.rejection());
-                    }
-                    return store.admit(eventId, ticket, clock.instant(), pass.expiresAt()).map(result -> {
-                        if (result == 0) {
-                            throw QueueFailure.NOT_YOUR_TURN.rejection();
-                        }
-                        if (result < 0) {
-                            throw QueueFailure.QUEUE_TICKET_EXPIRED.rejection();
-                        }
-                        return pass;
-                    });
-                });
+        var event = ticketEvent(eventId).event();
+        return store.exchange(event, ticket, clock.instant(), null).flatMap(result -> {
+            if (result != QueueStore.ExchangeStatus.READY) {
+                return Mono.fromSupplier(() -> admission(result));
+            }
+            return Mono.fromSupplier(() -> {
+                        var expiresAt = clock.instant().truncatedTo(SECONDS).plus(LIFETIME);
+                        return new QueueStore.Receipt(issuer.issue(eventId, ticket, expiresAt), expiresAt);
+                    })
+                    .subscribeOn(Schedulers.boundedElastic())
+                    .flatMap(pass -> store.exchange(ticketEvent(eventId).event(), ticket, clock.instant(), pass))
+                    .map(QueueService::admission);
+        });
+    }
+
+    private static Admission admission(QueueStore.Exchange result) {
+        return switch (result) {
+            case QueueStore.Receipt pass -> new Admission(pass.token(), pass.expiresAt());
+            case QueueStore.ExchangeStatus.WAITING -> throw QueueFailure.NOT_YOUR_TURN.rejection();
+            case QueueStore.ExchangeStatus.EXPIRED -> throw QueueFailure.QUEUE_TICKET_EXPIRED.rejection();
+            case QueueStore.ExchangeStatus.READY -> throw new IllegalStateException("Admission exchange did not commit");
+        };
     }
 
     @Scheduled(fixedDelay = 1000)
@@ -132,17 +146,12 @@ final class QueueService {
         });
     }
 
-    private QueueSettings.Event ticketEvent(String eventId) {
-        var event = catalog.availableEvent(eventId);
-        if (event == null) {
+    private QueueEventCatalog.Entry ticketEvent(String eventId) {
+        var entry = catalog.availableEntry(eventId);
+        if (entry == null) {
             throw QueueFailure.QUEUE_TICKET_NOT_FOUND.rejection();
         }
-        return event;
-    }
-
-    private QueueStore.Snapshot cached(String eventId) {
-        var snapshot = snapshots.get(eventId);
-        return snapshot == null ? new QueueStore.Snapshot(0, 0, Map.of(), Map.of(), clock.instant()) : snapshot;
+        return entry;
     }
 
     private int pollAfterMs(long position) {

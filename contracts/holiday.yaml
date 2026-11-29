@@ -178,7 +178,7 @@ paths:
     post:
       operationId: issueHolidayAdmission
       summary: Exchange an eligible ticket for a ten-minute admission
-      description: The pending slot expires ten seconds after the queue reaches the ticket.
+      description: The pending slot expires ten seconds after the queue reaches the ticket. Retrying with the same ticket returns the original admission until its expiry.
       parameters:
         - name: eventId
           in: path
@@ -194,7 +194,7 @@ paths:
             minLength: 1
       responses:
         "200":
-          description: Exchange an eligible ticket for a ten-minute admission.
+          description: Returns the admission and its original expiry, including on retry.
           content:
             application/json:
               schema:
@@ -605,7 +605,7 @@ paths:
 components:
   responses:
     QueueCatalogUnavailable:
-      description: The queue event catalog is unavailable. Retry with the same ticket if one was already issued.
+      description: The queue event catalog or current queue snapshot is unavailable. Retry with the same ticket if one was already issued.
       content:
         application/problem+json:
           schema:

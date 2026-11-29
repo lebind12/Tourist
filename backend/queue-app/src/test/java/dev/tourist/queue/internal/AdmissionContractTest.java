@@ -13,7 +13,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import reactor.core.publisher.Flux;
-import reactor.core.publisher.Mono;
 
 import static com.atlassian.oai.validator.model.Request.Method.GET;
 import static com.atlassian.oai.validator.model.Request.Method.POST;
@@ -52,10 +51,9 @@ class AdmissionContractTest extends QueueRedisTest {
         assertEquals(0, afterFailure.active());
         assertEquals(0, afterFailure.issued());
 
-        var attempts = Flux.range(0, 2).flatMap(index -> Mono.defer(() -> queue.admit(eventId, ticket.id()))
-                .map(admission -> "issued").onErrorResume(QueueFailure.Rejection.class,
-                        rejection -> Mono.just(rejection.failure.name()))).collectList().block(TIMEOUT);
-        assertEquals(List.of("QUEUE_TICKET_EXPIRED", "issued"), attempts.stream().sorted().toList());
+        var attempts = Flux.range(0, 2).flatMap(index -> queue.admit(eventId, ticket.id())).collectList().block(TIMEOUT);
+        assertEquals(2, attempts.size());
+        assertEquals(attempts.get(0), attempts.get(1));
         assertEquals(1, store.monitor(catalog.event(eventId), clock.instant()).block(TIMEOUT).issued());
     }
 
@@ -87,7 +85,7 @@ class AdmissionContractTest extends QueueRedisTest {
         var now = clock.instant();
         var event = new QueueSettings.Event(eventId, now.minusSeconds(1), 2, 2, QueueSettings.Status.OPEN);
         var settings = new QueueSettings(TEST_SECRET, List.of(event), null, eventId, null, "http://127.0.0.1", false, null);
-        var instance = new QueueService(store, codec, clock, new QueueEventCatalog(settings, clock), issuer, experiments);
+        var instance = new QueueService(store, codec, clock, new QueueEventCatalog(settings, clock, store), issuer, experiments);
         String actual = legacyTicket(eventId, 1, now);
         String simulated = legacyTicket(eventId, 2, now);
         redis.opsForValue().set(QueueStore.key(eventId, "last_seq"), "2").block(TIMEOUT);
@@ -113,7 +111,7 @@ class AdmissionContractTest extends QueueRedisTest {
     }
 
     @Test
-    void admitsOnlyDuringPendingWindowAndRejectsTicketReuse() throws Exception {
+    void issuesOnlyDuringPendingWindowAndReturnsTheSameAdmissionOnRetry() throws Exception {
         var ticket = request(POST, TICKETS);
         assertEquals(201, ticket.statusCode(), ticket.body());
         var body = JSON.readTree(ticket.body());
@@ -129,7 +127,9 @@ class AdmissionContractTest extends QueueRedisTest {
                 clock.instant().plusSeconds(10).toEpochMilli()).block(Duration.ofSeconds(2));
         var admission = request(POST, path);
         assertContract(HOLIDAY, POST, path, admission, 200);
-        assertContract(HOLIDAY, POST, path, request(POST, path), 410);
+        var retry = request(POST, path);
+        assertContract(HOLIDAY, POST, path, retry, 200);
+        assertEquals(JSON.readTree(admission.body()), JSON.readTree(retry.body()));
 
         var invalid = TICKETS + "/forged/admission";
         assertContract(HOLIDAY, POST, invalid, request(POST, invalid), 404);
