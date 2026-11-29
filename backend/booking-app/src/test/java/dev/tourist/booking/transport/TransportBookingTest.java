@@ -56,6 +56,9 @@ import org.testcontainers.kafka.KafkaContainer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.matchingJsonPath;
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -786,6 +789,87 @@ class TransportBookingTest extends PostgresIntegrationTest {
         assertThat(payload.path("admissionId").asString()).isEqualTo(SignedJWT.parse(pass).getJWTClaimsSet().getJWTID());
         assertThat(exchange(holiday(get(trips()), auth, pass, "pay"), 410).path("code").asString())
                 .isEqualTo("ADMISSION_EXPIRED");
+    }
+
+    @Test
+    void holidayDeclinedAttemptReplaysItsResultAndKeepsHoldPayableWithNewKey() throws Exception {
+        installHolidayFixture();
+        String auth = token();
+        String pass = admission(13, clock.instant().plusSeconds(600));
+        String id = holidayHoldId(trip, auth, pass, "decline");
+        String base = trips() + "/" + trip + "/hold/" + id + "/payment";
+        var order = exchange(holiday(post(base), auth, pass, "decline"), 200);
+        String declinedKey = "holiday-declined-" + id;
+        String nextKey = "holiday-next-" + id;
+        String keyPath = "/v1/payments/confirm";
+        TOSS.stubFor(com.github.tomakehurst.wiremock.client.WireMock.post(urlEqualTo(keyPath))
+                .withRequestBody(matchingJsonPath("$.paymentKey", equalTo(declinedKey)))
+                .willReturn(aResponse().withStatus(400).withHeader("Content-Type", "application/json")
+                        .withBody("{\"code\":\"REJECT_CARD_PAYMENT\"}")));
+        var attempt = json.createObjectNode().put("orderId", order.path("orderId").asString())
+                .put("amount", order.path("amount").asLong()).put("paymentKey", declinedKey);
+        for (int replay = 0; replay < 2; replay++) {
+            assertThat(exchange(holiday(post(base + "/confirm").contentType("application/json")
+                    .content(attempt.toString()), auth, pass, "decline"), 409).path("code").asString())
+                    .isEqualTo("PAYMENT_DECLINED");
+        }
+        TOSS.verify(1, postRequestedFor(urlEqualTo(keyPath))
+                .withRequestBody(matchingJsonPath("$.paymentKey", equalTo(declinedKey))));
+        assertThat(exchange(get("/transport/reservations/{id}", id).header("Authorization", auth), 200)
+                .path("status").asString()).isEqualTo("PAYMENT_PENDING");
+        var recorded = mvc.perform(get("/transport/reservations/{id}", id).header("Authorization", auth)
+                .header("X-Transport-Payment-Key", declinedKey)).andReturn().getResponse();
+        assertThat(recorded.getStatus()).isEqualTo(200);
+        assertThat(recorded.getHeader("X-Transport-Payment-Result")).isEqualTo("PAYMENT_DECLINED");
+        var unknown = mvc.perform(get("/transport/reservations/{id}", id).header("Authorization", auth)
+                .header("X-Transport-Payment-Key", nextKey)).andReturn().getResponse();
+        assertThat(unknown.getStatus()).isEqualTo(200);
+        assertThat(unknown.getHeader("X-Transport-Payment-Result")).isNull();
+        var other = mvc.perform(get("/transport/reservations/{id}", id).header("Authorization", token())
+                .header("X-Transport-Payment-Key", declinedKey)).andReturn().getResponse();
+        assertThat(other.getStatus()).isEqualTo(404);
+        assertThat(other.getHeader("X-Transport-Payment-Result")).isNull();
+        exchange(holiday(post(base), auth, pass, "decline"), 200);
+        TOSS.stubFor(com.github.tomakehurst.wiremock.client.WireMock.post(urlEqualTo(keyPath))
+                .withRequestBody(matchingJsonPath("$.paymentKey", equalTo(nextKey)))
+                .willReturn(okJson(json.createObjectNode().put("orderId", order.path("orderId").asString())
+                        .put("paymentKey", nextKey).put("status", "DONE")
+                        .put("totalAmount", order.path("amount").asLong()).toString())));
+        attempt.put("paymentKey", nextKey);
+        exchange(holiday(post(base + "/confirm").contentType("application/json")
+                .content(attempt.toString()), auth, pass, "decline"), 200);
+        attempt.put("paymentKey", declinedKey);
+        assertThat(exchange(holiday(post(base + "/confirm").contentType("application/json")
+                .content(attempt.toString()), auth, pass, "decline"), 409).path("code").asString())
+                .isEqualTo("PAYMENT_DECLINED");
+        TOSS.verify(2, postRequestedFor(urlEqualTo(keyPath)));
+    }
+
+    @Test
+    void holidayLookupReportsOnlyElapsedPaymentPendingHoldWithoutWriting() throws Exception {
+        installHolidayFixture();
+        String auth = token();
+        String pass = admission(14, clock.instant().plusSeconds(600));
+        String id = holidayHoldId(trip, auth, pass, "elapsed");
+        var lookup = get("/transport/reservations/{id}", id).header("Authorization", auth);
+        assertThat(mvc.perform(lookup).andReturn().getResponse().getHeader("X-Transport-Hold-Elapsed")).isNull();
+        jdbc.sql("UPDATE transport.reservation SET hold_expires_at=:past WHERE id=:id")
+                .param("past", OffsetDateTime.ofInstant(clock.instant().minusSeconds(1), ZoneOffset.UTC))
+                .param("id", id).update();
+
+        var elapsed = mvc.perform(lookup).andReturn().getResponse();
+        assertThat(elapsed.getStatus()).isEqualTo(200);
+        assertThat(elapsed.getHeader("X-Transport-Hold-Elapsed")).isEqualTo("true");
+        assertThat(json.readTree(elapsed.getContentAsString()).path("status").asString()).isEqualTo("PAYMENT_PENDING");
+        assertThat(jdbc.sql("SELECT status FROM transport.reservation WHERE id=:id").param("id", id)
+                .query(String.class).single()).isEqualTo("PAYMENT_PENDING");
+        var prepare = holiday(post(trips() + "/" + trip + "/hold/" + id + "/payment"), auth, pass, "elapsed");
+        assertThat(exchange(prepare, 410).path("code").asString()).isEqualTo("HOLD_EXPIRED");
+
+        jdbc.sql("UPDATE transport.reservation SET status='CONFIRMING',payment_check_after=:after WHERE id=:id")
+                .param("after", OffsetDateTime.ofInstant(clock.instant().plusSeconds(60), ZoneOffset.UTC))
+                .param("id", id).update();
+        assertThat(mvc.perform(lookup).andReturn().getResponse().getHeader("X-Transport-Hold-Elapsed")).isNull();
     }
 
     private String trips() {

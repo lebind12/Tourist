@@ -8,14 +8,22 @@ type PreparedCheckout = Order & {
   tripId: string;
   windowId: string;
   admission: string;
+  previousKey?: string;
 };
 
-type PendingCheckout = Omit<PreparedCheckout, "memberId"> & {
-  memberId: string | null;
-  phase: "prepared" | "submitted";
-};
+type CheckoutDetails = Omit<PreparedCheckout, "memberId">;
+type PendingCheckout = CheckoutDetails & (
+  | { memberId: string | null; phase: "prepared" }
+  | { memberId: string; phase: "submitted"; paymentKey: string; submissionVersion: 1 }
+  | { memberId: string | null; phase: "checking"; paymentKey?: string; closed?: true }
+);
 
-export type Checkout = PendingCheckout | (Order & { phase: "settled"; result: FinalPayment });
+export type RetryCheckout = PreparedCheckout & (
+  | { phase: "declined"; paymentKey: string }
+  | { phase: "retryable"; paymentKey?: string }
+);
+
+export type Checkout = PendingCheckout | RetryCheckout | (Order & { phase: "settled"; result: FinalPayment });
 
 const key = (eventId: string, holdId: string) => `${prefix}:${encodeURIComponent(eventId)}:${holdId}`;
 
@@ -45,11 +53,20 @@ export function readCheckout(eventId: string, holdId: string): Checkout | undefi
       && (value.result === "confirmed" || value.result === "failed" || value.result === "expired")) {
       return { ...order, memberId, phase, result: value.result };
     }
-    if ((phase === "prepared" || phase === "submitted")
-      && "tripId" in value && typeof value.tripId === "string"
+    if ("tripId" in value && typeof value.tripId === "string"
       && "windowId" in value && typeof value.windowId === "string"
       && "admission" in value && typeof value.admission === "string") {
-      return { ...order, memberId, phase, tripId: value.tripId, windowId: value.windowId, admission: value.admission };
+      const previousKey = "previousKey" in value && typeof value.previousKey === "string" ? value.previousKey : undefined;
+      const details = { ...order, tripId: value.tripId, windowId: value.windowId, admission: value.admission, previousKey };
+      if (phase === "prepared") return { ...details, memberId, phase };
+      const paymentKey = "paymentKey" in value && typeof value.paymentKey === "string" ? value.paymentKey : undefined;
+      if (phase === "submitted" && memberId && paymentKey
+        && "submissionVersion" in value && value.submissionVersion === 1) {
+        return { ...details, memberId, phase, paymentKey, submissionVersion: 1 };
+      }
+      if (phase === "declined" && memberId && paymentKey) return { ...details, memberId, phase, paymentKey };
+      if (phase === "retryable" && memberId) return { ...details, memberId, phase, paymentKey };
+      if (phase === "checking" || phase === "submitted") return { ...details, memberId, phase: "checking", paymentKey, closed: "closed" in value && value.closed === true ? true : undefined };
     }
   } catch {
     return undefined;
