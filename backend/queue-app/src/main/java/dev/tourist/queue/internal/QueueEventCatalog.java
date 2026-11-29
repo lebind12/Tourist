@@ -59,7 +59,10 @@ final class QueueEventCatalog {
         }
         return Mono.fromCallable(this::fetch).subscribeOn(Schedulers.boundedElastic())
                 .timeout(FETCH_TIMEOUT.plusSeconds(1))
-                .flatMap(events -> Flux.fromIterable(events.items())
+                .flatMap(events -> store.deletedEvents(events.items(), events.sampledAt())
+                        .flatMapMany(Flux::fromIterable)
+                        .flatMap(id -> store.deleteEvent(id, events.sampledAt(), clock.instant()))
+                        .thenMany(Flux.fromIterable(events.items()))
                         .flatMap(event -> store.observe(event, events.sampledAt()).map(transition -> {
                             if (transition < 0) {
                                 throw new IllegalStateException("Superseded holiday event state for " + event.id());

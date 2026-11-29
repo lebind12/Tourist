@@ -1,5 +1,8 @@
 local tailKey, pointerKey, pendingKey, activeKey, lease, tick, waitingBot, waitingActual,
     actors, stats, recentExpired, ticketIds, lifecycle = unpack(KEYS)
+if redis.call('HGET', lifecycle, 'deleted') == '1' then
+    return 0
+end
 local owner = redis.call('GET', lease)
 if not owner then
     redis.call('SET', lease, ARGV[1], 'NX', 'PX', 2500)
@@ -44,8 +47,11 @@ if redis.call('HGET', lifecycle, 'closed') == '1' then
 end
 local tail = tonumber(redis.call('GET', tailKey) or 0)
 local pointer = tonumber(redis.call('GET', pointerKey) or 0)
-local free = tonumber(ARGV[3]) - redis.call('ZCARD', pendingKey) - redis.call('ZCARD', activeKey)
-local count = math.max(0, math.min(free, tonumber(ARGV[4]), tail - pointer))
+local capacity = tonumber(redis.call('HGET', lifecycle, 'capacity') or ARGV[3])
+local rate = tonumber(redis.call('HGET', lifecycle, 'rate') or ARGV[4])
+local opensAt = tonumber(redis.call('HGET', lifecycle, 'opens_at') or 0)
+local free = capacity - redis.call('ZCARD', pendingKey) - redis.call('ZCARD', activeKey)
+local count = now < opensAt and 0 or math.max(0, math.min(free, rate, tail - pointer))
 if count > 0 then
     local deadline = now + 10000
     for sequence = pointer + 1, pointer + count do

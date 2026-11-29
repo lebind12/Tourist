@@ -101,8 +101,13 @@ final class QueueService {
             return Status.ADMITTED;
         }
         var pending = snapshot.pending().get(ticket.sequence());
-        if (!closed && pending != null && pending.validFor(ticket, now)) {
-            return Status.ADMITTABLE;
+        if (!closed && pending != null && pending.identity().equals(ticket.identity())) {
+            if (pending.deadline() > now) {
+                return Status.ADMITTABLE;
+            }
+            if (snapshot.sampledAt().toEpochMilli() < pending.deadline()) {
+                throw QueueFailure.QUEUE_CATALOG_UNAVAILABLE.rejection();
+            }
         }
         throw QueueFailure.QUEUE_TICKET_EXPIRED.rejection();
     }
