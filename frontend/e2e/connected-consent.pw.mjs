@@ -202,4 +202,12 @@ test("excluded reservations stay blocked and an allowed number completes the nex
   assert.match(await details.getAttribute("href"), /\/reservations\/R-3401$/);
   assert.equal(await reads(), before + 2);
   await capture(page, "t10-clarified-reservation-card");
+
+  const clarification = await send("이건 빼고 다른 제 예약을 조회해 주세요.");
+  assert.equal(clarification.consent, undefined);
+  assert.match(clarification.items.at(-1).text, /어떤 예약을 확인할까요/);
+  const blocked = await send("Ｒ‑3401");
+  assert.equal(blocked.consent, undefined);
+  assert.match(blocked.items.at(-1).text, /제외하신 예약으로 인식했어요/);
+  assert.equal(await reads(), before + 2);
 });

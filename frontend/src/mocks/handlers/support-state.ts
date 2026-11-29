@@ -2,8 +2,9 @@ import { cartState } from "./cart-state";
 import type { Schemas } from "./mock-http";
 import { sharedMockState } from "./shared-mock-state";
 import {
-  excludedReservationIds, exclusionClarification, exclusionDenied, exclusionResetReply,
-  lookupIntent, lookupTargetClarification, mockConsent, reservationNumberReply, resetsReservationExclusions,
+  anonymizeLookupReferences, excludedReservationIds, exclusionClarification, exclusionDenied, exclusionResetReply,
+  hasExclusionSignal, lookupIntent, lookupTargetClarification, mockConsent, referencesPreviousReservation,
+  reservationNumberReply, resetsReservationExclusions,
   type LookupDecision, type PendingLookup, type PendingLookupTarget,
 } from "./support-consent";
 import { handoffClarification, handoffIntent } from "./support-handoff";
@@ -136,13 +137,25 @@ export function recordMemberMessage(record: SupportRecord, member: Member, text:
   const number = isBot ? reservationNumberReply(text) : undefined;
   const reset = resetsReservationExclusions(text);
   const remembered = record.lookupTarget;
-  const excluded = reset ? [] : [...new Set([...(remembered?.excluded ?? []), ...excludedReservationIds(text)])];
+  const exclusions = new Set(reset ? [] : (remembered?.excluded ?? []));
   const currentTime = Date.now();
   const waiting = remembered && remembered.expiresAt !== null && remembered.expiresAt > currentTime ? remembered : undefined;
-  const selected = record.pending?.reservationId && record.pending.expiresAt > currentTime ? record.pending : undefined;
+  const pending = record.pending && record.pending.expiresAt > currentTime ? record.pending : undefined;
+  const selected = pending?.reservationId ? pending : undefined;
   const privateTargetReply = "숙소 예약 조회 대상 지정";
   const thirdParty = /친구|가족|타인|다른\s*사람|남의|다른\s*계정/.test(text);
-  let lookup: LookupDecision | null = isBot && handoff !== "request" ? lookupIntent(text) : null;
+  const signal = hasExclusionSignal(text);
+  const requested = isBot ? lookupIntent(text) : null;
+  let lookup: LookupDecision | null = handoff !== "request" ? requested : null;
+  if (isBot && !reset && signal && (requested || pending || waiting)) {
+    for (const id of excludedReservationIds(text)) exclusions.add(id);
+    if (referencesPreviousReservation(text)) {
+      const lastBot = record.messages.filter((entry) => entry.role === "BOT").at(-1);
+      const referred = pending?.reservationId ?? lastBot?.reservation?.id;
+      if (referred) exclusions.add(referred);
+    }
+  }
+  const excluded = [...exclusions];
   let blocked = false;
   if (number) {
     const current = selected ?? waiting;
@@ -156,9 +169,11 @@ export function recordMemberMessage(record: SupportRecord, member: Member, text:
     } else if (record.targetReplyId) {
       return;
     }
-  } else if (lookup?.kind === "ready" && excluded.length && !thirdParty) {
+  } else if (lookup?.kind === "ready" && !thirdParty) {
     blocked = lookup.reservationId !== undefined && excluded.includes(lookup.reservationId);
-    if (blocked || !lookup.reservationId) lookup = { kind: "target_required", confirmation: lookup.confirmation };
+    if (blocked || (!lookup.reservationId && (excluded.length || waiting))) {
+      lookup = { kind: "target_required", confirmation: lookup.confirmation };
+    }
   }
 
   delete record.lookupTarget;
@@ -178,7 +193,7 @@ export function recordMemberMessage(record: SupportRecord, member: Member, text:
     return;
   }
 
-  const memberText = number && lookup ? privateTargetReply : lookup ? "숙소 예약 조회 요청" : text.replace(/R-\d+/gi, "[예약번호]");
+  const memberText = number && lookup ? privateTargetReply : lookup ? "숙소 예약 조회 요청" : anonymizeLookupReferences(text);
   const entry = append(record, "MEMBER", member.displayName, memberText);
   if (number && lookup) record.targetReplyId = entry.id;
   const bot = "Tourist 챗봇";
@@ -190,7 +205,7 @@ export function recordMemberMessage(record: SupportRecord, member: Member, text:
       return;
     }
     if (lookup.kind === "target_required") {
-      const prompt = blocked ? exclusionDenied : excluded.length ? exclusionClarification : lookupTargetClarification;
+      const prompt = blocked ? exclusionDenied : excluded.length || signal ? exclusionClarification : lookupTargetClarification;
       append(record, "BOT", bot, prompt);
       return;
     }

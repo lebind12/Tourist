@@ -12,8 +12,16 @@ const reservationIds = new RegExp(reservationId.source, "gi");
 const targetMention = /(?<![A-Za-z0-9_])R-[0-9]/i;
 const targetMentions = new RegExp(targetMention.source, "gi");
 const targetDeclaration = new RegExp(`^${policy.lookupTargetPrefix}(${reservationId.source})${policy.lookupTargetSuffix}$`, "i");
-const exclusionSignal = new RegExp(policy.reservationExclusionSignal);
+const exclusionSignal = new RegExp(policy.reservationExclusionSignal, "i");
 const exclusionReset = new RegExp(`^${policy.reservationExclusionReset}$`);
+const exclusionAnaphor = new RegExp(policy.reservationExclusionAnaphor);
+const exclusionInstruction = new RegExp(policy.reservationExclusionInstruction);
+const reservationReferences = new RegExp(policy.reservationReference, "g");
+const reservationReference = new RegExp(policy.reservationReference);
+const wholeReservationReference = new RegExp(`^${policy.reservationReference}$`);
+const handoffExclusion = new RegExp(
+  `(?:${policy.reservationHandoffExclusion}|${policy.pastQuoteContext}${policy.pastQuoteNoun}${policy.pastQuoteDenial})`, "gi",
+);
 const targetSelection = new RegExp(`^${policy.lookupTargetSelection}`);
 const targetFragmentEnd = new RegExp(`^${policy.lookupTargetFragmentEnd}`);
 const verifiedTarget = new RegExp(`(${policy.lookupTargetPrefix}${reservationId.source})${policy.lookupVerifiedTargetSuffix}$`, "i");
@@ -39,19 +47,37 @@ export const exclusionClarification = policy.reservationExclusionClarification;
 export const exclusionDenied = policy.reservationExclusionDenied;
 export const exclusionResetReply = policy.reservationExclusionResetReply;
 
+export function hasExclusionSignal(text: string): boolean {
+  const speech = reservationReference.test(text) ? text : text.replace(handoffExclusion, " ");
+  return exclusionSignal.test(speech);
+}
+
+function normalizeLookupReferences(text: string): string {
+  return text.replace(reservationReferences, (_match, label: string | undefined, digits: string) => `${label ?? ""}R-${digits}`);
+}
+
+export function anonymizeLookupReferences(text: string): string {
+  return text.replace(reservationReferences, "[예약번호]");
+}
+
+export function referencesPreviousReservation(text: string): boolean {
+  return exclusionAnaphor.test(text);
+}
+
 export function excludedReservationIds(text: string): string[] {
-  if (!exclusionSignal.test(text)) return [];
-  return [...new Set([...text.matchAll(reservationIds)].map(([id]) => id.toUpperCase()))];
+  if (!hasExclusionSignal(text)) return [];
+  return [...new Set([...text.matchAll(reservationReferences)].map((match) => `R-${match[2]}`))];
 }
 
 export function resetsReservationExclusions(text: string): boolean {
-  return exclusionReset.test(text.trim());
+  return exclusionReset.test(normalizeLookupReferences(text.trim()));
 }
 
 export function reservationNumberReply(text: string): string | undefined {
   const content = text.trim().replace(/[.。！!]+$/, "").trim();
   const number = wholeQuote.test(content) ? content.slice(1, -1).trim() : content;
-  return reservationId.exec(number)?.[0] === number ? number.toUpperCase() : undefined;
+  const match = wholeReservationReference.exec(number);
+  return match ? `R-${match[2]}` : undefined;
 }
 
 function lookupSpeech(text: string): string {
@@ -87,7 +113,7 @@ function lookupScopes(text: string): string[] {
 }
 
 export function startsWithLookupRequest(text: string): boolean {
-  const clauses = lookupScopes(text);
+  const clauses = lookupScopes(normalizeLookupReferences(text));
   for (const [index, clause] of clauses.entries()) {
     if (targetDeclaration.test(clause)) continue;
     if (lookupRequestIntent(clauses.slice(0, index + 1).join(". "))) return true;
@@ -101,12 +127,15 @@ export type LookupDecision =
   | { kind: "target_required"; confirmation: boolean };
 
 export function lookupIntent(text: string): LookupDecision | null {
-  const intent = lookupRequestIntent(text);
-  if (excludedReservationIds(text).length) return { kind: "target_required", confirmation: intent?.confirmation ?? false };
-  return intent;
+  const normalized = normalizeLookupReferences(text);
+  const signal = hasExclusionSignal(normalized);
+  const intent = lookupRequestIntent(normalized, !signal);
+  if (!signal) return intent;
+  const instruction = exclusionInstruction.test(normalized) && (reservationId.test(normalized) || referencesPreviousReservation(normalized));
+  return intent || instruction ? { kind: "target_required", confirmation: intent?.confirmation ?? false } : null;
 }
 
-function lookupRequestIntent(text: string): LookupDecision | null {
+function lookupRequestIntent(text: string, allowConfirmation = true): LookupDecision | null {
   const clauses = lookupScopes(text);
   for (let index = clauses.length - 1; index >= 0; index--) {
     const clause = clauses[index];
@@ -114,7 +143,7 @@ function lookupRequestIntent(text: string): LookupDecision | null {
     const declared = index > 0 ? lookupTargetDeclaration(clauses[index - 1]) : undefined;
     const hasTarget = mentions.length > 0 || declared !== undefined || targetMention.test(clause);
     if (!hasTarget && lookupGuidance.test(clause)) continue;
-    const confirmation = hasTarget && changeAction.test(clause) && confirmationEnding.test(clause);
+    const confirmation = allowConfirmation && hasTarget && changeAction.test(clause) && confirmationEnding.test(clause);
     if (confirmation || ((hasTarget || lookupData.test(clause) || lookupRequest.test(clause)) && lookupRequestAct.test(clause))) {
       const selected = mentions.filter((mention) => targetSelection.test(clause.slice((mention.index ?? 0) + mention[0].length)));
       const included = [...new Set((selected.length ? selected : mentions).map(([id]) => id.toUpperCase()))];

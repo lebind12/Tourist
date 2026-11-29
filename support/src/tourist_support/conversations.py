@@ -26,6 +26,8 @@ from .reservations import (
     LOOKUP_TARGET_CLARIFICATION,
     LookupTargetRequired,
     excluded_reservation_ids,
+    has_exclusion_signal,
+    references_previous_reservation,
     reservation_number_reply,
     resets_reservation_exclusions,
 )
@@ -186,7 +188,8 @@ class Conversations:
                 raise SupportError(409, "CONVERSATION_RESOLVED")
             bot = row["status"] == "BOT"
             handoff = handoff_intent(text) if bot else "none"
-            intent = lookup_intent(text) if bot and handoff != "request" else None
+            lookup = lookup_intent(text) if bot else None
+            intent = lookup if handoff != "request" else None
             previous = await self._last(conn, cid, "MEMBER")
             prior_bot = await self._last(conn, cid, "BOT")
             number = reservation_number_reply(text) if bot else None
@@ -195,30 +198,38 @@ class Conversations:
                    FROM support.pending_lookup_target WHERE conversation_id=$1""", cid,
             )
             reset = resets_reservation_exclusions(text)
-            new_exclusions = excluded_reservation_ids(text)
-            exclusions = set(remembered["excluded_ids"] if remembered else ()) | new_exclusions
-            if reset:
-                exclusions.clear()
-            blocked = False
-            if number:
+            signal = has_exclusion_signal(text)
+            pending = None
+            if bot and (number or signal):
                 pending = await conn.fetchrow(
                     """SELECT reservation_id, confirmation FROM support.pending_lookup
-                       WHERE conversation_id=$1 AND reservation_id IS NOT NULL AND expires_at>statement_timestamp()""",
-                    cid,
+                       WHERE conversation_id=$1 AND expires_at>statement_timestamp()""", cid,
                 )
-                current = pending or (remembered if remembered and remembered["active"] else None)
+            waiting = remembered and remembered["active"]
+            exclusions = set(remembered["excluded_ids"] if remembered and not reset else ())
+            if bot and not reset and signal and (lookup or pending or waiting):
+                exclusions.update(excluded_reservation_ids(text))
+                if references_previous_reservation(text):
+                    card = json.loads(prior_bot["reservation"]) if prior_bot and prior_bot["reservation"] else {}
+                    referred = (pending["reservation_id"] if pending else None) or card.get("id")
+                    if referred:
+                        exclusions.add(referred)
+            blocked = False
+            if number:
+                selected = pending if pending and pending["reservation_id"] else None
+                current = selected or (remembered if waiting else None)
                 if number in exclusions:
                     blocked = True
                     intent = LookupTargetRequired(bool(current and current["confirmation"]))
-                elif pending and pending["reservation_id"] == number:
+                elif selected and selected["reservation_id"] == number:
                     return await self._history(conn, cid)
                 elif current:
                     intent = LookupIntent(number, current["confirmation"])
                 elif previous and previous["answer_kind"] == "lookup_target_reply":
                     return await self._history(conn, cid)
-            elif isinstance(intent, LookupIntent) and exclusions and not intent.third_party:
+            elif isinstance(intent, LookupIntent) and not intent.third_party:
                 blocked = intent.reservation_id in exclusions
-                if blocked or intent.reservation_id is None:
+                if blocked or (intent.reservation_id is None and (exclusions or waiting)):
                     intent = LookupTargetRequired(intent.confirmation)
 
             await conn.execute("DELETE FROM support.pending_lookup WHERE conversation_id=$1", cid)
@@ -249,7 +260,10 @@ class Conversations:
                 if intent.third_party:
                     await self._append(conn, row, "BOT", "Tourist 챗봇", LOOKUP_DENIED + notice)
                 elif isinstance(intent, LookupTargetRequired):
-                    prompt = EXCLUSION_DENIED if blocked else EXCLUSION_CLARIFICATION if exclusions else LOOKUP_TARGET_CLARIFICATION
+                    prompt = (
+                        EXCLUSION_DENIED if blocked
+                        else EXCLUSION_CLARIFICATION if exclusions or signal else LOOKUP_TARGET_CLARIFICATION
+                    )
                     await self._append(conn, row, "BOT", "Tourist 챗봇", prompt + notice)
                 else:
                     await conn.execute(

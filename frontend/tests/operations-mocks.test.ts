@@ -312,6 +312,11 @@ it.each([...lookupTargets, ...exclusionReview])("keeps the explicitly selected l
   if ("excluded" in scenario && scenario.excluded) {
     const expected = [...scenario.excluded].sort();
     expect(exclusions()).toEqual(expected);
+    if ("outcome" in scenario && scenario.outcome === "general") {
+      expect(pending.consent).toBeUndefined();
+      expect(pending.items.at(-1)?.text).not.toContain("예약번호를 하나만 알려 주세요");
+      pending = await send(`제 예약 ${target}를 조회해 주세요.`);
+    }
     if ("outcome" in scenario && (scenario.outcome === "handoff" || scenario.outcome === "third_party")) {
       expect(pending.consent).toBeUndefined();
       const updated = await call<S["SupportConversation"]>("support", thread, "get", 200, { token, url });
@@ -330,7 +335,7 @@ it.each([...lookupTargets, ...exclusionReview])("keeps the explicitly selected l
       for (const excluded of scenario.excluded) {
         const rejected = await send(excluded);
         expect(rejected.consent).toBeUndefined();
-        expect(rejected.items.at(-1)?.text).toContain("앞에서 빼 달라고 하신 예약");
+        expect(rejected.items.at(-1)?.text).toContain("제외하신 예약으로 인식했어요");
         expect(rejected.items.every((item) => !item.reservation)).toBe(true);
         expect(supportStore.read((state) => state.records[chat.id].pending)).toBeUndefined();
         expect(exclusions()).toEqual(expected);
@@ -348,6 +353,13 @@ it.each([...lookupTargets, ...exclusionReview])("keeps the explicitly selected l
       expect(pending.consent).toBeUndefined();
       expect(pending.items.at(-1)?.text).toContain("어떤 예약을 확인할까요?");
       if ("follow" in scenario && scenario.follow) expect((await send(scenario.follow)).consent).toBeUndefined();
+      if ("probeGenericApproval" in scenario && scenario.probeGenericApproval) {
+        const surfaceId = crypto.randomUUID();
+        await supportStore.update((state) => {
+          state.records[chat.id].pending = { surfaceId, expiresAt: Date.now() + 300_000 };
+        });
+        await approveSurface(surfaceId, 409);
+      }
       pending = await send(target);
     }
   }
@@ -424,12 +436,13 @@ it.each([...lookupTargets, ...exclusionReview])("keeps the explicitly selected l
   if ("excluded" in scenario) {
     expect(exclusions()).toEqual("restart" in scenario ? [] : [...(scenario.excluded ?? [])].sort());
   }
-  if ("outcome" in scenario && scenario.outcome === "clarify") {
+  if ("outcome" in scenario && scenario.outcome === "clarify" && scenario.excluded.length) {
     const excluded = scenario.excluded[0];
     const blocked = await send(`제 예약 ${excluded}을 조회해 주세요.`);
     expect(blocked.consent).toBeUndefined();
-    expect(blocked.items.at(-1)?.text).toContain("앞에서 빼 달라고 하신 예약");
-    expect((await send("제외 취소")).consent).toBeUndefined();
+    expect(blocked.items.at(-1)?.text).toContain("제외하신 예약으로 인식했어요");
+    const reset = "resetText" in scenario && scenario.resetText ? scenario.resetText : "제외 취소";
+    expect((await send(reset)).consent).toBeUndefined();
     expect(exclusions()).toEqual([]);
     expect((await send(`제 예약 ${excluded}을 조회해 주세요.`)).consent).toBeDefined();
   }

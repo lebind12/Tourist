@@ -13,13 +13,13 @@ from .regulations import Article, Company
 from .reservations import (
     EXCLUSION_CLARIFICATION,
     LOOKUP_TARGET_CLARIFICATION,
-    RESERVATION_ID,
     LookupIntent,
     LookupTargetRequired,
     Reservation,
     ReservationLoginRequired,
     ReservationUnavailable,
-    excluded_reservation_ids,
+    anonymize_lookup_references,
+    has_exclusion_signal,
     lookup_intent,
 )
 from .traces import RunOptions, Trace, active_trace, run_options, scrub
@@ -90,7 +90,7 @@ class Answer:
 
 
 def model_safe_question(text: str) -> str:
-    return PRIVATE_QUESTION if lookup_intent(text) else RESERVATION_ID.sub("[예약번호]", scrub(text))
+    return PRIVATE_QUESTION if lookup_intent(text) else anonymize_lookup_references(scrub(text))
 
 
 class Rag:
@@ -126,7 +126,7 @@ class Rag:
         if isinstance(intent, LookupTargetRequired):
             if intent.third_party:
                 return Answer("lookup_denied", LOOKUP_DENIED)
-            prompt = EXCLUSION_CLARIFICATION if excluded_reservation_ids(question) else LOOKUP_TARGET_CLARIFICATION
+            prompt = EXCLUSION_CLARIFICATION if has_exclusion_signal(question) else LOOKUP_TARGET_CLARIFICATION
             return Answer("clarify", prompt)
         if intent:
             return Answer("lookup_denied", LOOKUP_DENIED) if intent.third_party else Answer("consent_required", CONSENT_REQUIRED)

@@ -35,8 +35,15 @@ _verified_target = re.compile(
     rf"({_policy['lookupTargetPrefix']}{RESERVATION_ID.pattern}){_policy['lookupVerifiedTargetSuffix']}$", re.IGNORECASE
 )
 _target_mention = re.compile(r"(?<![A-Za-z0-9_])R-[0-9]", re.IGNORECASE)
-_exclusion_signal = re.compile(_policy["reservationExclusionSignal"])
+_exclusion_signal = re.compile(_policy["reservationExclusionSignal"], re.IGNORECASE | re.ASCII)
 _exclusion_reset = re.compile(_policy["reservationExclusionReset"])
+_exclusion_anaphor = re.compile(_policy["reservationExclusionAnaphor"])
+_exclusion_instruction = re.compile(_policy["reservationExclusionInstruction"])
+_reservation_reference = re.compile(_policy["reservationReference"])
+_handoff_exclusion = re.compile(
+    rf"(?:{_policy['reservationHandoffExclusion']}|"
+    rf"{_policy['pastQuoteContext']}{_policy['pastQuoteNoun']}{_policy['pastQuoteDenial']})", re.IGNORECASE,
+)
 _target_selection = re.compile(_policy["lookupTargetSelection"])
 _target_fragment_end = re.compile(_policy["lookupTargetFragmentEnd"])
 _comma = re.compile(r"[,，、]+")
@@ -59,14 +66,31 @@ EXCLUSION_DENIED = _policy["reservationExclusionDenied"]
 EXCLUSION_RESET_REPLY = _policy["reservationExclusionResetReply"]
 
 
+def has_exclusion_signal(text: str) -> bool:
+    speech = text if _reservation_reference.search(text) else _handoff_exclusion.sub(" ", text)
+    return _exclusion_signal.search(speech) is not None
+
+
+def normalize_lookup_references(text: str) -> str:
+    return _reservation_reference.sub(lambda match: f"{match[1] or ''}R-{match[2]}", text)
+
+
+def anonymize_lookup_references(text: str) -> str:
+    return _reservation_reference.sub("[예약번호]", text)
+
+
+def references_previous_reservation(text: str) -> bool:
+    return _exclusion_anaphor.search(text) is not None
+
+
 def excluded_reservation_ids(text: str) -> frozenset[str]:
-    if not _exclusion_signal.search(text):
+    if not has_exclusion_signal(text):
         return frozenset()
-    return frozenset(value.upper() for value in RESERVATION_ID.findall(text))
+    return frozenset(f"R-{match[2]}" for match in _reservation_reference.finditer(text))
 
 
 def resets_reservation_exclusions(text: str) -> bool:
-    return bool(_exclusion_reset.fullmatch(text.strip()))
+    return bool(_exclusion_reset.fullmatch(normalize_lookup_references(text.strip())))
 
 
 @dataclass(frozen=True)
@@ -86,7 +110,8 @@ def reservation_number_reply(text: str) -> str | None:
     content = text.strip().rstrip(".。！!").strip()
     if _quoted.fullmatch(content):
         content = content[1:-1].strip()
-    return content.upper() if RESERVATION_ID.fullmatch(content) else None
+    match = _reservation_reference.fullmatch(content)
+    return f"R-{match[2]}" if match else None
 
 
 def _lookup_speech(question: str) -> str:
@@ -123,7 +148,7 @@ def _lookup_scopes(question: str) -> list[str]:
 
 
 def starts_with_lookup_request(question: str) -> bool:
-    clauses = _lookup_scopes(question)
+    clauses = _lookup_scopes(normalize_lookup_references(question))
     for index, clause in enumerate(clauses):
         if _target_declaration.fullmatch(clause):
             continue
@@ -135,13 +160,20 @@ def starts_with_lookup_request(question: str) -> bool:
 
 
 def lookup_intent(question: str) -> LookupIntent | LookupTargetRequired | None:
-    intent = _lookup_request_intent(question)
-    if excluded_reservation_ids(question):
+    normalized = normalize_lookup_references(question)
+    signal = has_exclusion_signal(normalized)
+    intent = _lookup_request_intent(normalized, allow_confirmation=not signal)
+    if not signal:
+        return intent
+    instruction = _exclusion_instruction.search(normalized) and (
+        RESERVATION_ID.search(normalized) or references_previous_reservation(normalized)
+    )
+    if intent or instruction:
         return LookupTargetRequired(bool(intent and intent.confirmation), bool(THIRD_PARTY.search(question)))
-    return intent
+    return None
 
 
-def _lookup_request_intent(question: str) -> LookupIntent | LookupTargetRequired | None:
+def _lookup_request_intent(question: str, *, allow_confirmation: bool = True) -> LookupIntent | LookupTargetRequired | None:
     clauses = _lookup_scopes(question)
     for index in range(len(clauses) - 1, -1, -1):
         clause = clauses[index]
@@ -150,7 +182,7 @@ def _lookup_request_intent(question: str) -> LookupIntent | LookupTargetRequired
         has_target = bool(mentions or declared or _target_mention.search(clause))
         if not has_target and LOOKUP_GUIDANCE.search(clause):
             continue
-        confirmation = bool(has_target and ACTION.search(clause) and _confirmation_ending.search(clause))
+        confirmation = bool(allow_confirmation and has_target and ACTION.search(clause) and _confirmation_ending.search(clause))
         if confirmation or (
             (has_target or LOOKUP.search(clause) or LOOKUP_DATA.search(clause)) and _lookup_request.search(clause)
         ):
