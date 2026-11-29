@@ -1,7 +1,9 @@
 import json
 import os
+from asyncio import timeout
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from time import perf_counter
 from typing import Literal
 
 from google import genai
@@ -21,8 +23,11 @@ INDEX_DATABASE_URL_ENV = "PROJECT_RAG_INDEX_DATABASE_URL"
 WEB_DATABASE_URL_ENV = "PROJECT_RAG_WEB_DATABASE_URL"
 EMBEDDING_MODEL = "gemini-embedding-001"
 EMBEDDING_DIMENSIONS = 768
-ANSWER_TOKEN_LIMIT = 800
-SINGLE_ATTEMPT = HttpOptions(retry_options=HttpRetryOptions(attempts=1))
+VERTEX_TIMEOUT_SECONDS = 30
+SINGLE_ATTEMPT = HttpOptions(
+    timeout=VERTEX_TIMEOUT_SECONDS * 1000,
+    retry_options=HttpRetryOptions(attempts=1),
+)
 
 EmbeddingPurpose = Literal["document", "query"]
 Embedder = Callable[[list[str], EmbeddingPurpose], Awaitable[list[list[float]]]]
@@ -63,7 +68,9 @@ class VertexSettings:
             vertexai=True,
             project=self.project,
             location=location,
-            http_options=HttpOptions(api_version="v1", timeout=30_000),
+            http_options=HttpOptions(
+                api_version="v1", timeout=VERTEX_TIMEOUT_SECONDS * 1000
+            ),
         ).aio
 
 
@@ -101,36 +108,83 @@ class GenerationUnavailable(Exception):
     pass
 
 
+@dataclass
+class GenerationMetrics:
+    elapsed_ms: float = 0
+    finish_reason: str | None = None
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    thinking_tokens: int | None = None
+    total_tokens: int | None = None
+
+
+def _vertex_schema(output: type[BaseModel]) -> dict:
+    # Vertex supports only a subset of JSON Schema. Pydantic enforces the
+    # string constraints locally, and draft defaults allow dropping bad citations.
+    def clean(schema: dict) -> None:
+        for field in ("pattern", "minLength", "maxLength", "default", "title"):
+            schema.pop(field, None)
+        if properties := schema.get("properties"):
+            schema["required"] = list(properties)
+            for child in properties.values():
+                clean(child)
+        for child in schema.get("$defs", {}).values():
+            clean(child)
+        if "items" in schema:
+            clean(schema["items"])
+
+    schema = output.model_json_schema()
+    clean(schema)
+    return schema
+
+
 async def generate_json[Output: BaseModel](
     instructions: str,
     payload: dict,
     output: type[Output],
+    *,
+    max_output_tokens: int,
+    metrics: GenerationMetrics | None = None,
 ) -> Output:
-    config = GenerateContentConfig(
-        system_instruction=instructions,
-        max_output_tokens=ANSWER_TOKEN_LIMIT,
-        thinking_config=ThinkingConfig(thinking_level=ThinkingLevel.LOW),
-        response_mime_type="application/json",
-        response_json_schema=output.model_json_schema(),
-        http_options=SINGLE_ATTEMPT,
-    )
+    started = perf_counter()
     try:
+        config = GenerateContentConfig(
+            system_instruction=instructions,
+            max_output_tokens=max_output_tokens,
+            thinking_config=ThinkingConfig(thinking_level=ThinkingLevel.LOW),
+            response_mime_type="application/json",
+            response_json_schema=_vertex_schema(output),
+            http_options=SINGLE_ATTEMPT,
+        )
         settings = VertexSettings.from_env()
-        async with settings.client(settings.generation_location) as client:
+        async with (
+            timeout(VERTEX_TIMEOUT_SECONDS),
+            settings.client(settings.generation_location) as client,
+        ):
             response = await client.models.generate_content(
                 model=settings.generation_model,
                 contents=json.dumps(payload, ensure_ascii=False),
                 config=config,
             )
-        if (
-            not response.candidates
-            or response.candidates[0].finish_reason != FinishReason.STOP
-        ):
+        candidate = response.candidates[0] if response.candidates else None
+        reason = candidate.finish_reason if candidate else None
+        if metrics is not None:
+            if usage := response.usage_metadata:
+                metrics.input_tokens = usage.prompt_token_count
+                metrics.output_tokens = usage.candidates_token_count
+                metrics.thinking_tokens = usage.thoughts_token_count
+                metrics.total_tokens = usage.total_token_count
+            if reason is not None:
+                metrics.finish_reason = FinishReason(reason).value
+        if reason != FinishReason.STOP:
             raise ValueError("Vertex AI did not complete structured generation.")
         return output.model_validate_json(response.text or "")
     except Exception as exc:
         # ADC discovery, transport, and malformed model output use the same public state.
         raise GenerationUnavailable from exc
+    finally:
+        if metrics is not None:
+            metrics.elapsed_ms = round((perf_counter() - started) * 1000, 1)
 
 
 def vector_literal(values: list[float]) -> str:

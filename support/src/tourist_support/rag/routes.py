@@ -95,7 +95,12 @@ async def search_project_documents(
     return SearchResponse(hits=await retrieve(body.query))
 
 
-@router.post("/chat", operation_id="chatAboutProject", responses=LIMIT_RESPONSE)
+@router.post(
+    "/chat",
+    operation_id="chatAboutProject",
+    responses=LIMIT_RESPONSE,
+    response_model_exclude_unset=True,
+)
 async def chat_about_project(body: ChatRequest, request: Request) -> ChatResponse:
     await _check_limit(request)
     return await answer(body.question, body.history)
