@@ -133,7 +133,7 @@ test("A2UI consent gates the real support route and does not auto-read on reopen
 });
 
 test("excluded reservations stay blocked and an allowed number completes the next turn", {
-  skip: !baseURL, timeout: 90_000,
+  skip: !baseURL, timeout: 120_000,
 }, async (t) => {
   const browser = await chromium.launch();
   t.after(() => browser.close());
@@ -415,6 +415,26 @@ test("excluded reservations stay blocked and an allowed number completes the nex
       name: "compare-object-before-reference",
       text: "다음 두 예약의 수수료를 R-2233의 수수료와 비교해서 알려 주세요.\nR-3401\nR-2234\n그리고 R-222만 제외해 주세요.",
       inquiry: ["R-3401", "R-2234", "R-2233"], excluded: ["R-222"], separate: "R-2285",
+    },
+    {
+      name: "current-inquiry-before-deferred-comparison",
+      text: "지금은 R-2234의 수수료만 알려 주시고 두 예약의 수수료 비교는 나중에 할게요.\nR-3401\n그리고 R-222 두 예약은 제외해 주세요.",
+      inquiry: ["R-2234"], excluded: ["R-3401", "R-222"], separate: "R-2233",
+    },
+    {
+      name: "explicit-heading-before-blank-exclusion-items",
+      text: "R-2234의 수수료는 얼마인가요?\n\n제외할 예약:\nR-3401\n\n그리고 R-222를 제외해 주세요.",
+      inquiry: ["R-2234"], excluded: ["R-3401", "R-222"], separate: "R-2233",
+    },
+    {
+      name: "current-inquiry-before-known-fee",
+      text: "다음 두 예약의 수수료가 궁금한데 R-2233의 수수료는 이미 알고 있어요.\nR-3401\nR-2234\n그리고 R-222만 제외해 주세요.",
+      inquiry: ["R-3401", "R-2234", "R-2233"], excluded: ["R-222"], separate: "R-2285",
+    },
+    {
+      name: "current-inquiry-before-known-fee-sentence",
+      text: "다음 두 예약의 수수료는 얼마인가요? 참고로 R-2233의 수수료는 이미 알고 있습니다.\nR-3401\nR-2234\n그리고 R-222만 제외해 주세요.",
+      inquiry: ["R-3401", "R-2234"], excluded: ["R-222"], separate: "R-2285",
     },
   ];
   for (const { name, text, inquiry, excluded, separate } of ownershipCases) {

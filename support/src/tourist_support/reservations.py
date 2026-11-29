@@ -66,15 +66,15 @@ _mixed_exclusion = re.compile(
 _list_pointer = _policy["reservationListPointer"]
 _forward_reservations = re.compile(_list_pointer + _policy["reservationExclusionListHeader"])
 _exclusion_list_lead = re.compile(
-    rf"{_forward_reservations.pattern}{_exclusion_command}"
-    rf"{_policy['reservationExclusionListLead']}(?:{_list_marker})?{_list_label}$"
+    rf"(?:{_forward_reservations.pattern}{_exclusion_command}{_policy['reservationExclusionListLead']}"
+    rf"|{_policy['reservationExplicitExclusionHeading']})(?:{_list_marker})?{_list_label}$"
 )
 _inquiry_boundary = rf"{_policy['sentencePunctuation']}:：;；？\r\n"
 _inquiry_text = rf"[^{_inquiry_boundary}]"
 _inquiry_list_lead = re.compile(
     rf"(?:^|[{_inquiry_boundary}])"
     rf"(?={_inquiry_text}*{_policy['reservationInquiryTopic']})"
-    rf"(?={_inquiry_text}*{_policy['reservationInquiryCue']})"
+    rf"(?={_inquiry_text}*(?:{_policy['reservationInquiryCue']}|{_policy['reservationInquiryContextCue']}|[가-힣]면요))"
     rf"({_inquiry_text}+)([{_inquiry_boundary}]+{_list_item_prefix.pattern}{_list_label})$"
 )
 _included_inquiry_ids = rf"{_list_label}{RESERVATION_ID.pattern}(?:\s*{_list_joiner}\s*{_list_label}{RESERVATION_ID.pattern})*"
@@ -84,6 +84,7 @@ _inquiry_target = re.compile(
 )
 _dependent_inquiry_tail = re.compile(_policy["reservationInquiryDependentTail"])
 _inquiry_cue = re.compile(_policy["reservationInquiryCue"])
+_inquiry_context_cue = re.compile(_policy["reservationInquiryContextCue"])
 _comparison_reference = re.compile(_policy["reservationInquiryComparisonReference"])
 _inquiry_subject_marker = re.compile(r"[은는이가]")
 _inquiry_numbers = _policy["reservationInquiryNumbers"]
@@ -241,10 +242,24 @@ class _ReservationList:
 
 
 def _inquiry_target_count(speech: str, start: int) -> int | None:
-    header = _inquiry_list_lead.search(speech, 0, start)
-    if not header or _paragraph_opener.search(header[2]):
-        return 0
-    clause = header[1]
+    skipping_context = False
+    while header := _inquiry_list_lead.search(speech, 0, start):
+        boundary = header[2]
+        if _paragraph_opener.search(boundary) or (skipping_context and _blank_line.search(boundary)):
+            break
+        clause = header[1]
+        scope, contextual = _current_inquiry_scope(clause)
+        if scope:
+            counts = [_remaining_inquiry_targets(clause, phrase) for phrase in scope]
+            return None if None in counts else sum(count or 0 for count in counts)
+        if not contextual:
+            return 0 if RESERVATION_ID.search(clause) else None
+        start = header.start(1)
+        skipping_context = True
+    return 0
+
+
+def _current_inquiry_scope(clause: str) -> tuple[list[re.Match[str]], bool]:
     scopes: list[list[re.Match[str]]] = []
     for phrase in _inquiry_target.finditer(clause):
         if scopes:
@@ -258,23 +273,25 @@ def _inquiry_target_count(speech: str, start: int) -> int | None:
         scopes.append([phrase])
 
     selected = []
+    contextual = not scopes and bool(_inquiry_context_cue.search(clause))
     governing_subject = False
     ends = [scope[0].start() for scope in scopes[1:]] + [len(clause)]
     for scope, end in zip(scopes, ends):
         topic_end = scope[-1].end()
         tail = clause[topic_end:end]
         condition = _dependent_inquiry_tail.match(tail)
+        if _inquiry_context_cue.search(tail, condition.end() if condition else 0):
+            contextual = True
+            continue
         if condition and (
             end != len(clause) or governing_subject or not _inquiry_subject_marker.match(tail)
             or not _inquiry_cue.search(tail, condition.end())
         ):
+            contextual = True
             continue
         selected = scope
         governing_subject = bool(_inquiry_subject_marker.fullmatch(tail.strip()))
-    if not selected:
-        return 0 if RESERVATION_ID.search(clause) else None
-    counts = [_remaining_inquiry_targets(clause, phrase) for phrase in selected]
-    return None if None in counts else sum(count or 0 for count in counts)
+    return selected, contextual
 
 
 def _remaining_inquiry_targets(clause: str, target: re.Match[str]) -> int | None:

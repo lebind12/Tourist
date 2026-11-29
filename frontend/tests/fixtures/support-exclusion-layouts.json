@@ -33,6 +33,9 @@
   "inquiryLayouts": {
     "1": {
       "inline": "{first}의 취소 수수료는 얼마인가요?",
+      "context-scope-deferred-after": "지금은 {first}의 수수료만 알려 주시고 두 예약의 수수료 비교는 나중에 할게요.",
+      "context-scope-deferred-sentence": "지금은 {first}의 수수료만 알려 주세요. 두 예약의 수수료는 나중에 비교할게요.",
+      "context-scope-negative-comparison": "{first}의 수수료만 알려 주세요. 두 예약의 수수료 비교는 필요 없어요.",
       "role-scope-deferred": "두 예약의 수수료는 다르면 나중에 비교하고 지금은 {first}의 수수료만 알려 주세요.",
       "role-scope-acknowledged": "두 예약의 수수료는 오늘 취소하면 얼마인지 아는데 {first}의 수수료는요?",
       "role-scope-conditional-subject": "다음 한 예약의 수수료가 오늘 취소하면 얼마인가요?\n- {first}",
@@ -51,6 +54,9 @@
     },
     "2": {
       "inline": "{first}와 {second}의 취소 수수료는 얼마인가요?",
+      "context-scope-known-after": "다음 두 예약의 수수료가 궁금한데 R-2233의 수수료는 이미 알고 있어요.\n{first}\n{second}",
+      "context-scope-known-before": "R-2233의 수수료는 이미 알고 있는데 다음 두 예약의 수수료가 궁금해요.\n{first}\n{second}",
+      "context-scope-known-sentence": "다음 두 예약의 수수료는 얼마인가요? 참고로 R-2233의 수수료는 이미 알고 있습니다.\n{first}\n{second}",
       "role-scope-object-first": "다음 두 예약의 수수료를 R-2233의 수수료와 비교해서 알려 주세요.\n{first}\n{second}",
       "role-scope-object-last": "R-2233의 수수료를 다음 두 예약의 수수료와 비교해서 알려 주세요.\n{first}\n{second}",
       "role-scope-object-conditional": "다음 두 예약의 수수료를 오늘 취소하면 R-2233의 수수료와 비교해 주세요.\n{first}\n{second}",

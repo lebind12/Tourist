@@ -44,15 +44,15 @@ const mixedExclusion = new RegExp(
 );
 const forwardReservations = new RegExp(policy.reservationListPointer + policy.reservationExclusionListHeader);
 const exclusionListLead = new RegExp(
-  `${forwardReservations.source}${exclusionCommand}`
-  + `${policy.reservationExclusionListLead}(?:${listMarker})?${listLabel}$`,
+  `(?:${forwardReservations.source}${exclusionCommand}${policy.reservationExclusionListLead}`
+  + `|${policy.reservationExplicitExclusionHeading})(?:${listMarker})?${listLabel}$`,
 );
 const inquiryBoundary = `${policy.sentencePunctuation}:：;；？\\r\\n`;
 const inquiryText = `[^${inquiryBoundary}]`;
 const inquiryListLead = new RegExp(
   `(?:^|[${inquiryBoundary}])`
   + `(?=${inquiryText}*${policy.reservationInquiryTopic})`
-  + `(?=${inquiryText}*${policy.reservationInquiryCue})`
+  + `(?=${inquiryText}*(?:${policy.reservationInquiryCue}|${policy.reservationInquiryContextCue}|[가-힣]면요))`
   + `(${inquiryText}+)([${inquiryBoundary}]+${listItemPrefixPattern}${listLabel})$`,
 );
 const includedInquiryIds = `${listLabel}${reservationId.source}(?:\\s*${listJoiner}\\s*${listLabel}${reservationId.source})*`;
@@ -63,6 +63,7 @@ const inquiryTarget = new RegExp(
 );
 const dependentInquiryTail = new RegExp(`^${policy.reservationInquiryDependentTail}`);
 const inquiryCue = new RegExp(policy.reservationInquiryCue);
+const inquiryContextCue = new RegExp(policy.reservationInquiryContextCue);
 const comparisonReference = new RegExp(`^${policy.reservationInquiryComparisonReference}`);
 const inquirySubjectMarker = /^[은는이가]/;
 const inquiryNumbers: Readonly<Record<string, number | undefined>> = policy.reservationInquiryNumbers;
@@ -199,9 +200,26 @@ type ListOwner = "implicit" | "exclusion" | "inquiry";
 type ReservationList = ReservationListRange & { owner: ListOwner; remaining: number | null };
 
 function inquiryTargetCount(speech: string, start: number): number | null {
-  const header = inquiryListLead.exec(speech.slice(0, start));
-  if (!header || paragraphOpener.test(header[2])) return 0;
-  const clause = header[1];
+  let skippingContext = false;
+  let end = start;
+  let header = inquiryListLead.exec(speech.slice(0, end));
+  while (header) {
+    const [, clause, boundary] = header;
+    if (paragraphOpener.test(boundary) || (skippingContext && blankLine.test(boundary))) break;
+    const { selected, contextual } = currentInquiryScope(clause);
+    if (selected.length) {
+      const counts = selected.map((phrase) => remainingInquiryTargets(clause, phrase));
+      return counts.includes(null) ? null : counts.reduce<number>((total, count) => total + (count ?? 0), 0);
+    }
+    if (!contextual) return reservationId.test(clause) ? 0 : null;
+    end = header.index + header[0].length - clause.length - boundary.length;
+    header = inquiryListLead.exec(speech.slice(0, end));
+    skippingContext = true;
+  }
+  return 0;
+}
+
+function currentInquiryScope(clause: string): { selected: RegExpExecArray[]; contextual: boolean } {
   const scopes: RegExpExecArray[][] = [];
   for (const phrase of clause.matchAll(inquiryTarget)) {
     const previous = scopes.at(-1);
@@ -221,20 +239,26 @@ function inquiryTargetCount(speech: string, start: number): number | null {
   }
 
   let selected: RegExpExecArray[] = [];
+  let contextual = !scopes.length && inquiryContextCue.test(clause);
   let governingSubject = false;
   for (const [index, scope] of scopes.entries()) {
     const last = scope[scope.length - 1];
     const tail = clause.slice(last.index + last[0].length, scopes[index + 1]?.[0].index);
     const condition = dependentInquiryTail.exec(tail);
+    if (inquiryContextCue.test(condition ? tail.slice(condition[0].length) : tail)) {
+      contextual = true;
+      continue;
+    }
     if (condition && (index + 1 < scopes.length || governingSubject || !inquirySubjectMarker.test(tail)
-        || !inquiryCue.test(tail.slice(condition[0].length)))) continue;
+        || !inquiryCue.test(tail.slice(condition[0].length)))) {
+      contextual = true;
+      continue;
+    }
     selected = scope;
     const particle = tail.trim();
     governingSubject = particle.length === 1 && inquirySubjectMarker.test(particle);
   }
-  if (!selected.length) return reservationId.test(clause) ? 0 : null;
-  const counts = selected.map((phrase) => remainingInquiryTargets(clause, phrase));
-  return counts.includes(null) ? null : counts.reduce<number>((total, count) => total + (count ?? 0), 0);
+  return { selected, contextual };
 }
 
 function remainingInquiryTargets(clause: string, target: RegExpExecArray): number | null {
