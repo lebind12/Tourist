@@ -28,9 +28,9 @@ related: [docs/specs/2026-11-30-project-rag-answer-design.md, contracts/project-
 
 **인터페이스** — 기존 `ProjectRagChatResponse`에 선택 필드 `coverage?: "full" | "partial"`을 추가한다. 새 서버는 answered에만 이를 직렬화한다. 출처 링크는 기존 `statements[].sourceIds`와 `hits`로 만든다.
 
-- [ ] 기존 브라우저 시험에 전체·부분·이전 형식 세 응답을 추가한다. 부분 답변에서만 `getByText("질문의 일부만 문서에서 확인했어요.", {exact:true}).count() === 1`이어야 한다. 같은 문장에 두 출처가 있으면 각 링크로 각각의 절이 열려야 한다. 변경 전 부분 안내가 없어 실패함을 확인한다.
-- [ ] 계약과 생성 타입을 갱신한다. 목업에 대기열 설계 이유, 운영 효과 후속 질문, 근거 부족과 검증 장애를 넣는다. 부분 답변에서는 무엇을 확인했는지 본문에 쓴다. 실패한 응답에는 관련 문서 목록을 표시한다.
-- [ ] frontend에서 `npm run contracts:types`, `npm run contracts:lint`, `npm test`, `npm run test:browser`, `npm run typecheck`를 실행한다. 변경 파일을 경로로 지정해 `feat: show project answer coverage and citations`으로 커밋하고 독립 검토를 받는다.
+- [x] 기존 브라우저 시험에 전체·부분·이전 형식 세 응답을 추가한다. 부분 답변에서만 `getByText("질문의 일부만 문서에서 확인했어요.", {exact:true}).count() === 1`이어야 한다. 같은 문장에 두 출처가 있으면 각 링크로 각각의 절이 열려야 한다. 변경 전 부분 안내가 없어 실패함을 확인한다.
+- [x] 계약과 생성 타입을 갱신한다. 목업에 대기열 설계 이유, 운영 효과 후속 질문, 근거 부족과 검증 장애를 넣는다. 부분 답변에서는 무엇을 확인했는지 본문에 쓴다. 실패한 응답에는 관련 문서 목록을 표시한다.
+- [x] frontend에서 `npm run contracts:types`, `npm run contracts:lint`, `npm test`, `npm run test:browser`, `npm run typecheck`를 실행한다. 변경 파일을 경로로 지정해 `feat: show project answer coverage and citations`으로 커밋하고 독립 검토를 받는다.
 - [ ] 목업을 열어 “왜 로그인 전에 줄을 서요?”와 “실제로 운영 효과도 확인했어?”를 연속으로 시연한다. 사용자가 표현과 인용을 확인한 뒤 작업 2를 시작한다.
 
 ## 작업 2. 근거 대조와 게시 판정
