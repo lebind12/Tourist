@@ -144,6 +144,19 @@ it("does not replay a request for the previous member after a direct account cha
   expect(members).toEqual(["Bearer " + initial.accessToken]);
 });
 
+it("does not retry an anonymous request using the newly signed-in member's token", async () => {
+  const next = await (await fetch(`${origin}/api/member/auth/trial`, { method: "POST" })).json();
+  server.use(http.get("*/api/member/me", ({ request }) => {
+    if (request.headers.has("Authorization")) return HttpResponse.json(next.member);
+    session.setSession(next);
+    return HttpResponse.json({ code: "INVALID_TOKEN" }, { status: 401 });
+  }));
+
+  const { response } = await createAuthedClient().GET("/member/me");
+  expect(response.status).toBe(401);
+  expect(paths).toEqual(["/api/member/auth/trial", "/api/member/me"]);
+});
+
 it("logOutClearsSession", async () => {
   await logIn();
   await session.logOut();
