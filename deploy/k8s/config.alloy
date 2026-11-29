@@ -34,7 +34,7 @@ otelcol.processor.tail_sampling "tourist" {
     name = "baseline"
     type = "probabilistic"
     probabilistic {
-      sampling_percentage = convert.to_number(sys.env("TOURIST_TRACE_SAMPLE_PERCENT"))
+      sampling_percentage = sys.env("TOURIST_TRACE_SAMPLE_PERCENT")
     }
   }
   output {
@@ -50,11 +50,14 @@ otelcol.processor.batch "grafana" {
   }
 }
 
+otelcol.auth.bearer "grafana" {
+  scheme = "Basic"
+  token  = string.trim_prefix(string.replace(sys.env("OTEL_EXPORTER_OTLP_HEADERS"), "Basic%20", "Basic "), "Authorization=Basic ")
+}
+
 otelcol.exporter.otlphttp "grafana" {
   client {
     endpoint = sys.env("OTEL_EXPORTER_OTLP_ENDPOINT")
-    headers = {
-      "Authorization" = convert.to_secret(string.replace(string.trim_prefix(sys.env("OTEL_EXPORTER_OTLP_HEADERS"), "Authorization="), "Basic%20", "Basic ")),
-    }
+    auth     = otelcol.auth.bearer.grafana.handler
   }
 }

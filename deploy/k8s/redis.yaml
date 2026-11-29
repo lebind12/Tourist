@@ -40,7 +40,7 @@ spec:
         tourist.dev/pool: services
       containers:
         - name: redis
-          image: redis:7.4-alpine
+          image: redis:7.4.9-alpine
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

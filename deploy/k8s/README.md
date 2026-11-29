@@ -4,6 +4,8 @@
 
 저장소 루트에서 `npm ci` 후 `deploy/k8s/validate.sh`를 실행한다. `helm template`과 `kubectl kustomize`의 결과를 Kubernetes 스키마와 실제 차트의 Custom Resource 스키마로 확인한다. 스키마 원본으로 쓴 CRD 정의 37개의 검증은 생략한다.
 
+`deploy/k8s/test-alloy.sh`는 로컬 Docker 이미지로 Alloy를 기동한다. 네트워크 없이 내부 루프백의 모의 OTLP 서버에만 전송해 준비 상태와 인증 헤더 가림, 로그·메트릭·추적 전달을 검증한다. 로컬에 `python:3.12-slim-bookworm`이 없으면 `ALLOY_TEST_PYTHON_IMAGE`로 Python 3이 있는 로컬 이미지를 지정한다.
+
 ## 배포 단위
 
 | 단위 | 설명 |
