@@ -71,9 +71,11 @@ VITE_USE_MOCK=false npm run dev
 
 Workload Identity Federation 제공자의 GitHub OIDC 조건을 저장소와 기본 브랜치의 워크플로로 제한한다. 현재 기본 브랜치가 `main`인 경우 `workflow_ref`는 `OWNER/REPO/.github/workflows/project-rag-index.yml@refs/heads/main`이다. 해당 주체에 색인 서비스 계정의 `roles/iam.workloadIdentityUser`를 부여하고, 서비스 계정에는 대상 프로젝트의 Vertex 임베딩 호출 권한(`aiplatform.endpoints.predict`)을 부여한다. GitHub의 읽기 토큰으로 비공개 저장소를 가져올 수 있다. [GitHub Actions와 Google Cloud 인증 설정](https://github.com/google-github-actions/auth#setup)
 
-기본 브랜치 push마다 색인하며 기본 브랜치에서 수동 실행할 수도 있다. 색인기는 DB 잠금을 얻은 뒤 기본 브랜치의 최신 커밋을 가져오고 마지막 성공 커밋에서 바뀐 문서를 반영한다.
+기본 브랜치 push마다 색인하며 기본 브랜치에서 수동 실행할 수도 있다. 워크플로는 실행 시작 시 원격 기본 브랜치에서 색인 코드를 체크아웃한다. 색인기는 DB 잠금을 얻은 뒤 기본 브랜치를 다시 가져와 대상 커밋을 확정하고, 마지막 성공 커밋에서 바뀐 문서를 반영한다.
 
-- **실패 재시도** — 실패한 실행을 다시 실행하거나 Actions의 `project-rag-index`에서 기본 브랜치를 골라 `full`을 끈 채 실행한다. 실패 직전의 성공 색인은 유지된다.
+체크아웃한 커밋과 대상 커밋 사이에 색인기·문서 파서·모델 코드, Python 의존성 또는 DB 스키마가 바뀌면 임베딩이나 DB 갱신 전에 `Index runtime changed` 오류로 종료한다. 문서만 바뀐 경우에는 바로 이어서 처리한다. 이 비교는 `--remote`로 갱신할 때 적용한다. 로컬에서는 `--ref <SHA>`로 원하는 커밋을 색인할 수 있다.
+
+- **실패 재시도** — 실패한 실행을 다시 실행하거나 Actions의 `project-rag-index`에서 기본 브랜치를 골라 `full`을 끈 채 실행한다. `Index runtime changed` 오류가 있거나 이전 워크플로 정의로 만들어진 실행이라면 기본 브랜치에서 새 수동 실행을 시작한다. 스키마가 바뀌었다면 대상 DB에 먼저 적용한다.
 - **전체 복구** — 기본 브랜치에서 `full`을 켜고 실행한다. 로컬에서는 `support/`에서 `uv run --locked python -m tourist_support.rag.index --repo .. --ref HEAD --full`을 실행한다.
 - **배포 시 프록시** — `frontend/vercel.json`의 `TOURIST_PROJECT_API_HOST`를 실제 프로젝트 FastAPI 호스트로 지정한다.
 

@@ -21,6 +21,20 @@ from .models import (
 # Bump when parsing, section IDs, or document embedding inputs change.
 SECTION_VERSION = 2
 EMBEDDING_CONTEXT_CHARS = 128
+INDEX_RUNTIME_PATHS = (
+    "support/pyproject.toml",
+    "support/uv.lock",
+    "support/sql/project_rag.sql",
+    "support/src/tourist_support/__init__.py",
+    "support/src/tourist_support/rag/__init__.py",
+    "support/src/tourist_support/rag/documents.py",
+    "support/src/tourist_support/rag/index.py",
+    "support/src/tourist_support/rag/models.py",
+)
+
+
+class IndexRuntimeMismatch(RuntimeError):
+    """The fetched commit needs a different indexer checkout."""
 
 
 def _commit(repo: Path, ref: str) -> str:
@@ -37,6 +51,7 @@ def _target(repo: Path, ref: str, remote: str | None) -> str:
     if not ref.startswith("refs/heads/"):
         raise ValueError("--remote requires --ref refs/heads/<branch>.")
     _git(repo, "check-ref-format", ref)
+    checkout = _commit(repo, "HEAD")
     temporary_ref = f"refs/project-rag/{uuid4().hex}"
     try:
         _git(
@@ -50,7 +65,28 @@ def _target(repo: Path, ref: str, remote: str | None) -> str:
             remote,
             f"{ref}:{temporary_ref}",
         )
-        return _commit(repo, temporary_ref)
+        target = _commit(repo, temporary_ref)
+        changed_runtime = (
+            _git(
+                repo,
+                "diff",
+                "--name-only",
+                "--no-ext-diff",
+                "--no-renames",
+                checkout,
+                target,
+                "--",
+                *INDEX_RUNTIME_PATHS,
+            )
+            .decode()
+            .splitlines()
+        )
+        if changed_runtime:
+            raise IndexRuntimeMismatch(
+                f"Index runtime changed between checkout {checkout} and target {target} "
+                f"({', '.join(changed_runtime)}). Start a new run from the current default branch."
+            )
+        return target
     finally:
         _git(repo, "update-ref", "-d", temporary_ref)
 
@@ -252,7 +288,11 @@ def main() -> None:
                 remote=args.remote,
             )
 
-    print(f"Indexed project documents at {asyncio.run(run())}")
+    try:
+        commit = asyncio.run(run())
+    except IndexRuntimeMismatch as exc:
+        parser.exit(1, f"{exc}\n")
+    print(f"Indexed project documents at {commit}")
 
 
 if __name__ == "__main__":
