@@ -2,6 +2,7 @@ import argparse
 import logging
 import os
 from dataclasses import asdict
+from pathlib import Path
 
 import uvicorn
 
@@ -16,7 +17,9 @@ def main() -> None:
     args = parser.parse_args()
 
     try:
-        port = queue_port(load().queue_internal_url)
+        config = load()
+        port = queue_port(config.queue_internal_url)
+        state_file = Path(os.environ.get("CROWD_STATE_FILE", ".tourist-crowd/run.json"))
         queue_token = os.environ.get("TOURIST_QUEUE_CROWD_TOKEN", "")
         admin_token = os.environ.get("CROWD_ADMIN_TOKEN", "")
         public_token = os.environ.get("CROWD_PUBLIC_TOKEN", "")
@@ -31,8 +34,9 @@ def main() -> None:
                 finally:
                     logging.getLogger("uvicorn.error").info("Traffic metrics %s", asdict(crowd.metrics))
 
-        app = create_app(RunManager(generate), admin_token=admin_token, public_token=public_token)
-    except ValueError as error:
+        manager = RunManager(generate, state_file=state_file, max_waiting=config.max_waiting)
+        app = create_app(manager, admin_token=admin_token, public_token=public_token)
+    except (ValueError, OSError) as error:
         parser.error(str(error))
 
     uvicorn.run(app, host="127.0.0.1", port=args.port, workers=1, proxy_headers=False)

@@ -1,13 +1,17 @@
 import asyncio
 import json
+import sys
 import unittest
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import AsyncMock, patch
 
 import httpx
 import yaml
 from jsonschema import Draft7Validator, FormatChecker
 
+from tourist_crowd.__main__ import main
 from tourist_crowd.api import RunManager, create_app
 
 ADMIN = {"Authorization": "Bearer local-admin"}
@@ -54,11 +58,17 @@ class AdminTrafficContractTest(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.generator = GeneratorDouble()
         self.now = datetime(2026, 11, 29, tzinfo=UTC)
-        self.manager = RunManager(self.generator.run, now=lambda: self.now)
-        app = create_app(self.manager, admin_token="local-admin", public_token="local-public")
-        self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1")
-        self.addAsyncCleanup(self.client.aclose)
-        self.addAsyncCleanup(self.manager.shutdown)
+        temporary = self.enterContext(TemporaryDirectory())
+        self.state_file = Path(temporary) / "run.json"
+        self.manager, self.client = self.open_manager(self.state_file)
+
+    def open_manager(self, state_file):
+        manager = RunManager(self.generator.run, state_file=state_file, now=lambda: self.now)
+        app = create_app(manager, admin_token="local-admin", public_token="local-public")
+        client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1")
+        self.addAsyncCleanup(client.aclose)
+        self.addAsyncCleanup(manager.shutdown)
+        return manager, client
 
     def assert_response(self, response, status, code=None):
         self.assertEqual(status, response.status_code, response.text)
@@ -141,8 +151,10 @@ class AdminTrafficContractTest(unittest.IsolatedAsyncioTestCase):
         ]
         for override in cases:
             with self.subTest(override=override):
-                self.assert_response(await self.client.post(RUNS, headers=ADMIN, json=draft | override),
-                                     400, "INVALID_REQUEST")
+                error = self.assert_response(await self.client.post(RUNS, headers=ADMIN, json=draft | override),
+                                             400, "INVALID_REQUEST")
+                if override in ({"arrivalsPerSecond": 46}, {"targetWaiting": 1501}, {"purchase": True}):
+                    self.assertTrue(error["detail"])
         self.assert_response(await self.client.post(RUNS, headers=ADMIN, json=["NORMAL"]), 400, "INVALID_REQUEST")
         self.assert_response(await self.client.post(RUNS, headers=ADMIN, json={"preset": "BUSY", "durationSeconds": 1}),
                              400, "INVALID_REQUEST")
@@ -159,3 +171,69 @@ class AdminTrafficContractTest(unittest.IsolatedAsyncioTestCase):
         public = self.assert_response(await self.client.get(CURRENT, headers=PUBLIC), 200)
         self.assertEqual(datetime.fromisoformat(run["endsAt"]) + timedelta(minutes=5),
                          datetime.fromisoformat(public["cooldownUntil"]))
+        _, restarted = self.open_manager(self.state_file)
+        self.assertEqual(public, self.assert_response(await restarted.get(CURRENT, headers=PUBLIC), 200))
+
+    async def test_restart_restores_last_run_and_does_not_reset_public_cooldown(self):
+        choice = {"preset": "NORMAL"}
+        run = self.assert_response(await self.client.post(RUNS, headers=PUBLIC, json=choice), 201)
+        stopped = self.assert_response(await self.client.delete(f"{RUNS}/{run['id']}", headers=PUBLIC), 200)
+        _, restarted = self.open_manager(self.state_file)
+        state = self.assert_response(await restarted.get(CURRENT, headers=PUBLIC), 200)
+        self.assertEqual(stopped, state["run"])
+        self.assertEqual(self.now + timedelta(minutes=5), datetime.fromisoformat(state["cooldownUntil"]))
+        self.now += timedelta(seconds=299)
+        self.assert_response(await restarted.post(RUNS, headers=PUBLIC, json=choice), 429, "TRAFFIC_COOLDOWN")
+        self.now += timedelta(seconds=1)
+        self.assert_response(await restarted.post(RUNS, headers=PUBLIC, json=choice), 201)
+
+    async def test_restart_marks_an_interrupted_run_stopped_without_relaunching_it(self):
+        run = self.assert_response(await self.client.post(RUNS, headers=PUBLIC, json={"preset": "BUSY"}), 201)
+        interrupted_file = self.state_file.with_name("interrupted.json")
+        interrupted_file.write_bytes(self.state_file.read_bytes())
+        await self.manager.shutdown()
+        self.generator.started.clear()
+        self.now += timedelta(seconds=10)
+        _, restarted = self.open_manager(interrupted_file)
+        state = self.assert_response(await restarted.get(CURRENT, headers=PUBLIC), 200)
+        restored = state["run"]
+        self.assertEqual((run["id"], "STOPPED", 0), (restored["id"], restored["status"], restored["remainingSeconds"]))
+        self.assertEqual(self.now, datetime.fromisoformat(restored["endsAt"]))
+        self.assertEqual(self.now + timedelta(minutes=5), datetime.fromisoformat(state["cooldownUntil"]))
+        self.assertFalse(self.generator.started.is_set())
+        self.now += timedelta(seconds=10)
+        _, restarted_again = self.open_manager(interrupted_file)
+        self.assertEqual(state, self.assert_response(await restarted_again.get(CURRENT, headers=PUBLIC), 200))
+
+    async def test_cli_config_applies_environment_target_limit_to_start_requests(self):
+        env = {
+            "CROWD_MAX_WAITING": "300",
+            "CROWD_STATE_FILE": str(self.state_file),
+            "CROWD_QUEUE_INTERNAL_URL": "http://127.0.0.1:18081/internal/queue",
+            "CROWD_ADMIN_TOKEN": "local-admin",
+            "CROWD_PUBLIC_TOKEN": "local-public",
+            "TOURIST_QUEUE_CROWD_TOKEN": "local-queue",
+        }
+        stub = AsyncMock()
+        with (
+            patch.dict("os.environ", env),
+            patch.object(sys, "argv", ["tourist_crowd"]),
+            patch("tourist_crowd.__main__.uvicorn.run") as serve,
+            patch("tourist_crowd.__main__.Crowd.run", stub),
+        ):
+            main()
+            app = serve.call_args.args[0]
+            async with (
+                app.router.lifespan_context(app),
+                httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1") as client,
+            ):
+                for preset in ("BUSY", "OPENING"):
+                    body = self.assert_response(await client.post(RUNS, headers=PUBLIC, json={"preset": preset}),
+                                                400, "INVALID_REQUEST")
+                    self.assertIn("300", body["detail"])
+                draft = {"preset": "CUSTOM", "durationSeconds": 1, "targetWaiting": 301}
+                body = self.assert_response(await client.post(RUNS, headers=ADMIN, json=draft),
+                                            400, "INVALID_REQUEST")
+                self.assertIn("300", body["detail"])
+                normal = self.assert_response(await client.post(RUNS, headers=PUBLIC, json={"preset": "NORMAL"}), 201)
+                self.assertEqual(300, normal["targetWaiting"])

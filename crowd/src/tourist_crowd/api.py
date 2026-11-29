@@ -2,14 +2,17 @@ import asyncio
 import json
 import logging
 import math
+import os
 import uuid
 from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from hmac import compare_digest
 from http import HTTPStatus
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 from starlette.applications import Starlette
 from starlette.requests import Request
@@ -26,9 +29,10 @@ LOG = logging.getLogger("uvicorn.error")
 
 
 class ApiError(Exception):
-    def __init__(self, status: int, code: str):
+    def __init__(self, status: int, code: str, detail: str | None = None):
         self.status = status
         self.code = code
+        self.detail = detail
         super().__init__(code)
 
 
@@ -78,8 +82,12 @@ def parse_plan(body: object, *, public: bool) -> RunPlan:
         raise invalid
     if public:
         raise ApiError(403, "DEMO_FORBIDDEN")
-    if purchase or target > MAX_WAITING or arrivals > MAX_ARRIVALS_PER_SECOND:
-        raise invalid
+    if purchase:
+        raise ApiError(400, "INVALID_REQUEST", "1단계에서는 가상 구매를 실행할 수 없어요.")
+    if arrivals > MAX_ARRIVALS_PER_SECOND:
+        raise ApiError(400, "INVALID_REQUEST", f"초당 유입은 최대 {MAX_ARRIVALS_PER_SECOND}명이에요.")
+    if target > MAX_WAITING:
+        raise ApiError(400, "INVALID_REQUEST", f"목표 대기 인원은 최대 {MAX_WAITING}명이에요.")
     return RunPlan(preset, Limits(target, arrivals, abandonment), duration)
 
 
@@ -96,6 +104,27 @@ class Run:
     deadline: float
     status: RunStatus = RunStatus.RUNNING
 
+    def record(self) -> dict:
+        return {
+            "id": self.id,
+            "plan": asdict(self.plan),
+            "started_at": self.started_at.isoformat(),
+            "ends_at": self.ends_at.isoformat(),
+            "status": self.status,
+        }
+
+    @classmethod
+    def restore(cls, record: dict) -> "Run":
+        plan = record["plan"]
+        return cls(
+            record["id"],
+            RunPlan(plan["preset"], Limits(**plan["limits"]), plan["duration"]),
+            datetime.fromisoformat(record["started_at"]),
+            datetime.fromisoformat(record["ends_at"]),
+            deadline=0,
+            status=RunStatus(record["status"]),
+        )
+
     def response(self) -> dict:
         remaining = self.deadline - asyncio.get_running_loop().time() if self.status == RunStatus.RUNNING else 0
         return {
@@ -111,14 +140,25 @@ class Run:
 
 
 class RunManager:
-    def __init__(self, generate: Callable[[Limits], Awaitable[None]], *, now=lambda: datetime.now(UTC)):
+    def __init__(
+        self,
+        generate: Callable[[Limits], Awaitable[None]],
+        *,
+        state_file: Path,
+        max_waiting: int = MAX_WAITING,
+        now=lambda: datetime.now(UTC),
+    ):
         self._generate = generate
         self._now = now
-        self._run: Run | None = None
+        self._max_waiting = min(max_waiting, MAX_WAITING)
+        self._state_file = state_file
+        self._run = self._load()
         self._task: asyncio.Task | None = None
         self._lock = asyncio.Lock()
 
     async def start(self, plan: RunPlan, *, public: bool) -> dict:
+        if plan.limits.target_waiting > self._max_waiting:
+            raise ApiError(400, "INVALID_REQUEST", f"목표 대기 인원은 최대 {self._max_waiting}명이에요.")
         async with self._lock:
             if self._run is not None and self._run.status == RunStatus.RUNNING:
                 raise ApiError(409, "TRAFFIC_ALREADY_RUNNING")
@@ -127,6 +167,7 @@ class RunManager:
             now = self._now()
             deadline = asyncio.get_running_loop().time() + plan.duration
             run = Run(str(uuid.uuid4()), plan, now, now + timedelta(seconds=plan.duration), deadline)
+            self._save(run)
             self._run = run
             self._task = asyncio.create_task(self._drive(run))
             return run.response()
@@ -144,6 +185,7 @@ class RunManager:
             if self._run is None or self._run.id != run_id:
                 raise ApiError(404, "TRAFFIC_RUN_NOT_FOUND")
             await self._stop_if_running()
+            self._save(self._run)
             return self._run.response()
 
     async def shutdown(self) -> None:
@@ -157,6 +199,33 @@ class RunManager:
             await asyncio.gather(self._task, return_exceptions=True)
             if self._run.status == RunStatus.RUNNING:
                 self._mark_stopped(self._run)
+                self._save(self._run)
+
+    def _load(self) -> Run | None:
+        try:
+            record = json.loads(self._state_file.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return None
+        run = Run.restore(record)
+        if run.status == RunStatus.RUNNING:
+            self._mark_stopped(run)
+            self._save(run)
+        return run
+
+    def _save(self, run: Run) -> None:
+        directory = self._state_file.parent
+        directory.mkdir(parents=True, exist_ok=True)
+        path = None
+        try:
+            with NamedTemporaryFile(mode="w", encoding="utf-8", dir=directory, delete=False) as temporary:
+                path = Path(temporary.name)
+                json.dump(run.record(), temporary)
+                temporary.flush()
+                os.fsync(temporary.fileno())
+            path.replace(self._state_file)
+        finally:
+            if path is not None:
+                path.unlink(missing_ok=True)
 
     def _cooldown_until(self) -> datetime | None:
         if self._run is None or self._run.status == RunStatus.RUNNING:
@@ -183,6 +252,10 @@ class RunManager:
                 run.status = RunStatus.FINISHED
             else:
                 self._mark_stopped(run)
+            try:
+                self._save(run)
+            except OSError:
+                LOG.exception("Could not save traffic run %s", run.id)
 
 
 def create_app(manager: RunManager, *, admin_token: str, public_token: str) -> Starlette:
@@ -218,9 +291,12 @@ def create_app(manager: RunManager, *, admin_token: str, public_token: str) -> S
         return JSONResponse(await manager.stop(request.path_params["run_id"]))
 
     async def problem(_request: Request, error: ApiError) -> JSONResponse:
+        body = {"type": "about:blank", "title": HTTPStatus(error.status).phrase,
+                "status": error.status, "code": error.code}
+        if error.detail is not None:
+            body["detail"] = error.detail
         return JSONResponse(
-            {"type": "about:blank", "title": HTTPStatus(error.status).phrase,
-             "status": error.status, "code": error.code},
+            body,
             status_code=error.status,
             headers={"WWW-Authenticate": "Bearer"} if error.status == 401 else None,
             media_type="application/problem+json",
