@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { retryAtCapacity, type RunRequest } from "./booking-retry";
 import { createApiClient } from "../../api/client";
 import { pollBooking } from "../booking-poll";
 import type { components } from "../../api/schema";
@@ -30,6 +31,7 @@ const cartErrors: Partial<Record<Schemas["CartProblem"]["code"], string>> = {
 };
 
 export function requestFailure({ error, response }: { error?: unknown; response: Response }, fallback: string) {
+  if (response.status === 429) return new RequestFailure(429, "예약 요청이 몰리고 있어요. 잠시 뒤 다시 시도해 주세요.");
   const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
   const message = typeof code === "string" && Object.hasOwn(cartErrors, code)
     ? cartErrors[code as Schemas["CartProblem"]["code"]] : undefined;
@@ -46,15 +48,17 @@ type Resource<T> =
   | { state: "ready"; data: T }
   | { state: "error"; message: string; notFound: boolean };
 
-export function useBookingData<T>(load: (signal: AbortSignal) => Promise<T>, interval?: number) {
+export function useBookingData<T>(load: (signal: AbortSignal, run: RunRequest) => Promise<T>, interval?: number) {
   const [result, setResult] = useState<Resource<T>>({ state: "loading" });
+  const [retryAt, setRetryAt] = useState<number>();
   const [revision, setRevision] = useState(0);
   useEffect(() => {
     let first = true;
     setResult({ state: "loading" });
+    setRetryAt(undefined);
     return pollBooking(async (signal) => {
       try {
-        const data = await load(signal);
+        const data = await load(signal, (request) => retryAtCapacity(request, signal, setRetryAt));
         if (!signal.aborted) setResult({ state: "ready", data });
       } catch (error: unknown) {
         if (!signal.aborted && first) setResult({ state: "error",
@@ -66,7 +70,7 @@ export function useBookingData<T>(load: (signal: AbortSignal) => Promise<T>, int
       }
     }, interval);
   }, [load, revision, interval]);
-  return { result, update: (data: T) => setResult({ state: "ready", data }), retry: () => setRevision((n) => n + 1) };
+  return { result, retryAt, update: (data: T) => setResult({ state: "ready", data }), retry: () => setRevision((n) => n + 1) };
 }
 
 const number = new Intl.NumberFormat("ko-KR");

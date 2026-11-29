@@ -145,7 +145,7 @@ export function canReview(memberId: string, lodgingId: string, reservationId: un
   if (!isString(reservationId)) return false;
   const reservation = cartState(memberId).reservations[reservationId];
   return reservation?.kind === "LODGING" && reservation.status === "CONFIRMED"
-    && reservation.selection.lodgingId === lodgingId && Date.parse(reservation.endsAt) <= Date.now();
+    && reservation.selection.lodgingId === lodgingId && reservation.selection.checkOut < today();
 }
 
 const policies = {

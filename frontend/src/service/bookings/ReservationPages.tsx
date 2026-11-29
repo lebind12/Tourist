@@ -4,6 +4,7 @@ import { Link, useParams } from "react-router";
 import { Badge, Button, Tabs } from "../../common/ui";
 import { BOOKING_POLL_MS } from "../booking-poll";
 import { useService } from "../state";
+import { CapacityNotice, type RunRequest } from "./booking-retry";
 import { BookingMap, type MapMark } from "./BookingMap";
 import { CancellationDialog } from "./CancellationDialog";
 import {
@@ -12,11 +13,9 @@ import {
 
 const icons = { LODGING: BedDouble, TRANSPORT: TrainFront, HOLIDAY: TicketCheck };
 
-async function loadReservations(signal: AbortSignal) {
-  const [upcoming, past] = await Promise.all([
-    bookingApi.GET("/cart/reservations", { params: { query: { period: "UPCOMING" } }, signal }),
-    bookingApi.GET("/cart/reservations", { params: { query: { period: "PAST" } }, signal }),
-  ]);
+async function loadReservations(signal: AbortSignal, run: RunRequest) {
+  const upcoming = await run(() => bookingApi.GET("/cart/reservations", { params: { query: { period: "UPCOMING" } }, signal }));
+  const past = await run(() => bookingApi.GET("/cart/reservations", { params: { query: { period: "PAST" } }, signal }));
   return {
     upcoming: requestData(upcoming, "예정 예약을 불러오지 못했어요.").items,
     past: requestData(past, "지난 예약을 불러오지 못했어요.").items,
@@ -52,11 +51,12 @@ function ReservationList({ items }: { items: readonly Reservation[] }) {
 }
 
 export function ReservationsPage() {
-  const { result, retry } = useBookingData(loadReservations, BOOKING_POLL_MS);
+  const { result, retry, retryAt } = useBookingData(loadReservations, BOOKING_POLL_MS);
   return <section className="booking-page reservations-page">
     <Link to="/" className="booking-back service-text-link"><ArrowLeft size={16} aria-hidden /> 메인으로</Link>
     <h1>내 예약</h1>
-    {result.state === "loading" ? <p role="status">예약 내역을 불러오고 있어요.</p>
+    {retryAt !== undefined ? <CapacityNotice compact retryAt={retryAt} />
+      : result.state === "loading" ? <p role="status">예약 내역을 불러오고 있어요.</p>
       : result.state === "error" ? <p role="alert">{result.message} <Button variant="secondary" onClick={retry}>다시 시도</Button></p>
       : <Tabs label="예약 기간" tabs={[
         { id: "upcoming", label: <>예정 <span>{result.data.upcoming.length}</span></>, content: <ReservationList items={result.data.upcoming} /> },
@@ -72,16 +72,17 @@ export function ReservationPage() {
 
 function ReservationDetails({ id }: { id: string }) {
   const { refreshNotifications } = useService();
-  const load = useCallback(async (signal: AbortSignal) => {
-    const response = await bookingApi.GET("/cart/reservations/{reservationId}", { params: { path: { reservationId: id } }, signal });
+  const load = useCallback(async (signal: AbortSignal, run: RunRequest) => {
+    const response = await run(() => bookingApi.GET("/cart/reservations/{reservationId}", { params: { path: { reservationId: id } }, signal }));
     return requestData(response, response.response.status === 404 ? "예약을 찾을 수 없어요." : "예약을 불러오지 못했어요.");
   }, [id]);
-  const { result, update, retry } = useBookingData(load, BOOKING_POLL_MS);
+  const { result, update, retry, retryAt } = useBookingData(load, BOOKING_POLL_MS);
   const [cancelling, setCancelling] = useState(false);
   const [cancelled, setCancelled] = useState<Cancellation>();
   return <section className="booking-page reservation-detail">
     <Link to="/reservations" className="booking-back service-text-link"><ArrowLeft size={16} aria-hidden /> 내 예약으로</Link>
-    {result.state === "loading" ? <h1 role="status">예약을 불러오고 있어요.</h1>
+    {retryAt !== undefined ? <CapacityNotice retryAt={retryAt} />
+      : result.state === "loading" ? <h1 role="status">예약을 불러오고 있어요.</h1>
       : result.state === "error" ? <div className="booking-empty"><h1>{result.message}</h1>
         {!result.notFound && <Button variant="secondary" onClick={retry}>다시 시도</Button>}</div>
       : <>

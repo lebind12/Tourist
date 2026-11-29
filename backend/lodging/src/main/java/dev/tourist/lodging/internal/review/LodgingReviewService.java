@@ -42,6 +42,7 @@ class LodgingReviewService {
                 FROM lodging.lodging l LEFT JOIN lodging.review r ON r.lodging_id = l.id
                 WHERE l.id = :lodging
                 ORDER BY r.created_at DESC, r.id DESC
+                LIMIT 100
                 """).param("lodging", lodgingId).query(rs -> {
                     if (!rs.next()) return Optional.empty();
                     var summary = new Summary(rs.getLong("member_count"), rs.getBigDecimal("member_average"));
