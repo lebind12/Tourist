@@ -172,7 +172,7 @@ class JdbcTransportQueries implements TransportQueries {
                       AND f.km <= :nearby AND d.km <= :nearby
                       AND (f.id <> :from OR d.id <> :to)
                 ), candidates AS (
-                    SELECT trip.id, trip.service_date, t.depart_time, t.service_type, t.base_fare,
+                    SELECT trip.id, trip.service_date, t.depart_time, t.kind, t.service_type, t.base_fare,
                            t.from_station_id, t.to_station_id, CAST(0 AS float8) AS distance,
                            CASE WHEN trip.service_date = :day THEN 1 ELSE 3 END AS priority
                     FROM transport.timetable t JOIN transport.trip trip ON trip.timetable_id = t.id
@@ -180,7 +180,7 @@ class JdbcTransportQueries implements TransportQueries {
                       AND trip.service_date BETWEEN :left AND :right
                       AND extract(isodow FROM trip.service_date) = ANY(t.operating_days)
                     UNION ALL
-                    SELECT trip.id, trip.service_date, t.depart_time, t.service_type, t.base_fare,
+                    SELECT trip.id, trip.service_date, t.depart_time, t.kind, t.service_type, t.base_fare,
                            t.from_station_id, t.to_station_id, routes.distance, 2 AS priority
                     FROM other_routes routes
                     JOIN transport.timetable t ON t.kind = routes.kind AND t.from_station_id = routes.from_id
@@ -234,7 +234,8 @@ class JdbcTransportQueries implements TransportQueries {
                 trips.put(id, trip);
             }
             GradeCode code = grade(rs);
-            trip.grades().add(new Grade(code, code.label(), code.fare(rs.getInt("base_fare")), rs.getLong("remaining")));
+            trip.grades().add(new Grade(code, gradeLabel(trip.mode(), trip.vehicle(), code),
+                    code.fare(rs.getInt("base_fare")), rs.getLong("remaining")));
         }
         return List.copyOf(trips.values());
     }
@@ -242,11 +243,17 @@ class JdbcTransportQueries implements TransportQueries {
     private static Alternative alternative(ResultSet rs, int passengers) throws SQLException {
         GradeCode grade = grade(rs);
         var selection = new Selection(rs.getString("id"), rs.getObject("service_date", LocalDate.class), grade, passengers);
-        String title = "%s %s → %s".formatted(rs.getString("service_type"), rs.getString("origin"), rs.getString("destination"));
-        String detail = rs.getObject("depart_time", LocalTime.class).format(DEPARTURE_LABEL) + " · " + grade.label();
+        String vehicle = rs.getString("service_type");
+        String title = "%s %s → %s".formatted(vehicle, rs.getString("origin"), rs.getString("destination"));
+        String detail = rs.getObject("depart_time", LocalTime.class).format(DEPARTURE_LABEL)
+                + " · " + gradeLabel(mode(rs), vehicle, grade);
         String route = routeId(rs.getLong("from_station_id"), rs.getLong("to_station_id"));
         return new Alternative(Step.values()[rs.getInt("priority") - 1], selection, title, detail,
                 grade.fare(rs.getInt("base_fare")) * passengers, route);
+    }
+
+    private static String gradeLabel(Mode mode, String vehicle, GradeCode grade) {
+        return mode == Mode.BUS ? vehicle : grade.label();
     }
 
     private static boolean inSearchWindow(LocalDate date, LocalDate today) {

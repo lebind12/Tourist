@@ -1,17 +1,22 @@
 package dev.tourist.booking.transport;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import com.atlassian.oai.validator.OpenApiInteractionValidator;
 import com.atlassian.oai.validator.model.Request;
 import com.atlassian.oai.validator.model.SimpleResponse;
 import dev.tourist.booking.BookingApplication;
 import dev.tourist.booking.PostgresIntegrationTest;
+import io.swagger.v3.parser.OpenAPIV3Parser;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -24,14 +29,18 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.WebApplicationContext;
+import org.springframework.web.servlet.HandlerMapping;
 
 import static com.atlassian.oai.validator.mockmvc.OpenApiValidationMatchers.openApi;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -45,10 +54,22 @@ class TransportContractTest extends PostgresIntegrationTest {
     private static final OpenApiInteractionValidator VALIDATOR =
             OpenApiInteractionValidator.createForSpecificationUrl(CONTRACT).build();
     private static final String MONDAY = "2026-11-30";
+    private static final Set<ResponseCase> EXERCISED = ConcurrentHashMap.newKeySet();
 
     @Autowired private WebApplicationContext context;
     @Autowired private JdbcClient jdbc;
     private MockMvc mvc;
+
+    @AfterAll
+    static void coversTransportContract() {
+        var missing = new OpenAPIV3Parser().read(CONTRACT).getPaths().entrySet().stream()
+                .flatMap(path -> path.getValue().readOperationsMap().entrySet().stream()
+                        .flatMap(operation -> operation.getValue().getResponses().keySet().stream()
+                                .map(status -> new ResponseCase(path.getKey(), operation.getKey().name(), status))))
+                .filter(response -> !EXERCISED.contains(response))
+                .toList();
+        assertThat(missing).as("Declared transport responses without a validated MockMvc exchange").isEmpty();
+    }
 
     @BeforeAll
     static void loadSample(@Autowired JdbcClient jdbc) throws Exception {
@@ -94,6 +115,20 @@ class TransportContractTest extends PostgresIntegrationTest {
                        CASE WHEN seat.number = 1 THEN 'held' WHEN seat.number = 2 THEN 'sold' ELSE 'available' END
                 FROM transport.trip trip JOIN transport.car car USING (layout_code)
                 CROSS JOIN generate_series(1, 4) AS seat(number);
+                """).update();
+        try (var input = TransportContractTest.class.getResourceAsStream("/transport/t04-seat-layouts.json")) {
+            assertThat(input).as("T04 generated seat layouts").isNotNull();
+            jdbc.sql("""
+                    INSERT INTO transport.seat_layout (code, layout)
+                    SELECT key, value FROM jsonb_each(CAST(:layouts AS jsonb))
+                    """).param("layouts", new String(input.readAllBytes(), StandardCharsets.UTF_8)).update();
+        }
+        jdbc.sql("""
+                INSERT INTO transport.car (layout_code, car_no, class)
+                SELECT layout.code, (car->>'number')::smallint, car->>'class'
+                FROM transport.seat_layout layout
+                CROSS JOIN LATERAL jsonb_array_elements(layout.layout->'cars') AS car
+                WHERE layout.code IN ('KTX8_V1', 'BUS_DELUXE28_V1')
                 """).update();
     }
 
@@ -221,6 +256,23 @@ class TransportContractTest extends PostgresIntegrationTest {
     }
 
     @Test
+    void usesBusServiceTypeForTheStandardGradeLabel() throws Exception {
+        check(get("/transport/trips").param("from", stopId("NAEK010")).param("to", stopId("NAEK700"))
+                .param("date", MONDAY).param("passengers", "1"), 200)
+                .andExpect(jsonPath("$.items[0].vehicle").value("우등"))
+                .andExpect(jsonPath("$.items[0].grades[0].code").value("STANDARD"))
+                .andExpect(jsonPath("$.items[0].grades[0].name").value("우등"));
+    }
+
+    @Test
+    void rejectsAlternativeBodiesWithUnsupportedContentTypes() throws Exception {
+        var request = post("/transport/alternatives").content("not json");
+        assertProblem(request, "INVALID_SELECTION");
+        assertProblem(post("/transport/alternatives").contentType(MediaType.TEXT_PLAIN).content("not json"),
+                "INVALID_SELECTION");
+    }
+
+    @Test
     @Transactional
     void offersOneEligibleAlternativePerStepInPriorityOrder() throws Exception {
         String original = tripId("00001", MONDAY);
@@ -235,6 +287,7 @@ class TransportContractTest extends PostgresIntegrationTest {
                 .andExpect(jsonPath("$.items[1].step").value("OTHER_ROUTE"))
                 .andExpect(jsonPath("$.items[1].routeId").value(routeId(stopId("NAEK010"), stopId("NAEK700"))))
                 .andExpect(jsonPath("$.items[1].selection.grade").value("STANDARD"))
+                .andExpect(jsonPath("$.items[1].detail").value(endsWith(" · 우등")))
                 .andExpect(jsonPath("$.items[2].step").value("OTHER_DATE"))
                 .andExpect(jsonPath("$.items[2].selection.tripId").value(tripId("00001", "2026-12-01")))
                 .andExpect(jsonPath("$.items[2].selection.date").value("2026-12-01"))
@@ -253,25 +306,21 @@ class TransportContractTest extends PostgresIntegrationTest {
     @Transactional
     void returnsTrainLayoutAndCurrentStatusesForEachCar() throws Exception {
         String trip = tripId("00001", MONDAY);
-        setLayout(trip, """
-                {"direction":"forward","cars":[
-                  {"number":1,"class":"standard","rows":[
-                    {"number":1,"aisle_after":"B","seats":[{"number":"1A","column":"A","window":true}]},
-                    {"number":2,"aisle_after":"B","seats":[{"number":"2A","column":"A","window":true}]},
-                    {"number":3,"aisle_after":"B","seats":[{"number":"3A","column":"A","window":true}]},
-                    {"number":4,"aisle_after":"B","seats":[{"number":"4A","column":"A","window":true}]}]},
-                  {"number":2,"class":"first","rows":[
-                    {"number":1,"aisle_after":"B","seats":[{"number":"1A","column":"A","window":true}]},
-                    {"number":2,"aisle_after":"B","seats":[{"number":"2A","column":"A","window":true}]},
-                    {"number":3,"aisle_after":"B","seats":[{"number":"3A","column":"A","window":true}]},
-                    {"number":4,"aisle_after":"B","seats":[{"number":"4A","column":"A","window":true}]}]}]}
-                """);
+        seedGeneratedLayout(trip, "KTX8_V1");
+        jdbc.sql("""
+                UPDATE transport.seat_inventory SET status = CASE WHEN seat_no = '1A' THEN 'held' ELSE 'sold' END
+                WHERE trip_id = :trip AND car_no IN (1, 2) AND seat_no IN ('1A', '2A')
+                """).param("trip", Long.parseLong(trip)).update();
+        check(trips(MONDAY, "2"), 200)
+                .andExpect(jsonPath("$.items[0].id").value(trip))
+                .andExpect(jsonPath("$.items[0].grades[0].remaining").value(390))
+                .andExpect(jsonPath("$.items[0].grades[1].remaining").value(34));
         var request = get("/transport/trips/{tripId}/seats", trip);
         check(request, 200)
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$.tripId").value(trip))
                 .andExpect(jsonPath("$.layout.direction").value("forward"))
-                .andExpect(jsonPath("$.layout.cars.length()").value(2))
+                .andExpect(jsonPath("$.layout.cars.length()").value(8))
                 .andExpect(jsonPath("$.layout.cars[0].class").value("standard"))
                 .andExpect(jsonPath("$.layout.cars[1].class").value("first"))
                 .andExpect(jsonPath("$.layout.cars[1].number").value(2))
@@ -279,21 +328,23 @@ class TransportContractTest extends PostgresIntegrationTest {
                 .andExpect(jsonPath("$.layout.cars[1].rows[0].aisle_after").value("B"))
                 .andExpect(jsonPath("$.layout.cars[1].rows[0].seats[0].column").value("A"))
                 .andExpect(jsonPath("$.layout.cars[1].rows[0].seats[0].window").value(true))
-                .andExpect(jsonPath("$.states.length()").value(8))
-                .andExpect(jsonPath("$.states[0].carNumber").value(1))
-                .andExpect(jsonPath("$.states[0].seatNumber").value("1A"))
-                .andExpect(jsonPath("$.states[0].status").value("held"))
-                .andExpect(jsonPath("$.states[1].status").value("sold"))
-                .andExpect(jsonPath("$.states[2].status").value("available"));
+                .andExpect(jsonPath("$.states.length()").value(428))
+                .andExpect(jsonPath("$.states[?(@.carNumber == 1 && @.seatNumber == '1A')].status")
+                        .value(contains("held")))
+                .andExpect(jsonPath("$.states[?(@.carNumber == 1 && @.seatNumber == '2A')].status")
+                        .value(contains("sold")))
+                .andExpect(jsonPath("$.states[?(@.carNumber == 1 && @.seatNumber == '3A')].status")
+                        .value(contains("available")));
 
         jdbc.sql("""
                 UPDATE transport.seat_inventory SET status = 'sold'
                 WHERE trip_id = :trip AND car_no = 2 AND seat_no = '1A'
                 """).param("trip", Long.parseLong(trip)).update();
-        check(request, 200).andExpect(jsonPath("$.states[0].status").value("held"))
-                .andExpect(jsonPath("$.states[4].carNumber").value(2))
-                .andExpect(jsonPath("$.states[4].seatNumber").value("1A"))
-                .andExpect(jsonPath("$.states[4].status").value("sold"));
+        check(request, 200)
+                .andExpect(jsonPath("$.states[?(@.carNumber == 1 && @.seatNumber == '1A')].status")
+                        .value(contains("held")))
+                .andExpect(jsonPath("$.states[?(@.carNumber == 2 && @.seatNumber == '1A')].status")
+                        .value(contains("sold")));
     }
 
     @Test
@@ -303,16 +354,17 @@ class TransportContractTest extends PostgresIntegrationTest {
                 SELECT trip.id FROM transport.trip trip JOIN transport.timetable t ON t.id = trip.timetable_id
                 WHERE t.kind = 'bus' AND trip.service_date = :day ORDER BY trip.id LIMIT 1
                 """).param("day", LocalDate.parse(MONDAY)).query(Long.class).single().toString();
-        setLayout(trip, """
-                {"direction":"forward","cars":[{"number":1,"class":"standard","rows":[
-                  {"number":10,"aisle_after":null,"seats":[{"number":"10B","column":"B","window":false}]}]}]}
-                """);
+        seedGeneratedLayout(trip, "BUS_DELUXE28_V1");
+        check(get("/transport/trips/{tripId}/seats", trip), 200)
+                .andExpect(jsonPath("$.states.length()").value(28))
+                .andExpect(jsonPath("$.states[?(@.carNumber == 1 && @.seatNumber == '10B')].status")
+                        .value(contains("available")));
         jdbc.sql("DELETE FROM transport.seat_inventory WHERE trip_id = :id")
                 .param("id", Long.parseLong(trip)).update();
         check(get("/transport/trips/{tripId}/seats", trip), 200)
                 .andExpect(jsonPath("$.layout.cars.length()").value(1))
-                .andExpect(jsonPath("$.layout.cars[0].rows[0].aisle_after").value(nullValue()))
-                .andExpect(jsonPath("$.layout.cars[0].rows[0].seats[0].window").value(false))
+                .andExpect(jsonPath("$.layout.cars[0].rows[9].aisle_after").value(nullValue()))
+                .andExpect(jsonPath("$.layout.cars[0].rows[9].seats[0].window").value(false))
                 .andExpect(jsonPath("$.states").isEmpty());
         for (String unknown : new String[]{"9223372036854775807", "9223372036854775808", "bad-id"}) {
             check(get("/transport/trips/{tripId}/seats", unknown), 404)
@@ -320,11 +372,20 @@ class TransportContractTest extends PostgresIntegrationTest {
         }
     }
 
-    private void setLayout(String trip, String layout) {
+    private void seedGeneratedLayout(String trip, String layoutCode) {
+        long id = Long.parseLong(trip);
+        jdbc.sql("DELETE FROM transport.seat_inventory WHERE trip_id = :trip").param("trip", id).update();
+        jdbc.sql("UPDATE transport.trip SET layout_code = :code WHERE id = :trip")
+                .param("trip", id).param("code", layoutCode).update();
         jdbc.sql("""
-                UPDATE transport.seat_layout layout SET layout = CAST(:layout AS jsonb)
-                FROM transport.trip trip WHERE trip.id = :trip AND trip.layout_code = layout.code
-                """).param("layout", layout).param("trip", Long.parseLong(trip)).update();
+                INSERT INTO transport.seat_inventory (trip_id, car_no, seat_no, class)
+                SELECT trip.id, (car->>'number')::smallint, seat->>'number', car->>'class'
+                FROM transport.trip trip JOIN transport.seat_layout layout ON layout.code = trip.layout_code
+                CROSS JOIN LATERAL jsonb_array_elements(layout.layout->'cars') AS car
+                CROSS JOIN LATERAL jsonb_array_elements(car->'rows') AS row
+                CROSS JOIN LATERAL jsonb_array_elements(row->'seats') AS seat
+                WHERE trip.id = :trip
+                """).param("trip", id).update();
     }
 
     private MockHttpServletRequestBuilder trips(String date, String passengers) {
@@ -360,7 +421,8 @@ class TransportContractTest extends PostgresIntegrationTest {
     }
 
     private ResultActions check(MockHttpServletRequestBuilder request, int statusCode) throws Exception {
-        return mvc.perform(request).andExpect(status().is(statusCode)).andExpect(openApi().isValid(CONTRACT));
+        return mvc.perform(request).andExpect(status().is(statusCode)).andExpect(openApi().isValid(CONTRACT))
+                .andExpect(TransportContractTest::recordResponse);
     }
 
     private void assertProblem(MockHttpServletRequestBuilder request, String code) throws Exception {
@@ -368,15 +430,22 @@ class TransportContractTest extends PostgresIntegrationTest {
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.code").value(code))
                 .andExpect(exchange -> {
-                    if (exchange.getRequest().getRequestURI().equals("/transport/stops")) return;
                     var response = exchange.getResponse();
                     var body = SimpleResponse.Builder.status(400).withContentType(response.getContentType())
                             .withBody(response.getContentAsByteArray()).build();
                     var report = VALIDATOR.validateResponse(exchange.getRequest().getRequestURI(),
                             Request.Method.valueOf(exchange.getRequest().getMethod()), body);
                     assertThat(report.getMessages()).isEmpty();
-                });
+                }).andExpect(TransportContractTest::recordResponse);
     }
+
+    private static void recordResponse(MvcResult result) {
+        var request = result.getRequest();
+        String route = (String) request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
+        EXERCISED.add(new ResponseCase(route, request.getMethod(), Integer.toString(result.getResponse().getStatus())));
+    }
+
+    private record ResponseCase(String path, String method, String status) {}
 
     @TestConfiguration
     static class TestClock {

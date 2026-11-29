@@ -39,6 +39,17 @@ paths:
                     point:
                       - 126.9707
                       - 37.5547
+        "400":
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/TransportProblem"
+              example:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                code: INVALID_SEARCH
   /transport/trips:
     get:
       operationId: searchTransportTrips
