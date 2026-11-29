@@ -38,6 +38,7 @@ JDK 21, Node.js 22, Python 3.12, uv와 pgvector가 있는 PostgreSQL을 준비�
    | `TOURIST_JWT_KID`, `TOURIST_JWT_PRIVATE_KEY_PATH` | 발급할 키 ID와 생성한 서명 키의 절대 경로 |
    | `TOURIST_AUTH_COOKIE_SECURE` | 로컬 HTTP에서는 `false`를 지정 |
    | `TOURIST_ADMIN_OWNER_PASSWORD` | 운영자 비밀번호 |
+   | `TOURIST_ADMIN_TRUSTED_PROXIES` | 배포에서 실제 프록시 IP 또는 CIDR을 쉼표로 구분한 목록. 로컬 기본값은 빈 목록이다. |
 
    ```sh
    cd backend

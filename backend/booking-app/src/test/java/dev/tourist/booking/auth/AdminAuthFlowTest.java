@@ -15,7 +15,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest(classes = BookingApplication.class, properties = "tourist.admin.owner-password=integration-owner")
+@SpringBootTest(classes = BookingApplication.class, properties = {
+    "tourist.admin.owner-password=integration-owner",
+    "tourist.admin.trusted-proxies=198.51.100.0/28,2001:db8:10::1",
+})
 class AdminAuthFlowTest extends PostgresIntegrationTest {
 
     @Autowired private WebApplicationContext context;
@@ -62,12 +65,12 @@ class AdminAuthFlowTest extends PostgresIntegrationTest {
         String demo = "{\"username\":\"admin-demo\",\"password\":\"tourist-demo\"}";
         for (int attempt = 0; attempt < 8; attempt++) {
             mvc.perform(post("/admin/auth/login").contentType("application/json").content(wrong)
-                            .with(request -> { request.setRemoteAddr("192.0.2.5"); return request; }))
+                            .with(request -> { request.setRemoteAddr("198.51.100.19"); return request; }))
                     .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
         }
         mvc.perform(post("/admin/auth/login").contentType("application/json").content(wrong)
                         .header("X-Forwarded-For", "192.0.2.6")
-                        .with(request -> { request.setRemoteAddr("192.0.2.5"); return request; }))
+                        .with(request -> { request.setRemoteAddr("198.51.100.19"); return request; }))
                 .andExpect(status().isTooManyRequests())
                 .andExpect(header().exists("Retry-After"))
                 .andExpect(jsonPath("$.code").value("LOGIN_RATE_LIMITED"));
@@ -79,5 +82,37 @@ class AdminAuthFlowTest extends PostgresIntegrationTest {
     private MockMvc mvc() {
         return MockMvcBuilders.webAppContextSetup(context)
                 .addFilters(context.getBean("adminWriteGuard", jakarta.servlet.Filter.class)).build();
+    }
+
+    @Test
+    void trustedProxySeparatesClientsAndIgnoresUntrustedHops() throws Exception {
+        var mvc = mvc();
+        for (int attempt = 0; attempt < 8; attempt++) {
+            mvc.perform(loginVia("198.51.100.9", "203.0.113." + (20 + attempt) + ", 192.0.2.15, 198.51.100.10"))
+                    .andExpect(status().isUnauthorized());
+        }
+        mvc.perform(loginVia("2001:db8:10::1", "203.0.113.40, 192.0.2.15"))
+                .andExpect(status().isTooManyRequests()).andExpect(header().exists("Retry-After"));
+        mvc.perform(loginVia("198.51.100.9", "192.0.2.16")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void malformedForwardingUsesTheTrustedProxysOwnBucket() throws Exception {
+        var mvc = mvc();
+        for (int attempt = 0; attempt < 8; attempt++) {
+            mvc.perform(loginVia("198.51.100.12", "192.0.2." + (30 + attempt) + ", unknown"))
+                    .andExpect(status().isUnauthorized());
+        }
+        mvc.perform(loginVia("198.51.100.12", "203.0.113.9", "192.0.2.58"))
+                .andExpect(status().isTooManyRequests());
+        mvc.perform(loginVia("198.51.100.12", "192.0.2.58")).andExpect(status().isUnauthorized());
+    }
+
+    private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder loginVia(
+            String peer, String... forwarded) {
+        return post("/admin/auth/login").contentType("application/json")
+                .content("{\"username\":\"admin-owner\",\"password\":\"wrong-password\"}")
+                .header("X-Forwarded-For", (Object[]) forwarded)
+                .with(request -> { request.setRemoteAddr(peer); return request; });
     }
 }

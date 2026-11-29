@@ -1,6 +1,10 @@
+const development = import.meta.env.DEV && import.meta.env.MODE !== "production";
+const mode = import.meta.env.VITE_USE_MOCK;
+export const usesMockSupport = development
+  && (mode === "true" || (mode === "false" && !import.meta.env.VITE_SUPPORT_PROXY_TARGET));
+
 export async function startMocking(): Promise<void> {
-  if (!import.meta.env.DEV || import.meta.env.MODE === "production") return;
-  const mode = import.meta.env.VITE_USE_MOCK;
+  if (!development) return;
   if (mode !== "true" && mode !== "false") return;
   const { worker } = await import("./browser");
   await worker.start({

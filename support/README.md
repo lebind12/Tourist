@@ -19,7 +19,9 @@ SUPPORT_LOCAL_LAB=1 SUPPORT_TRACE_ORIGINS=http://127.0.0.1:5173 \
 
 예약 서버는 회원·관리자 로그인을 처리한다. `SUPPORT_BOOKING_URL`에 예약 서버 주소를 넣으면 상담 서버가 같은 서버에서 토큰 검증용 공개 키를 읽고 본인 예약을 조회한다.
 
-`admin-owner`의 비밀번호는 예약 서버에 환경 변수 `TOURIST_ADMIN_OWNER_PASSWORD`로 전달한다. 값이 비어 있으면 운영자 로그인은 꺼진다. 관리자 로그인은 예약 서버 인스턴스마다 접속 주소별로 60초에 8번까지 받는다. 한도를 넘으면 `429`와 `Retry-After`를 돌려준다. 역방향 프록시 뒤에서는 프록시에서 클라이언트 주소별 제한을 적용한다.
+`admin-owner`의 비밀번호는 예약 서버에 환경 변수 `TOURIST_ADMIN_OWNER_PASSWORD`로 전달한다. 값이 비어 있으면 운영자 로그인은 꺼진다. 관리자 로그인은 예약 서버 인스턴스마다 클라이언트 주소별로 60초에 8번까지 받는다. 한도를 넘으면 `429`와 `Retry-After`를 돌려준다.
+
+프록시를 쓰는 배포에서는 `TOURIST_ADMIN_TRUSTED_PROXIES`에 실제 프록시의 IP 또는 CIDR을 쉼표로 구분해 지정한다. 기본값은 빈 목록이다. 예약 서버는 신뢰한 접속 주소에서 받은 단일 `X-Forwarded-For`를 오른쪽부터 읽고, 신뢰 범위 밖의 첫 주소를 클라이언트로 사용한다. 프록시가 실제 직전 주소를 헤더 끝에 추가하도록 유지하고, 신뢰 범위는 프록시가 사용하는 주소로만 제한한다. 예약 서버의 Spring 전달 헤더 자동 처리는 비활성화 상태로 둔다. [Envoy Gateway 클라이언트 IP 설정](https://gateway.envoyproxy.io/docs/tasks/traffic/client-traffic-policy/)
 
 상담 서버를 8197 포트로 실행할 때 `SUPPORT_SOCKET_ORIGINS`에 프런트 주소 `http://127.0.0.1:5197`을 추가한다. 로컬 무로그인 실험실도 사용하려면 `SUPPORT_LOCAL_LAB=1`과 같은 주소의 `SUPPORT_TRACE_ORIGINS`를 함께 설정한다. 별도 터미널에서 작업 트리 루트 기준으로 프런트를 실행한다.
 

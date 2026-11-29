@@ -9,8 +9,8 @@ import java.util.UUID;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.CacheControl;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -28,13 +28,16 @@ class AdminAuthController {
     private final AdminTokens tokens;
     private final String ownerPassword;
     private final AdminLoginLimit loginLimit;
+    private final AdminClientAddress clientAddress;
 
     AdminAuthController(JdbcTemplate jdbc, AdminTokens tokens, Clock clock,
-            @Value("${tourist.admin.owner-password:${TOURIST_ADMIN_OWNER_PASSWORD:}}") String ownerPassword) {
+            @Value("${tourist.admin.owner-password:${TOURIST_ADMIN_OWNER_PASSWORD:}}") String ownerPassword,
+            @Value("${tourist.admin.trusted-proxies:${TOURIST_ADMIN_TRUSTED_PROXIES:}}") String trustedProxies) {
         this.jdbc = jdbc;
         this.tokens = tokens;
         this.ownerPassword = ownerPassword;
         this.loginLimit = new AdminLoginLimit(clock);
+        this.clientAddress = new AdminClientAddress(trustedProxies);
     }
 
     @PostMapping("/admin/auth/login")
@@ -44,7 +47,8 @@ class AdminAuthController {
                 || username.isEmpty() || username.length() > 100 || password.isEmpty() || password.length() > 1024) {
             return invalidRequest();
         }
-        long retryAfter = loginLimit.retryAfter(request.getRemoteAddr());
+        String peer = clientAddress.resolve(request.getRemoteAddr(), request.getHeaders("X-Forwarded-For"));
+        long retryAfter = loginLimit.retryAfter(peer);
         if (retryAfter > 0) {
             return error(HttpStatus.TOO_MANY_REQUESTS, "LOGIN_RATE_LIMITED", retryAfter);
         }

@@ -4,6 +4,10 @@ import { capture, mockBrowser } from "./mock-browser.mjs";
 
 test("conversation 1042 moves from chatbot to an agent in the same browser", async (t) => {
   const { page, context } = await mockBrowser(t, { reducedMotion: "reduce" });
+  let socketTickets = 0;
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname.endsWith("/socket-ticket")) socketTickets++;
+  });
   await page.clock.setFixedTime(new Date("2027-01-26T12:00:00+09:00"));
   await page.goto("/");
   await page.getByRole("button", { name: "로그인", exact: true }).click();
@@ -38,6 +42,7 @@ test("conversation 1042 moves from chatbot to an agent in the same browser", asy
   await chat.getByText(/날짜를 변경할 수 없어요/).waitFor();
   await chat.getByRole("button", { name: "상담원 연결", exact: true }).click();
   await chat.getByText(/상담원에게 인계됨/).waitFor();
+  assert.equal(socketTickets, 0);
   await chat.getByText(/사용자 요청/).waitFor();
   await chat.getByText(/상담원 연결을 기다리고 있어요/).waitFor();
   await chat.getByText(/상담원 연결을 기다리고 있어요/).scrollIntoViewIfNeeded();

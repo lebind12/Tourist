@@ -1,5 +1,6 @@
 import type { components } from "../../api/schema";
 import { createAuthedClient } from "../../common/auth/client";
+import { usesMockSupport } from "../../mocks";
 import { requestData } from "../bookings/data";
 
 type Schemas = components["schemas"];
@@ -53,6 +54,7 @@ export function connectSupport(
   conversationId: string, initialRevision: number, signal: AbortSignal,
   received: () => void, connected: (active: boolean) => void,
 ) {
+  if (usesMockSupport) return;
   let cursor = initialRevision;
   let link: WebSocket | undefined;
   let timer: number | undefined;

@@ -1,8 +1,7 @@
 package dev.tourist.member.internal.admin;
 
 import java.time.Clock;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.LinkedHashMap;
 
 final class AdminLoginLimit {
 
@@ -11,7 +10,7 @@ final class AdminLoginLimit {
     private static final int MAX_PEERS = 4096;
 
     private final Clock clock;
-    private final Map<String, Window> peers = new HashMap<>();
+    private final LinkedHashMap<String, Window> peers = new LinkedHashMap<>();
 
     AdminLoginLimit(Clock clock) {
         this.clock = clock;
@@ -21,10 +20,12 @@ final class AdminLoginLimit {
         long now = clock.instant().getEpochSecond();
         var window = peers.get(peer);
         if (window == null || window.expiresAt() <= now) {
-            if (peers.size() >= MAX_PEERS) {
-                peers.values().removeIf(old -> old.expiresAt() <= now);
-                if (peers.size() >= MAX_PEERS) return WINDOW_SECONDS;
+            peers.remove(peer);
+            for (var oldest = peers.firstEntry(); oldest != null && oldest.getValue().expiresAt() <= now;
+                    oldest = peers.firstEntry()) {
+                peers.pollFirstEntry();
             }
+            if (peers.size() == MAX_PEERS) peers.pollFirstEntry();
             peers.put(peer, new Window(now + WINDOW_SECONDS, 1));
             return 0;
         }

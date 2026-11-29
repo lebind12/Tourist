@@ -10,13 +10,13 @@ import { supportHandlers } from "./handlers/support";
 import { tourHandlers } from "./handlers/tour";
 import { adminHandlers } from "./handlers/admin";
 import { supportTraceHandlers } from "./handlers/support-trace";
+import { usesMockSupport } from "./index";
 
 const refreshFailureHandlers = import.meta.env.VITE_MOCK_REFRESH_503 === "true"
   ? [http.post("*/api/member/auth/refresh", () => new HttpResponse(null, { status: 503 }))]
   : [];
 
 const fullMocks = import.meta.env.VITE_USE_MOCK === "true";
-const connectedSupport = !fullMocks && Boolean(import.meta.env.VITE_SUPPORT_PROXY_TARGET);
 
 export const worker = setupWorker(
   ...(fullMocks ? [
@@ -24,5 +24,5 @@ export const worker = setupWorker(
     ...tourHandlers, ...lodgingHandlers, ...cartHandlers,
   ] : []),
   ...transportHandlers, ...notificationHandlers, ...holidayHandlers,
-  ...(connectedSupport ? [] : [...supportHandlers, ...adminHandlers, ...supportTraceHandlers]),
+  ...(usesMockSupport ? [...supportHandlers, ...adminHandlers, ...supportTraceHandlers] : []),
 );
