@@ -13,10 +13,22 @@ const stay = { lodgingId: "coast", roomId: "basic", checkIn: "2027-01-29", check
 const ride = { tripId: "ktx-101", date: "2027-01-29", grade: "STANDARD", passengers: 2 };
 const reviewPath = "/lodging/properties/{lodgingId}/reviews";
 const reviewUrl = "/lodging/properties/coast/reviews";
+const date = Date.parse("2027-01-26T12:00:00+09:00");
+const checkoutSelection = { ...stay, roomId: "view" };
+const reservations = "/lodging/reservations";
+const reservation = reservations + "/{id}";
+const prepare = reservation + "/payment";
+const confirm = "/lodging/payments/confirm";
+const quote = reservation + "/cancellation-quote";
+const cancel = reservation + "/cancellation";
+const webhook = "/lodging/payments/webhook";
+const cart = "/cart/items";
+const start = cart + "/{itemId}/start";
+const guest = { guestName: "홍길동" };
 
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 beforeEach(async () => {
-  vi.setSystemTime(new Date("2027-01-26T12:00:00+09:00"));
+  vi.setSystemTime(date);
   await resetMemberAuthMock();
   resetCartMock();
   resetLodgingMock();
@@ -24,7 +36,27 @@ beforeEach(async () => {
 afterAll(async () => {
   vi.useRealTimers();
   server.close();
-  await expectContractCoverage(["cart", "lodging", "transport"]);
+  await expectContractCoverage(["cart", "lodging", "transport"], [
+    "cart /cart/items get 429",
+    "cart /cart/reservations get 429",
+    "cart /cart/reservations/{reservationId} get 429",
+    "cart /cart/reservations/{reservationId}/cancellation-quote get 429",
+    "cart /cart/reservations/{reservationId}/cancellation post 429",
+    "cart /cart/reservations/{reservationId}/cancellation post 502",
+    "lodging /lodging/properties get 429",
+    "lodging /lodging/properties/{lodgingId} get 429",
+    "lodging /lodging/properties/{lodgingId}/reviews get 429",
+    "lodging /lodging/properties/{lodgingId}/reviews post 429",
+    "lodging /lodging/alternatives post 429",
+    "lodging /lodging/payments/webhook post 429",
+    "lodging /lodging/reservations post 429",
+    "lodging /lodging/reservations/{id} get 429",
+    "lodging /lodging/reservations/{id}/payment post 429",
+    "lodging /lodging/payments/confirm post 429",
+    "lodging /lodging/reservations/{id}/cancellation-quote get 429",
+    "lodging /lodging/reservations/{id}/cancellation post 429",
+    "lodging /lodging/reservations/{id}/cancellation post 502",
+  ]);
 });
 
 it("filters, pages and prices lodging by location, room capacity and dates", async () => {
@@ -123,9 +155,11 @@ it("isolates carts per account, reports current price, rejects duplicates and st
   expect((await call<Schemas["CartItems"]>("cart", items, "get", 200, { token: other })).items).toEqual([]);
   await call("cart", items, "post", 409, { token, body: { kind: "LODGING", selection: stay }, code: "DUPLICATE_ITEM" });
   await call("cart", items, "post", 400, { token, body: {}, code: "INVALID_ITEM" });
-  for (const [entry, kind] of [[first, "LODGING"], [second, "TRANSPORT"]] as const) {
-    const result = await call<Schemas["CartStartResult"]>("cart", start, "post", 200, { token, url: items + "/" + entry.id + "/start" });
-    expect(result).toMatchObject({ outcome: "SOLD_OUT", kind, alternatives: { items: expect.any(Array) } });
+  for (const entry of [first, second]) {
+    const result = await call<Schemas["CartProblem"]>("cart", start, "post", 409, {
+      token, url: items + "/" + entry.id + "/start", code: "SOLD_OUT",
+    });
+    expect(result.alternatives?.items).not.toHaveLength(0);
   }
   await call("cart", item, "put", 404, { token, url: items + "/missing", code: "ITEM_NOT_FOUND" });
   await call("cart", start, "post", 404, { token, url: items + "/missing/start", code: "ITEM_NOT_FOUND" });
@@ -135,11 +169,12 @@ it("isolates carts per account, reports current price, rejects duplicates and st
   await call("cart", item, "put", 409, { token, url: items + "/" + first.id, body: { kind: "TRANSPORT", selection: ride }, code: "DUPLICATE_ITEM" });
 
   const startUrl = items + "/" + first.id + "/start";
-  const demo = await call<Schemas["CartStartResult"]>("cart", start, "post", 200, { token, url: startUrl + "?demo=fail-next" });
-  expect(demo.outcome).toBe("SOLD_OUT");
-  const retry = await call<Schemas["CartStartResult"]>("cart", start, "post", 200, { token, url: startUrl });
-  expect(retry.outcome).toBe("READY");
+  await call("cart", start, "post", 409, { token, url: startUrl + "?demo=fail-next", code: "SOLD_OUT" });
+  const retry = await call<Schemas["CartStartReady"]>("cart", start, "post", 200, { token, url: startUrl });
+  expect(Object.keys(retry).sort()).toEqual(["holdExpiresAt", "reservationId"]);
   expect((await cart()).items).toHaveLength(2);
+  const readyRide = await add({ kind: "TRANSPORT", selection: { ...ride, tripId: "ktx-107" } });
+  await call("cart", start, "post", 409, { token, url: items + "/" + readyRide.id + "/start", code: "TRANSPORT_NOT_READY" });
   const past = await add({ kind: "LODGING", selection: { ...stay, checkIn: "2027-01-19", checkOut: "2027-01-21" } });
   await call("cart", start, "post", 409, { token, url: items + "/" + past.id + "/start", code: "ITEM_IN_PAST" });
   await call("cart", item, "delete", 204, { token, url: items + "/" + first.id });
@@ -191,4 +226,82 @@ it("checks each protected cart operation rejects an unauthenticated request", as
     const path = "/cart" + endpoint;
     await call("cart", path, method, 401, { url: path.replace(/\{\w+\}/g, "missing"), code: "INVALID_TOKEN" });
   }
+});
+
+it("starts one hold per cart entry, validates the server price, and settles an uncertain approval", async () => {
+  const token = await trial();
+  const other = await trial();
+  const item = await call<Schemas["CartLodgingItem"]>("cart", cart, "post", 201, { token, body: { kind: "LODGING", selection: checkoutSelection } });
+  const url = cart + "/" + item.id + "/start";
+  await call("cart", start, "post", 429, { token, url: url + "?demo=busy-once", code: "TOO_MANY_REQUESTS" });
+  const first = await call<Schemas["CartStartReady"]>("cart", start, "post", 200, { token, url: url + "?demo=busy-once" });
+  expect(first.holdExpiresAt).toBe(new Date(date + 600_000).toISOString());
+  expect((await call<Schemas["CartStartReady"]>("cart", start, "post", 200, { token, url })).reservationId).toBe(first.reservationId);
+  const detail = reservations + "/" + first.reservationId;
+  await call("lodging", reservation, "get", 401, { url: detail, code: "INVALID_TOKEN" });
+  await call("lodging", reservation, "get", 404, { token: other, url: detail, code: "RESERVATION_NOT_FOUND" });
+  const pending = await call<Schemas["LodgingReservation"]>("lodging", reservation, "get", 200, { token, url: detail });
+  expect(pending).toMatchObject({ status: "PAYMENT_PENDING", guestName: null, amount: item.currentPrice });
+  await call("lodging", prepare, "post", 400, { token, url: detail + "/payment", body: {}, code: "INVALID_GUEST_NAME" });
+  const payment = await call<Schemas["LodgingPayment"]>("lodging", prepare, "post", 200, { token, url: detail + "/payment", body: guest });
+  expect(payment.amount).toBe(item.currentPrice);
+  const { orderId, amount } = payment;
+  await call("lodging", confirm, "post", 400, { token, body: { orderId, amount: amount - 1, paymentKey: "demo-success" }, code: "AMOUNT_MISMATCH" });
+  await call("lodging", confirm, "post", 409, { token, body: { orderId, amount, paymentKey: "demo-declined" }, code: "PAYMENT_DECLINED" });
+  vi.setSystemTime(date + 599_000);
+  const body = { orderId, amount, paymentKey: "demo-unknown" };
+  await call("lodging", confirm, "post", 503, { token, body, code: "PAYMENT_UNKNOWN" });
+  vi.setSystemTime(date + 601_000);
+  expect((await call<Schemas["LodgingReservation"]>("lodging", reservation, "get", 200, { token, url: detail })).status).toBe("CONFIRMING");
+  await call("lodging", quote, "get", 409, { token, url: detail + "/cancellation-quote", code: "NOT_CANCELLABLE" });
+  await call("lodging", prepare, "post", 409, { token, url: detail + "/payment", body: guest, code: "PAYMENT_NOT_AVAILABLE" });
+  vi.setSystemTime(date + 610_000);
+  const settled = await call<Schemas["LodgingReservation"]>("lodging", reservation, "get", 200, { token, url: detail });
+  expect(settled).toMatchObject({ status: "CONFIRMED", guestName: guest.guestName });
+  expect(await call("lodging", confirm, "post", 200, { token, body })).toEqual(settled);
+  expect((await call<Schemas["CartItems"]>("cart", cart, "get", 200, { token })).items).toEqual([]);
+  const refund = await call<Schemas["LodgingCancellationQuote"]>("lodging", quote, "get", 200, { token, url: detail + "/cancellation-quote" });
+  expect(refund.refundAmount % 1000).toBe(0);
+  expect(await call("lodging", cancel, "post", 200, { token, url: detail + "/cancellation" }))
+    .toMatchObject({ reservation: { status: "CANCELLED" }, quote: refund });
+  await call("lodging", cancel, "post", 409, { token, url: detail + "/cancellation", code: "NOT_CANCELLABLE" });
+});
+
+it("returns alternatives for a sold-out room and releases an expired hold", async () => {
+  const token = await trial();
+  await call("lodging", reservations, "post", 401, { body: checkoutSelection, code: "INVALID_TOKEN" });
+  await call("lodging", reservations, "post", 400, { token, body: {}, code: "INVALID_SELECTION" });
+  const soldOut = await call<Schemas["LodgingBookingProblem"]>("lodging", reservations, "post", 409, {
+    token, body: { ...checkoutSelection, roomId: "basic" }, code: "SOLD_OUT",
+  });
+  expect(soldOut.alternatives?.items).toHaveLength(3);
+  const pending = await call<Schemas["LodgingReservation"]>("lodging", reservations, "post", 201, { token, body: checkoutSelection });
+  vi.setSystemTime(date + 601_000);
+  const detail = reservations + "/" + pending.id;
+  const missing = reservations + "/missing";
+  for (const [path, method, url, body] of [
+    [prepare, "post", "/payment", guest],
+    [quote, "get", "/cancellation-quote", undefined],
+    [cancel, "post", "/cancellation", undefined],
+  ] as const) {
+    await call("lodging", path, method, 401, { url: detail + url, body, code: "INVALID_TOKEN" });
+    await call("lodging", path, method, 404, { url: missing + url, token, body, code: "RESERVATION_NOT_FOUND" });
+  }
+  const paymentBody = { orderId: "lodging-" + pending.id, amount: pending.amount, paymentKey: "demo-success" };
+  await call("lodging", confirm, "post", 401, { body: paymentBody, code: "INVALID_TOKEN" });
+  await call("lodging", confirm, "post", 404, {
+    token, body: { ...paymentBody, orderId: "lodging-missing" }, code: "RESERVATION_NOT_FOUND",
+  });
+  await call("lodging", prepare, "post", 410, { token, url: detail + "/payment", body: guest, code: "HOLD_EXPIRED" });
+  await call("lodging", confirm, "post", 410, { token, body: paymentBody, code: "HOLD_EXPIRED" });
+  expect((await call<Schemas["LodgingReservation"]>("lodging", reservation, "get", 200, { token, url: detail })).status).toBe("EXPIRED");
+  const next = await call<Schemas["LodgingReservation"]>("lodging", reservations, "post", 201, { token, body: checkoutSelection });
+  expect(next.id).not.toBe(pending.id);
+  await call("lodging", webhook, "post", 400, { body: {}, code: "INVALID_WEBHOOK" });
+  await call("lodging", webhook, "post", 200, {
+    body: {
+      eventType: "PAYMENT_STATUS_CHANGED", createdAt: "2027-01-26T12:00:00.000000",
+      data: { orderId: "lodging-R-20551", paymentKey: "demo-success", status: "DONE" },
+    },
+  });
 });

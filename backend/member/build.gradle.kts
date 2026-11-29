@@ -4,6 +4,8 @@ plugins {
 
 dependencies {
     implementation(project(":shared"))
+    implementation(project(":lodging"))
+    implementation(project(":transport"))
     implementation(platform(libs.spring.boot.bom))
     implementation(libs.spring.boot.jdbc)
     implementation(libs.spring.boot.webmvc)

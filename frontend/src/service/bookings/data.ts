@@ -7,7 +7,6 @@ type Schemas = components["schemas"];
 export type CartItem = Schemas["CartItem"];
 export type CartDraft = Schemas["CartDraft"];
 export type CartItems = Schemas["CartItems"];
-export type CartResult = Schemas["CartStartResult"];
 export type Reservation = Schemas["CartReservation"];
 export type Cancellation = Schemas["CartCancellation"];
 export type CancellationQuote = Schemas["CartCancellationQuote"];
@@ -25,6 +24,7 @@ const cartErrors: Partial<Record<Schemas["CartProblem"]["code"], string>> = {
   ITEM_NOT_FOUND: "장바구니 항목을 찾을 수 없어요. 목록을 다시 확인해 주세요.",
   RESERVATION_NOT_FOUND: "예약을 찾을 수 없어요. 내 예약 목록을 다시 확인해 주세요.",
   NOT_CANCELLABLE: "지금은 취소할 수 없는 예약이에요. 예약 상태를 확인해 주세요.",
+  TRANSPORT_NOT_READY: "교통 예매는 준비 중이에요.",
 };
 
 export function requestFailure({ error, response }: { error?: unknown; response: Response }, fallback: string) {
@@ -72,6 +72,7 @@ export const clockLabel = (value: string) => clock.format(new Date(value));
 export const shortDate = (value: string) => value.slice(5, 10).replace("-", "/");
 export const bookingKinds = { LODGING: "숙소", TRANSPORT: "교통", HOLIDAY: "명절 승차권" };
 export const reservationPath = (id: string) => "/reservations/" + encodeURIComponent(id);
+export const checkoutPath = (id: string) => reservationPath(id) + "/checkout";
 export function findReservation(reservation: Reservation) {
   const params = new URLSearchParams({ q: reservation.title });
   if (reservation.kind === "LODGING") params.set("lodgingId", reservation.selection.lodgingId);

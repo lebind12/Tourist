@@ -4,6 +4,7 @@ archunit = "1.5.1"
 swagger-validator = "3.0.0"
 nimbus = "10.10"
 bouncycastle = "1.85"
+wiremock = "3.13.2"
 
 [libraries]
 archunit-junit = { module = "com.tngtech.archunit:archunit-junit6", version.ref = "archunit" }
@@ -26,6 +27,7 @@ kafka-clients = { module = "org.apache.kafka:kafka-clients" }
 testcontainers-kafka = { module = "org.testcontainers:testcontainers-kafka" }
 testcontainers-postgresql = { module = "org.testcontainers:testcontainers-postgresql" }
 swagger-validator-mockmvc = { module = "com.atlassian.oai:swagger-request-validator-mockmvc", version.ref = "swagger-validator" }
+wiremock-standalone = { module = "org.wiremock:wiremock-standalone", version.ref = "wiremock" }
 
 [plugins]
 spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }
