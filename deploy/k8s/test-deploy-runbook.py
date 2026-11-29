@@ -5,6 +5,7 @@ import signal
 import subprocess
 import tempfile
 import unittest
+from functools import partial
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -80,6 +81,8 @@ if command == "create":
     if job["status"]["conditions"][0]["type"] == "Failed" and os.environ.get("TEST_UNSTARTED"):
         job["metadata"]["testNoLog"] = True
     path.write_text(json.dumps(job))
+    if os.environ.get("TEST_INTERRUPT_AFTER_CREATE"):
+        os.kill(os.getppid(), signal.SIGKILL)
     print("job.batch/" + name + " created")
     sys.exit(0)
 if (command, target) == ("get", "pods"):
@@ -492,6 +495,171 @@ class RunbookTest(unittest.TestCase):
                 self.assertEqual(len(self.jobs()), 2)
                 self.assertEqual(list(self.logs.glob("*.unstarted.json")), [])
                 self.assertEqual(list(self.logs.glob("*.unstarted.conflict.json")), [])
+
+    def interrupt_before(self, event, target):
+        injection = self.root / "inject"
+        injection.mkdir(exist_ok=True)
+        (injection / "sitecustomize.py").write_text("""
+import os
+import signal
+import sys
+
+def interrupt(event, args):
+    target = os.environ["TEST_INTERRUPT_TARGET"]
+    if event != os.environ["TEST_INTERRUPT_EVENT"]:
+        return
+    if ((event == "os.rename" and os.fsdecode(args[1]).endswith(target))
+            or (event == "subprocess.Popen" and isinstance(args[1], list) and target in args[1])):
+        os.kill(os.getpid(), signal.SIGKILL)
+
+sys.addaudithook(interrupt)
+""")
+        return {"PYTHONPATH": str(injection), "TEST_INTERRUPT_EVENT": event, "TEST_INTERRUPT_TARGET": target}
+
+    def resolve_observation(self, sha, name, evidence):
+        return self.run_block(runbook_block("SUPPORT_RECOVERY_EVIDENCE"), SUPPORT_IMAGE_SHA=sha,
+                              SUPPORT_UNSTARTED_JOB=name, SUPPORT_RECOVERY_EVIDENCE=str(evidence))
+
+    def approve_without_creating(self, sha):
+        name = f"support-migrate-{sha}-1"
+        first = self.support(sha, TEST_FAIL_STAGE="support-migrate", TEST_UNSTARTED="1")
+        self.assertEqual(first.returncode, 1, first.stdout)
+        approved = self.resume(sha, name, TEST_NO_PODS="1", TEST_EVENT_REASON="FailedCreate",
+                               TEST_CREATE_ERROR="1")
+        self.assertIn("Job creation unavailable", approved.stderr)
+        return name, self.jobs()[name]["metadata"]["uid"]
+
+    def test_interrupted_observation_blocks_both_entry_points_until_explicit_resolution(self):
+        for index, boundary in enumerate(("before UID publish", "after UID publish", "before conflict publish")):
+            for explicit in (False, True):
+                with self.subTest(boundary=boundary, explicit=explicit):
+                    sha = f"{200 + 2 * index + explicit:040x}"
+                    logs = self.root / sha
+                    self.env["SUPPORT_JOB_LOG_DIR"] = str(logs)
+                    name, uid = self.approve_without_creating(sha)
+                    initial = self.jobs()
+                    approval, = logs.glob("*.unstarted.json")
+                    approved = approval.read_bytes()
+                    if boundary == "before UID publish":
+                        trigger = self.interrupt_before("os.rename", ".unstarted.pods.json")
+                    elif boundary == "after UID publish":
+                        trigger = {"TEST_INTERRUPT_UID": uid}
+                    else:
+                        trigger = {**self.interrupt_before("os.rename", ".unstarted.conflict.json"),
+                                   "TEST_STARTED_POD_UID": f"{uid}-new-pod"}
+                    run = partial(self.resume, sha, name) if explicit else partial(self.support, sha)
+                    before = len(self.calls())
+                    interrupted = run(TEST_POD_SUFFIX="-new", **trigger)
+                    self.assertIn(interrupted.returncode, (-signal.SIGKILL, 128 + signal.SIGKILL))
+                    if boundary == "before UID publish":
+                        self.assertEqual(list(logs.glob("*.unstarted.pods.json")), [])
+                        self.assertTrue(any(f"{uid}-new-pod" in p.read_text() for p in logs.glob(".archive-*")))
+                    else:
+                        history, = logs.glob("*.unstarted.pods.json")
+                        self.assertIn(f"{uid}-new-pod", json.loads(history.read_text()))
+
+                    for replay in (self.support(sha, TEST_NO_PODS="1"),
+                                   self.resume(sha, name, TEST_NO_PODS="1")):
+                        self.assertEqual(replay.returncode, 1, replay.stdout)
+                        self.assertIn("Interrupted pre-start observation", replay.stderr)
+                    self.assertFalse(any("create" in call for call in self.calls()[before:]))
+                    self.assertEqual(self.jobs(), initial)
+                    self.assertEqual(approval.read_bytes(), approved)
+                    if boundary == "before UID publish":
+                        job_file = self.root / name
+                        job_file.unlink()
+                        try:
+                            replay = self.support(sha, TEST_NO_PODS="1")
+                            self.assertEqual(replay.returncode, 1, replay.stdout)
+                            self.assertIn("Interrupted pre-start observation", replay.stderr)
+                            self.assertFalse(any("create" in call for call in self.calls()[before:]))
+                        finally:
+                            job_file.write_text(json.dumps(initial[name]))
+                    note = self.root / "operator-evidence.txt"
+                    if boundary == "before conflict publish":
+                        note.write_text(f"Job UID: {uid}\nVerified independent execution history.\n")
+                        draft, = logs.glob(".archive-*.unstarted.conflict.json-*")
+                        recorded = draft.read_bytes()
+                        self.assertIn(f"{uid}-new-pod", recorded.decode())
+                        resolved = self.resolve_observation(sha, name, note)
+                        self.assertEqual(resolved.returncode, 1)
+                        self.assertIn("interrupted conflict recording", resolved.stderr)
+                        self.assertEqual(draft.read_bytes(), recorded)
+                        self.assertFalse(any("create" in call for call in self.calls()[before:]))
+                        continue
+
+                    note.write_text("Job UID: another-job\nVerified independent execution history.\n")
+                    self.assertEqual(self.resolve_observation(sha, name, note).returncode, 1)
+                    self.assertIn("Interrupted pre-start observation", run(TEST_NO_PODS="1").stderr)
+                    note.write_text(f"Job UID: {uid}\nVerified independent execution history.\n")
+                    resolved = self.resolve_observation(sha, name, note)
+                    self.assertEqual(resolved.returncode, 0, resolved.stderr)
+                    receipt, = logs.glob("*.unstarted.recovery-*.json")
+                    self.assertEqual(json.loads(receipt.read_text())["evidence"], note.read_text())
+                    self.assertFalse(any("create" in call for call in self.calls()[before:]))
+                    resumed = run(TEST_NO_PODS="1")
+                    self.assertEqual(resumed.returncode, 0, resumed.stderr)
+                    self.assertIn(f"support-migrate-{sha}-2 Complete", resumed.stdout)
+                    self.assertEqual(approval.read_bytes(), approved)
+
+    def test_recovery_rechecks_events_and_preserves_a_conflicting_first_observation(self):
+        name = f"support-migrate-{SHA_A}-1"
+        first = self.support(SHA_A, TEST_FAIL_STAGE="support-migrate", TEST_UNSTARTED="1")
+        self.assertEqual(first.returncode, 1, first.stdout)
+        initial = self.jobs()
+        uid = initial[name]["metadata"]["uid"]
+        interrupted = self.resume(SHA_A, name, TEST_INTERRUPT_UID=uid)
+        self.assertIn(interrupted.returncode, (-signal.SIGKILL, 128 + signal.SIGKILL))
+        before = len(self.calls())
+        for replay in (self.support(SHA_A, TEST_NO_PODS="1"),
+                       self.resume(SHA_A, name, TEST_NO_PODS="1", TEST_EVENT_REASON="FailedCreate")):
+            self.assertEqual(replay.returncode, 1, replay.stdout)
+            self.assertIn("Interrupted pre-start observation", replay.stderr)
+
+        note = self.root / "operator-evidence.txt"
+        note.write_text(f"Job UID: {uid}\nVerified independent execution history.\n")
+        resolved = self.run_block(runbook_block("SUPPORT_RECOVERY_EVIDENCE"), SUPPORT_IMAGE_SHA=SHA_A,
+                                  SUPPORT_UNSTARTED_JOB=name, SUPPORT_RECOVERY_EVIDENCE=str(note),
+                                  TEST_NO_PODS="1", TEST_STARTED_POD_UID=f"{uid}-pod")
+        self.assertEqual(resolved.returncode, 1)
+        self.assertIn("Started", resolved.stderr)
+        conflict, = self.logs.glob("*.unstarted.conflict.json")
+        recorded = conflict.read_bytes()
+        self.assertIn(f"{uid}-pod", recorded.decode())
+        resolved_again = self.resolve_observation(SHA_A, name, note)
+        self.assertEqual(resolved_again.returncode, 1)
+        self.assertIn("approval revoked", resolved_again.stderr)
+        self.assertFalse(any("create" in call for call in self.calls()[before:]))
+        self.assertEqual(conflict.read_bytes(), recorded)
+        self.assertEqual(list(self.logs.glob("*.unstarted.json")), [])
+        self.assertEqual(list(self.logs.glob("*.unstarted.recovery-*.json")), [])
+        self.assertEqual(self.jobs(), initial)
+
+    def test_process_interruption_at_create_boundary_resumes_the_same_attempt(self):
+        for index, after_create in enumerate((False, True)):
+            for explicit in (False, True):
+                with self.subTest(after_create=after_create, explicit=explicit):
+                    sha = f"{300 + 2 * index + explicit:040x}"
+                    self.env["SUPPORT_JOB_LOG_DIR"] = str(self.root / sha)
+                    name, _ = self.approve_without_creating(sha)
+                    trigger = ({"TEST_INTERRUPT_AFTER_CREATE": "1"} if after_create
+                               else self.interrupt_before("subprocess.Popen", "create"))
+                    before = len(self.calls())
+                    interrupted = (self.resume(sha, name, TEST_NO_PODS="1", **trigger) if explicit
+                                   else self.support(sha, TEST_NO_PODS="1", **trigger))
+                    self.assertIn(interrupted.returncode, (-signal.SIGKILL, 128 + signal.SIGKILL))
+                    self.assertEqual(sum("create" in call for call in self.calls()[before:]), int(after_create))
+                    if explicit:
+                        retry = self.resume(sha, name, TEST_NO_PODS="1")
+                        self.assertEqual(retry.returncode, int(after_create))
+                        if after_create:
+                            self.assertIn("no unused next attempt", retry.stderr)
+                        self.assertEqual(sum("create" in call for call in self.calls()[before:]), 1)
+                    recovered = self.support(sha, TEST_NO_PODS="1")
+                    self.assertEqual(recovered.returncode, 0, recovered.stderr)
+                    self.assertEqual(sum("create" in call for call in self.calls()[before:]), 2)
+                    self.assertIn(f"support-migrate-{sha}-2 Complete", recovered.stdout)
+                    self.assertNotIn(f"support-migrate-{sha}-3", self.jobs())
 
     def test_no_pods_requires_failed_create_event_and_migration_retry_is_isolated(self):
         name = f"support-migrate-{SHA_A}-1"

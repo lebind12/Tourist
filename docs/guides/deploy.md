@@ -269,7 +269,7 @@ Flyway 연결은 새 booking Pod의 시작 중 런타임 풀과 겹칠 수 있�
 아래 Job은 T10의 `support/README.md` 배포 계약을 사용한다.
 
 1. `support-migrator`에 `SUPPORT_MIGRATION_DATABASE_URL`을 넣는다. URL의 역할은 `tourist_migrator.<project-ref>`다. `support-runtime`의 `SUPPORT_DATABASE_URL`은 `support_app.<project-ref>`로 접속한다. Python URL에 `sslmode=verify-full&sslrootcert=/run/ca/supabase/ca.crt`를 쓰고 예약 문자(예: 암호 속 `@`)는 URL 인코딩한다.
-2. 승인된 support 이미지의 전체 SHA를 `SUPPORT_IMAGE_SHA`에 넣는다. 첫 배포에는 GitOps가 가리킬 SHA를, 업그레이드에는 태그 PR의 새 SHA를 쓴다. `SUPPORT_JOB_LOG_DIR`은 Git 밖의 접근 제한 디렉터리다. 대상 클러스터 컨텍스트를 확인한 뒤 저장소 루트에서 실행한다. 한 번에 한 릴리스만 진행한다.
+2. 승인된 support 이미지의 전체 SHA를 `SUPPORT_IMAGE_SHA`에 넣는다. 첫 배포에는 GitOps가 가리킬 SHA를, 업그레이드에는 태그 PR의 새 SHA를 쓴다. `SUPPORT_JOB_LOG_DIR`은 Git 밖의 접근 제한 디렉터리다. 같은 릴리스의 일반 실행, 재개, 중단 복구에 기존 디렉터리를 그대로 쓰고 `*.unstarted.pods.json`을 포함한 증거를 보존한다. 대상 클러스터 컨텍스트를 확인한 뒤 저장소 루트에서 실행한다. 한 번에 한 릴리스만 진행하고 각 명령은 순서대로 실행한다.
 
 ```bash
 python3 deploy/k8s/run-support-jobs.py "${SUPPORT_IMAGE_SHA:?}" "${SUPPORT_JOB_LOG_DIR:?}"
@@ -282,11 +282,23 @@ python3 deploy/k8s/run-support-jobs.py "${SUPPORT_IMAGE_SHA:?}" "${SUPPORT_JOB_L
 
 명시적 재개는 미기동을 확인한 Job·Pod 상태와 이벤트를 `*.unstarted.json`에 보관한 뒤 다음 시도를 실행한다. 두 명령 모두 기존 파일을 사용할 때 저장된 증거와 현재 Job·Pod 상태 및 이벤트를 검증한다. 보관된 Pod가 사라졌으면 해당 UID의 이벤트도 조회한다. 조회가 성공하고 충돌이 없으면 원래의 `FailedCreate` 이벤트가 만료된 뒤에도 기존 증거를 사용할 수 있다.
 
-기존 파일과 충돌하는 현재 이력을 확인하면 해당 Job UID의 미기동 승인을 무효화한다. 원본 파일을 보존하고, 관측한 상태와 이벤트는 `*.unstarted.conflict.json`에 기록한다. 이벤트가 만료된 뒤에도 두 명령은 해당 승인을 사용할 때 오류로 종료한다. 충돌 파일을 보관하고 해당 Job의 실행 이력을 확인한다. 조회 오류가 발생하면 접근을 복구한 뒤 재실행한다. 마이그레이션 단계를 명시적으로 재개한 뒤 규정 적재를 계속하려면 일반 릴리스 명령을 실행한다.
+기존 파일과 충돌하는 현재 이력을 확인하면 해당 Job UID의 미기동 승인을 무효화한다. 원본 파일을 보존하고, 관측한 상태와 이벤트는 `*.unstarted.conflict.json`에 기록한다. 이벤트가 만료된 뒤에도 두 명령은 해당 승인을 사용할 때 오류로 종료한다. 충돌 파일을 보관하고 해당 Job의 실행 이력을 확인한다. 조회 오류가 발생하면 접근을 복구한 뒤 재실행한다. 명시적 재개에서 다음 시도의 Job이 이미 생성됐거나 마이그레이션을 마치고 규정 적재를 계속할 때는 일반 릴리스 명령을 실행한다.
 
 ```bash
 python3 deploy/k8s/run-support-jobs.py "${SUPPORT_IMAGE_SHA:?}" "${SUPPORT_JOB_LOG_DIR:?}" \
   --resume-unstarted "${SUPPORT_UNSTARTED_JOB:?}"
+```
+
+Pod 조회 도중 프로세스가 종료되면 `*.unstarted.pending`이 남는다. 두 실행 명령은 이 표식이 있는 Job을 재검증하고 발견한 충돌을 보관한다. 실패 Job이 사라져도 같은 릴리스의 표식이 남아 있는 동안 새 시도를 생성하지 않는다. UID를 기록하기 전에 사라진 Pod는 현재 목록과 이벤트에서 찾을 수 없을 수 있다.
+
+중단을 복구하려면 표식의 Job UID를 기준으로 중단 구간 전체를 포함하는 별도의 실행 이력을 조사한다. 예를 들어 보관된 Kubernetes 감사 기록으로 소유 Pod를 모두 식별하고, 보관된 컨테이너 실행 기록으로 각 Pod에서 `support`가 시작되지 않았음을 확인한다. 같은 UID의 실패 Job이나 전체 이력을 확보할 수 없거나 시작 기록이 있으면 표식과 관련 파일을 보존하고 데이터베이스 상태를 조사한다. 조회 오류가 있으면 접근을 복구한다. 빈 Pod 목록이나 만료된 이벤트만으로는 중단을 해소할 수 없다.
+
+미기동을 확인했다면 첫 줄이 `Job UID: <UID>`인 텍스트 파일에 확인한 기간, 자료 위치와 확인 결과를 기록한다. 파일 경로를 `SUPPORT_RECOVERY_EVIDENCE`에 넣고 실행한다. 이 명령은 기존 이력을 재검증하고 증거를 `*.unstarted.recovery-*.json`에 저장한 뒤 표식을 해제한다. 충돌 파일 또는 충돌 기록 도중 남은 임시 파일이 있으면 승인이 계속 무효다. 정상 종료 뒤 앞의 일반 실행 또는 명시적 재개 명령으로 돌아간다.
+
+```bash
+python3 deploy/k8s/run-support-jobs.py "${SUPPORT_IMAGE_SHA:?}" "${SUPPORT_JOB_LOG_DIR:?}" \
+  --resolve-interrupted-observation "${SUPPORT_UNSTARTED_JOB:?}" \
+  --recovery-evidence "${SUPPORT_RECOVERY_EVIDENCE:?}"
 ```
 
 ```sql

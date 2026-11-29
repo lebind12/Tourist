@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 import argparse
 import json
+import os
 import re
 import subprocess
 import tempfile
 import time
 from contextlib import contextmanager
 from pathlib import Path
+from uuid import uuid4
 
 JOB_TEMPLATES = Path(__file__).resolve().parent / "jobs"
 STAGES = ("support-migrate", "support-regulations")
@@ -15,6 +17,10 @@ WAIT_SECONDS = 660
 
 
 class UnstartedConflict(RuntimeError):
+    pass
+
+
+class MissingUnstartedEvidence(RuntimeError):
     pass
 
 
@@ -51,15 +57,25 @@ def archive_path(job, directory, suffix):
     return directory / f"{metadata['name']}-{metadata['uid']}.{suffix}"
 
 
+def sync_directory(path):
+    directory = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(directory)
+    finally:
+        os.close(directory)
+
+
 @contextmanager
-def archive(path):
+def archive(path, *, prefix=".archive-"):
     with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
-                                     prefix=".archive-", delete=False) as output:
+                                     prefix=prefix, delete=False) as output:
         temporary = Path(output.name)
         try:
             yield output
             output.flush()
+            os.fsync(output.fileno())
             temporary.replace(path)
+            sync_directory(path.parent)
         finally:
             temporary.unlink(missing_ok=True)
 
@@ -67,7 +83,8 @@ def archive(path):
 def archive_failure(job, directory):
     name = job["metadata"]["name"]
     evidence = archive_path(job, directory, "unstarted.json")
-    if evidence.is_file() or evidence.with_suffix(".conflict.json").is_file():
+    if any(path.is_file() for path in (evidence, evidence.with_suffix(".conflict.json"),
+                                      evidence.with_suffix(".pending"))):
         archive_unstarted(job, evidence)
         return
     path = archive_path(job, directory, "log")
@@ -161,7 +178,7 @@ def check_unstarted(job, pods, events, *, known_pod_uids=(), require_evidence=Tr
             if not container or container[1] == "support" or event.get("message") == "Started container support":
                 raise UnstartedConflict(f"Pod {subject['uid']} has a Started event that may be for support")
     if require_evidence and not pods and not failed_create:
-        raise RuntimeError("No retained Pod or Job event establishes that support never started")
+        raise MissingUnstartedEvidence("No retained Pod or Job event establishes that support never started")
 
 
 def check_archived_unstarted(job, path):
@@ -180,15 +197,39 @@ def check_archived_unstarted(job, path):
         raise RuntimeError(f"Cannot use archived pre-start evidence in {path}: {error}") from error
 
 
-def archive_unstarted(job, path):
+def clear_observation(pending):
+    pending.unlink()
+    sync_directory(pending.parent)
+
+
+def interrupted_observation(pending):
+    return RuntimeError(f"Interrupted pre-start observation in {pending}. "
+                        "See the deployment guide for --resolve-interrupted-observation.")
+
+
+def archive_unstarted(job, path, *, recovery=None):
     conflict = path.with_suffix(".conflict.json")
+    conflict_prefix = f".archive-{conflict.name}-"
+    pending = path.with_suffix(".pending")
     if conflict.is_file():
         raise RuntimeError(f"Pre-start approval revoked by conflict recorded in {conflict}")
+    if recovery is not None and any(path.parent.glob(f"{conflict_prefix}*")):
+        raise RuntimeError(f"Pre-start approval revoked by interrupted conflict recording for {conflict}")
     approved = path.is_file()
     archived_pods = check_archived_unstarted(job, path) if approved else []
 
     uid = job["metadata"]["uid"]
-    pods = list_objects("pods", "-l", f"batch.kubernetes.io/controller-uid={uid}")
+    interrupted = pending.is_file()
+    if not interrupted:
+        with archive(pending) as output:
+            json.dump(job, output, indent=2)
+            output.write("\n")
+    try:
+        pods = list_objects("pods", "-l", f"batch.kubernetes.io/controller-uid={uid}")
+    except (OSError, subprocess.CalledProcessError):
+        if not interrupted:
+            clear_observation(pending)
+        raise
     pod_uids = record_owned_pod_uids(path.with_suffix(".pods.json"), uid, pods)
     pod_uids.update(pod["metadata"]["uid"] for pod in archived_pods)
     events = []
@@ -203,21 +244,39 @@ def archive_unstarted(job, path):
     evidence = {"job": job, "pods": pods, "events": events}
     try:
         check_unstarted(job, pods, events, known_pod_uids=pod_uids,
-                        require_evidence=not approved and lookup_error is None)
+                        require_evidence=not approved and not interrupted and lookup_error is None)
     except UnstartedConflict as error:
-        if not approved:
+        if not approved and not interrupted:
+            clear_observation(pending)
             raise
-        with archive(conflict) as output:
+        with archive(conflict, prefix=conflict_prefix) as output:
             json.dump({**evidence, "reason": str(error)}, output, indent=2)
             output.write("\n")
         raise RuntimeError(f"{error}. Pre-start approval revoked in {conflict}") from error
+    except MissingUnstartedEvidence:
+        clear_observation(pending)
+        raise
 
     if lookup_error is not None:
+        if not interrupted:
+            clear_observation(pending)
         raise lookup_error
+    if interrupted:
+        if recovery is None:
+            raise interrupted_observation(pending)
+        receipt = path.with_suffix(f".recovery-{uuid4().hex}.json")
+        with archive(receipt) as output:
+            json.dump({"interrupted_job": json.loads(pending.read_text(encoding="utf-8")),
+                       "evidence": recovery}, output, indent=2)
+            output.write("\n")
+        clear_observation(pending)
+        print(f"Resolved interrupted observation in {receipt}", flush=True)
+        return
     if not approved:
         with archive(path) as output:
             json.dump(evidence, output, indent=2)
             output.write("\n")
+    clear_observation(pending)
     print(f"Archived pre-start failure in {path}", flush=True)
 
 
@@ -237,6 +296,9 @@ def ensure_stage(stage, sha, image, directory, *, attempts=range(1, 100), requir
         if require_complete:
             raise RuntimeError(f"Complete {stage} for {sha} before resuming regulations")
         if job is None:
+            pending = next(directory.glob(f"support-*-{sha}-*.unstarted.pending"), None)
+            if pending is not None:
+                raise interrupted_observation(pending)
             rendered = kubectl("set", "image", "--local", "-f", str(JOB_TEMPLATES / f"{stage}.yaml"),
                                f"support={image}", "-o", "json", stdout=subprocess.PIPE)
             manifest = json.loads(rendered.stdout)
@@ -260,17 +322,26 @@ def ensure_stage(stage, sha, image, directory, *, attempts=range(1, 100), requir
     raise RuntimeError(f"No available attempt for {stage} and {sha}")
 
 
-def resume_unstarted(name, sha, image, directory):
+def unstarted_attempt(name, sha):
     pattern = rf"({'|'.join(STAGES)})-{sha}-([1-9][0-9]?)"
     match = re.fullmatch(pattern, name)
     if not match:
         raise RuntimeError("Specify the exact failed Job name for this release")
-    stage, attempt = match[1], int(match[2])
-    if attempt == 99 or get_job(f"{stage}-{sha}-{attempt + 1}") is not None:
-        raise RuntimeError(f"{name} has no unused next attempt")
+    return match[1], int(match[2])
+
+
+def failed_job_for_image(name, image):
     job = get_job(name)
     if job is None or job_state(job, image) != "Failed":
         raise RuntimeError(f"{name} is not a failed Job for {image}")
+    return job
+
+
+def resume_unstarted(name, sha, image, directory):
+    stage, attempt = unstarted_attempt(name, sha)
+    if attempt == 99 or get_job(f"{stage}-{sha}-{attempt + 1}") is not None:
+        raise RuntimeError(f"{name} has no unused next attempt")
+    job = failed_job_for_image(name, image)
     if archive_path(job, directory, "log").is_file():
         raise RuntimeError(f"{name} has archived logs. Rerun the regular release command.")
     if stage == "support-regulations":
@@ -279,19 +350,41 @@ def resume_unstarted(name, sha, image, directory):
     ensure_stage(stage, sha, image, directory, attempts=(attempt + 1,))
 
 
+def resolve_interrupted_observation(name, sha, image, directory, evidence_path):
+    unstarted_attempt(name, sha)
+    job = failed_job_for_image(name, image)
+    path = archive_path(job, directory, "unstarted.json")
+    if not path.with_suffix(".pending").is_file():
+        raise RuntimeError(f"No interrupted pre-start observation for {name}")
+    recovery = evidence_path.read_text(encoding="utf-8")
+    header, _, details = recovery.partition("\n")
+    uid = job["metadata"]["uid"]
+    if header != f"Job UID: {uid}" or not details.strip():
+        raise RuntimeError(f"Recovery evidence must start with 'Job UID: {uid}' and explain how execution was ruled out")
+    archive_unstarted(job, path, recovery=recovery)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Run support migration and regulation jobs for one release.")
     parser.add_argument("sha")
     parser.add_argument("log_directory", type=Path)
-    parser.add_argument("--resume-unstarted", metavar="JOB_NAME")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--resume-unstarted", metavar="JOB_NAME")
+    mode.add_argument("--resolve-interrupted-observation", metavar="JOB_NAME")
+    parser.add_argument("--recovery-evidence", type=Path, metavar="FILE")
     args = parser.parse_args()
     if not re.fullmatch(r"[0-9a-f]{40}", args.sha):
         parser.error("Use an approved full Git SHA")
+    if bool(args.resolve_interrupted_observation) != bool(args.recovery_evidence):
+        parser.error("--resolve-interrupted-observation and --recovery-evidence must be used together")
     args.log_directory.mkdir(mode=0o700, exist_ok=True, parents=True)
     image = f"ghcr.io/lebind12/tourist-support:{args.sha}"
     try:
         if args.resume_unstarted:
             resume_unstarted(args.resume_unstarted, args.sha, image, args.log_directory)
+        elif args.resolve_interrupted_observation:
+            resolve_interrupted_observation(args.resolve_interrupted_observation, args.sha, image,
+                                            args.log_directory, args.recovery_evidence)
         else:
             for stage in STAGES:
                 ensure_stage(stage, args.sha, image, args.log_directory)
