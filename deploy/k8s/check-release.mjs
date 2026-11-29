@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parse, parseAllDocuments } from 'yaml';
-import { matchesGatewayPath } from './gateway-path.mjs';
+import { httpsRouteMatches, matchesGatewayPath } from './gateway-path.mjs';
 
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
 const applications = ['booking-app', 'collector', 'crowd', 'queue-app'];
@@ -22,10 +22,7 @@ const images = resources.flatMap(({ spec }) => (spec?.jobTemplate?.spec ?? spec)
 assert.deepEqual([...new Set(images)].sort(),
   kustomization.images.map(({ name, newTag }) => `${name}:${newTag}`).sort());
 
-const routes = resources.filter(({ kind, spec }) =>
-  kind === 'HTTPRoute' && spec.parentRefs.some(({ sectionName }) => sectionName === 'https'))
-  .flatMap(({ spec }) => spec.rules.flatMap(({ matches, backendRefs }) =>
-    matches.map((match) => ({ ...match, backend: backendRefs[0].name }))));
+const routes = httpsRouteMatches(resources);
 
 const contracts = ['admin', 'cart', 'holiday', 'lodging', 'member-auth', 'project-rag',
   'support-trace', 'support', 'system', 'tour', 'transport-booking', 'transport'];

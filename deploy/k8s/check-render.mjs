@@ -1,14 +1,11 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseAllDocuments, parse } from 'yaml';
-import { matchesGatewayPath } from './gateway-path.mjs';
+import { httpsRouteMatches, matchesGatewayPath } from './gateway-path.mjs';
 
 const resources = parseAllDocuments(readFileSync(0, 'utf8')).map((doc) => doc.toJSON());
 const get = (kind, name) => resources.find((object) => object.kind === kind && object.metadata.name === name);
-const routes = resources
-  .filter(({ kind, spec }) => kind === 'HTTPRoute' && spec.parentRefs.some(({ sectionName }) => sectionName === 'https'))
-  .flatMap(({ spec }) => spec.rules.flatMap(({ matches, backendRefs }) =>
-    matches.map(({ path }) => ({ ...path, backend: backendRefs[0].name }))));
+const routes = httpsRouteMatches(resources).map(({ path, backend }) => ({ ...path, backend }));
 
 const holiday = parse(readFileSync(new URL('../../contracts/holiday.yaml', import.meta.url), 'utf8'));
 for (const path of [
