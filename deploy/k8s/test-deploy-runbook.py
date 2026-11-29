@@ -1,6 +1,7 @@
 import json
 import os
 import re
+import signal
 import subprocess
 import tempfile
 import unittest
@@ -13,6 +14,7 @@ import json
 import os
 import subprocess
 import re
+import signal
 import sys
 from pathlib import Path
 
@@ -87,7 +89,8 @@ if (command, target) == ("get", "pods"):
     if os.environ.get("TEST_NO_PODS"):
         print(json.dumps({"items": []}))
         sys.exit(0)
-    pod = {"metadata": {"name": "retained-pod", "uid": uid + "-pod",
+    suffix = os.environ.get("TEST_POD_SUFFIX", "")
+    pod = {"metadata": {"name": "retained-pod" + suffix, "uid": uid + suffix + "-pod",
                        "ownerReferences": [{"kind": "Job", "uid": uid, "controller": True}]},
            "status": {"phase": "Failed", "containerStatuses": [{"name": "support", "restartCount": 0,
               "state": {"waiting": {"reason": "ImagePullBackOff"}}, "lastState": {}}]}}
@@ -99,11 +102,17 @@ if (command, target) == ("get", "pods"):
     sys.exit(0)
 if (command, target) == ("get", "events"):
     uid = args[args.index("--field-selector") + 1].split("=")[1]
-    if os.environ.get("TEST_EVENT_ERROR") or (uid.endswith("-pod") and os.environ.get("TEST_POD_EVENT_ERROR")):
+    if uid == os.environ.get("TEST_INTERRUPT_UID"):
+        os.kill(os.getppid(), signal.SIGKILL)
+        sys.exit(0)
+    if (os.environ.get("TEST_EVENT_ERROR") or uid == os.environ.get("TEST_EVENT_ERROR_UID")
+            or (uid.endswith("-pod") and os.environ.get("TEST_POD_EVENT_ERROR"))):
         sys.exit("events access failed")
     source = "TEST_POD_EVENTS" if uid.endswith("-pod") else "TEST_JOB_EVENTS"
     default = [{"reason": os.environ.get("TEST_EVENT_REASON", "Failed")}]
     events = json.loads(os.environ[source]) if source in os.environ else default
+    if uid == os.environ.get("TEST_STARTED_POD_UID"):
+        events = [{"reason": "Started", "message": "Started container support"}]
     for event in events:
         event.setdefault("involvedObject", {}).setdefault("uid", uid)
     print(json.dumps({"items": events}))
@@ -247,7 +256,7 @@ class RunbookTest(unittest.TestCase):
         self.assertEqual(len(self.jobs()), 3)
         for job, resource in initial.items():
             self.assertEqual(self.jobs()[job], resource)
-        evidence = json.loads(next(self.logs.glob(f"{name}-*.json")).read_text())
+        evidence = json.loads(next(self.logs.glob(f"{name}-*.unstarted.json")).read_text())
         self.assertEqual(evidence["job"], initial[name])
         self.assertEqual(evidence["pods"][0]["status"]["containerStatuses"][0]["state"]["waiting"]["reason"],
                          "ImagePullBackOff")
@@ -323,8 +332,14 @@ class RunbookTest(unittest.TestCase):
                 self.assertEqual(replay.returncode, 1, replay.stdout)
                 self.assertFalse(any("create" in call for call in self.calls()[before:]))
                 self.assertEqual(self.jobs(), initial)
-                self.assertEqual(list(self.logs.iterdir()), [path])
                 self.assertEqual(path.read_bytes(), archived)
+                self.assertEqual(list(self.logs.glob("*.unstarted.conflict.json")), [])
+                observed = list(self.logs.glob("*.unstarted.pods.json"))
+                if error == "TEST_STATUS_ERROR":
+                    self.assertEqual(observed, [])
+                else:
+                    history, = observed
+                    self.assertEqual(json.loads(history.read_text()), [uid + "-pod"])
         # A valid archive remains usable when the original FailedCreate event has expired.
         replay = self.support(SHA_A, TEST_NO_PODS="1")
         self.assertEqual(replay.returncode, 0, replay.stderr)
@@ -374,9 +389,7 @@ class RunbookTest(unittest.TestCase):
                     self.assertFalse(any("create" in call for call in self.calls()[before:]))
                     self.assertEqual(self.jobs(), initial)
                     self.assertEqual(path.read_bytes(), archived)
-                    diagnostics = set(logs.iterdir()) - {path}
-                    self.assertEqual(len(diagnostics), 1)
-                    evidence, = diagnostics
+                    evidence, = logs.glob("*.unstarted.conflict.json")
                     recorded = evidence.read_bytes()
                     self.assertIn(reason, {event["reason"] for event in json.loads(recorded)["events"]})
 
@@ -395,19 +408,78 @@ class RunbookTest(unittest.TestCase):
         name = f"support-migrate-{SHA_A}-1"
         first = self.support(SHA_A, TEST_FAIL_STAGE="support-migrate", TEST_UNSTARTED="1")
         self.assertEqual(first.returncode, 1, first.stdout)
-        interrupted = self.resume(SHA_A, name, TEST_CREATE_ERROR="1")
+        interrupted = self.resume(SHA_A, name, TEST_NO_PODS="1", TEST_EVENT_REASON="FailedCreate",
+                                  TEST_CREATE_ERROR="1")
         self.assertEqual(interrupted.returncode, 1, interrupted.stdout)
         self.assertIn("Job creation unavailable", interrupted.stderr)
         path, = self.logs.glob("*.unstarted.json")
         archived = path.read_bytes()
         self.assertEqual(list(self.jobs()), [name])
 
-        replay = self.support(SHA_A)
+        second_failure = self.support(SHA_A, TEST_CREATE_ERROR="1")
+        self.assertIn("Job creation unavailable", second_failure.stderr)
+        replay = self.support(SHA_A, TEST_NO_PODS="1")
         self.assertEqual(replay.returncode, 0, replay.stderr)
         self.assertEqual(set(self.jobs()), {
             name, f"support-migrate-{SHA_A}-2", f"support-regulations-{SHA_A}-1",
         })
         self.assertEqual(path.read_bytes(), archived)
+
+    def test_reruns_keep_every_observed_pod_uid_after_creation_failure_and_interruption(self):
+        for explicit, sha in ((False, SHA_A), (True, SHA_B)):
+            with self.subTest(explicit=explicit):
+                name = f"support-migrate-{sha}-1"
+                logs = self.root / sha
+                self.env["SUPPORT_JOB_LOG_DIR"] = str(logs)
+                first = self.support(sha, TEST_FAIL_STAGE="support-migrate", TEST_UNSTARTED="1")
+                self.assertEqual(first.returncode, 1, first.stdout)
+                initial = self.jobs()
+                uid = initial[name]["metadata"]["uid"]
+                approved = self.resume(sha, name, TEST_NO_PODS="1", TEST_EVENT_REASON="FailedCreate",
+                                       TEST_CREATE_ERROR="1")
+                self.assertIn("Job creation unavailable", approved.stderr)
+                archive, = logs.glob("*.unstarted.json")
+                original = archive.read_bytes()
+
+                before = len(self.calls())
+                create_failed = self.support(sha, TEST_CREATE_ERROR="1", TEST_JOB_EVENTS=json.dumps([
+                    {"reason": "SuccessfulCreate", "message": "Created pod: retained-pod"},
+                ]))
+                self.assertIn("Job creation unavailable", create_failed.stderr)
+                self.assertTrue(any(f"involvedObject.uid={uid}-pod" in call for call in self.calls()[before:]))
+
+                access_failed = self.resume(sha, name, TEST_POD_SUFFIX="-second",
+                                            TEST_EVENT_ERROR_UID=f"{uid}-second-pod")
+                self.assertEqual(access_failed.returncode, 1, access_failed.stdout)
+                self.assertIn("events access failed", access_failed.stderr)
+                interrupted = self.support(sha, TEST_POD_SUFFIX="-third", TEST_INTERRUPT_UID=uid)
+                self.assertIn(interrupted.returncode, (-signal.SIGKILL, 128 + signal.SIGKILL), interrupted.stderr)
+                self.assertEqual(self.jobs(), initial)
+
+                before = len(self.calls())
+                started_uid = f"{uid}-third-pod" if explicit else f"{uid}-pod"
+                env = {"TEST_NO_PODS": "1", "TEST_JOB_EVENTS": "[]", "TEST_STARTED_POD_UID": started_uid}
+                if explicit:
+                    env["TEST_EVENT_ERROR_UID"] = f"{uid}-second-pod"
+                result = self.resume(sha, name, **env) if explicit else self.support(sha, **env)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn("Started", result.stderr)
+                calls = self.calls()[before:]
+                for suffix in ("", "-second", "-third"):
+                    self.assertTrue(any(f"involvedObject.uid={uid}{suffix}-pod" in call for call in calls))
+                self.assertFalse(any("create" in call for call in calls))
+                conflict, = logs.glob("*.unstarted.conflict.json")
+                recorded = conflict.read_bytes()
+                self.assertIn(started_uid, recorded.decode())
+
+                before = len(self.calls())
+                for retry in (self.support(sha, TEST_NO_PODS="1"), self.resume(sha, name, TEST_NO_PODS="1")):
+                    self.assertEqual(retry.returncode, 1, retry.stdout)
+                    self.assertIn("approval revoked", retry.stderr)
+                self.assertFalse(any("create" in call for call in self.calls()[before:]))
+                self.assertEqual(self.jobs(), initial)
+                self.assertEqual(archive.read_bytes(), original)
+                self.assertEqual(conflict.read_bytes(), recorded)
 
     def test_explicit_resume_rejects_access_errors_and_started_containers(self):
         name = f"support-regulations-{SHA_A}-1"
@@ -418,7 +490,8 @@ class RunbookTest(unittest.TestCase):
                 result = self.resume(SHA_A, name, TEST_LOG_ERROR="1", **env)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(len(self.jobs()), 2)
-                self.assertEqual(list(self.logs.iterdir()), [])
+                self.assertEqual(list(self.logs.glob("*.unstarted.json")), [])
+                self.assertEqual(list(self.logs.glob("*.unstarted.conflict.json")), [])
 
     def test_no_pods_requires_failed_create_event_and_migration_retry_is_isolated(self):
         name = f"support-migrate-{SHA_A}-1"

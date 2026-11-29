@@ -102,6 +102,31 @@ def support_never_started(pod):
     )
 
 
+def owned_by_job(pod, uid):
+    return any(owner.get("controller") and owner["kind"] == "Job" and owner["uid"] == uid
+               for owner in pod["metadata"].get("ownerReferences", []))
+
+
+def record_owned_pod_uids(path, job_uid, pods):
+    try:
+        saved = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        saved = []
+    except ValueError as error:
+        raise RuntimeError(f"Invalid Pod UID history in {path}") from error
+    if not isinstance(saved, list) or any(not isinstance(uid, str) or not uid for uid in saved):
+        raise RuntimeError(f"Invalid Pod UID history in {path}")
+
+    recorded = set(saved)
+    observed = {pod["metadata"]["uid"] for pod in pods if owned_by_job(pod, job_uid)}
+    if observed - recorded:
+        recorded.update(observed)
+        with archive(path) as output:
+            json.dump(sorted(recorded), output, indent=2)
+            output.write("\n")
+    return recorded
+
+
 def check_unstarted(job, pods, events, *, known_pod_uids=(), require_evidence=True):
     uid = job["metadata"]["uid"]
     status = job["status"]
@@ -112,9 +137,7 @@ def check_unstarted(job, pods, events, *, known_pod_uids=(), require_evidence=Tr
             or set(uncounted.get("failed", [])) - pod_uids):
         raise UnstartedConflict("Job status contains Pod history that does not establish a pre-start failure")
     for pod in pods:
-        owned = any(owner.get("controller") and owner["kind"] == "Job" and owner["uid"] == uid
-                    for owner in pod["metadata"].get("ownerReferences", []))
-        if not owned or not support_never_started(pod):
+        if not owned_by_job(pod, uid) or not support_never_started(pod):
             raise UnstartedConflict(f"Cannot verify that {pod['metadata']['name']} never started support")
 
     retained_names = {pod["metadata"]["name"] for pod in pods}
@@ -166,14 +189,16 @@ def archive_unstarted(job, path):
 
     uid = job["metadata"]["uid"]
     pods = list_objects("pods", "-l", f"batch.kubernetes.io/controller-uid={uid}")
-    pod_uids = {pod["metadata"]["uid"] for pod in pods + archived_pods}
+    pod_uids = record_owned_pod_uids(path.with_suffix(".pods.json"), uid, pods)
+    pod_uids.update(pod["metadata"]["uid"] for pod in archived_pods)
     events = []
     lookup_error = None
-    try:
-        for object_uid in (uid, *sorted(pod_uids)):
+    for object_uid in (uid, *sorted(pod_uids)):
+        try:
             events.extend(list_objects("events", "--field-selector", f"involvedObject.uid={object_uid}"))
-    except (OSError, subprocess.CalledProcessError) as error:
-        lookup_error = error
+        except (OSError, subprocess.CalledProcessError) as error:
+            if lookup_error is None:
+                lookup_error = error
 
     evidence = {"job": job, "pods": pods, "events": events}
     try:
