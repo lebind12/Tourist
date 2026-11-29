@@ -106,7 +106,7 @@ test("live seats preserve the old hold across refresh and paid seats return queu
   await admin.getByRole("heading", { name: "대기열 관제" }).waitFor();
   await admin.getByRole("link", { name: "행사 관리" }).click();
   await admin.getByText(eventId, { exact: true }).waitFor();
-  const eventRow = admin.getByRole("row").filter({ hasText: eventId });
+  const eventRow = admin.getByRole("row").filter({ has: admin.getByText(eventId, { exact: true }) });
   await eventRow.getByRole("button", { name: /상세 보기/ }).click();
   assert.ok(await admin.getByRole("button", { name: "행사 삭제" }).isDisabled());
   await capture(admin, "task7-event-detail");
@@ -170,12 +170,19 @@ test("live seats preserve the old hold across refresh and paid seats return queu
     await admin.waitForFunction(() => /결제 완료 [1-9][0-9]*명/.test(document.querySelector("canvas")?.textContent ?? ""));
     await capture(admin, "task7-queue-after-payment");
 
-    // A normal cart request still uses the ordinary transport entry point.
     const bookedTrip = renewed.vehicles.find(({ id }) => id === newHold.tripId);
+    const date = bookedTrip.departureAt.slice(0, 10);
+    const { TOURIST_E2E_HOLIDAY_FROM: from, TOURIST_E2E_HOLIDAY_TO: to } = process.env;
+    if (from && to) {
+      const search = await context.request.get("/api/transport/trips", { params: { from, to, date, passengers: 1 } });
+      assert.equal(search.status(), 200, await search.text());
+      const exclusive = (await search.json()).items.find(({ id }) => id === newHold.tripId);
+      assert.equal(exclusive?.holidayEventId, eventId);
+    }
     const regular = await context.request.post("/api/cart/items", {
       headers: { Authorization: headers.Authorization },
       data: { kind: "TRANSPORT", selection: {
-        tripId: newHold.tripId, grade: "STANDARD", date: bookedTrip.departureAt.slice(0, 10), passengers: 1,
+        tripId: newHold.tripId, grade: "STANDARD", date, passengers: 1,
       } },
     });
     const item = await regular.json();

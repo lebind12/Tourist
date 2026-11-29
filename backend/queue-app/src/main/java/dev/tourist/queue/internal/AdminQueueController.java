@@ -39,7 +39,8 @@ final class AdminQueueController {
         if (localToken != null && MessageDigest.isEqual(localToken, bearer.getBytes(StandardCharsets.UTF_8))) {
             return monitor.read().map(ResponseEntity::ok);
         }
-        return Mono.fromCallable(() -> tokens.allows(bearer)).subscribeOn(Schedulers.boundedElastic())
+        // A browser leaving the page must not interrupt the shared JWKS refresh.
+        return Mono.fromCallable(() -> tokens.allows(bearer)).subscribeOn(Schedulers.boundedElastic()).cache()
                 .<ResponseEntity<?>>flatMap(allowed -> allowed ? monitor.read().map(ResponseEntity::ok)
                         : Mono.just(unauthorized()))
                 .onErrorResume(HttpJwksSource.Unavailable.class,
