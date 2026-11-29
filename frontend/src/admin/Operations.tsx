@@ -72,7 +72,7 @@ const eventStatus = { UPCOMING: { label: "예정", tone: "blue" }, OPEN: { label
 const holidayCatalog = createApiClient();
 
 function readOnlyEvent(event: AdminSchemas["HolidayEvent"]): AdminSchemas["AdminEvent"] {
-  return { event, editable: false, restrictedReason: "행사 변경은 운영자 API 연결 뒤 사용할 수 있어요." };
+  return { event, editable: false, restrictedReason: "로컬 관제 토큰으로는 행사를 조회할 수 있어요." };
 }
 
 export function Events({ api, role, publicCatalog }: { api: AdminApi; role: AdminSchemas["AdminSession"]["role"]; publicCatalog: boolean }) {
@@ -86,7 +86,7 @@ export function Events({ api, role, publicCatalog }: { api: AdminApi; role: Admi
   return <>
     <PageTitle title="행사 관리" summary="명절 특별 예매의 오픈 일정과 대상 노선을 확인하세요.">
       <span className="ops-restricted" tabIndex={0}><button className="ops-button" disabled aria-describedby={reasonId}><LockKeyhole size={15} aria-hidden /> 새 행사 등록</button>
-        <span id={reasonId} role="tooltip">{role === "DEMO" ? "공개 계정에서는 할 수 없어요. 운영자 계정 전용이에요." : "행사 등록 기능은 운영 API 연결 후 사용할 수 있어요."}</span></span>
+        <span id={reasonId} role="tooltip">{role === "DEMO" ? "공개 계정에서는 할 수 없어요. 운영자 계정 전용이에요." : "행사 등록은 서버 시드에서 할 수 있어요."}</span></span>
     </PageTitle>
     {resource.kind !== "ready" ? <LoadNotice kind={resource.kind} refresh={refresh} /> : <section className="ops-card">
       <CardTitle title={`명절 행사 (${rows.length})`} description="표의 일정은 한국 표준시 기준이에요."><span className="ops-button ops-static"><CalendarDays size={15} aria-hidden /> 예매 일정</span></CardTitle>
@@ -97,11 +97,11 @@ export function Events({ api, role, publicCatalog }: { api: AdminApi; role: Admi
         <button className="ops-button" aria-label={`${event.name} 상세 보기`} onClick={() => setSelected(event.id)}>상세 보기 <ArrowUpRight size={14} aria-hidden /></button>,
       ] }))} />
     </section>}
-    {selected && <EventDetail key={selected} api={api} publicCatalog={publicCatalog} id={selected} initialName={rows.find(({ event }) => event.id === selected)?.event.name} close={() => setSelected(undefined)} />}
+    {selected && <EventDetail key={selected} api={api} publicCatalog={publicCatalog} id={selected} initialName={rows.find(({ event }) => event.id === selected)?.event.name} close={() => setSelected(undefined)} deleted={() => { setSelected(undefined); refresh(); }} />}
   </>;
 }
 
-function EventDetail({ api, publicCatalog, id, initialName, close }: { api: AdminApi; publicCatalog: boolean; id: string; initialName?: string; close: () => void }) {
+function EventDetail({ api, publicCatalog, id, initialName, close, deleted }: { api: AdminApi; publicCatalog: boolean; id: string; initialName?: string; close: () => void; deleted: () => void }) {
   const load = useCallback(async (signal: AbortSignal) => {
     const options = { signal, params: { path: { eventId: id } } };
     return publicCatalog
@@ -109,12 +109,32 @@ function EventDetail({ api, publicCatalog, id, initialName, close }: { api: Admi
       : readAdmin(await api.GET("/admin/events/{eventId}", options));
   }, [api, publicCatalog, id]);
   const { resource, refresh } = useAdminData(load);
+  const [deletion, setDeletion] = useState<"idle" | "confirm" | "saving" | "failed">("idle");
+
+  async function remove() {
+    setDeletion("saving");
+    try {
+      const response = await api.DELETE("/admin/events/{eventId}", { params: { path: { eventId: id } } });
+      if (response.response.ok) { deleted(); return; }
+    } catch {
+      // The drawer remains open so the operator can retry.
+    }
+    setDeletion("failed");
+  }
+
   return <Drawer title={initialName ?? "행사 상세"} close={close}>
     {resource.kind !== "ready" ? <LoadNotice kind={resource.kind} refresh={refresh} /> : <div className="ops-event-detail">
       <dl><dt>오픈 일시</dt><dd>{date(resource.data.event.opensAt)} {clock(resource.data.event.opensAt)}</dd>
         <dt>대상 기간</dt><dd>{calendarDate(resource.data.event.travelFrom)} – {calendarDate(resource.data.event.travelTo)}</dd>
         <dt>1인 예매 제한</dt><dd>{resource.data.event.maxSeats}매</dd><dt>대상 노선</dt>
         <dd><ul>{resource.data.event.routes.map(({ from, to, mode }) => <li key={`${mode}/${from}/${to}`}>{from} → {to}</li>)}</ul></dd></dl>
+      {resource.data.editable && (deletion === "idle"
+        ? <button className="ops-button" onClick={() => setDeletion("confirm")}>행사 삭제</button>
+        : <div><p>이 행사를 삭제할까요?</p>
+          {deletion === "failed" && <p role="alert">행사를 삭제하지 못했어요. 다시 시도해 주세요.</p>}
+          <button className="ops-button" disabled={deletion === "saving"} onClick={remove}>삭제 확인</button>
+          <button className="ops-button" disabled={deletion === "saving"} onClick={() => setDeletion("idle")}>취소</button>
+        </div>)}
       {!resource.data.editable && <div><button className="ops-button" disabled aria-describedby="ops-event-restriction"><LockKeyhole size={15} aria-hidden /> 행사 삭제</button>
         <p id="ops-event-restriction">{resource.data.restrictedReason ?? "운영자 계정 전용이에요."}</p></div>}
     </div>}

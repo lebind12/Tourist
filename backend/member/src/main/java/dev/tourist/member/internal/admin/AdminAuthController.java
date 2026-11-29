@@ -6,6 +6,7 @@ import java.time.Clock;
 import java.util.Map;
 import java.util.UUID;
 
+import dev.tourist.shared.api.auth.AdminAccess.Role;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.CacheControl;
@@ -55,12 +56,12 @@ class AdminAuthController {
         var accounts = jdbc.query("""
                 SELECT id, display_name, role FROM member.admin_account WHERE username = ?
                 """, (row, ignored) -> new Account(row.getObject("id", UUID.class),
-                        row.getString("display_name"), AdminRole.valueOf(row.getString("role"))), username);
+                        row.getString("display_name"), Role.valueOf(row.getString("role"))), username);
         if (accounts.isEmpty()) {
             return error(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS");
         }
         var account = accounts.getFirst();
-        String expected = account.role() == AdminRole.DEMO ? "tourist-demo" : ownerPassword;
+        String expected = account.role() == Role.DEMO ? "tourist-demo" : ownerPassword;
         if (expected.isBlank() || !MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8),
                 password.getBytes(StandardCharsets.UTF_8))) {
             return error(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS");
@@ -89,5 +90,5 @@ class AdminAuthController {
         return response.body(problem);
     }
 
-    private record Account(UUID id, String name, AdminRole role) {}
+    private record Account(UUID id, String name, Role role) {}
 }

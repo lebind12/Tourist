@@ -102,7 +102,7 @@ test("the opening countdown gates queue entry, then login unlocks a timed seat h
   await capture(page, "b-seat-limit");
   await page.getByRole("button", { name: "결제하기" }).click();
   const payment = page.getByRole("dialog", { name: "결제 안내" });
-  await payment.getByText(/T05/).waitFor();
+  await payment.getByText("이 모드에서는 좌석 선택까지 체험할 수 있어요.").waitFor();
   await payment.getByRole("button", { name: "닫기" }).click();
   await at(page, 365_000);
   await page.getByText("좌석 확보 시간이 지났어요. 다시 선택해 주세요.").waitFor();
@@ -244,7 +244,7 @@ test("a held seat survives reload while the signed-in visitor rejoins with a fre
   assert.equal(await otherSeat.getAttribute("aria-pressed"), "true");
   await page.getByRole("button", { name: "결제하기" }).click();
   const payment = page.getByRole("dialog", { name: "결제 안내" });
-  await payment.getByText(/T05/).waitFor();
+  await payment.getByText("이 모드에서는 좌석 선택까지 체험할 수 있어요.").waitFor();
   await payment.getByRole("button", { name: "닫기" }).click();
 
   await page.evaluate(() => history.pushState(null, "", "#seats"));

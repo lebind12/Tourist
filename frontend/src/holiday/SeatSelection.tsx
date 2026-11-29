@@ -4,9 +4,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "../common/ui/controls";
 import { Countdown } from "../common/ui/indicators";
 import { Modal } from "../common/ui/overlays";
+import { mockEnabled } from "../mocks";
+import { openTossPayment } from "../service/bookings/toss-payment";
 import { bookingApi, bookingHeaders, returnToEntry, type BookingAccess } from "./booking-api";
 import { clock, dayLabel, number, type Failure, type Hold, type Seat, type SeatMap as SeatMapData, type SeatReference, type Trip } from "./data";
 import { SeatMap } from "./SeatMap";
+import { clearCheckout, saveCheckout } from "./payment-session";
 
 type Resource = { kind: "loading" } | { kind: "error" } | { kind: "ready"; map: SeatMapData; stale: boolean };
 
@@ -104,10 +107,30 @@ export default function SeatSelection({ access, trip, maxSeats, back, fail, requ
   }
 
   function goBack() { if (hold) void change([], true); else back(); }
-  function pay() {
+  async function pay() {
     if (!hold || busy) return;
-    if (Date.now() >= Date.parse(hold.expiresAt)) expireHold();
-    else setCheckout(true);
+    if (Date.now() >= Date.parse(hold.expiresAt)) { expireHold(); return; }
+    if (mockEnabled) { setCheckout(true); return; }
+    const controller = new AbortController();
+    writing.current = controller;
+    setBusy(true);
+    setError("");
+    try {
+      const { data, error: problem } = await bookingApi.POST("/holiday/events/{eventId}/trips/{tripId}/hold/{holdId}/payment", {
+        params: { ...params, path: { ...params.path, holdId: hold.id } }, signal: controller.signal,
+      });
+      if (controller.signal.aborted || returnToEntry(problem?.code, fail, requireSignIn)) return;
+      if (problem?.code === "HOLD_EXPIRED") { expireHold(); return; }
+      if (!data) throw new Error("결제를 준비하지 못했어요.");
+      saveCheckout({ eventId, tripId, holdId: hold.id, windowId, admission: admission.token, amount: data.amount });
+      await openTossPayment(data, `/holiday/${encodeURIComponent(eventId)}/payment-return`);
+    } catch {
+      clearCheckout();
+      if (!controller.signal.aborted) setError("결제창을 열지 못했어요. 좌석과 연결 상태를 확인해 주세요.");
+    } finally {
+      writing.current = null;
+      if (!controller.signal.aborted) setBusy(false);
+    }
   }
 
   return <div className="holiday-selection">
@@ -142,7 +165,7 @@ export default function SeatSelection({ access, trip, maxSeats, back, fail, requ
       </section>
     </div>
     {checkout && <Modal open title="결제 안내" onClose={() => setCheckout(false)}>
-      <p>실제 결제 연결은 T05에서 열려요. 지금은 좌석 선택까지 체험할 수 있어요.</p>
+      <p>이 모드에서는 좌석 선택까지 체험할 수 있어요.</p>
     </Modal>}
   </div>;
 }

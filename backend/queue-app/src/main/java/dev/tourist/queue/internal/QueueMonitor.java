@@ -27,11 +27,12 @@ final class QueueMonitor {
     Mono<Monitor> read() {
         Instant now = clock.instant();
         var event = catalog.availableEvent(settings.monitorEventId());
-        return event == null ? Mono.just(monitor(now, 0, Readings.empty()))
-                : store.monitor(event, now).map(reading -> monitor(now, event.capacity(), reading));
+        var counts = catalog.bookingStages(settings.monitorEventId());
+        return event == null ? Mono.just(monitor(now, 0, Readings.empty(), counts))
+                : store.monitor(event, now).map(reading -> monitor(now, event.capacity(), reading, counts));
     }
 
-    private static Monitor monitor(Instant now, int capacity, Readings reading) {
+    private static Monitor monitor(Instant now, int capacity, Readings reading, QueueEventCatalog.BookingStages counts) {
         long totalWaiting = Math.max(0, reading.tail() - reading.pointer());
         var waiting = new Count(Math.max(0, totalWaiting - reading.waitingBot()), reading.waitingBot());
         var flows = new ArrayList<Flow>();
@@ -50,10 +51,11 @@ final class QueueMonitor {
             trend.add(new Trend(bucketStart, count.issued(), count.expired()));
             bucketStart = bucketStart.plus(1, ChronoUnit.MINUTES);
         }
-        var zero = new Count(0, 0);
+        var stages = new Stages(new Count(counts.seatSelection(), 0), new Count(counts.hold(), 0),
+                new Count(counts.paymentComplete(), 0));
         return new Monitor(now, 2000, waiting, reading.active(), reading.pending(), reading.issuedLastSecond(),
                 reading.expired(), Math.max(0, capacity - reading.pending() - reading.active()),
-                new Totals(reading.issued(), reading.simulatedArrivals()), new Stages(zero, zero, zero), flows, trend);
+                new Totals(reading.issued(), reading.simulatedArrivals()), stages, flows, trend);
     }
 
     private static void appendSamples(List<Flow> flows, Stage stage, List<Sample> samples, Instant now, long lifespan) {

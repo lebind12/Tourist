@@ -12,7 +12,7 @@ const EntryLogin = lazy(() => import("./EntryLogin"));
 const QueueScreen = lazy(() => import("./QueueScreen"));
 const ExceptionPage = lazy(() => import("./ExceptionPage"));
 const mockMode = import.meta.env.DEV && import.meta.env.MODE !== "production" && import.meta.env.VITE_USE_MOCK === "true";
-const Booking = (mockMode || import.meta.env.VITE_HOLIDAY_BOOKING === "true") ? lazy(() => import("./Booking")) : null;
+const Booking = lazy(() => import("./Booking"));
 const DemoPanel = mockMode ? lazy(() => import("./DemoPanel")) : null;
 
 type Entry = { ticketId: string; admission: Admission; windowId: string };
@@ -101,7 +101,7 @@ export function HolidayApp() {
   }
 
   const stage = screen.kind === "queue" ? "대기 중" : screen.kind === "admitted" ? "입장 및 로그인"
-    : screen.kind === "booking" ? (Booking ? "운행편 및 좌석" : "로그인 완료") : "행사 안내";
+    : screen.kind === "booking" ? "운행편 및 좌석" : "행사 안내";
   const event = resource.kind === "ready" ? resource.event : undefined;
   return <div className="holiday-shell">
     <header className="holiday-header"><Brand /><a href="/" className="holiday-service-link"><LightIcon name="back" size={15} /> 서비스 앱으로 돌아가기</a></header>
@@ -115,12 +115,9 @@ export function HolidayApp() {
         {screen.kind === "queue" && <QueueScreen eventId={eventId} ticket={screen.ticket} rejoined={screen.rejoined} onAdmit={admit} onExpire={fail} />}
         {screen.kind === "admitted" && <EntryLogin admission={screen.admission}
           demo={activeDemo} onAuthenticated={signIn} onExpire={() => fail("expired")} />}
-        {screen.kind === "booking" && (Booking
-          ? <Booking eventId={eventId} admission={screen.admission} windowId={screen.windowId} maxSeats={event?.maxSeats ?? 4}
-            demoMode={activeDemo === "seats" ? "RAIL" : activeDemo === "bus" ? "BUS" : undefined} fail={fail} requireSignIn={signInAgain} />
-          : <section className="holiday-card holiday-notice">
-            <ScreenTitle>로그인했어요</ScreenTitle><p>명절 운행편 조회와 좌석 예매는 준비 중이에요.</p>
-          </section>)}
+        {screen.kind === "booking" && <Booking eventId={eventId} admission={screen.admission} windowId={screen.windowId}
+          maxSeats={event?.maxSeats ?? 4} demoMode={activeDemo === "seats" ? "RAIL" : activeDemo === "bus" ? "BUS" : undefined}
+          fail={fail} requireSignIn={signInAgain} />}
         {screen.kind === "exception" && <ExceptionPage failure={screen.failure} join={() => void join()} joining={joining} error={error} />}
       </Suspense>
     </div>
