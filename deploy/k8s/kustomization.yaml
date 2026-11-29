@@ -3,6 +3,8 @@ kind: Kustomization
 resources:
   - namespace.yaml
   - apps.yaml
+  - booking-ingress.yaml
+  - crowd.yaml
   - collector.yaml
   - kafka.yaml
   - redis.yaml
@@ -54,16 +56,6 @@ replacements:
           name: tourist
         fieldPaths:
           - spec.provider.kubernetes.envoyService.annotations.[service.beta.kubernetes.io/azure-pip-name]
-  - source:
-      kind: ConfigMap
-      name: tourist-site
-      fieldPath: data.ACME_EMAIL
-    targets:
-      - select:
-          kind: Issuer
-          name: letsencrypt
-        fieldPaths:
-          - spec.acme.email
 images:
   - name: ghcr.io/lebind12/tourist-booking-app
     newTag: bootstrap
@@ -72,4 +64,6 @@ images:
   - name: ghcr.io/lebind12/tourist-support
     newTag: bootstrap
   - name: ghcr.io/lebind12/tourist-collector
+    newTag: bootstrap
+  - name: ghcr.io/lebind12/tourist-crowd
     newTag: bootstrap

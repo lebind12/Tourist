@@ -1,0 +1,48 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  namespace: tourist
+  name: support-migrate
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 600
+  template:
+    spec:
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      nodeSelector:
+        tourist.dev/pool: services
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: support
+          image: ghcr.io/lebind12/tourist-support:bootstrap
+          command: [python, -m, tourist_support.migrate]
+          env:
+            - name: SUPPORT_MIGRATION_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: support-migrator
+                  key: SUPPORT_MIGRATION_DATABASE_URL
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 384Mi}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: supabase-ca
+              mountPath: /run/ca/supabase
+              readOnly: true
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: supabase-ca
+          configMap:
+            name: supabase-ca

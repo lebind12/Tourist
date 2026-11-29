@@ -70,26 +70,6 @@ spec:
           - name: tourist-api-tls
 ---
 apiVersion: cert-manager.io/v1
-kind: Issuer
-metadata:
-  namespace: tourist
-  name: letsencrypt
-spec:
-  acme:
-    email: replace-before-deploy@example.invalid
-    server: https://acme-v02.api.letsencrypt.org/directory
-    privateKeySecretRef:
-      name: tourist-acme
-    solvers:
-      - http01:
-          gatewayHTTPRoute:
-            parentRefs:
-              - name: tourist
-                namespace: tourist
-                kind: Gateway
-                sectionName: http
----
-apiVersion: cert-manager.io/v1
 kind: Certificate
 metadata:
   namespace: tourist
@@ -157,7 +137,8 @@ spec:
       sectionName: https
   rules:
     - matches:
-        - path: {type: PathPrefix, value: /admin/queue}
+        - method: GET
+          path: {type: Exact, value: /admin/queue}
         - path: {type: Exact, value: /holiday/.well-known/jwks.json}
         - path:
             type: RegularExpression
@@ -179,7 +160,24 @@ spec:
     - matches:
         - path: {type: PathPrefix, value: /support}
         - path: {type: PathPrefix, value: /admin/support}
+        - path: {type: PathPrefix, value: /admin/support-traces}
         - path: {type: PathPrefix, value: /admin/bot-metrics}
       backendRefs:
         - name: support
           port: 8000
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  namespace: tourist
+  name: crowd-api
+spec:
+  parentRefs:
+    - name: tourist
+      sectionName: https
+  rules:
+    - matches:
+        - path: {type: PathPrefix, value: /admin/traffic}
+      backendRefs:
+        - name: crowd
+          port: 18082

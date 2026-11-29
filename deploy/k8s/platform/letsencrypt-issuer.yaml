@@ -1,0 +1,18 @@
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  namespace: tourist
+  name: letsencrypt
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    privateKeySecretRef:
+      name: tourist-acme
+    solvers:
+      - http01:
+          gatewayHTTPRoute:
+            parentRefs:
+              - name: tourist
+                namespace: tourist
+                kind: Gateway
+                sectionName: http

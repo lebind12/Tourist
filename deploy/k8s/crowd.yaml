@@ -1,0 +1,163 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  namespace: tourist
+  name: crowd-state
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  namespace: tourist
+  name: crowd
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: crowd
+  template:
+    metadata:
+      labels:
+        app: crowd
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile: {type: RuntimeDefault}
+      nodeSelector:
+        tourist.dev/pool: services
+      containers:
+        - name: crowd
+          image: ghcr.io/lebind12/tourist-crowd
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          ports:
+            - name: http
+              containerPort: 18082
+          env:
+            - name: CROWD_PROFILE
+              value: production
+            - name: CROWD_BIND_HOST
+              value: "0.0.0.0"
+            - name: CROWD_STATE_FILE
+              value: /var/lib/tourist-crowd/state/run.json
+            - name: CROWD_QUEUE_INTERNAL_URL
+              value: http://queue-app:8081/internal/queue
+            - name: CROWD_JWKS_URL
+              value: http://booking-app:8080/member/.well-known/jwks.json
+            - name: TOURIST_QUEUE_CROWD_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: crowd-runtime
+                  key: TOURIST_QUEUE_CROWD_TOKEN
+          volumeMounts:
+            - name: state
+              mountPath: /var/lib/tourist-crowd
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {memory: 256Mi}
+          readinessProbe:
+            httpGet: {path: /ready, port: http}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /ready, port: http}
+            periodSeconds: 10
+      volumes:
+        - name: state
+          persistentVolumeClaim:
+            claimName: crowd-state
+---
+apiVersion: v1
+kind: Service
+metadata:
+  namespace: tourist
+  name: crowd
+spec:
+  type: ClusterIP
+  selector:
+    app: crowd
+  ports:
+    - name: http
+      port: 18082
+      targetPort: http
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  namespace: tourist
+  name: crowd
+spec:
+  podSelector:
+    matchLabels:
+      app: crowd
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              gateway.envoyproxy.io/owning-gateway-name: tourist
+              gateway.envoyproxy.io/owning-gateway-namespace: tourist
+      ports:
+        - {protocol: TCP, port: 18082}
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: queue-app
+      ports:
+        - {protocol: TCP, port: 8081}
+    - to:
+        - podSelector:
+            matchLabels:
+              app: booking-app
+      ports:
+        - {protocol: TCP, port: 8080}
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  namespace: tourist
+  name: queue-app
+spec:
+  podSelector:
+    matchLabels:
+      app: queue-app
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: crowd
+        - podSelector:
+            matchLabels:
+              app: booking-app
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              gateway.envoyproxy.io/owning-gateway-name: tourist
+              gateway.envoyproxy.io/owning-gateway-namespace: tourist
+      ports:
+        - {protocol: TCP, port: 8081}

@@ -48,8 +48,8 @@ variable "service_node_min_count" {
   default     = 2
 
   validation {
-    condition     = var.service_node_min_count >= 1 && floor(var.service_node_min_count) == var.service_node_min_count
-    error_message = "Service pool minimum must be a positive integer."
+    condition     = var.service_node_min_count >= 2 && floor(var.service_node_min_count) == var.service_node_min_count
+    error_message = "Service pool minimum must be at least two for the Envoy replicas."
   }
 }
 

@@ -11,6 +11,8 @@ resource "azurerm_kubernetes_cluster" "tourist" {
   sku_tier            = "Free"
   kubernetes_version  = var.kubernetes_version
 
+  depends_on = [azurerm_public_ip.ingress]
+
   default_node_pool {
     name                         = "system"
     vm_size                      = var.system_node_vm_size
@@ -18,6 +20,10 @@ resource "azurerm_kubernetes_cluster" "tourist" {
     only_critical_addons_enabled = true
     temporary_name_for_rotation  = "systemtmp"
     os_sku                       = "AzureLinux"
+
+    upgrade_settings {
+      max_surge = "1"
+    }
   }
 
   identity {
@@ -42,6 +48,10 @@ resource "azurerm_kubernetes_cluster_node_pool" "services" {
   max_count             = var.service_node_max_count
   os_sku                = "AzureLinux"
 
+  upgrade_settings {
+    max_surge = "1"
+  }
+
   node_labels = {
     "tourist.dev/pool" = "services"
   }
@@ -55,6 +65,10 @@ resource "azurerm_kubernetes_cluster_node_pool" "data" {
   node_count            = 1
   os_sku                = "AzureLinux"
   node_taints           = ["tourist.dev/pool=data:NoSchedule"]
+
+  upgrade_settings {
+    max_surge = "1"
+  }
 
   node_labels = {
     "tourist.dev/pool" = "data"

@@ -1,0 +1,59 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  namespace: tourist
+  name: support-regulations
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 600
+  template:
+    spec:
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      nodeSelector:
+        tourist.dev/pool: services
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: support
+          image: ghcr.io/lebind12/tourist-support:bootstrap
+          command: [python, -m, tourist_support.regulation_cli, load]
+          env:
+            - name: SUPPORT_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: support-runtime
+                  key: SUPPORT_DATABASE_URL
+            - name: GOOGLE_APPLICATION_CREDENTIALS
+              value: /run/keys/vertex/service-account.json
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 384Mi}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: supabase-ca
+              mountPath: /run/ca/supabase
+              readOnly: true
+            - name: vertex-key
+              mountPath: /run/keys/vertex
+              readOnly: true
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: supabase-ca
+          configMap:
+            name: supabase-ca
+        - name: vertex-key
+          secret:
+            secretName: support-vertex
+            items:
+              - key: service-account.json
+                path: service-account.json

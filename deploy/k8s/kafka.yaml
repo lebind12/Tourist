@@ -55,6 +55,7 @@ spec:
               matchLabels:
                 app: queue-app
     config:
+      auto.create.topics.enable: false
       default.replication.factor: 1
       offsets.topic.replication.factor: 1
       transaction.state.log.replication.factor: 1
@@ -63,4 +64,49 @@ spec:
       log.retention.hours: 72
       log.retention.bytes: 536870912
   entityOperator:
-    topicOperator: {}
+    topicOperator:
+      resources:
+        requests: {cpu: 100m, memory: 256Mi}
+        limits: {memory: 512Mi}
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  namespace: tourist
+  name: tourist.lodging.reservation.v1
+  labels:
+    strimzi.io/cluster: tourist
+spec:
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: 604800000
+    retention.bytes: 536870912
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  namespace: tourist
+  name: tourist.transport.reservation.v1
+  labels:
+    strimzi.io/cluster: tourist
+spec:
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: 604800000
+    retention.bytes: 536870912
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  namespace: tourist
+  name: tourist.holiday.admission.v1
+  labels:
+    strimzi.io/cluster: tourist
+spec:
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: 604800000
+    retention.bytes: 536870912
