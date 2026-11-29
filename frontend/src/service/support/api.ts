@@ -8,7 +8,9 @@ export type Conversation = Schemas["SupportConversation"];
 export type Message = Schemas["SupportMessage"];
 export type Handoff = Schemas["SupportHandoff"];
 export type Reaction = Message["reaction"];
-export type Snapshot = { conversation: Conversation; messages: Message[] };
+export type ConsentMessages = NonNullable<Schemas["SupportMessages"]["consent"]>;
+export type ConsentAction = Schemas["SupportConsentAction"];
+export type Snapshot = { conversation: Conversation; messages: Message[]; consent?: ConsentMessages };
 
 export const supportApi = createAuthedClient();
 export const statusLabels: Record<Conversation["status"], string> = {
@@ -22,8 +24,8 @@ export async function loadConversations(signal?: AbortSignal) {
 export async function loadConversation(conversationId: string, signal: AbortSignal): Promise<Snapshot> {
   const params = { path: { conversationId } };
   const conversation = requestData(await supportApi.GET("/support/conversations/{conversationId}", { params, signal }), "상담 상태를 불러오지 못했어요.");
-  const messages = requestData(await supportApi.GET("/support/conversations/{conversationId}/messages", { params, signal }), "대화를 불러오지 못했어요.").items;
-  return { conversation, messages };
+  const result = requestData(await supportApi.GET("/support/conversations/{conversationId}/messages", { params, signal }), "대화를 불러오지 못했어요.");
+  return { conversation, messages: result.items, consent: result.consent };
 }
 
 function socketPath(conversationId: string, revision: number): URL {

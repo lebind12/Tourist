@@ -69,6 +69,15 @@ async def test_lab_stream_and_public_view_enforce_visibility():
             assert events[-1]["stages"] == saved
             assert next(stage for stage in saved if stage["name"] == "prompt")["summary"]["inputTokens"] == 258
 
+            lookup = await client.post(url, headers=owner, json={"question": "제 숙소 예약 R-9876을 조회해 주세요."})
+            assert lookup.status_code == 200
+            assert "R-9876" not in lookup.text
+            lookup_events = [json.loads(line[6:]) for line in lookup.text.splitlines() if line.startswith("data: ")]
+            assert lookup_events[-1]["type"] == "done"
+            stages = {stage["name"]: stage for stage in lookup_events[-1]["stages"]}
+            assert stages["outcome"]["summary"]["kind"] == "consent_required"
+            assert stages["embedding"]["status"] == stages["prompt"]["status"] == "skipped"
+
             member = Member(uuid4(), "MEMBER")
             row = await service.create(member.id, "김테스트", "기존 상담")
             items = await service.send(int(row["id"]), member, payload["question"])

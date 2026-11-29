@@ -1,7 +1,7 @@
 import { http, HttpResponse, type HttpResponseResolver } from "msw";
 import { mockMember, problem, requestObject, textField, type Schemas } from "./mock-http";
 import {
-  createConversation, listSupportRecords, recordMemberMessage, supportRecord, supportStore, touchConversation,
+  completeLookup, createConversation, listSupportRecords, memberMessage, memberMessages, recordMemberMessage, supportRecord, supportStore, touchConversation,
 } from "./support-state";
 
 export { resetSupportMock } from "./support-state";
@@ -37,7 +37,7 @@ export const supportHandlers = [
   http.get(messages, memberOnly(({ params }, member) => supportStore.read((state) => {
     const row = supportRecord(state, String(params.conversationId));
     return row?.ownerId === member.id
-      ? HttpResponse.json({ items: row.messages } satisfies Schemas["SupportMessages"]) : problem(404, "CONVERSATION_NOT_FOUND");
+      ? HttpResponse.json(memberMessages(row)) : problem(404, "CONVERSATION_NOT_FOUND");
   }))),
   http.post(messages, memberOnly(async ({ params, request }, member) => {
     const text = await textField(request, "text", 2000);
@@ -47,7 +47,30 @@ export const supportHandlers = [
       if (row?.ownerId !== member.id) return problem(404, "CONVERSATION_NOT_FOUND");
       if (row.conversation.status === "RESOLVED") return problem(409, "CONVERSATION_RESOLVED");
       recordMemberMessage(row, member, text);
-      return HttpResponse.json({ items: row.messages } satisfies Schemas["SupportMessages"], { status: 201 });
+      return HttpResponse.json(memberMessages(row), { status: 201 });
+    });
+  })),
+  http.post(thread + "/consent-actions", memberOnly(async ({ params, request }, member) => {
+    const wire = await requestObject(request);
+    const action = wire?.action;
+    if (!wire || Object.keys(wire).length !== 2 || wire.version !== "1.0"
+      || !action || typeof action !== "object" || Object.keys(action).length !== 5 || !("sourceComponentId" in action)
+      || !("name" in action) || !("surfaceId" in action) || !("timestamp" in action) || !("context" in action)
+      || (action.sourceComponentId !== "approve" && action.sourceComponentId !== "decline")
+      || action.name !== `lookup.${action.sourceComponentId}` || typeof action.surfaceId !== "string"
+      || typeof action.timestamp !== "string" || !Number.isFinite(Date.parse(action.timestamp))
+      || !action.context || typeof action.context !== "object" || Array.isArray(action.context)
+      || Object.keys(action.context).length !== 0) {
+      return problem(400, "INVALID_REQUEST");
+    }
+    return supportStore.update((state) => {
+      const row = supportRecord(state, String(params.conversationId));
+      if (row?.ownerId !== member.id) return problem(404, "CONVERSATION_NOT_FOUND");
+      const pending = row.pending;
+      if (row.conversation.status !== "BOT" || !pending || pending.surfaceId !== action.surfaceId
+        || pending.expiresAt <= Date.now()) return problem(409, "CONSENT_UNAVAILABLE");
+      completeLookup(row, member, pending, action.sourceComponentId === "approve");
+      return HttpResponse.json(memberMessages(row));
     });
   })),
   http.put(messages + "/:messageId/reaction", memberOnly(async ({ params, request }, member) => {
@@ -63,7 +86,7 @@ export const supportHandlers = [
       if (!row || !message) return problem(404, "MESSAGE_NOT_FOUND");
       message.reaction = reaction;
       touchConversation(row);
-      return HttpResponse.json(message);
+      return HttpResponse.json(memberMessage(message));
     });
   })),
 ];

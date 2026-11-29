@@ -106,7 +106,7 @@ async def test_public_inbox_metrics_and_trace_hide_the_same_conversation_fields(
         await store.migrate()
         service = Conversations(store.pool, PrivateBot())
         cid = int((await service.create(visitor.id, private_name, f"{private_name}의 예약 {private_reservation}"))["id"])
-        messages = await service.send(cid, visitor, f"{private_name}의 {private_reservation} 조회")
+        messages = await service.send(cid, visitor, f"{private_name}의 {private_reservation} 취소 규정 문의")
         await service.react(cid, visitor.id, messages[-1]["id"], "DISLIKE")
         trace_id = await store.pool.fetchval(
             "SELECT id FROM support.turn_trace WHERE conversation_id=$1", cid,

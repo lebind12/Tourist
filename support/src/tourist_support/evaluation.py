@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 
 from .cancellation import PERIODS, rate_claims_match
 from .conversations import citation
-from .rag import Answer, Rag, normalize_units
+from .rag import Answer, Rag, lookup_intent, model_safe_question, normalize_units
 from .regulations import Company, load_company
 from .reservations import Reservation
 from .storage import RegulationStore
@@ -23,6 +23,7 @@ from .vertex import Vertex
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_QUESTIONS = ROOT / "eval/questions.yaml"
+LOOKUP_CASES = {"lookup", "confirmation", "lookup_denied"}
 
 
 class EvaluationCase(BaseModel):
@@ -87,7 +88,7 @@ def normalized_answer(text: str) -> str:
 
 def score(case: EvaluationCase, result: Answer) -> CaseScore:
     expected = set(case.articles)
-    search = expected <= set(result.retrieved) if expected else None
+    search = expected <= set(result.retrieved) if expected and case.kind not in LOOKUP_CASES else None
     text = normalized_answer(result.text)
     matched = all(re.search(r"(?<!\d)(?:" + pattern + ")", text, flags=re.IGNORECASE)
                   for pattern in case.patterns)
@@ -132,9 +133,12 @@ async def evaluate(args):
 
         async def execute(case):
             async with concurrency:
-                trace = Trace("evaluation", case.question, evaluation_id=f"{run_id}/{case.id}")
+                trace = Trace("evaluation", model_safe_question(case.question), evaluation_id=f"{run_id}/{case.id}")
                 with trace.turn():
-                    result = await rag.answer(case.question, "evaluation-member", "")
+                    intent = lookup_intent(case.question) if case.kind in LOOKUP_CASES else None
+                    # This evaluation uses BookingFixture exclusively. Conversation requests must spend a consent.
+                    result = (await rag.lookup_after_consent(intent, "evaluation-member") if intent
+                              else await rag.answer(case.question))
                     scores = score(case, result)
                     trace.finish(result.kind, result.text, "사용자 요청" if result.kind == "handoff" else None,
                                  result.citations)

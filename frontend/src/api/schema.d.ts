@@ -328,6 +328,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cart/reservations/support-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read a member-owned lodging reservation summary for support */
+        get: operations["getCartSupportReservationSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/cart/reservations/{reservationId}": {
         parameters: {
             query?: never;
@@ -929,6 +946,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/support/conversations/{conversationId}/consent-actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Accept or decline a pending reservation lookup */
+        post: operations["submitSupportConsent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/support/conversations/{conversationId}/socket-ticket": {
         parameters: {
             query?: never;
@@ -1374,6 +1408,15 @@ export interface components {
             article: string;
             text: string;
         };
+        /** @description Owner-only four-field projection used in an approved support lookup. */
+        SupportReservationSummary: {
+            id: string;
+            /** @enum {string} */
+            kind: "LODGING";
+            /** @enum {string} */
+            status: "CONFIRMED" | "PAYMENT_CHECKING" | "EXPIRED" | "CANCELLED";
+            title: string;
+        };
         SupportMessage: {
             id: string;
             /** @enum {string} */
@@ -1384,6 +1427,7 @@ export interface components {
             createdAt: string;
             citations: components["schemas"]["SupportCitation"][];
             reservationId?: string;
+            reservation?: components["schemas"]["SupportReservationSummary"];
             /** @enum {string|null} */
             reaction: "LIKE" | "DISLIKE" | null;
         };
@@ -1606,6 +1650,15 @@ export interface components {
         };
         TransportAlternatives: {
             items: components["schemas"]["TransportAlternative"][];
+        };
+        MemberProblem: {
+            type: string;
+            title: string;
+            status: number;
+            /** @enum {string} */
+            code: "VALIDATION_FAILED" | "EMAIL_TAKEN" | "INVALID_CREDENTIALS" | "INVALID_REFRESH" | "REFRESH_REUSED" | "INVALID_TOKEN";
+            detail?: string;
+            instance?: string;
         };
         HolidayEvents: {
             items: components["schemas"]["HolidayEvent"][];
@@ -1919,15 +1972,6 @@ export interface components {
             x: string;
             y: string;
         };
-        MemberProblem: {
-            type: string;
-            title: string;
-            status: number;
-            /** @enum {string} */
-            code: "VALIDATION_FAILED" | "EMAIL_TAKEN" | "INVALID_CREDENTIALS" | "INVALID_REFRESH" | "REFRESH_REUSED" | "INVALID_TOKEN";
-            detail?: string;
-            instance?: string;
-        };
         SupportConversations: {
             items: components["schemas"]["SupportConversation"][];
         };
@@ -1936,12 +1980,50 @@ export interface components {
         };
         SupportMessages: {
             items: components["schemas"]["SupportMessage"][];
+            /** @description A2UI 1.0 server envelopes for the pending member-only surface. */
+            consent?: components["schemas"]["SupportConsentSurface"][];
+        };
+        SupportConsentSurface: {
+            /** @enum {string} */
+            version: "1.0";
+            createSurface?: {
+                /** Format: uuid */
+                surfaceId: string;
+                /** @enum {string} */
+                catalogId: "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json";
+            };
+            updateComponents?: {
+                /** Format: uuid */
+                surfaceId: string;
+                components: ({
+                    id: string;
+                    /** @enum {string} */
+                    component: "Card" | "Column" | "Text" | "Button";
+                } & {
+                    [key: string]: unknown;
+                })[];
+            };
+        } & (unknown | unknown);
+        SupportConsentAction: {
+            /** @enum {string} */
+            version: "1.0";
+            action: {
+                /** Format: uuid */
+                surfaceId: string;
+                /** @enum {string} */
+                sourceComponentId: "approve" | "decline";
+                /** @enum {string} */
+                name: "lookup.approve" | "lookup.decline";
+                context: Record<string, never>;
+                /** Format: date-time */
+                timestamp: string;
+            };
         };
         SupportReactionDraft: {
             /** @enum {string|null} */
             reaction: "LIKE" | "DISLIKE" | null;
         };
-        /** @description Documentation schema for a future WebSocket payload. The current API uses REST. */
+        /** @description Server event sent on the authenticated support WebSocket. */
         SupportSocketEvent: components["schemas"]["SupportSocketMessage"] | components["schemas"]["SupportSocketStatus"];
         SupportSocketMessage: {
             /** @enum {string} */
@@ -1962,7 +2044,7 @@ export interface components {
             title: string;
             status: number;
             /** @enum {string} */
-            code: "INVALID_TOKEN" | "INVALID_REQUEST" | "CONVERSATION_NOT_FOUND" | "CONVERSATION_RESOLVED" | "MESSAGE_NOT_FOUND" | "SUPPORT_UNAVAILABLE";
+            code: "INVALID_TOKEN" | "INVALID_REQUEST" | "CONVERSATION_NOT_FOUND" | "CONVERSATION_RESOLVED" | "MESSAGE_NOT_FOUND" | "SUPPORT_UNAVAILABLE" | "CONSENT_UNAVAILABLE";
             detail?: string;
         };
         SystemPing: {
@@ -4033,6 +4115,71 @@ export interface operations {
                 };
             };
             429: components["responses"]["CartBookingBusy"];
+        };
+    };
+    getCartSupportReservationSummary: {
+        parameters: {
+            query?: {
+                /** @description Defaults to the first upcoming lodging reservation, then the first past one. */
+                reservationId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Owner-only summary with exactly four fields. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "R-2291",
+                     *       "kind": "LODGING",
+                     *       "status": "CONFIRMED",
+                     *       "title": "시연 숙소"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SupportReservationSummary"];
+                };
+            };
+            /** @description Missing or invalid member token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "INVALID_TOKEN"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["MemberProblem"];
+                };
+            };
+            /** @description Owned lodging reservation not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "code": "RESERVATION_NOT_FOUND"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["CartProblem"];
+                };
+            };
         };
     };
     getCartReservation: {
@@ -6711,6 +6858,105 @@ export interface operations {
                      *       "title": "Not Found",
                      *       "status": 404,
                      *       "code": "CONVERSATION_NOT_FOUND"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["SupportProblem"];
+                };
+            };
+        };
+    };
+    submitSupportConsent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupportConsentAction"];
+            };
+        };
+        responses: {
+            /** @description Consent processed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "items": []
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SupportMessages"];
+                };
+            };
+            /** @description Invalid A2UI action. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Bad Request",
+                     *       "status": 400,
+                     *       "code": "INVALID_REQUEST"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["SupportProblem"];
+                };
+            };
+            /** @description Missing or invalid member token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "INVALID_TOKEN"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["SupportProblem"];
+                };
+            };
+            /** @description Conversation not found for this member. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "code": "CONVERSATION_NOT_FOUND"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["SupportProblem"];
+                };
+            };
+            /** @description Consent expired, already decided, or superseded. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Conflict",
+                     *       "status": 409,
+                     *       "code": "CONSENT_UNAVAILABLE"
                      *     }
                      */
                     "application/problem+json": components["schemas"]["SupportProblem"];

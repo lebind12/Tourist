@@ -192,7 +192,8 @@ it("runs conversation #1042 from member message through citation, reaction, hand
   await call("support", thread, "get", 200, { token, url });
   const first = await send("설 열차표 취소하면 수수료 있어요?");
   const bot = first.items.find((message) => message.role === "BOT")!;
-  expect(bot).toMatchObject({ reservationId: "R-2291", citations: [{ article: "규정 4.2 명절 승차권 취소" }] });
+  expect(bot).toMatchObject({ citations: [{ article: "규정 4.2 명절 승차권 취소" }] });
+  expect(bot.reservationId).toBeUndefined();
   const reaction = messages + "/{messageId}/reaction";
   const reactionUrl = url + "/messages/" + bot.id + "/reaction";
   await call("support", reaction, "put", 400, { token, url: reactionUrl, body: {}, code: "INVALID_REQUEST" });
@@ -208,7 +209,7 @@ it("runs conversation #1042 from member message through citation, reaction, hand
   const waiting = await call<S["AdminInbox"]>("admin", inbox, "get", 200, { token: agent, url: inbox + "?status=WAITING_AGENT" });
   expect(waiting.items).toEqual(expect.arrayContaining([expect.objectContaining({ id: "1042", status: "WAITING_AGENT" })]));
   const ticket = await call<S["AdminInboxDetail"]>("admin", inboxThread, "get", 200, { token: agent, url: adminUrl });
-  expect(ticket.conversation.handoff).toMatchObject({ reason: "사용자 요청", reservationId: "R-2291" });
+  expect(ticket.conversation.handoff).toMatchObject({ reason: "사용자 요청" });
   await call("admin", inboxThread, "get", 404, { token: agent, url: inbox + "/missing", code: "CONVERSATION_NOT_FOUND" });
   for (const [method, suffix] of [["put", "/assignment"], ["post", "/messages"], ["put", "/resolution"]]) {
     await call("admin", inboxThread + suffix, method, 404, {
@@ -243,6 +244,32 @@ it("runs conversation #1042 from member message through citation, reaction, hand
     token: agent, url: adminUrl + "/assignment", code: "INVALID_CONVERSATION_STATE",
   });
   await call("support", messages, "post", 409, { token, url: url + "/messages", body: { text: "다시 질문" }, code: "CONVERSATION_RESOLVED" });
+});
+
+it("opens one pending A2UI lookup and rejects its replay in the member mock", async () => {
+  const token = await trial();
+  const other = await trial();
+  const chat = await call<S["SupportConversation"]>("support", support, "post", 201, {
+    token, body: { topic: "예약 상담" },
+  });
+  const url = support + "/" + chat.id;
+  const pending = await call<S["SupportMessages"]>("support", thread + "/messages", "post", 201, {
+    token, url: url + "/messages", body: { text: "내 예약 조회" },
+  });
+  expect(pending.items.some(({ reservationId }) => reservationId)).toBe(false);
+  const surfaceId = pending.consent![0].createSurface!.surfaceId;
+  const event = { version: "1.0", action: {
+    surfaceId, name: "lookup.decline", sourceComponentId: "decline", context: {}, timestamp: new Date().toISOString(),
+  } };
+  const endpoint = thread + "/consent-actions";
+  const options = { url: url + "/consent-actions", body: event };
+  await call("support", endpoint, "post", 401, options);
+  await call("support", endpoint, "post", 400, { ...options, token, body: {} });
+  await call("support", endpoint, "post", 404, { ...options, token: other });
+  const declined = await call<S["SupportMessages"]>("support", endpoint, "post", 200, { ...options, token });
+  expect(declined.consent).toBeUndefined();
+  expect(declined.items.at(-1)?.text).toContain("조회하지 않았어요");
+  await call("support", endpoint, "post", 409, { ...options, token });
 });
 
 it("checks every member and administrator credential failure against the relevant contract", async () => {

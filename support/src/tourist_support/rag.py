@@ -22,7 +22,17 @@ HANDOFF_REQUEST = re.compile(
     r"(연결|넘겨).{0,15}(상담원|상담사|직원|사람)"
 )
 ACTION = re.compile(r"(취소|변경|바꿔|옮겨).{0,10}(해|주세요|줘|싶)|날짜.{0,12}(뒤로|앞으로).{0,7}(변경|바꿔)")
-LOOKUP = re.compile(r"(?:내|제)\s*(?:숙소\s*)?예약|(?:숙소\s*)?예약\s*(?:내역|조회)")
+LOOKUP = re.compile(
+    r"(?<!\w)(?:내|제|본인(?:의)?|나의)\s*(?:숙소\s*)?예약|"
+    r"(?:숙소\s*)?예약(?:을|를)?\s*(?:내역|조회)|예약한\s*숙소"
+)
+LOOKUP_GUIDANCE = re.compile(
+    r"(?:조회|확인|보는)\s*(?:방법|절차|하는\s*법)|(?:어디서|어떻게).{0,12}(?:조회|확인|봐)|"
+    r"(?:어떻게|뭐라고).{0,12}(?:표시|나와|뜨)"
+)
+LOOKUP_DATA = re.compile(
+    r"예약\s*(?:번호|정보)(?:를|가|는|이|은)?\s*(?:알려|뭐|무엇)|예약한\s*숙소.{0,6}(?:어디|뭐|무엇)"
+)
 THIRD_PARTY = re.compile(r"(친구|가족|타인|다른\s*사람|남의|다른\s*계정)")
 PERCENT = re.compile(r"(?<![\d.])(\d+(?:\.\d+)?)\s*(?:%|퍼센트)(\s*포인트)?")
 KOREAN_DAY = re.compile(r"(하루|이틀|사흘|나흘|닷새|엿새|이레)(?=\s*(?:전|뒤|후|남))")
@@ -33,6 +43,8 @@ KOREAN_CLOCK = re.compile(r"(?<!\d)([0-2]?\d)\s*시\s*([0-5]?\d)\s*분")
 DAY_RANGE = re.compile(r"(?<!\d)(\d{1,3})\s*[~–-]\s*(\d{1,3})\s*일")
 FACT_NUMBER = re.compile(r"(?<!\d)\d{1,2}:\d{2}|(?<![\d,])\d[\d,]*\s*(?:일|분|시간|원|회)")
 LINK = re.compile(r"https?://|\]\(|[<>]", re.IGNORECASE)
+CONSENT_REQUIRED = "본인 숙소 예약을 확인하려면 조회에 동의해 주세요."
+PRIVATE_QUESTION = "숙소 예약 조회 요청"
 CLARIFICATIONS = {
     "reservation_time": "어떤 예약인지와 이용 시각을 알려주시겠어요?",
     "lodging_arrival": "어느 숙소에 몇 시에 도착할 예정인가요?",
@@ -73,11 +85,35 @@ class Decision(BaseModel):
 
 @dataclass(frozen=True)
 class Answer:
-    kind: Literal["answer", "clarify", "fallback", "handoff", "unavailable", "lookup_denied"]
+    kind: Literal["answer", "clarify", "fallback", "handoff", "unavailable", "lookup_denied", "consent_required"]
     text: str
     citations: tuple[Article, ...] = ()
     retrieved: tuple[str, ...] = ()
     reservation: Reservation | None = None
+
+
+@dataclass(frozen=True)
+class LookupIntent:
+    reservation_id: str | None
+    confirmation: bool
+    third_party: bool = False
+
+
+def lookup_intent(question: str) -> LookupIntent | None:
+    identifier = RESERVATION_ID.search(question)
+    confirmation = bool(identifier and ACTION.search(question))
+    if not identifier and LOOKUP_GUIDANCE.search(question):
+        return None
+    if LOOKUP_DATA.search(question) or ((identifier or LOOKUP.search(question)) and (
+        confirmation or re.search(r"조회|내역|보여|확정인지|확인|찾아|상태", question)
+    )):
+        return LookupIntent(identifier[0].upper() if identifier else None, confirmation,
+                            bool(THIRD_PARTY.search(question)))
+    return None
+
+
+def model_safe_question(text: str) -> str:
+    return PRIVATE_QUESTION if lookup_intent(text) else RESERVATION_ID.sub("[예약번호]", scrub(text))
 
 
 class Rag:
@@ -106,19 +142,17 @@ class Rag:
     async def answer_traced(
         self, question: str, token: str = "", previous: str = "", trace: Trace | None = None,
     ) -> Answer:
-        question, previous = scrub(question), scrub(previous)
+        intent = lookup_intent(question)
+        if intent:
+            return Answer("lookup_denied", LOOKUP_DENIED) if intent.third_party else Answer("consent_required", CONSENT_REQUIRED)
+        question, previous = model_safe_question(question), model_safe_question(previous)
 
         def step(name, **summary):
             return trace.step(name, **summary) if trace else nullcontext({})
 
         if HANDOFF_REQUEST.search(question) and not re.search(r"(말고|하지\s*마)", question.rsplit("연결", 1)[-1]):
             return Answer("handoff", HANDOFF)
-        reservation_id = RESERVATION_ID.search(question)
-        action = bool(reservation_id and ACTION.search(question))
-        lookup = bool(reservation_id or LOOKUP.search(question)) and bool(
-            action or re.search(r"조회|내역|보여|확정인지|확인해", question)
-        )
-        query = f"예약 확인 화면 {question}" if action else f"본인 예약 조회 {question}" if lookup else question
+        query = question
         options = run_options.get() or RunOptions()
         retrieved = ()
         try:
@@ -132,18 +166,6 @@ class Rag:
                     for i, article in enumerate(articles, start=1)
                 ])
             retrieved = tuple(article.number for article in articles)
-            if lookup:
-                with step("tool", tool="예약 조회") as detail:
-                    detail["reservationId"] = reservation_id[0] if reservation_id else None
-                    detail["mode"] = "confirmation" if action else "lookup"
-                    answer = await self._lookup(question, token, reservation_id, action, articles, retrieved)
-                    detail["found"] = answer.reservation is not None
-                    if answer.reservation:
-                        detail["reservation"] = answer.reservation.model_dump(mode="json")
-                with step("grounding") as detail:
-                    detail["evidenceInSearch"] = bool(answer.citations)
-                    detail["passed"] = bool(answer.citations)
-                return answer
             if not articles:
                 with step("grounding") as detail:
                     detail.update(passed=False, reason="검색 결과 없음")
@@ -217,25 +239,27 @@ clarify는 text를 빈 문자열로 두세요. clarify와 fallback의 evidence�
                 detail.update(passed=False, reason="질문에 답할 조항 없음")
             return Answer("fallback", FALLBACK, retrieved=retrieved)
 
-    async def _lookup(self, question, token, reservation_id, action, articles, retrieved):
-        rule = "1.4" if action else "1.3"
-        citation = next((article for article in articles if article.number == rule), None)
-        if citation is None:
-            return Answer("fallback", FALLBACK, retrieved=retrieved)
-        denied = Answer("lookup_denied", LOOKUP_DENIED, (citation,), retrieved)
-        if not token or not self.reservations or THIRD_PARTY.search(question):
+    async def lookup_after_consent(self, intent: LookupIntent, token: str) -> Answer:
+        number = "1.4" if intent.confirmation else "1.3"
+        rule = self.company.articles[number]
+        citation = Article(number, rule.title, " ".join(rule.facts.values()), rule.scope)
+        denied = Answer("lookup_denied", LOOKUP_DENIED, (citation,))
+        if not token or not self.reservations or intent.third_party:
             return denied
-        result = await self.reservations.find(token, reservation_id[0].upper() if reservation_id else None)
+        trace = active_trace.get()
+        with trace.step("tool", tool="예약 조회") if trace else nullcontext({}) as detail:
+            result = await self.reservations.find(token, intent.reservation_id)
+            detail["found"] = result is not None
         if result is None:
             return denied
-        if action:
+        if intent.confirmation:
             text = f"{result.id} 예약의 취소·변경은 아래 예약 카드에서 확인 화면을 열어 진행해 주세요."
         else:
             status = {
                 "CONFIRMED": "확정", "PAYMENT_CHECKING": "결제 확인 중", "EXPIRED": "만료", "CANCELLED": "취소됨",
             }
             text = f"숙소 예약 {result.id}을 찾았어요. 예약 상태는 {status[result.status]}이에요."
-        return Answer("answer", text, (citation,), retrieved, result)
+        return Answer("answer", text, (citation,), reservation=result)
 
 
 def normalize_clock(text: str) -> str:

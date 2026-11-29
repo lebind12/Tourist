@@ -1,6 +1,7 @@
 package dev.tourist.lodging.internal.reservation;
 
 import dev.tourist.lodging.api.LodgingBookings.*;
+import dev.tourist.lodging.api.LodgingReservations.SupportSummary;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -71,6 +72,25 @@ class ReservationStore {
     List<Stored> list(UUID account) {
         return jdbc.sql(SELECT + " WHERE r.account_id=:account AND r.status<>'PAYMENT_PENDING'")
                 .param("account", account).query(ReservationStore::read).list();
+    }
+
+    Optional<SupportSummary> supportSummary(UUID account, String id, Instant now) {
+        return jdbc.sql("""
+                WITH candidates AS (
+                    SELECT r.id,r.status,l.name AS title,
+                        (r.check_in+coalesce(l.checkin_time,time '15:00')) AT TIME ZONE :zone AS starts_at
+                    FROM lodging.reservation r JOIN lodging.lodging l ON l.id=r.lodging_id
+                    WHERE r.account_id=:account AND r.status<>'PAYMENT_PENDING'
+                        AND (CAST(:id AS text) IS NULL OR r.id=:id)
+                ), by_period AS (
+                    SELECT *,status='CANCELLED' OR starts_at<=:now AS past FROM candidates
+                )
+                SELECT id,status,title FROM by_period
+                ORDER BY past,CASE WHEN NOT past THEN starts_at END,CASE WHEN NOT past THEN id END,
+                    starts_at DESC,id DESC LIMIT 1
+                """).param("zone", SEOUL.getId()).param("account", account).param("id", id).param("now", utc(now))
+                .query((rs, n) -> new SupportSummary(rs.getString("id"), Status.valueOf(rs.getString("status")),
+                        rs.getString("title"))).optional();
     }
 
     String create(UUID account, Selection selection, long amount, Instant now, Instant expiresAt) {

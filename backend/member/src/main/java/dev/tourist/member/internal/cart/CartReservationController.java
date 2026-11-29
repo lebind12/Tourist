@@ -1,6 +1,7 @@
 package dev.tourist.member.internal.cart;
 
 import dev.tourist.lodging.api.LodgingBookings.Selection;
+import dev.tourist.lodging.api.LodgingBookings.Status;
 import dev.tourist.lodging.api.LodgingReservations;
 import dev.tourist.shared.api.auth.CurrentMember;
 import java.time.Instant;
@@ -39,6 +40,17 @@ class CartReservationController {
     View detail(@CurrentMember UUID account, @PathVariable("reservationId") String id) {
         return lodging.entry(account, id).map(CartReservationController::view)
                 .orElseThrow(() -> new LodgingReservations.Rejected(LodgingReservations.Reason.RESERVATION_NOT_FOUND));
+    }
+
+    @GetMapping("/reservations/support-summary")
+    ResponseEntity<SupportSummary> supportSummary(
+            @CurrentMember UUID account, @RequestParam(name = "reservationId", required = false) String id) {
+        var reservation = lodging.supportSummary(account, id).orElseThrow(
+                () -> new LodgingReservations.Rejected(LodgingReservations.Reason.RESERVATION_NOT_FOUND));
+        return ResponseEntity.ok().header("Cache-Control", "no-store")
+                .body(new SupportSummary(reservation.id(), "LODGING",
+                        reservation.status() == Status.CONFIRMING ? "PAYMENT_CHECKING" : reservation.status().name(),
+                        reservation.title()));
     }
 
     @GetMapping("/reservations/{reservationId}/cancellation-quote")
@@ -91,4 +103,6 @@ class CartReservationController {
                 Instant endsAt, Instant paidAt, long amount, List<Double> point, Selection selection) { }
 
     record Cancellation(View reservation, LodgingReservations.Quote quote) { }
+
+    record SupportSummary(String id, String kind, String status, String title) { }
 }

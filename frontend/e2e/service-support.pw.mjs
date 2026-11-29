@@ -29,10 +29,11 @@ test("conversation 1042 moves from chatbot to an agent in the same browser", asy
   await chat.getByRole("button", { name: "도움이 되지 않았어요", pressed: true }).waitFor();
   await capture(page, "a7-chat-bot-answer");
   await citation.click();
-  await chat.getByRole("button", { name: "취소 확인 화면으로" }).click();
-  const cancellation = page.getByRole("dialog", { name: "예약을 취소할까요?" });
-  await cancellation.getByText("₩107,640", { exact: true }).waitFor();
-  await cancellation.getByRole("button", { name: "예약 유지" }).click();
+  assert.equal(await chat.getByRole("link", { name: "예약 상세 보기" }).count(), 0);
+  await chat.getByRole("button", { name: "내 예약 조회" }).click();
+  const consent = page.getByRole("dialog", { name: "예약 조회 동의" });
+  await consent.getByRole("button", { name: "조회하지 않기" }).click();
+  await chat.getByText(/예약을 조회하지 않았어요/).waitFor();
 
   const typeMessage = async (text) => {
     await chat.getByRole("textbox", { name: "상담 메시지" }).fill(text);

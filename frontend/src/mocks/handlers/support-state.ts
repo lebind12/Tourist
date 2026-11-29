@@ -1,12 +1,15 @@
 import { cartState } from "./cart-state";
-import { shiftDate, type Schemas } from "./mock-http";
+import type { Schemas } from "./mock-http";
 import { sharedMockState } from "./shared-mock-state";
+import { requestsLookup, mockConsent, type PendingLookup } from "./support-consent";
 
 type Conversation = Schemas["SupportConversation"];
 type Message = Schemas["SupportMessage"];
 type Member = Schemas["MemberProfile"];
 type Reservation = Schemas["CartReservation"];
-export type SupportRecord = { ownerId: string | null; conversation: Conversation; messages: Message[]; agentId?: string };
+export type SupportRecord = {
+  ownerId: string | null; conversation: Conversation; messages: Message[]; agentId?: string; pending?: PendingLookup;
+};
 
 export const rules = {
   lookup: { id: "reservation-lookup", article: "규정 1.3 예약 조회",
@@ -84,41 +87,62 @@ export function append(
   return message;
 }
 
-function attachReservation(handoff: Schemas["SupportHandoff"], reservation: Reservation | undefined) {
-  if (!reservation) return handoff;
-  return { ...handoff, reservationId: reservation.id, reservationTitle: reservation.title, reservationStatus: reservation.status };
+export function memberMessages(record: SupportRecord): Schemas["SupportMessages"] {
+  const pending = record.pending;
+  const items = record.messages.map(memberMessage);
+  return record.conversation.status === "BOT" && pending && pending.expiresAt > Date.now()
+    ? { items, consent: mockConsent(pending.surfaceId) }
+    : { items };
 }
 
-function refundAnswer(reservation: Reservation | undefined) {
-  const general = "명절 특별 예매 승차권은 출발 2일 전까지 취소하면 수수료가 없어요. 출발 1일 전부터 출발 전까지는 10%, 출발한 뒤에는 20%가 수수료예요.";
-  if (!reservation) return general;
-  const departure = reservation.startsAt.slice(0, 10);
-  const lastFreeDay = shiftDate(departure, -2);
-  const shortDate = (date: string) => Number(date.slice(5, 7)) + "/" + Number(date.slice(8));
-  return general + " 고객님의 " + reservation.id + "은 " + shortDate(departure) + " " + reservation.startsAt.slice(11, 16)
-    + " 출발이라 " + shortDate(lastFreeDay) + " 23:59까지 무료로 취소할 수 있어요.";
+export function memberMessage(entry: Message) {
+  return entry.reservation ? { ...entry, reservationId: undefined } : entry;
+}
+
+export function completeLookup(record: SupportRecord, member: Member, pending: PendingLookup, approved: boolean) {
+  delete record.pending;
+  const bot = "Tourist 챗봇";
+  if (!approved) {
+    append(record, "BOT", bot, "예약을 조회하지 않았어요. 다른 질문을 입력해 주세요.");
+    return;
+  }
+  const reservations = Object.values(cartState(member.id).reservations);
+  const booking = reservations.find((entry: Reservation) => entry.kind === "LODGING" &&
+    (!pending.reservationId || pending.reservationId === entry.id));
+  if (booking?.kind === "LODGING") {
+    const summary = { id: booking.id, title: booking.title, kind: booking.kind, status: booking.status };
+    append(record, "BOT", bot, "숙소 예약을 찾았어요.", [rules.lookup], booking.id).reservation = summary;
+  } else {
+    append(record, "BOT", bot, "본인 예약만 조회할 수 있어요. 표시할 숙소 예약을 찾지 못했어요.", [rules.lookup]);
+  }
 }
 
 export function recordMemberMessage(record: SupportRecord, member: Member, text: string) {
-  append(record, "MEMBER", member.displayName, text);
+  delete record.pending;
+  const lookup = requestsLookup(text);
+  append(record, "MEMBER", member.displayName, lookup ? "숙소 예약 조회 요청" : text.replace(/R-\d+/gi, "[예약번호]"));
   const thread = record.conversation;
   if (thread.status !== "BOT") return;
-  const reservation = cartState(member.id).reservations["R-2291"];
 
-  if (/상담원.*연결/.test(text)) {
+  if (!lookup && /상담원.*연결/.test(text)) {
     thread.status = "WAITING_AGENT";
-    thread.handoff = attachReservation({ reason: "사용자 요청", summary: "명절 승차권 변경과 취소·환불 규정을 확인했어요.", at: now() }, reservation);
+    thread.handoff = { reason: "사용자 요청", summary: "명절 승차권 변경과 취소·환불 규정을 확인했어요.", at: now() };
     return;
   }
 
   const bot = "Tourist 챗봇";
-  if (text === "내 예약 조회") {
-    append(record, "BOT", bot, reservation ? "명절 승차권 예약을 찾았어요." : "표시할 예약이 없어요.",
-      [rules.lookup], reservation?.id);
+  if (lookup) {
+    if (/친구|가족|타인|다른\s*사람|남의|다른\s*계정/.test(text)) {
+      append(record, "BOT", bot, "본인 예약만 조회할 수 있어요.");
+      return;
+    }
+    record.pending = { surfaceId: crypto.randomUUID(), reservationId: text.match(/R-\d+/i)?.[0].toUpperCase(),
+      expiresAt: Date.now() + 5 * 60_000 };
+    append(record, "BOT", bot, "본인 숙소 예약을 확인하려면 조회에 동의해 주세요.");
   } else if (/(날짜|다른 날|좌석).*(변경|바꿀|바꾸|옮길)/.test(text)) {
     append(record, "BOT", bot, "명절 특별 예매 승차권은 날짜를 변경할 수 없어요. 취소 후 일반 예매로 다시 예약해 주세요.", [rules.change]);
   } else if (/명절 승차권|취소|환불|수수료/.test(text)) {
-    append(record, "BOT", bot, refundAnswer(reservation), [rules.refund], reservation?.id);
+    append(record, "BOT", bot, "명절 특별 예매 승차권은 출발 2일 전까지 취소하면 수수료가 없어요. 출발 1일 전부터 출발 전까지는 10%, 출발한 뒤에는 20%가 수수료예요.", [rules.refund]);
   } else {
     append(record, "BOT", bot, "예약 조회, 취소·환불, 명절 승차권 변경을 안내해 드려요.");
   }

@@ -12,11 +12,12 @@ import httpx
 from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
 from .admin_routes import admin_router
 from .auth import JwksVerifier, Member, bearer
+from .consent import ConsentEvent
 from .conversations import Conversations, Reaction, SupportError
 from .loop_metrics import LoopMonitor
 from .metric_routes import router as metric_router
@@ -207,12 +208,23 @@ def create_app(runtime: Runtime | None = None, *, model_factory=Vertex) -> FastA
         return await state.conversations.get(conversation_id(cid), member.id)
 
     @app.get("/support/conversations/{cid}/messages")
-    async def list_messages(cid: str, state: State, member: Identity):
-        return {"items": await state.conversations.history(conversation_id(cid), member.id)}
+    async def list_messages(cid: str, state: State, member: Identity, response: Response):
+        response.headers["Cache-Control"] = "no-store"
+        return await state.conversations.member_messages(conversation_id(cid), member.id)
 
     @app.post("/support/conversations/{cid}/messages", status_code=201)
-    async def post_message(cid: str, draft: MessageDraft, state: State, member: Identity):
-        return {"items": await state.conversations.send(conversation_id(cid), member, draft.text)}
+    async def post_message(cid: str, draft: MessageDraft, state: State, member: Identity, response: Response):
+        response.headers["Cache-Control"] = "no-store"
+        identifier = conversation_id(cid)
+        await state.conversations.send(identifier, member, draft.text)
+        return await state.conversations.member_messages(identifier, member.id)
+
+    @app.post("/support/conversations/{cid}/consent-actions")
+    async def consent_action(cid: str, event: ConsentEvent, state: State, member: Identity, response: Response):
+        response.headers["Cache-Control"] = "no-store"
+        identifier = conversation_id(cid)
+        await state.conversations.consent(identifier, member, event.action)
+        return await state.conversations.member_messages(identifier, member.id)
 
     @app.put("/support/conversations/{cid}/messages/{mid}/reaction")
     async def put_reaction(cid: str, mid: str, draft: ReactionDraft, state: State, member: Identity):

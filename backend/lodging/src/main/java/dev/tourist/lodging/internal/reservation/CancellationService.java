@@ -56,6 +56,11 @@ class CancellationService implements LodgingReservations {
     }
 
     @Override
+    public Optional<SupportSummary> supportSummary(UUID account, String id) {
+        return reservations.supportSummary(account, id, clock.instant());
+    }
+
+    @Override
     public Quote quote(UUID account, String id) {
         return refund(confirmed(account, id, false), clock.instant());
     }

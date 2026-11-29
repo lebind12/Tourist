@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from .auth import bearer
 from .conversations import SupportError
-from .rag import UNAVAILABLE
+from .rag import UNAVAILABLE, model_safe_question
 from .traces import RunOptions, Trace, run_options, trace_detail, trace_summary
 
 router = APIRouter()
@@ -99,7 +99,7 @@ async def run_lab(draft: LabRequest, request: Request):
     if draft.settings.blocking and os.getenv("SUPPORT_ALLOW_BLOCKING_LLM") != "1":
         raise SupportError(403, "BLOCKING_LLM_DISABLED")
     queue: asyncio.Queue[dict] = asyncio.Queue()
-    trace = Trace("lab", draft.question, emit=queue.put_nowait)
+    trace = Trace("lab", model_safe_question(draft.question), emit=queue.put_nowait)
 
     async def execute():
         marker = run_options.set(draft.settings)

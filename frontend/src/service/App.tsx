@@ -107,7 +107,7 @@ export function App() {
       if (persist) document.cookie = holidayCookie + "=1; max-age=259200; path=/; SameSite=Lax";
       setHiddenHoliday(true);
     }} />}
-    {(home || (gated && member)) && <SupportWidget memberId={member?.id} requireLogin={openLogin} onCancelled={context.refreshNotifications} />}
+    {(home || (gated && member)) && <SupportWidget memberId={member?.id} requireLogin={openLogin} />}
     {login && <LoginPanel intent={login} close={closeLogin} success={() => {
       const resume = login.resume;
       closeLogin();

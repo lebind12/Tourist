@@ -62,6 +62,31 @@ SUPPORT_BOOKING_URL=http://127.0.0.1:8188 SUPPORT_SOCKET_ORIGINS=http://127.0.0.
 TOURIST_SUPPORT_CONNECTED_URL=http://127.0.0.1:5298 node --test e2e/connected-support.pw.mjs
 ```
 
+### 숙소 예약 조회 동의 시연
+
+상담에서 실제 숙소 예약을 요청하면 A2UI 1.0 Basic Catalog가 조회 목적과 항목을 표시한다. 동의 화면은 회원·상담·요청에 묶이며 5분 동안 유효하다. 새 질문을 보내거나 동의 화면을 닫거나 거절하면 이전 동의 화면에서 조회할 수 없다. 승인한 뒤에 예약 서버가 회원 본인의 예약번호·종류·상태·숙소명을 반환한다. 예약 취소·변경은 서비스의 예약 화면에서 처리한다.
+
+로컬 시연에는 비어 있는 pgvector 데이터베이스를 쓴다. 예약·로그인 대역과 실제 상담 앱을 각각 실행한다. 상담 앱은 카운터를 제공하는 모델 대역으로 규정을 적재한다.
+
+```sh
+# support/에서 첫 번째 터미널
+uv run uvicorn consent_demo:booking --app-dir tests --host 127.0.0.1 --port 8298 --no-access-log
+
+# support/에서 두 번째 터미널. SUPPORT_DATABASE_URL은 시연용 DB를 가리킨다.
+SUPPORT_BOOKING_URL=http://127.0.0.1:8298 SUPPORT_SOCKET_ORIGINS=http://127.0.0.1:5299 \
+  uv run uvicorn consent_demo:support_app --app-dir tests --host 127.0.0.1 --port 8299 --no-access-log
+
+# frontend/에서 세 번째 터미널
+VITE_USE_MOCK=false VITE_API_PROXY_TARGET=http://127.0.0.1:8298 \
+  VITE_SUPPORT_PROXY_TARGET=http://127.0.0.1:8299 npm run dev -- --host 127.0.0.1 --port 5299
+
+# frontend/에서 브라우저 시험 및 캡처
+TOURIST_CONSENT_CONNECTED_URL=http://127.0.0.1:5299 TOURIST_E2E_CAPTURES=/tmp/t10-a2ui-captures \
+  node --test e2e/connected-consent.pw.mjs
+```
+
+로컬 서비스에서 상담 챗봇 → 문의하기 → 체험 계정으로 시작하기 → 내 예약 조회를 누른다. 일반 규정 질문은 같은 대화에서 이어서 할 수 있다.
+
 ## 상담 WebSocket
 
 회원 또는 대화를 배정받은 상담원은 `POST /support/conversations/{id}/socket-ticket`에 접근 토큰을 보내 연결표를 발급받는다. 응답에는 `ticket`과 `expiresIn: 30`이 있다. 브라우저는 다음과 같이 연결표를 서브프로토콜로 전달한다.

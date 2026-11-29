@@ -6,7 +6,16 @@ from uuid import UUID, uuid4
 from asyncpg import Connection, Pool, Record
 
 from .auth import Member
-from .rag import Answer
+from .consent import CONSENT_LIFETIME, ConsentAction, consent_surface
+from .rag import (
+    CONSENT_REQUIRED,
+    LOOKUP_DENIED,
+    PRIVATE_QUESTION,
+    Answer,
+    LookupIntent,
+    lookup_intent,
+    model_safe_question,
+)
 from .regulations import Article
 from .storage import turn_connection
 from .traces import Trace, scrub
@@ -19,6 +28,8 @@ class Answerer(Protocol):
     notice: str
 
     async def answer(self, question: str, token: str, previous: str) -> Answer: ...
+
+    async def lookup_after_consent(self, intent: LookupIntent, token: str) -> Answer: ...
 
 
 class SupportError(Exception):
@@ -44,14 +55,19 @@ def conversation(row: Record) -> dict:
     return result
 
 
-def message(row: Record) -> dict:
+def message(row: Record, *, include_reservation=False) -> dict:
     result = {
         "id": str(row["id"]), "role": row["role"], "author": row["author"], "text": row["text"],
         "createdAt": row["created_at"], "citations": json.loads(row["citations"]),
         "reaction": row["reaction"],
     }
     if row["reservation"]:
-        result["reservationId"] = json.loads(row["reservation"])["id"]
+        reservation = json.loads(row["reservation"])
+        if include_reservation:
+            # Older widgets fetch the full booking when they see reservationId.
+            result["reservation"] = reservation
+        else:
+            result["reservationId"] = reservation["id"]
     return result
 
 
@@ -98,15 +114,75 @@ class Conversations:
             await self._fetch(conn, cid, owner)
             return await self._history(conn, cid)
 
+    async def member_messages(self, cid: int, owner: UUID) -> dict:
+        async with self.pool.acquire() as conn, conn.transaction(isolation="repeatable_read", readonly=True):
+            row = await self._fetch(conn, cid, owner)
+            response = {"items": await self._history(conn, cid, include_reservation=True)}
+            if row["status"] == "BOT":
+                surface = await conn.fetchval(
+                    """SELECT surface_id FROM support.pending_lookup
+                       WHERE conversation_id=$1 AND expires_at>clock_timestamp()""", cid,
+                )
+                if surface:
+                    response["consent"] = consent_surface(surface)
+            return response
+
+    async def consent(self, cid: int, member: Member, action: ConsentAction):
+        if action.name != f"lookup.{action.sourceComponentId}":
+            raise SupportError(400, "INVALID_REQUEST")
+        async with self.pool.acquire() as conn, conn.transaction():
+            row = await self._fetch(conn, cid, member.id, lock=True)
+            if row["status"] != "BOT":
+                raise SupportError(409, "CONSENT_UNAVAILABLE")
+            pending = await conn.fetchrow(
+                """DELETE FROM support.pending_lookup WHERE conversation_id=$1 AND surface_id=$2
+                   AND expires_at>clock_timestamp() RETURNING request_id, reservation_id, confirmation""",
+                cid, action.surfaceId,
+            )
+            if not pending:
+                raise SupportError(409, "CONSENT_UNAVAILABLE")
+            if action.sourceComponentId == "decline":
+                await self._append(conn, row, "BOT", "Tourist 챗봇", "예약을 조회하지 않았어요. 다른 질문을 입력해 주세요.")
+                return
+
+        # Commit consumption before the booking API call so a failed request cannot repeat the read.
+        intent = LookupIntent(pending["reservation_id"], pending["confirmation"])
+        trace = Trace("conversation", "숙소 예약 조회에 동의")
+        with trace.turn():
+            answer = await self.rag.lookup_after_consent(intent, member.token)
+            trace.finish(answer.kind, answer.text, citations=answer.citations)
+        async with self.pool.acquire() as conn, conn.transaction():
+            row = await self._fetch(conn, cid, member.id, lock=True)
+            last = await self._last(conn, cid, "MEMBER")
+            if row["status"] == "BOT" and last and last["id"] == pending["request_id"]:
+                mid = uuid4()
+                await self._append(conn, row, "BOT", "Tourist 챗봇", answer.text, answer, mid=mid)
+                await trace.save(conn, cid, mid)
+
     async def send(self, cid: int, member: Member, text: str) -> list[dict]:
-        text = scrub(text)
+        intent = lookup_intent(text)
+        text = PRIVATE_QUESTION if intent else scrub(text)
         async with self.pool.acquire() as conn, conn.transaction():
             row = await self._fetch(conn, cid, member.id, lock=True)
             if row["status"] == "RESOLVED":
                 raise SupportError(409, "CONVERSATION_RESOLVED")
+            await conn.execute("DELETE FROM support.pending_lookup WHERE conversation_id=$1", cid)
             previous = await self._last(conn, cid, "MEMBER")
             prior_bot = await self._last(conn, cid, "BOT")
-            row = await self._append(conn, row, "MEMBER", row["customer"], text)
+            request_id = uuid4()
+            row = await self._append(conn, row, "MEMBER", row["customer"], text, mid=request_id)
+
+            if row["status"] == "BOT" and intent:
+                notice = "" if prior_bot else "\n\n" + self.rag.notice
+                if intent.third_party:
+                    await self._append(conn, row, "BOT", "Tourist 챗봇", LOOKUP_DENIED + notice)
+                else:
+                    await conn.execute(
+                        """INSERT INTO support.pending_lookup VALUES ($1,$2,$3,$4,$5,clock_timestamp()+$6::interval)""",
+                        cid, request_id, uuid4(), intent.reservation_id, intent.confirmation, CONSENT_LIFETIME,
+                    )
+                    await self._append(conn, row, "BOT", "Tourist 챗봇", CONSENT_REQUIRED + notice)
+                return await self._history(conn, cid)
 
             if row["status"] == "BOT":
                 previous_text = previous["text"] if previous else ""
@@ -122,7 +198,8 @@ class Conversations:
                     else:
                         transaction = turn_connection.set((self.pool, conn))
                         try:
-                            answer = await self.rag.answer(text, member.token, previous_text)
+                            answer = await self.rag.answer(model_safe_question(text), member.token,
+                                                           model_safe_question(previous_text))
                         finally:
                             turn_connection.reset(transaction)
                         if answer.kind == "handoff":
@@ -179,7 +256,7 @@ class Conversations:
                                stages, '{-1,summary,handoff}', to_jsonb('싫어요 2회'::text))
                            WHERE message_id=$1""", mid,
                     )
-            return message(entry)
+            return message(entry, include_reservation=True)
 
     async def assign(self, cid: int, agent_id: UUID, name: str) -> dict:
         async with self.pool.acquire() as conn, conn.transaction():
@@ -243,9 +320,9 @@ class Conversations:
         )
 
     @staticmethod
-    async def _history(conn: Connection, cid: int) -> list[dict]:
+    async def _history(conn: Connection, cid: int, *, include_reservation=False) -> list[dict]:
         rows = await conn.fetch("SELECT * FROM support.message WHERE conversation_id=$1 ORDER BY position", cid)
-        return [message(row) for row in rows]
+        return [message(row, include_reservation=include_reservation) for row in rows]
 
     async def _append(self, conn: Connection, row: Record, role: str, author: str, text: str,
                       answer: Answer | None = None, *, mid: UUID | None = None) -> Record:

@@ -5,7 +5,7 @@ import httpx
 import pytest
 
 from tourist_support.evaluation import load_questions, score
-from tourist_support.rag import FALLBACK, Answer, Rag
+from tourist_support.rag import FALLBACK, Answer, Rag, lookup_intent
 from tourist_support.regulations import Article, load_company, parse_document
 from tourist_support.reservations import Reservations
 
@@ -61,14 +61,32 @@ async def test_only_answers_with_real_evidence_are_returned(decision, grounded):
         assert not result.citations
 
 
+@pytest.mark.parametrize(("question", "requires_consent"), [
+    ("본인 숙소 예약 상태를 확인해 주세요.", True),
+    ("제 숙소 예약을 조회해 주세요.", True),
+    ("제 숙소 예약번호가 뭐예요?", True),
+    ("제가 예약한 숙소가 어디예요?", True),
+    ("내 숙소 예약 번호를 꼭 입력해야 하나요?", False),
+    ("숙소 예약 조회 방법을 알려주세요.", False),
+    ("내 숙소 예약을 어디서 확인하나요?", False),
+    ("결제 결과를 알 수 없으면 내 예약 상태는 어떻게 표시되나요?", False),
+    ("숙소 체크인 규정을 알려주세요.", False),
+])
+def test_lookup_intent_distinguishes_data_requests_from_guidance(question, requires_consent):
+    from tourist_support.rag import lookup_intent
+
+    assert (lookup_intent(question) is not None) is requires_consent
+
+
 @pytest.mark.asyncio
 async def test_reservation_lookup_only_reads_with_original_token():
     def booking(request):
         assert request.headers["authorization"] == "Bearer private-access-token"
         assert request.method == "GET"
-        if request.url.path.endswith("/R-9999"):
+        if request.url.params["reservationId"] == "R-9999":
             return httpx.Response(404)
-        assert request.url.path == "/cart/reservations/R-2291"
+        assert request.url.path == "/cart/reservations/support-summary"
+        assert request.url.params["reservationId"] == "R-2291"
         return httpx.Response(200, json={
             "id": "R-2291", "title": "시연 호텔", "kind": "LODGING", "status": "CONFIRMED",
         })
@@ -78,7 +96,9 @@ async def test_reservation_lookup_only_reads_with_original_token():
         foreign = await service.answer("친구 예약 R-9999 조회해 주세요.", "private-access-token")
         assert foreign.reservation is None
         assert "R-9999" not in foreign.text
-        own = await service.answer("내 예약 R-2291 취소해 주세요.", "private-access-token")
+        question = "내 예약 R-2291 취소해 주세요."
+        assert (await service.answer(question, "private-access-token")).kind == "consent_required"
+        own = await service.lookup_after_consent(lookup_intent(question), "private-access-token")
         assert own.reservation.id == "R-2291"
         assert "확인 화면" in own.text
         assert own.citations[0].number == "1.4"
@@ -235,13 +255,16 @@ def test_grounding_accepts_day_within_the_cited_range():
 @pytest.mark.asyncio
 async def test_korean_particle_after_id_preserves_specific_reservation_lookup():
     def booking(request):
-        assert request.url.path == "/cart/reservations/R-2291"
+        assert request.url.path == "/cart/reservations/support-summary"
+        assert request.url.params["reservationId"] == "R-2291"
         return httpx.Response(200, json={
             "id": "R-2291", "title": "시연 호텔", "kind": "LODGING", "status": "CONFIRMED",
         })
 
     async with httpx.AsyncClient(base_url="https://booking.invalid", transport=httpx.MockTransport(booking)) as client:
-        result = await rag({}, client).answer("제 예약 R-2291이 확정인지 봐주세요.", "private-access-token")
+        result = await rag({}, client).lookup_after_consent(
+            lookup_intent("제 예약 R-2291이 확정인지 봐주세요."), "private-access-token",
+        )
         assert result.reservation and result.reservation.id == "R-2291"
 
 

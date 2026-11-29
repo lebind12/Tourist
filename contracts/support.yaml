@@ -155,6 +155,64 @@ paths:
                 title: Not Found
                 status: 404
                 code: CONVERSATION_NOT_FOUND
+  /support/conversations/{conversationId}/consent-actions:
+    post:
+      operationId: submitSupportConsent
+      summary: Accept or decline a pending reservation lookup
+      security:
+        - TouristMemberBearer: []
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema: {type: string}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SupportConsentAction"
+      responses:
+        "200":
+          description: Consent processed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SupportMessages"
+              example:
+                items: []
+        "400":
+          description: Invalid A2UI action.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/SupportProblem"
+              example:
+                {type: 'about:blank', title: 'Bad Request', status: 400, code: INVALID_REQUEST}
+        "401":
+          description: Missing or invalid member token.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/SupportProblem"
+              example:
+                {type: 'about:blank', title: Unauthorized, status: 401, code: INVALID_TOKEN}
+        "404":
+          description: Conversation not found for this member.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/SupportProblem"
+              example:
+                {type: 'about:blank', title: 'Not Found', status: 404, code: CONVERSATION_NOT_FOUND}
+        "409":
+          description: Consent expired, already decided, or superseded.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/SupportProblem"
+              example:
+                {type: 'about:blank', title: Conflict, status: 409, code: CONSENT_UNAVAILABLE}
   /support/conversations/{conversationId}/socket-ticket:
     post:
       operationId: issueSupportSocketTicket
@@ -595,6 +653,8 @@ components:
         reservationId:
           type: string
           minLength: 1
+        reservation:
+          $ref: "#/components/schemas/SupportReservationSummary"
         reaction:
           type: string
           enum:
@@ -612,6 +672,70 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SupportMessage"
+        consent:
+          type: array
+          minItems: 2
+          maxItems: 2
+          description: A2UI 1.0 server envelopes for the pending member-only surface.
+          items:
+            $ref: "#/components/schemas/SupportConsentSurface"
+    SupportConsentSurface:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        version: {type: string, enum: ["1.0"]}
+        createSurface:
+          type: object
+          required: [surfaceId, catalogId]
+          additionalProperties: false
+          properties:
+            surfaceId: {type: string, format: uuid}
+            catalogId: {type: string, enum: ["https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"]}
+        updateComponents:
+          type: object
+          required: [surfaceId, components]
+          additionalProperties: false
+          properties:
+            surfaceId: {type: string, format: uuid}
+            components:
+              type: array
+              items:
+                type: object
+                required: [id, component]
+                additionalProperties: true
+                properties:
+                  id: {type: string}
+                  component: {type: string, enum: [Card, Column, Text, Button]}
+      oneOf:
+        - required: [createSurface]
+        - required: [updateComponents]
+    SupportConsentAction:
+      type: object
+      additionalProperties: false
+      required: [version, action]
+      properties:
+        version: {type: string, enum: ["1.0"]}
+        action:
+          type: object
+          additionalProperties: false
+          required: [surfaceId, sourceComponentId, name, context, timestamp]
+          properties:
+            surfaceId: {type: string, format: uuid}
+            sourceComponentId: {type: string, enum: [approve, decline]}
+            name: {type: string, enum: [lookup.approve, lookup.decline]}
+            context: {type: object, additionalProperties: false}
+            timestamp: {type: string, format: date-time}
+    SupportReservationSummary:
+      type: object
+      additionalProperties: false
+      description: Owner-only four-field projection used in an approved support lookup.
+      required: [id, kind, status, title]
+      properties:
+        id: {type: string}
+        kind: {type: string, enum: [LODGING]}
+        status: {type: string, enum: [CONFIRMED, PAYMENT_CHECKING, EXPIRED, CANCELLED]}
+        title: {type: string}
     SupportMessageDraft:
       type: object
       additionalProperties: false
@@ -708,5 +832,6 @@ components:
             - CONVERSATION_RESOLVED
             - MESSAGE_NOT_FOUND
             - SUPPORT_UNAVAILABLE
+            - CONSENT_UNAVAILABLE
         detail:
           type: string

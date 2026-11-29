@@ -390,6 +390,40 @@ paths:
                 code: INVALID_TOKEN
         "429":
           $ref: "#/components/responses/CartBookingBusy"
+  /cart/reservations/support-summary:
+    get:
+      operationId: getCartSupportReservationSummary
+      summary: Read a member-owned lodging reservation summary for support
+      security:
+        - TouristMemberBearer: []
+      parameters:
+        - name: reservationId
+          in: query
+          required: false
+          description: Defaults to the first upcoming lodging reservation, then the first past one.
+          schema: {type: string}
+      responses:
+        "200":
+          description: Owner-only summary with exactly four fields.
+          content:
+            application/json:
+              schema:
+                $ref: "./support.yaml#/components/schemas/SupportReservationSummary"
+              example: {id: R-2291, kind: LODGING, status: CONFIRMED, title: 시연 숙소}
+        "401":
+          description: Missing or invalid member token.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "./member-auth.yaml#/components/schemas/MemberProblem"
+              example: {type: 'about:blank', title: Unauthorized, status: 401, code: INVALID_TOKEN}
+        "404":
+          description: Owned lodging reservation not found.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CartProblem"
+              example: {type: 'about:blank', title: 'Not Found', status: 404, code: RESERVATION_NOT_FOUND}
   /cart/reservations/{reservationId}:
     get:
       operationId: getCartReservation

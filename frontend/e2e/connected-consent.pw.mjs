@@ -1,0 +1,94 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { chromium } from "playwright";
+import { capture } from "./mock-browser.mjs";
+
+const baseURL = process.env.TOURIST_CONSENT_CONNECTED_URL;
+
+test("A2UI consent gates the real support route and does not auto-read on reopen", {
+  skip: !baseURL, timeout: 60_000,
+}, async (t) => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const context = await browser.newContext({ baseURL, viewport: { width: 1440, height: 900 } });
+  const origin = new URL(baseURL).origin;
+  await context.route(/^https?:/, (route) =>
+    new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  const page = await context.newPage();
+  page.setDefaultTimeout(9_000);
+  const clientBookingReads = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname.startsWith("/api/cart/reservations")) clientBookingReads.push(request.url());
+  });
+  async function counts() {
+    const [booking, model] = await Promise.all([
+      context.request.get("/api/consent-fixture/counts"),
+      context.request.get("/api/support/fixture-counts"),
+    ]);
+    return { ...await booking.json(), ...await model.json() };
+  }
+
+  const before = await counts();
+  await page.goto("/");
+  await page.getByRole("button", { name: "상담 챗봇" }).click();
+  await page.getByRole("button", { name: "문의하기" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /체험 계정으로/ }).click();
+  const chat = page.getByRole("region", { name: "Tourist 상담" });
+  const dialog = page.getByRole("dialog", { name: "예약 조회 동의" });
+  const open = () => chat.getByRole("button", { name: "내 예약 조회" }).click();
+  await chat.getByRole("textbox", { name: "상담 메시지" }).waitFor();
+  await capture(page, "t10-a2ui-before");
+  await open();
+  await dialog.getByRole("button", { name: "동의하고 조회" }).waitFor();
+  await dialog.getByText(/예약번호, 종류, 상태, 숙소명/).waitFor();
+  await dialog.getByText(/이번 요청의 조회 1회/).waitFor();
+  assert.deepEqual(await counts(), before);
+  await capture(page, "t10-a2ui-pending");
+  await page.reload();
+  await page.getByRole("button", { name: "상담 챗봇" }).click();
+  await chat.getByRole("button", { name: "이어서 보기" }).click();
+  await dialog.getByRole("button", { name: "조회하지 않기" }).waitFor();
+  assert.deepEqual(await counts(), before);
+  await dialog.getByRole("button", { name: "조회하지 않기" }).click();
+  await dialog.waitFor({ state: "hidden" });
+  await chat.getByText(/예약을 조회하지 않았어요/).first().waitFor();
+  assert.deepEqual(await counts(), before);
+  await capture(page, "t10-a2ui-declined");
+
+  await open();
+  await dialog.getByRole("button", { name: "동의 카드 닫기" }).click();
+  await dialog.waitFor({ state: "hidden" });
+  assert.deepEqual(await counts(), before);
+
+  await open();
+  await dialog.locator("fieldset:not([disabled])").getByRole("button", { name: "동의하고 조회" }).focus();
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  assert.deepEqual(await counts(), before);
+
+  await chat.getByRole("textbox", { name: "상담 메시지" }).fill("제 숙소 예약 R-3401을 조회해 주세요.");
+  await chat.getByRole("button", { name: "보내기" }).click();
+  await dialog.getByRole("button", { name: "동의하고 조회" }).waitFor();
+  assert.deepEqual(await counts(), before);
+  await dialog.getByRole("button", { name: "동의하고 조회" }).click();
+  await chat.getByText("시연 숙소", { exact: true }).waitFor();
+  await dialog.waitFor({ state: "hidden" });
+  assert.deepEqual(await counts(), { ...before, reads: before.reads + 1 });
+  await chat.getByRole("link", { name: "예약 상세 보기" }).waitFor();
+  await capture(page, "t10-a2ui-approved");
+  await chat.getByRole("button", { name: "도움이 됐어요" }).last().click();
+  await chat.getByRole("button", { name: "도움이 됐어요", pressed: true }).waitFor();
+
+  await chat.getByRole("button", { name: "대화 목록으로" }).click();
+  await chat.getByRole("button", { name: /예약 상담/ }).click();
+  await chat.getByText("시연 숙소", { exact: true }).waitFor();
+  assert.deepEqual(await counts(), { ...before, reads: before.reads + 1 });
+  assert.deepEqual(clientBookingReads, []);
+
+  await chat.getByRole("button", { name: "취소·환불 규정" }).click();
+  await chat.getByRole("button", { name: "규정 4.2 명절 승차권 취소" }).waitFor();
+  assert.equal(await dialog.count(), 0);
+  assert.deepEqual(await counts(), { reads: before.reads + 1, embedding: before.embedding + 1,
+    generation: before.generation + 1 });
+  await capture(page, "t10-a2ui-general");
+});

@@ -99,3 +99,22 @@
   .service-chat-dock { bottom: 20px; }
   .landing-video-control { bottom: 27px; }
 }
+.support-consent {
+  width: min(400px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 16px;
+  border: 1px solid var(--color-line, #d5e4dd);
+  border-radius: 18px;
+  background: var(--color-surface, #fff);
+  color: var(--color-ink, #16382d);
+  box-shadow: 0 16px 50px #16382d33;
+  --a2ui-color-primary: #0c7154;
+  --a2ui-color-on-primary: #fff;
+  --a2ui-color-surface: #f0f7f3;
+  --a2ui-color-on-surface: #16382d;
+}
+.support-consent::backdrop { background: #122c2459; }
+.support-consent-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.support-consent-heading h2 { margin: 0; font-size: 1rem; }
+.support-consent-heading button { display: grid; place-items: center; min-width: 36px; min-height: 36px; font-size: 1.25rem; }
+.support-consent fieldset { min-width: 0; border: 0; padding: 0; margin: 0; }

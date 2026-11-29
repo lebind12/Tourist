@@ -37,6 +37,7 @@ afterAll(async () => {
   vi.useRealTimers();
   server.close();
   await expectContractCoverage(["cart", "lodging", "transport"], [
+    ...[200, 401, 404].map((status) => `cart /cart/reservations/support-summary get ${status}`),
     "cart /cart/items get 429",
     "cart /cart/reservations get 429",
     "cart /cart/reservations/{reservationId} get 429",

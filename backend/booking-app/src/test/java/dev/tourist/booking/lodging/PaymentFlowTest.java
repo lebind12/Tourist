@@ -453,6 +453,21 @@ class PaymentFlowTest extends PostgresIntegrationTest {
         var upcoming = ReservationHoldTest.cartResponse(mvc,
                 get("/cart/reservations").param("period", "UPCOMING").header("Authorization", auth), 200);
         assertThat(json.readTree(upcoming.getContentAsByteArray()).path("items").get(0).path("id").asString()).isEqualTo(id);
+        var summaryPath = "/cart/reservations/support-summary";
+        var summary = ReservationHoldTest.cartResponse(mvc, get(summaryPath)
+                .param("reservationId", id).header("Authorization", auth), 200);
+        var projected = json.readTree(summary.getContentAsByteArray());
+        assertThat(projected.properties()).extracting(Map.Entry::getKey)
+                .containsExactlyInAnyOrder("id", "kind", "status", "title");
+        assertThat(projected.path("id").asText()).isEqualTo(id);
+        ReservationHoldTest.cartResponse(mvc, get(summaryPath).header("Authorization", auth), 200);
+        var other = mvc.perform(post("/member/auth/trial")).andReturn().getResponse();
+        String foreignAuth = "Bearer " + json.readTree(other.getContentAsByteArray()).path("accessToken").asString();
+        ReservationHoldTest.cartResponse(mvc, get(summaryPath).param("reservationId", id)
+                .header("Authorization", foreignAuth), 404);
+        ReservationHoldTest.cartResponse(mvc, get(summaryPath), 401);
+        ReservationHoldTest.cartResponse(mvc, get(summaryPath).param("reservationId", "R-0000")
+                .header("Authorization", auth), 404);
         ReservationHoldTest.cartResponse(mvc, get("/cart/reservations/" + id + "/cancellation-quote")
                 .header("Authorization", auth), 200);
         var notifications = ReservationHoldTest.cartResponse(mvc, get("/cart/notifications")

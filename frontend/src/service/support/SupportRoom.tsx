@@ -1,12 +1,11 @@
 import { ArrowLeft, ArrowRight, Bot, Clock3, FileText, Send, ThumbsDown, ThumbsUp, Ticket } from "lucide-react";
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router";
-import { Badge, Button } from "../../common/ui";
-import { CancellationDialog } from "../bookings/CancellationDialog";
-import {
-  bookingApi, clockLabel, requestData, reservationPath, shortDate, useBookingData, type Reservation,
-} from "../bookings/data";
-import { connectSupport, loadConversation, statusLabels, supportApi, type Conversation, type Handoff, type Message, type Reaction, type Snapshot } from "./api";
+import { Badge } from "../../common/ui";
+import { requestData, reservationPath } from "../bookings/data";
+import { connectSupport, loadConversation, statusLabels, supportApi, type ConsentAction, type Conversation, type Handoff, type Message, type Reaction, type Snapshot } from "./api";
+
+const ConsentDialog = lazy(() => import("./ConsentDialog"));
 
 const quickReplies = [
   { label: "내 예약 조회", text: "내 예약 조회" },
@@ -20,8 +19,8 @@ export function AgentAvatar({ name, tone = "mint" }: { name: string; tone?: "min
   return <span className="support-avatar" data-tone={tone} aria-hidden>{name.slice(0, 1)}</span>;
 }
 
-export function SupportRoom({ initial, memberId, onBack, onConversation, onCancelled }: {
-  initial: Conversation; memberId: string; onBack: () => void; onConversation: (state: Conversation) => void; onCancelled: () => void;
+export function SupportRoom({ initial, memberId, onBack, onConversation }: {
+  initial: Conversation; memberId: string; onBack: () => void; onConversation: (state: Conversation) => void;
 }) {
   const id = initial.id;
   const [snapshot, setSnapshot] = useState<Snapshot>({ conversation: initial, messages: [] });
@@ -29,8 +28,6 @@ export function SupportRoom({ initial, memberId, onBack, onConversation, onCance
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [refreshError, setRefreshError] = useState(false);
-  const [cancelling, setCancelling] = useState<Reservation>();
-  const [bookingVersion, setBookingVersion] = useState(0);
   const busyRequest = useRef<AbortController>(null);
   const readVersion = useRef(0);
   const log = useRef<HTMLDivElement>(null);
@@ -92,7 +89,7 @@ export function SupportRoom({ initial, memberId, onBack, onConversation, onCance
     };
   }, [id, initial.revision, sync]);
 
-  const { conversation, messages } = snapshot;
+  const { conversation, messages, consent } = snapshot;
   const lastMessage = messages.at(-1)?.id;
 
   useLayoutEffect(() => {
@@ -130,10 +127,27 @@ export function SupportRoom({ initial, memberId, onBack, onConversation, onCance
       }), "메시지를 보내지 못했어요.");
       if (!signal.aborted) {
         followNext.current = true;
-        setSnapshot((current) => ({ ...current, messages: updated.items }));
+        setSnapshot((current) => ({ ...current, messages: updated.items, consent: updated.consent }));
         setText("");
       }
     }, "메시지를 보내지 못했어요. 다시 시도해 주세요.");
+  }
+
+  function decideConsent(body: ConsentAction) {
+    void act(async (signal) => {
+      const response = await supportApi.POST("/support/conversations/{conversationId}/consent-actions", {
+        params: { path: { conversationId: id } }, body, signal,
+      });
+      if (response.response.status === 409) {
+        await sync(signal);
+        return;
+      }
+      const updated = requestData(response, "예약 조회 선택을 처리하지 못했어요.");
+      if (!signal.aborted) {
+        followNext.current = true;
+        setSnapshot((current) => ({ ...current, messages: updated.items, consent: updated.consent }));
+      }
+    }, "예약 조회 선택을 처리하지 못했어요. 다시 시도해 주세요.");
   }
 
   function react(message: Message, next: Reaction) {
@@ -173,8 +187,7 @@ export function SupportRoom({ initial, memberId, onBack, onConversation, onCance
       </div>}
       {messages.map((message, index) => <div key={message.id}>
         {conversation.handoff && index === handoffIndex && <HandoffNote handoff={conversation.handoff} waiting={false} />}
-        <MessageBubble message={message} busy={busy} react={(value) => react(message, value)}
-          bookingVersion={bookingVersion} onCancel={setCancelling} />
+        <MessageBubble message={message} busy={busy} react={(value) => react(message, value)} />
       </div>)}
       {conversation.handoff && handoffIndex === messages.length && <HandoffNote handoff={conversation.handoff} waiting={conversation.status === "WAITING_AGENT"} />}
       {conversation.status === "RESOLVED" && <Satisfaction storageKey={"tourist-support-rating:" + memberId + ":" + id} />}
@@ -190,21 +203,20 @@ export function SupportRoom({ initial, memberId, onBack, onConversation, onCance
         <button type="submit" aria-label="보내기" disabled={busy || !text.trim()}><Send size={17} aria-hidden /></button>
       </form>
     </div>}
-    {cancelling && <CancellationDialog reservation={cancelling} onClose={() => setCancelling(undefined)} onCancelled={() => {
-      setCancelling(undefined);
-      setBookingVersion((version) => version + 1);
-      onCancelled();
-    }} />}
+    {consent && <Suspense fallback={null}>
+      <ConsentDialog key={consent[0]?.createSurface?.surfaceId} messages={consent} busy={busy} error={error} onAction={decideConsent} />
+    </Suspense>}
   </>;
 }
 
-function MessageBubble({ message, busy, react, bookingVersion, onCancel }: {
-  message: Message; busy: boolean; react: (value: Reaction) => void; bookingVersion: number; onCancel: (booking: Reservation) => void;
+function MessageBubble({ message, busy, react }: {
+  message: Message; busy: boolean; react: (value: Reaction) => void;
 }) {
   const [expanded, setExpanded] = useState<string>();
   const ruleId = useId();
   const rule = message.citations.find((citation) => citation.id === expanded);
   const note = useRef<HTMLElement>(null);
+  const bookingId = message.reservation?.id ?? message.reservationId;
 
   useEffect(() => { if (expanded) note.current?.scrollIntoView({ block: "nearest" }); }, [expanded]);
 
@@ -229,7 +241,11 @@ function MessageBubble({ message, busy, react, bookingVersion, onCancel }: {
           <strong>{rule.article}</strong><p>{rule.text}</p>
         </section>}
       </div>}
-      {message.reservationId && <ReservationCard key={bookingVersion} id={message.reservationId} onCancel={onCancel} />}
+      {bookingId && <div className="support-booking">
+        <span><Ticket size={14} aria-hidden />{bookingId}{message.reservation ? " · 숙소" : ""}</span>
+        {message.reservation && <><strong>{message.reservation.title}</strong><Badge kind={message.reservation.status} /></>}
+        <Link className="service-text-link" to={reservationPath(bookingId)}>예약 상세 보기 <ArrowRight size={13} aria-hidden /></Link>
+      </div>}
       {message.role === "BOT" && <div className="support-reactions" role="group" aria-label="챗봇 답변 평가">
         <button type="button" aria-label="도움이 됐어요" disabled={busy} aria-pressed={message.reaction === "LIKE"} onClick={() => react("LIKE")}>
           <ThumbsUp size={14} aria-hidden /></button>
@@ -238,26 +254,6 @@ function MessageBubble({ message, busy, react, bookingVersion, onCancel }: {
       </div>}
     </div>
   </article>;
-}
-
-function ReservationCard({ id, onCancel }: { id: string; onCancel: (booking: Reservation) => void }) {
-  const load = useCallback(async (signal: AbortSignal) => requestData(
-    await bookingApi.GET("/cart/reservations/{reservationId}", { params: { path: { reservationId: id } }, signal }),
-    "예약을 불러오지 못했어요.",
-  ), [id]);
-  const { result } = useBookingData(load);
-  const booking = result.state === "ready" ? result.data : undefined;
-  return <div className="support-booking">
-    <span><Ticket size={14} aria-hidden />{id}{booking?.kind === "HOLIDAY" && " · 2027 설 특별 예매"}</span>
-    {booking ? <>
-      <strong>{booking.title}</strong>
-      <span>{shortDate(booking.startsAt)} {clockLabel(booking.startsAt)} · {booking.party} <Badge kind={booking.status} /></span>
-      {booking.status === "CONFIRMED"
-        ? <Button variant="text" onClick={() => onCancel(booking)}>취소 확인 화면으로 <ArrowRight size={13} aria-hidden /></Button>
-        : <Link className="service-text-link" to={reservationPath(id)}>예약 상세 보기 <ArrowRight size={13} aria-hidden /></Link>}
-    </> : result.state === "loading" ? <span>예약을 확인하고 있어요.</span>
-      : <Link to={reservationPath(id)} className="service-text-link">예약 상세 보기 <ArrowRight size={13} aria-hidden /></Link>}
-  </div>;
 }
 
 function HandoffNote({ handoff, waiting }: { handoff: Handoff; waiting: boolean }) {

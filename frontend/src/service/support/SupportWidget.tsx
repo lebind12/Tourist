@@ -8,10 +8,10 @@ import { loadConversations, statusLabels, supportApi, type Conversation } from "
 import { AgentAvatar, SupportRoom } from "./SupportRoom";
 import "./support.css";
 
-type WidgetProps = { memberId?: string; requireLogin: (resume: () => void) => void; onCancelled: () => void };
+type WidgetProps = { memberId?: string; requireLogin: (resume: () => void) => void };
 type View = "home" | "list";
 
-export function SupportWidget({ memberId, requireLogin, onCancelled }: WidgetProps) {
+export function SupportWidget({ memberId, requireLogin }: WidgetProps) {
   const [open, setOpen] = useState(false);
   const [startAfterLogin, setStartAfterLogin] = useState(false);
   const dismiss = useRef<HTMLButtonElement>(null);
@@ -35,7 +35,7 @@ export function SupportWidget({ memberId, requireLogin, onCancelled }: WidgetPro
       <header className="support-header"><span><Waves size={19} aria-hidden /></span><h2>Tourist 상담</h2>
         <button type="button" ref={dismiss} className="service-icon-button" aria-label="상담 창 닫기" onClick={close}><X size={18} aria-hidden /></button></header>
       {memberId ? <MemberSupport key={memberId} memberId={memberId} startAfterLogin={startAfterLogin}
-        consumeStart={() => setStartAfterLogin(false)} onCancelled={onCancelled} />
+        consumeStart={() => setStartAfterLogin(false)} />
         : <GuestSupport start={() => requireLogin(() => setStartAfterLogin(true))} />}
     </motion.section>}
     <button type="button" className="service-chat-dock" ref={launcher} aria-label={open ? "상담 위젯 닫기" : "상담 챗봇"}
@@ -104,8 +104,8 @@ function ThreadList({ rows, choose, extra }: { rows: Conversation[]; choose: (ro
   </div>;
 }
 
-function MemberSupport({ memberId, startAfterLogin, consumeStart, onCancelled }: {
-  memberId: string; startAfterLogin: boolean; consumeStart: () => void; onCancelled: () => void;
+function MemberSupport({ memberId, startAfterLogin, consumeStart }: {
+  memberId: string; startAfterLogin: boolean; consumeStart: () => void;
 }) {
   const [view, setView] = useState<View>("home");
   const [rows, setRows] = useState<Conversation[]>([]);
@@ -166,7 +166,7 @@ function MemberSupport({ memberId, startAfterLogin, consumeStart, onCancelled }:
   return <>
     <SupportNavigation view={view} choose={choose} />
     {selected ? <SupportRoom key={selected.id} initial={selected} memberId={memberId}
-      onBack={() => choose("list")} onConversation={changeConversation} onCancelled={onCancelled} />
+      onBack={() => choose("list")} onConversation={changeConversation} />
       : view === "home" ? <SupportHome start={() => void start()} pending={pending} error={error} resume={active ? () => enter(active) : undefined} />
       : <ThreadList rows={rows} choose={enter} extra={<>
         {error && <p role="alert" className="support-error">{error}</p>}
