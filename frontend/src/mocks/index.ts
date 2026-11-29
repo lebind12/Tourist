@@ -1,5 +1,7 @@
+export const mockEnabled = import.meta.env.MODE !== "production" && import.meta.env.DEV && import.meta.env.VITE_USE_MOCK === "true";
+
 export async function startMocking(): Promise<void> {
-  if (import.meta.env.MODE !== "production" && import.meta.env.DEV && import.meta.env.VITE_USE_MOCK === "true") {
+  if (mockEnabled) {
     const { worker } = await import("./browser");
     await worker.start({
       onUnhandledRequest(request, print) {

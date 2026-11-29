@@ -257,6 +257,106 @@ test("a held seat survives reload while the signed-in visitor rejoins with a fre
   assert.deepEqual(seatAndPaymentWrites, ["PUT", "PUT"]);
 });
 
+async function enterAndHold(page) {
+  await at(page, 1000);
+  await page.goto(livePath);
+  await join(page);
+  await enter(page, 4000);
+  const login = waitForPost(page, "/member/auth/trial");
+  await page.getByRole("button", { name: "체험 계정으로 바로 시작" }).click();
+  await page.getByRole("button", { name: "KTX 101 좌석 보기" }).click();
+  await page.getByRole("button", { name: /^1호차 1A / }).click();
+  await page.getByRole("button", { name: /^1호차 1A /, pressed: true }).waitFor();
+  return (await login).json();
+}
+
+function waitForPost(page, path) {
+  return page.waitForResponse((response) => response.request().method() === "POST" && response.url().endsWith(path));
+}
+
+for (const serverApplied of [false, true]) {
+  test(`a second reload recovers the same tab when the trips claim was ${serverApplied ? "applied" : "not applied"}`, async (t) => {
+    const { page } = await mockBrowser(t);
+    const original = await enterAndHold(page);
+    await page.reload();
+    await page.evaluate((applied) => {
+      const fetchTrips = window.fetch.bind(window);
+      window.fetch = async (input, init) => {
+        const request = new Request(input, init);
+        if (request.method !== "GET" || !new URL(request.url).pathname.endsWith("/holiday/events/seollal/trips")) {
+          return fetchTrips(input, init);
+        }
+        document.body.dataset.interruptedTrips = applied ? String((await fetchTrips(input, init)).status) : "not-sent";
+        return new Promise(() => {});
+      };
+    }, serverApplied);
+    const secondTicket = waitForPost(page, "/queue-tickets");
+    await join(page);
+    const second = await (await secondTicket).json();
+    await at(page, 8000);
+    await page.waitForFunction((expected) => document.body.dataset.interruptedTrips === expected, serverApplied ? "200" : "not-sent");
+    await page.reload();
+    const thirdTicket = waitForPost(page, "/queue-tickets");
+    const refreshed = waitForPost(page, "/member/auth/refresh");
+    await join(page);
+    const third = await (await thirdTicket).json();
+    assert.notEqual(third.id, second.id);
+    assert.ok(third.sequence > second.sequence);
+    await at(page, 12000);
+    assert.equal((await (await refreshed).json()).member.id, original.member.id);
+    const train = page.getByRole("button", { name: "KTX 101 좌석 보기" });
+    const conflict = page.getByRole("heading", { name: "이 입장권은 다른 창에서 쓰고 있어요" });
+    await train.or(conflict).waitFor();
+    assert.equal(await conflict.count(), 0);
+    await train.click();
+    assert.ok(await page.getByRole("button", { name: /^1호차 1A / }).isDisabled());
+  });
+}
+
+test("real Chromium history cache restores MSW before rejoining and preserves a paid reservation", async (t) => {
+  const { page } = await mockBrowser(t, {}, { backForwardCache: true });
+  await page.addInitScript(() => {
+    window.addEventListener("pageshow", (event) => {
+      if (event.persisted) sessionStorage.setItem("t08-e2e-history-restored", "true");
+    });
+  });
+  const session = await enterAndHold(page);
+  const lookupReservation = () => page.evaluate(async (accessToken) => {
+    const headers = { Authorization: "Bearer " + accessToken };
+    const response = await fetch("/api/cart/reservations/R-2291", { headers });
+    if (!response.ok) throw new Error("Reservation lookup returned " + response.status);
+    return response.json();
+  }, session.accessToken);
+  await page.evaluate(async (accessToken) => {
+    const headers = { Authorization: "Bearer " + accessToken };
+    await fetch("/api/cart/notifications/read", { method: "PUT", headers });
+  }, session.accessToken);
+  const before = await lookupReservation();
+  assert.equal(before.status, "CONFIRMED");
+  assert.ok(before.paidAt);
+
+  await page.goto("/e2e/history-away.html");
+  const eventResponse = page.waitForResponse((response) =>
+    response.url().endsWith("/api/holiday/events/seollal") && response.request().method() === "GET");
+  await page.goBack({ waitUntil: "commit" });
+  const restored = await eventResponse;
+  assert.equal(await page.evaluate(() => sessionStorage.getItem("t08-e2e-history-restored")), "true");
+  assert.ok(restored.fromServiceWorker());
+  assert.equal(restored.status(), 200);
+  await page.getByRole("heading", { name: "지금 줄을 설 수 있어요" }).waitFor();
+  assert.equal(await page.getByRole("heading", { name: "좌석 선택" }).count(), 0);
+  const fresh = waitForPost(page, "/queue-tickets");
+  const refreshed = waitForPost(page, "/member/auth/refresh");
+  await join(page);
+  assert.equal((await fresh).status(), 201);
+  assert.ok((await (await fresh).json()).sequence > 1);
+  await at(page, 8000);
+  const loggedIn = await (await refreshed).json();
+  assert.equal(loggedIn.member.id, session.member.id);
+  await page.getByRole("button", { name: "KTX 101 좌석 보기" }).waitFor();
+  assert.deepEqual(await lookupReservation(), before);
+});
+
 test("the nine mock destinations follow admission and live seat-map requests", async (t) => {
   const { page } = await mockBrowser(t, { reducedMotion: "reduce" });
   await at(page, 1000);
