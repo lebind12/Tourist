@@ -2,31 +2,40 @@ import policy from "../../../../support/src/tourist_support/handoff_policy.json"
 
 const shortRequest = new RegExp(`^${policy.target}\\s*${policy.shortRequest}$`);
 const request = new RegExp(`${policy.targetBoundary}${policy.target}\\s*(?:${policy.requestEndings.join("|")})$`);
-const clauses = new RegExp(policy.clauseSeparator);
-const quoted = new RegExp(policy.quotedSpeech, "g");
-const quoteIntro = new RegExp(policy.quoteIntro);
+const speechBoundary = `${policy.sentenceEnd}|${policy.currentTurnBoundary}`;
+const clauses = new RegExp(`${speechBoundary}|${policy.clauseSeparator}`);
+const delimitedQuote = policy.quotedSpeech;
+const introducedQuote = `${policy.quoteIntro}\\s*(?:${delimitedQuote}|[\\s\\S]*?(?=${speechBoundary}|$))`;
+const quoted = new RegExp(`${introducedQuote}|${delimitedQuote}`, "g");
 const quoteTail = new RegExp(policy.quoteTail);
 const contact = new RegExp(`${policy.target}.{0,25}${policy.contactMention}`, "u");
 const withdrawal = new RegExp(`${policy.withdrawal}|${policy.targetBoundary}${policy.target}${policy.targetDecline}`);
 const withdrawalCue = new RegExp(policy.withdrawalCue, "i");
+const bookingObject = new RegExp(`^${policy.bookingObject}요?$`);
+const bookingCancellation = new RegExp(`^${policy.bookingObject}\\s*${policy.bookingCancellation}`);
 
 export const handoffClarification = policy.clarification;
 
 export function handoffIntent(question: string): "request" | "clarify" | "none" {
   if (shortRequest.test(question.trim())) return "request";
 
-  let requested = false;
-  let withdrawn = false;
-  const parts = question.replace(quoted, "[인용]").split(clauses).map((part) => part.trim());
+  let intent: "request" | "clarify" | "none" = "none";
+  const parts = question.replace(quoted, "[인용]").split(clauses).map((part) => part.trim()).filter(Boolean);
   for (const [index, clause] of parts.entries()) {
-    if (quoteIntro.test(clause) || quoteTail.test(parts[index + 1] ?? "")) continue;
-    if (withdrawal.test(clause) || (requested && withdrawalCue.test(clause))) {
-      requested = false;
-      withdrawn = true;
+    const following = parts[index + 1] ?? "";
+    if (quoteTail.test(following)) continue;
+    if (withdrawal.test(clause)) {
+      intent = "clarify";
     } else if (request.test(clause)) {
-      requested = true;
+      intent = "request";
+    } else if (intent === "request") {
+      const cue = withdrawalCue.exec(clause);
+      if (!cue) continue;
+      const remainder = clause.slice(cue[0].length);
+      if (!bookingObject.test(remainder || following) && !bookingCancellation.test(remainder)) {
+        intent = "clarify";
+      }
     }
   }
-  if (requested) return "request";
-  return withdrawn || contact.test(question) ? "clarify" : "none";
+  return intent === "none" && contact.test(question) ? "clarify" : intent;
 }

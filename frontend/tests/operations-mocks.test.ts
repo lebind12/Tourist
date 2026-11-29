@@ -263,14 +263,26 @@ it.each(handoffCases)("classifies the shared support case $id", async ({ text, o
     token, body: { topic: "숙소 문의" },
   });
   const url = support + "/" + chat.id;
+  await call("support", thread + "/messages", "post", 201, {
+    token, url: url + "/messages", body: { text: "취소 수수료가 궁금해요." },
+  });
   const reply = await call<S["SupportMessages"]>("support", thread + "/messages", "post", 201, {
     token, url: url + "/messages", body: { text },
   });
   const updated = await call<S["SupportConversation"]>("support", thread, "get", 200, { token, url });
+  const messages = await call<S["SupportMessages"]>("support", thread + "/messages", "get", 200, {
+    token, url: url + "/messages",
+  });
   expect(updated.status).toBe(outcome === "handoff" ? "WAITING_AGENT" : "BOT");
   expect(Boolean(reply.consent)).toBe(outcome === "lookup");
-  if (outcome === "handoff") expect(updated.handoff?.summary).toBe(text);
-  if (outcome === "clarify") expect(reply.items.at(-1)?.text).toContain("무엇을 도와드릴까요?");
+  expect(Boolean(messages.consent)).toBe(outcome === "lookup");
+  if (outcome === "handoff") {
+    expect(updated.handoff?.summary).toBe(text.replace(/\s+/g, " "));
+    expect(messages.items.at(-1)?.text).toBe(text);
+  } else {
+    expect(updated.handoff).toBeUndefined();
+  }
+  if (outcome === "clarify") expect(messages.items.at(-1)?.text).toContain("무엇을 도와드릴까요?");
 });
 
 it("opens one pending A2UI lookup and rejects its replay in the member mock", async () => {
@@ -297,6 +309,18 @@ it("opens one pending A2UI lookup and rejects its replay in the member mock", as
   expect(declined.consent).toBeUndefined();
   expect(declined.items.at(-1)?.text).toContain("조회하지 않았어요");
   await call("support", endpoint, "post", 409, { ...options, token });
+
+  const corrected = await call<S["SupportMessages"]>("support", thread + "/messages", "post", 201, {
+    token, url: url + "/messages", body: { text: "상담원 연결해 주세요. 아, 아니요, 제 숙소 예약만 확인해 주세요." },
+  });
+  const approve = { url: options.url, token, body: { ...event, action: {
+    ...event.action, surfaceId: corrected.consent![0].createSurface!.surfaceId,
+    name: "lookup.approve", sourceComponentId: "approve",
+  } } };
+  const approved = await call<S["SupportMessages"]>("support", endpoint, "post", 200, approve);
+  expect(approved.consent).toBeUndefined();
+  expect(approved.items.at(-1)?.reservation).toBeDefined();
+  await call("support", endpoint, "post", 409, approve);
 });
 
 it("checks every member and administrator credential failure against the relevant contract", async () => {

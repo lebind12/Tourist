@@ -32,27 +32,40 @@ async def test_handoff_requires_an_explicit_request(case):
             assert text == "취소 수수료가 궁금해요."
             return Answer("answer", "규정 안내 대역")
 
+    member = Member(uuid4(), "fixture-owner")
+
+    async def verify(token):
+        return member if token == member.token else None
+
+    async def profile(_):
+        return "테스트 회원"
+
     async with RegulationStore(os.environ["SUPPORT_TEST_DATABASE_URL"]) as db:
         await db.migrate()
-        service = Conversations(db.pool, Bot())
-        member = Member(uuid4(), "fixture-owner")
-        cid = int((await service.create(member.id, "대역 회원", "숙소 문의"))["id"])
-        await service.send(cid, member, "취소 수수료가 궁금해요.")
-        await service.send(cid, member, case["text"])
-        thread = await service.get(cid, member.id)
-        messages = await service.member_messages(cid, member.id)
-        if case["outcome"] == "handoff":
-            assert thread["status"] == "WAITING_AGENT"
-            assert thread["handoff"]["summary"] == case["text"]
-            assert messages["items"][-1]["text"] == case["text"]
-            assert "consent" not in messages
-        else:
-            assert thread["status"] == "BOT"
+        app = create_app(Runtime(Conversations(db.pool, Bot()), verify, profile))
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://fixture.test",
+                                     headers={"Authorization": "Bearer fixture-owner"}) as client:
+            created = await client.post("/support/conversations", json={"topic": "숙소 문의"})
+            assert created.status_code == 201
+            path = f"/support/conversations/{created.json()['id']}"
+            assert (await client.post(path + "/messages", json={"text": "취소 수수료가 궁금해요."})).status_code == 201
+            reply = await client.post(path + "/messages", json={"text": case["text"]})
+            assert reply.status_code == 201
+            thread = (await client.get(path)).json()
+            messages = (await client.get(path + "/messages")).json()
+            assert ("consent" in reply.json()) == (case["outcome"] == "lookup")
             assert ("consent" in messages) == (case["outcome"] == "lookup")
-            if case["outcome"] == "clarify":
-                assert "무엇을 도와드릴까요?" in messages["items"][-1]["text"]
-                await service.send(cid, member, case["text"])
-                assert (await service.get(cid, member.id))["status"] == "BOT"
+            if case["outcome"] == "handoff":
+                assert thread["status"] == "WAITING_AGENT"
+                assert thread["handoff"]["summary"] == " ".join(case["text"].split())
+                assert messages["items"][-1]["text"] == case["text"]
+            else:
+                assert thread["status"] == "BOT"
+                assert thread.get("handoff") is None
+                if case["outcome"] == "clarify":
+                    assert "무엇을 도와드릴까요?" in messages["items"][-1]["text"]
+                    assert (await client.post(path + "/messages", json={"text": case["text"]})).status_code == 201
+                    assert (await client.get(path)).json()["status"] == "BOT"
 
 
 @pytest.mark.asyncio
@@ -205,7 +218,7 @@ async def test_lookup_requires_owned_single_use_consent_and_keeps_identifiers_ou
             assert "[예약번호]의 규정이 궁금해요." in model_inputs[-1]
             assert (await action(stale)).status_code == 409 and calls == []
 
-            approved = await request()
+            approved = await request("상담원 연결해 주세요. 아, 아니요, 제 숙소 예약 R-990만 확인해 주세요.")
             responses = await asyncio.gather(action(approved), action(approved))
             assert sorted(response.status_code for response in responses) == [200, 409]
             assert (await action(approved)).status_code == 409
