@@ -133,38 +133,43 @@ test("A2UI consent gates the real support route and does not auto-read on reopen
 });
 
 test("excluded reservations stay blocked and an allowed number completes the next turn", {
-  skip: !baseURL, timeout: 120_000,
+  skip: !baseURL, timeout: 150_000,
 }, async (t) => {
   const browser = await chromium.launch();
   t.after(() => browser.close());
-  const context = await browser.newContext({ baseURL, viewport: { width: 1440, height: 900 } });
-  const origin = new URL(baseURL).origin;
-  await context.route(/^https?:/, (route) =>
-    new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
-  const page = await context.newPage();
-  page.setDefaultTimeout(9_000);
-  const chat = page.getByRole("region", { name: "Tourist 상담" });
-  const dialog = page.getByRole("dialog", { name: "예약 조회 동의" });
-  const approve = dialog.getByRole("button", { name: "동의하고 조회" });
-  const details = chat.getByRole("link", { name: "예약 상세 보기" });
-  const reads = async () => (await (await context.request.get("/api/consent-fixture/counts")).json()).reads;
-  async function send(text) {
-    const composer = chat.getByRole("textbox", { name: "상담 메시지" });
-    await composer.fill(text);
-    assert.equal(await composer.inputValue(), text);
-    const [response] = await Promise.all([
-      page.waitForResponse((entry) => entry.request().method() === "POST" && entry.url().endsWith("/messages")),
-      chat.getByRole("button", { name: "보내기" }).click(),
-    ]);
-    assert.equal(response.status(), 201);
-    return response.json();
+  async function openChat() {
+    const context = await browser.newContext({ baseURL, viewport: { width: 1440, height: 900 } });
+    const origin = new URL(baseURL).origin;
+    await context.route(/^https?:/, (route) =>
+      new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+    const page = await context.newPage();
+    page.setDefaultTimeout(9_000);
+    const chat = page.getByRole("region", { name: "Tourist 상담" });
+    const dialog = page.getByRole("dialog", { name: "예약 조회 동의" });
+    const approve = dialog.getByRole("button", { name: "동의하고 조회" });
+    const details = chat.getByRole("link", { name: "예약 상세 보기" });
+    const reads = async () => (await (await context.request.get("/api/consent-fixture/counts")).json()).reads;
+    async function send(text) {
+      const composer = chat.getByRole("textbox", { name: "상담 메시지" });
+      await composer.fill(text);
+      assert.equal(await composer.inputValue(), text);
+      const [response] = await Promise.all([
+        page.waitForResponse((entry) => entry.request().method() === "POST" && entry.url().endsWith("/messages")),
+        chat.getByRole("button", { name: "보내기" }).click(),
+      ]);
+      assert.equal(response.status(), 201);
+      return response.json();
+    }
+
+    const before = await reads();
+    await page.goto("/");
+    await page.getByRole("button", { name: "상담 챗봇" }).click();
+    await page.getByRole("button", { name: "문의하기" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: /체험 계정으로/ }).click();
+    return { context, page, chat, dialog, approve, details, reads, send, before };
   }
 
-  const before = await reads();
-  await page.goto("/");
-  await page.getByRole("button", { name: "상담 챗봇" }).click();
-  await page.getByRole("button", { name: "문의하기" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: /체험 계정으로/ }).click();
+  const { page, chat, dialog, approve, details, reads, send, before } = await openChat();
   const unknown = await send("이걸 빼고 다른 제 예약을 조회해 주세요.");
   assert.equal(unknown.consent, undefined);
   assert.match(unknown.items.at(-1).text, /어떤 예약을 확인할까요/);
@@ -306,6 +311,26 @@ test("excluded reservations stay blocked and an allowed number completes the nex
   await capture(page, "t10-fee-inquiry-before-bulleted-exclusion");
 
   const ownershipCases = [
+    {
+      name: "predicate-polarity-waiver-decline",
+      text: "지금은 R-2234의 수수료만 알려 주세요. 두 예약의 수수료가 필요 없을 수도 있는지 알려 주지 마세요.\nR-3401\n그리고 R-222 두 예약은 제외해 주세요.",
+      inquiry: ["R-2234"], excluded: ["R-3401", "R-222"], separate: "R-2233",
+    },
+    {
+      name: "predicate-polarity-decline-control",
+      text: "지금은 R-2234의 수수료만 알려 주세요. 두 예약의 수수료는 내일 확인할 거라 지금은 궁금하지 않아요.\nR-3401\n그리고 R-222 두 예약은 제외해 주세요.",
+      inquiry: ["R-2234"], excluded: ["R-3401", "R-222"], separate: "R-2233",
+    },
+    {
+      name: "predicate-polarity-old-interest-positive",
+      text: "다음 두 예약의 수수료는 아까는 안 궁금했는데 지금 알려 주세요.\nR-2234\nR-3401\n그리고 R-222만 제외해 주세요.",
+      inquiry: ["R-2234", "R-3401"], excluded: ["R-222"], separate: "R-2233",
+    },
+    {
+      name: "predicate-polarity-positive-control",
+      text: "다음 두 예약의 수수료가 얼마인지 알려 주세요.\nR-2234\nR-3401\n그리고 R-222만 제외해 주세요.",
+      inquiry: ["R-2234", "R-3401"], excluded: ["R-222"], separate: "R-2233",
+    },
     {
       name: "question-role-not-curious",
       text: "지금은 R-2234의 수수료만 알려 주세요. 두 예약의 수수료는 내일 확인할 거라 지금은 궁금하지 않아요.\nR-3401\n그리고 R-222 두 예약은 제외해 주세요.",
@@ -513,14 +538,9 @@ test("excluded reservations stay blocked and an allowed number completes the nex
     },
   ];
   for (const { name, text, inquiry, excluded, separate } of ownershipCases) {
-    await t.test(name, async () => {
-      if (await dialog.isVisible()) {
-        await dialog.getByRole("button", { name: "조회하지 않기" }).click();
-        await dialog.waitFor({ state: "hidden" });
-      }
-      await send("제외 취소");
-      const priorReads = await reads();
-      const priorCards = await details.count();
+    await t.test(name, async (scenario) => {
+      const { context, page, approve, details, reads, send, before: priorReads } = await openChat();
+      scenario.after(() => context.close());
       assert.equal((await send(text)).consent, undefined);
       for (const number of excluded) {
         const reply = await send(`제 예약 ${number}를 조회해 주세요.`);
@@ -531,14 +551,14 @@ test("excluded reservations stay blocked and an allowed number completes the nex
       assert.equal(unspecified.consent, undefined);
       assert.match(unspecified.items.at(-1).text, /어떤 예약을 확인할까요/);
       assert.equal(await reads(), priorReads);
-      assert.equal(await details.count(), priorCards);
+      assert.equal(await details.count(), 0);
       for (const [index, number] of [...inquiry, separate].entries()) {
         const reply = await send(`제 예약 ${number}를 조회해 주세요.`);
         assert.ok(reply.consent, `${number} is eligible for consent`);
         await approve.waitFor();
         assert.equal(await reads(), priorReads + index);
         await approve.click();
-        const card = details.nth(priorCards + index);
+        const card = details.nth(index);
         await card.waitFor();
         assert.equal(await card.getAttribute("href"), `/reservations/${number}`);
         assert.equal(await reads(), priorReads + index + 1);

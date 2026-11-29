@@ -71,11 +71,16 @@ _exclusion_list_lead = re.compile(
 )
 _inquiry_boundary = rf"{_policy['sentencePunctuation']}:：;；？\r\n"
 _inquiry_text = rf"[^{_inquiry_boundary}]"
+_inquiry_request_action = _policy["reservationInquiryRequestAction"]
+_inquiry_request_cue = re.compile(
+    rf"{_policy['reservationInquiryIndirectQuestion']}\s*(?={_inquiry_request_action})"
+    rf"|{_inquiry_request_action}|{_policy['reservationInquiryDirectQuestion']}"
+)
 _inquiry_list_lead = re.compile(
     rf"(?:^|[{_inquiry_boundary}])"
     rf"(?={_inquiry_text}*(?:{_policy['reservationInquiryTopic']}|비교{_inquiry_text}*{_policy['reservationInquiryContextCue']}))"
     rf"(?={_inquiry_text}*(?:{_policy['reservationInquiryCue']}|{_policy['reservationInquiryContextCue']}"
-    rf"|{_policy['reservationInquiryRequestCue']}|[가-힣]면요))"
+    rf"|{_inquiry_request_cue.pattern}|[가-힣]면요))"
     rf"({_inquiry_text}+)([{_inquiry_boundary}]+{_list_item_prefix.pattern}{_list_label})$"
 )
 _included_inquiry_ids = rf"{_list_label}{RESERVATION_ID.pattern}(?:\s*{_list_joiner}\s*{_list_label}{RESERVATION_ID.pattern})*"
@@ -86,7 +91,6 @@ _inquiry_target = re.compile(
 _dependent_inquiry_tail = re.compile(_policy["reservationInquiryDependentTail"])
 _inquiry_cue = re.compile(_policy["reservationInquiryCue"])
 _inquiry_context_cue = re.compile(_policy["reservationInquiryContextCue"])
-_inquiry_request_cue = re.compile(_policy["reservationInquiryRequestCue"])
 _inquiry_request_transition = re.compile(_policy["reservationInquiryRequestTransition"])
 _comparison_reference = re.compile(_policy["reservationInquiryComparisonReference"])
 _inquiry_subject_marker = re.compile(r"[은는이가]")
@@ -286,8 +290,13 @@ def _current_inquiry_scope(clause: str, question: bool) -> tuple[list[re.Match[s
             tail += "?"
         condition = _dependent_inquiry_tail.match(tail)
         predicate = tail[condition.end():] if condition else tail
-        context = _inquiry_context_cue.search(predicate)
-        request = _inquiry_request_cue.search(predicate)
+        contexts = list(_inquiry_context_cue.finditer(predicate))
+        context = contexts[0] if contexts else None
+        request = next((
+            candidate for candidate in _inquiry_request_cue.finditer(predicate)
+            if not any(background.start() < candidate.start() and candidate.end() <= background.end()
+                       for background in contexts)
+        ), None)
         if context and (not request or (
             context.start() < request.start()
             and not _inquiry_request_transition.search(predicate[context.end():request.start()])

@@ -49,11 +49,16 @@ const exclusionListLead = new RegExp(
 );
 const inquiryBoundary = `${policy.sentencePunctuation}:：;；？\\r\\n`;
 const inquiryText = `[^${inquiryBoundary}]`;
+const inquiryRequestAction = policy.reservationInquiryRequestAction;
+const inquiryRequestCue = new RegExp(
+  `${policy.reservationInquiryIndirectQuestion}\\s*(?=${inquiryRequestAction})`
+  + `|${inquiryRequestAction}|${policy.reservationInquiryDirectQuestion}`, "g",
+);
 const inquiryListLead = new RegExp(
   `(?:^|[${inquiryBoundary}])`
   + `(?=${inquiryText}*(?:${policy.reservationInquiryTopic}|비교${inquiryText}*${policy.reservationInquiryContextCue}))`
   + `(?=${inquiryText}*(?:${policy.reservationInquiryCue}|${policy.reservationInquiryContextCue}`
-  + `|${policy.reservationInquiryRequestCue}|[가-힣]면요))`
+  + `|${inquiryRequestCue.source}|[가-힣]면요))`
   + `(${inquiryText}+)([${inquiryBoundary}]+${listItemPrefixPattern}${listLabel})$`,
 );
 const includedInquiryIds = `${listLabel}${reservationId.source}(?:\\s*${listJoiner}\\s*${listLabel}${reservationId.source})*`;
@@ -64,8 +69,7 @@ const inquiryTarget = new RegExp(
 );
 const dependentInquiryTail = new RegExp(`^${policy.reservationInquiryDependentTail}`);
 const inquiryCue = new RegExp(policy.reservationInquiryCue);
-const inquiryContextCue = new RegExp(policy.reservationInquiryContextCue);
-const inquiryRequestCue = new RegExp(policy.reservationInquiryRequestCue);
+const inquiryContextCue = new RegExp(policy.reservationInquiryContextCue, "g");
 const inquiryRequestTransition = new RegExp(policy.reservationInquiryRequestTransition);
 const comparisonReference = new RegExp(`^${policy.reservationInquiryComparisonReference}`);
 const inquirySubjectMarker = /^[은는이가]/;
@@ -242,7 +246,7 @@ function currentInquiryScope(clause: string, question: boolean): { selected: Reg
   }
 
   let selected: RegExpExecArray[] = [];
-  let contextual = !scopes.length && inquiryContextCue.test(clause);
+  let contextual = !scopes.length && clause.search(inquiryContextCue) !== -1;
   let governingSubject = false;
   for (const [index, scope] of scopes.entries()) {
     const last = scope[scope.length - 1];
@@ -251,8 +255,11 @@ function currentInquiryScope(clause: string, question: boolean): { selected: Reg
       + (finalScope && question ? "?" : "");
     const condition = dependentInquiryTail.exec(tail);
     const predicate = condition ? tail.slice(condition[0].length) : tail;
-    const context = inquiryContextCue.exec(predicate);
-    const request = inquiryRequestCue.exec(predicate);
+    const contexts = [...predicate.matchAll(inquiryContextCue)];
+    const [context] = contexts;
+    const request = [...predicate.matchAll(inquiryRequestCue)].find((candidate) => !contexts.some((background) =>
+      background.index < candidate.index
+      && candidate.index + candidate[0].length <= background.index + background[0].length));
     if (context && (!request || (
       context.index < request.index
       && !inquiryRequestTransition.test(predicate.slice(context.index + context[0].length, request.index))
