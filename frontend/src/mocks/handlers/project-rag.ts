@@ -47,11 +47,13 @@ const queue = {
   ],
 } satisfies MockDocument;
 
+const supportTechnology = /fastapi|임베딩|gemini|vertex/i;
+
 const llm = {
   id: "llm-decision",
   path: "docs/adr/0011-support-llm.md",
   version: "b1",
-  matches: /상담|임베딩|0011|support-llm|gemini|vertex/i,
+  matches: new RegExp(`상담|0011|support-llm|${supportTechnology.source}`, supportTechnology.flags),
   title: "ADR 0011 · 상담 서버와 LLM",
   excerpt: "답변 모델은 gemini-3.5-flash(global), 임베딩은 gemini-embedding-001 768차원(asia-northeast3)이다.",
   sections: [
@@ -147,8 +149,9 @@ export const projectRagHandlers = [
     }
     const hasQueue = matches.includes(queue);
     const hasSupport = matches.includes(llm);
+    const supportDesignQuestion = /프레임워크|모델/.test(question) || supportTechnology.test(question);
     const supportEffectOnly = operatingEffectQuestion && !hasQueue && !implementationQuestion &&
-      !/모델|임베딩|gemini|vertex/i.test(question);
+      !supportDesignQuestion;
     if (hits.length === 0 || question.includes("근거 부족") || supportEffectOnly) {
       return HttpResponse.json<ChatResponse>({ state: "insufficient", statements: [], hits });
     }

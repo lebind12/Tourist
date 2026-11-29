@@ -273,3 +273,44 @@ it("names the answer and embedding models supported by the cited section", async
     expect(section?.text).toContain(model);
   }
 });
+
+it.each([
+  ["상담 서버는 어떤 프레임워크로 만들고 실제 운영 효과도 확인했어?", "FastAPI"],
+  ["FastAPI를 쓰도록 설계했고 실제 운영 효과도 확인했어?", "FastAPI"],
+  ["상담 서버는 어떤 모델을 쓰고 실제 운영 효과도 확인했어?", "gemini-3.5-flash"],
+])("cites the support design and limits operating-effect claims for %s", async (question, technology) => {
+  const response = await post("/project/chat", { question, history: [] });
+  await expectContract(response, "/project/chat", "post", 200);
+  const data: components["schemas"]["ProjectRagChatResponse"] = await response.json();
+  expect(data).toMatchObject({ state: "answered", coverage: "partial" });
+  expect(data.statements[0]).toMatchObject({
+    text: expect.stringContaining(technology),
+    sourceIds: ["llm-decision"],
+  });
+  expect(data.statements.map(({ text }) => text).join(" "))
+    .toContain("실제 운영 효과는 문서에서 확인하지 못했어요.");
+
+  const hit = data.hits.find(({ id }) => id === "llm-decision");
+  expect(hit?.url).toContain("path=docs%2Fadr%2F0011-support-llm.md");
+  const url = new URL(hit?.url ?? "", "http://localhost");
+  const source = await fetch(`http://localhost/api${url.pathname}${url.search}`);
+  await expectContract(source, sourcePath, "get", 200);
+  expect((await source.json()).sections).toContainEqual(expect.objectContaining({
+    id: url.searchParams.get("section"),
+    text: expect.stringContaining(technology),
+  }));
+});
+
+it.each([
+  { question: "상담 서버의 실제 운영 효과도 확인했어?", history: [] },
+  {
+    question: "실제 운영 효과도 확인했어?",
+    history: [{ role: "user", text: "상담 서버는 어떤 프레임워크로 만들었어?" }],
+  },
+])("keeps support operating-effect-only questions insufficient for $question", async (body) => {
+  const response = await post("/project/chat", body);
+  await expectContract(response, "/project/chat", "post", 200);
+  const data = await response.json();
+  expect(data).toMatchObject({ state: "insufficient", statements: [], hits: [{ id: "llm-decision" }] });
+  expect(data).not.toHaveProperty("coverage");
+});
