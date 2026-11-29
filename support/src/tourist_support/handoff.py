@@ -10,11 +10,15 @@ _request = re.compile(rf"{_policy['targetBoundary']}{_target}\s*(?:{'|'.join(_po
 _speech_boundary = rf"{_policy['sentenceEnd']}|{_policy['currentTurnBoundary']}"
 _clauses = re.compile(rf"{_speech_boundary}|{_policy['clauseSeparator']}")
 _delimited_quote = _policy["quotedSpeech"]
-_introduced_quote = rf"{_policy['quoteIntro']}\s*(?:{_delimited_quote}|[\s\S]*?(?={_speech_boundary}|$))"
+_quote_boundary = rf"{_policy['sentenceEnd']}|{_policy['unmarkedQuoteBoundary']}"
+_introduced_quote = rf"{_policy['quoteIntro']}\s*(?:{_delimited_quote}|[\s\S]*?(?={_quote_boundary}|$))"
 _quoted = re.compile(rf"{_introduced_quote}|{_delimited_quote}")
 _quote_tail = re.compile(_policy["quoteTail"])
 _contact = re.compile(rf"{_target}.{{0,25}}{_policy['contactMention']}")
-_withdrawal = re.compile(rf"{_policy['withdrawal']}|{_policy['targetBoundary']}{_target}{_policy['targetDecline']}")
+_withdrawal = re.compile(
+    rf"{_policy['handoffAction']}(?:{_policy['withdrawal']}|{_policy['handoffCancellation']})"
+    rf"|{_policy['targetBoundary']}{_target}{_policy['targetDecline']}"
+)
 _withdrawal_cue = re.compile(_policy["withdrawalCue"], re.IGNORECASE)
 _booking_object = re.compile(rf"{_policy['bookingObject']}요?")
 _booking_cancellation = re.compile(rf"{_policy['bookingObject']}\s*{_policy['bookingCancellation']}")

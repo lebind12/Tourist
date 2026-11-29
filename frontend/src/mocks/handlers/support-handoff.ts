@@ -5,11 +5,15 @@ const request = new RegExp(`${policy.targetBoundary}${policy.target}\\s*(?:${pol
 const speechBoundary = `${policy.sentenceEnd}|${policy.currentTurnBoundary}`;
 const clauses = new RegExp(`${speechBoundary}|${policy.clauseSeparator}`);
 const delimitedQuote = policy.quotedSpeech;
-const introducedQuote = `${policy.quoteIntro}\\s*(?:${delimitedQuote}|[\\s\\S]*?(?=${speechBoundary}|$))`;
+const quoteBoundary = `${policy.sentenceEnd}|${policy.unmarkedQuoteBoundary}`;
+const introducedQuote = `${policy.quoteIntro}\\s*(?:${delimitedQuote}|[\\s\\S]*?(?=${quoteBoundary}|$))`;
 const quoted = new RegExp(`${introducedQuote}|${delimitedQuote}`, "g");
 const quoteTail = new RegExp(policy.quoteTail);
 const contact = new RegExp(`${policy.target}.{0,25}${policy.contactMention}`, "u");
-const withdrawal = new RegExp(`${policy.withdrawal}|${policy.targetBoundary}${policy.target}${policy.targetDecline}`);
+const withdrawal = new RegExp(
+  `${policy.handoffAction}(?:${policy.withdrawal}|${policy.handoffCancellation})`
+    + `|${policy.targetBoundary}${policy.target}${policy.targetDecline}`,
+);
 const withdrawalCue = new RegExp(policy.withdrawalCue, "i");
 const bookingObject = new RegExp(`^${policy.bookingObject}요?$`);
 const bookingCancellation = new RegExp(`^${policy.bookingObject}\\s*${policy.bookingCancellation}`);
