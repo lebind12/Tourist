@@ -9,7 +9,12 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .cancellation import NATIVE_DAYS, PERIODS, lodging_pairs_match
 from .regulations import Article, Company
-from .reservations import RESERVATION_ID, Reservation, ReservationUnavailable
+from .reservations import (
+    RESERVATION_ID,
+    Reservation,
+    ReservationLoginRequired,
+    ReservationUnavailable,
+)
 from .traces import RunOptions, Trace, active_trace, run_options, scrub
 from .vertex import ModelUnavailable
 
@@ -18,6 +23,7 @@ UNAVAILABLE = "지금 답변을 확인하기 어려워요. 잠시 뒤 다시 시
 HANDOFF = "상담원에게 연결할게요."
 LOOKUP_DENIED = "본인 예약만 조회할 수 있어요. 표시할 숙소 예약을 찾지 못했어요."
 LOOKUP_UNAVAILABLE = "지금 예약 정보를 불러오지 못했어요. 잠시 뒤 다시 요청해 주세요."
+LOOKUP_LOGIN_REQUIRED = "예약을 조회하려면 다시 로그인해 주세요."
 HANDOFF_REQUEST = re.compile(
     r"(상담원|상담사|직원|사람).{0,25}(연결|얘기|대화|넘겨|통화)|"
     r"(연결|넘겨).{0,15}(상담원|상담사|직원|사람)"
@@ -100,6 +106,10 @@ class LookupIntent:
     third_party: bool = False
 
 
+def handoff_requested(question: str) -> bool:
+    return bool(HANDOFF_REQUEST.search(question) and not re.search(r"(말고|하지\s*마)", question.rsplit("연결", 1)[-1]))
+
+
 def lookup_intent(question: str) -> LookupIntent | None:
     identifier = RESERVATION_ID.search(question)
     confirmation = bool(identifier and ACTION.search(question))
@@ -143,6 +153,8 @@ class Rag:
     async def answer_traced(
         self, question: str, token: str = "", previous: str = "", trace: Trace | None = None,
     ) -> Answer:
+        if handoff_requested(question):
+            return Answer("handoff", HANDOFF)
         intent = lookup_intent(question)
         if intent:
             return Answer("lookup_denied", LOOKUP_DENIED) if intent.third_party else Answer("consent_required", CONSENT_REQUIRED)
@@ -151,8 +163,6 @@ class Rag:
         def step(name, **summary):
             return trace.step(name, **summary) if trace else nullcontext({})
 
-        if HANDOFF_REQUEST.search(question) and not re.search(r"(말고|하지\s*마)", question.rsplit("연결", 1)[-1]):
-            return Answer("handoff", HANDOFF)
         query = question
         options = run_options.get() or RunOptions()
         retrieved = ()
@@ -254,6 +264,8 @@ clarify는 text를 빈 문자열로 두세요. clarify와 fallback의 evidence�
                 detail["found"] = result is not None
         except ReservationUnavailable:
             return Answer("unavailable", LOOKUP_UNAVAILABLE)
+        except ReservationLoginRequired:
+            return Answer("unavailable", LOOKUP_LOGIN_REQUIRED)
         if result is None:
             return denied
         if intent.confirmation:

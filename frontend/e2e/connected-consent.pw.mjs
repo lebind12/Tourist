@@ -94,8 +94,14 @@ test("A2UI consent gates the real support route and does not auto-read on reopen
   await capture(page, "t10-a2ui-general");
 
   const afterGeneral = await counts();
-  await chat.getByRole("button", { name: "상담원 연결", exact: true }).click();
+  const mixedHandoff = "상담원 연결해 주세요. 제 예약 R-77 상태도 확인해 주세요";
+  await chat.getByRole("textbox", { name: "상담 메시지" }).fill(mixedHandoff);
+  await chat.getByRole("button", { name: "보내기" }).click();
   await chat.getByText(/상담원에게 인계됨/).waitFor();
+  await chat.getByText(mixedHandoff, { exact: true }).waitFor();
+  assert.equal(await dialog.count(), 0);
+  assert.deepEqual(await counts(), afterGeneral);
+  await capture(page, "t10-a2ui-mixed-handoff");
   const humanMessage = "제 예약 R-77 상태 확인하고 날짜를 뒤로 변경해 주세요";
   await chat.getByRole("textbox", { name: "상담 메시지" }).fill(humanMessage);
   await chat.getByRole("button", { name: "보내기" }).click();

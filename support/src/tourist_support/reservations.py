@@ -11,6 +11,10 @@ class ReservationUnavailable(RuntimeError):
     pass
 
 
+class ReservationLoginRequired(RuntimeError):
+    pass
+
+
 class Reservation(BaseModel):
     id: str
     kind: Literal["LODGING"]
@@ -31,7 +35,9 @@ class Reservations:
                 "/cart/reservations/support-summary", params={"reservationId": reservation_id} if reservation_id else {},
                 headers=headers, follow_redirects=False,
             )
-            if response.is_server_error:
+            if response.status_code == 401:
+                raise ReservationLoginRequired
+            if response.is_server_error or response.status_code == 429:
                 raise ReservationUnavailable
             if response.status_code != 200:
                 return None

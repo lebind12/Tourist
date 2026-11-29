@@ -19,8 +19,8 @@ from tourist_support.storage import RegulationStore
 
 @pytest.mark.asyncio
 @pytest.mark.skipif(not os.getenv("SUPPORT_TEST_DATABASE_URL"), reason="requires pgvector test DB")
-@pytest.mark.parametrize("assigned", [False, True], ids=["waiting", "assigned"])
-async def test_human_support_preserves_lookup_request_for_member_and_agent(assigned):
+@pytest.mark.parametrize("scenario", ["waiting", "assigned", "mixed"])
+async def test_human_support_preserves_lookup_request_for_member_and_agent(scenario):
     class Bot:
         notice = "대역"
 
@@ -48,12 +48,17 @@ async def test_human_support_preserves_lookup_request_for_member_and_agent(assig
             created = await client.post("/support/conversations", json={"topic": "상담원 연결 시험"})
             cid = int(created.json()["id"])
             path = f"/support/conversations/{cid}/messages"
-            await client.post(path, json={"text": "상담원 연결"})
-            if assigned:
+            if scenario != "mixed":
+                await client.post(path, json={"text": "상담원 연결"})
+            if scenario == "assigned":
                 await service.assign(cid, uuid4(), "대역 상담원")
             text = "제 예약 R-77 상태 확인하고 날짜를 뒤로 변경해 주세요"
+            if scenario == "mixed":
+                text = "상담원 연결해 주세요. 제 예약 R-77 상태도 확인해 주세요"
             reply = await client.post(path, json={"text": text})
             assert reply.status_code == 201
+            expected = "ASSIGNED" if scenario == "assigned" else "WAITING_AGENT"
+            assert (await client.get(path.removesuffix("/messages"))).json()["status"] == expected
             assert "consent" not in reply.json()
             assert reply.json()["items"][-1]["text"] == text
             assert (await service.inbox_thread(cid))["messages"][-1]["text"] == text
@@ -197,6 +202,8 @@ async def test_lookup_requires_owned_single_use_consent_and_keeps_identifiers_ou
             for booking_response, expected in [
                 (503, "지금 예약 정보를 불러오지 못했어요. 잠시 뒤 다시 요청해 주세요."),
                 ("timeout", "지금 예약 정보를 불러오지 못했어요. 잠시 뒤 다시 요청해 주세요."),
+                (429, "지금 예약 정보를 불러오지 못했어요. 잠시 뒤 다시 요청해 주세요."),
+                (401, "예약을 조회하려면 다시 로그인해 주세요."),
                 (404, "본인 예약만 조회할 수 있어요. 표시할 숙소 예약을 찾지 못했어요."),
             ]:
                 surface = await request()

@@ -124,15 +124,16 @@ export function recordMemberMessage(record: SupportRecord, member: Member, text:
     append(record, "MEMBER", member.displayName, text);
     return;
   }
-  const lookup = requestsLookup(text);
-  append(record, "MEMBER", member.displayName, lookup ? "숙소 예약 조회 요청" : text.replace(/R-\d+/gi, "[예약번호]"));
-
-  if (!lookup && /상담원.*연결/.test(text)) {
+  const handoff = /상담원.*연결/.test(text) && !/(말고|하지\s*마)/.test(text.split("연결").at(-1) ?? "");
+  if (handoff) {
+    append(record, "MEMBER", member.displayName, text);
     thread.status = "WAITING_AGENT";
     thread.handoff = { reason: "사용자 요청", summary: "명절 승차권 변경과 취소·환불 규정을 확인했어요.", at: now() };
     return;
   }
 
+  const lookup = requestsLookup(text);
+  append(record, "MEMBER", member.displayName, lookup ? "숙소 예약 조회 요청" : text.replace(/R-\d+/gi, "[예약번호]"));
   const bot = "Tourist 챗봇";
   if (lookup) {
     if (/친구|가족|타인|다른\s*사람|남의|다른\s*계정/.test(text)) {

@@ -204,7 +204,10 @@ it("runs conversation #1042 from member message through citation, reaction, hand
     token, url: url + "/messages/" + bot.id + "/reaction", body: { reaction: "DISLIKE" },
   });
   await send("좌석을 다른 날로 바꿀 수는 없나요?");
-  await send("상담원 연결해 주세요");
+  const mixedHandoff = "상담원 연결해 주세요. 제 예약 R-77 상태도 확인해 주세요";
+  const handedOff = await send(mixedHandoff);
+  expect(handedOff.consent).toBeUndefined();
+  expect(handedOff.items.at(-1)?.text).toBe(mixedHandoff);
   const humanMessage = "제 예약 R-77 상태 확인하고 날짜를 뒤로 변경해 주세요";
   const waitingMessage = await send(humanMessage);
   expect(waitingMessage.consent).toBeUndefined();
