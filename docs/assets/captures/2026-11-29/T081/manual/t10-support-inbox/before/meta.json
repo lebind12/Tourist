@@ -1,0 +1,20 @@
+{
+  "capturedAt": "2026-11-29T01:57:35.006Z",
+  "commit": "48009abe7a9db656228d83bd415974929784f297",
+  "dirty": false,
+  "targets": [
+    {
+      "name": "t10-support-inbox",
+      "type": "command",
+      "definition": {
+        "name": "t10-support-inbox",
+        "type": "command",
+        "auto": false,
+        "run": "node /tmp/t10-task9.8EiDJt/inbox.mjs",
+        "timeout": 25
+      },
+      "file": "t10-support-inbox.txt",
+      "status": "ok"
+    }
+  ]
+}

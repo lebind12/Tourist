@@ -1,0 +1,4 @@
+$ node /tmp/t10-task9.8EiDJt/inbox.mjs
+Frontend 48009ab; Chromium 1440x1000; public admin; http://127.0.0.1:5299/admin/inbox
+GET /api/admin/support/conversations -> 200
+exit 0

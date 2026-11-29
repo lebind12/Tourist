@@ -1,5 +1,7 @@
 # Tourist 상담 서버
 
+[T10 로컬 기동과 사용자 확인 절차](../docs/guides/2026-11-29-t10-support-local.md)
+
 Python 3.12와 uv, pgvector가 활성화된 PostgreSQL을 사용한다. Vertex 자격 증명은 서비스 계정 파일의 경로로 설정한다. `SUPPORT_DATABASE_URL`은 상담 서버용 데이터베이스를 가리킨다.
 
 ```sh
