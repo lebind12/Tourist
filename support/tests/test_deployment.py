@@ -1,7 +1,7 @@
 import asyncio
 import os
 from argparse import Namespace
-from contextlib import AsyncExitStack, asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager, suppress
 from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import urlsplit, urlunsplit
@@ -38,10 +38,13 @@ async def test_readiness_deadline_with_an_unresponsive_database(monkeypatch):
     drained = asyncio.Event()
 
     async def relay(reader, writer, *, from_database=False):
-        while data := await reader.read(65536):
-            if not (from_database and stalled):
-                writer.write(data)
-                await writer.drain()
+        try:
+            while data := await reader.read(65536):
+                if not (from_database and stalled):
+                    writer.write(data)
+                    await writer.drain()
+        finally:
+            writer.close()
 
     async def proxy(reader, writer):
         connections.add(writer)
@@ -55,10 +58,12 @@ async def test_readiness_deadline_with_an_unresponsive_database(monkeypatch):
                 responses.cancel()
                 await asyncio.gather(responses, return_exceptions=True)
                 db_writer.close()
-                await db_writer.wait_closed()
+                with suppress(OSError):
+                    await db_writer.wait_closed()
         finally:
             writer.close()
-            await writer.wait_closed()
+            with suppress(OSError):
+                await writer.wait_closed()
             connections.remove(writer)
             if not connections:
                 drained.set()

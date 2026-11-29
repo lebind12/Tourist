@@ -32,7 +32,7 @@ from .traces import RunOptions, enable_otlp
 from .vertex import Vertex
 
 ROOT = Path(__file__).resolve().parents[2]
-READY_TIMEOUT = 2
+READY_DB_BUDGET = 1.9  # Leave time to send the response within two seconds.
 
 
 @dataclass
@@ -68,7 +68,7 @@ async def service_lifespan(app: FastAPI):
     company = load_company(Path(os.getenv("SUPPORT_COMPANY_FILE", ROOT / "config/company.yaml")))
     async with (
         RegulationStore(dsn) as store, app.state.model_factory() as model,
-        asyncpg.create_pool(dsn, min_size=0, max_size=1, command_timeout=READY_TIMEOUT) as readiness_pool,
+        asyncpg.create_pool(dsn, min_size=0, max_size=1, command_timeout=READY_DB_BUDGET) as readiness_pool,
         httpx.AsyncClient(base_url=booking_url, timeout=5) as client,
     ):
         rag = Rag(model, store, company, Reservations(client), options=RunOptions(blocking=blocking))
@@ -204,9 +204,20 @@ def create_app(runtime: Runtime | None = None, *, model_factory=Vertex) -> FastA
         pool = get_runtime(request).readiness_pool
         if pool is None:
             raise SupportError(503, "SUPPORT_UNAVAILABLE")
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + READY_DB_BUDGET
         try:
-            async with asyncio.timeout(READY_TIMEOUT):
-                await pool.execute("SELECT 1 FROM support.pending_lookup LIMIT 0")
+            connection = await pool.acquire(timeout=deadline - loop.time())
+            try:
+                async with asyncio.timeout_at(deadline):
+                    await connection.execute("SELECT 1 FROM support.pending_lookup LIMIT 0")
+            except (asyncio.CancelledError, TimeoutError):
+                # Returning an interrupted query waits for PostgreSQL to acknowledge cancellation.
+                with suppress(asyncpg.InterfaceError):
+                    connection.terminate()
+                raise
+            finally:
+                await pool.release(connection, timeout=max(0, deadline - loop.time()))
         except (asyncpg.PostgresError, asyncpg.InterfaceError, OSError, TimeoutError):
             raise SupportError(503, "SUPPORT_UNAVAILABLE") from None
         return {"status": "ready"}
