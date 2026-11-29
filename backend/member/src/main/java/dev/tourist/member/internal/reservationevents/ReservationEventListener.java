@@ -7,6 +7,7 @@ import io.micrometer.core.instrument.TimeGauge;
 import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -80,7 +81,8 @@ final class ReservationEventListener implements SmartLifecycle {
         try {
             while (running) {
                 try (var subscriber = new KafkaEventSubscriber(bootstrapServers,
-                        ReservationEventChannel.LODGING_TOPIC, ReservationEventChannel.MEMBER_GROUP)) {
+                        List.of(ReservationEventChannel.LODGING_TOPIC, ReservationEventChannel.TRANSPORT_TOPIC),
+                        ReservationEventChannel.MEMBER_GROUP)) {
                     active = subscriber;
                     long nextSample = System.nanoTime();
                     while (running) {

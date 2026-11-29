@@ -54,16 +54,6 @@ class TransportBookingStore {
                 """).param("account", account).param("item", cartItem).query(this::read).optional();
     }
 
-    List<Reservation> list(UUID account, boolean past, Instant now) {
-        return jdbc.sql(ROW + """
-                WHERE r.account_id=:account AND r.status IN ('CONFIRMING','CONFIRMED','EXPIRED','CANCELLED')
-                AND (r.status <> 'EXPIRED' OR r.hold_expires_at IS NOT NULL)
-                AND ((r.status IN ('CANCELLED','EXPIRED') OR r.starts_at<=:now) = :past)
-                ORDER BY r.starts_at, r.id
-                """).param("account", account).param("now", utc(now)).param("past", past)
-                .query((r, n) -> read(r, n).reservation()).list();
-    }
-
     void insert(String id, UUID account, UUID item, Selection requested, Offer offer, Instant now) {
         jdbc.sql("""
                 INSERT INTO transport.reservation(id,account_id,cart_item_id,trip_id,service_date,grade,passengers,mode,

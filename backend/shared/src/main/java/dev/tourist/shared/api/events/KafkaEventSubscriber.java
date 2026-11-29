@@ -24,6 +24,10 @@ public final class KafkaEventSubscriber implements AutoCloseable {
     private final KafkaConsumer<byte[], byte[]> consumer;
 
     public KafkaEventSubscriber(String bootstrapServers, String topic, String group) {
+        this(bootstrapServers, List.of(topic), group);
+    }
+
+    public KafkaEventSubscriber(String bootstrapServers, List<String> topics, String group) {
         consumer = new KafkaConsumer<>(Map.of(
                 ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers,
                 ConsumerConfig.GROUP_ID_CONFIG, group,
@@ -34,7 +38,7 @@ public final class KafkaEventSubscriber implements AutoCloseable {
                 ConsumerConfig.DEFAULT_API_TIMEOUT_MS_CONFIG, 5000,
                 ConsumerConfig.REQUEST_TIMEOUT_MS_CONFIG, 3000),
                 new ByteArrayDeserializer(), new ByteArrayDeserializer());
-        consumer.subscribe(List.of(topic));
+        consumer.subscribe(topics);
     }
 
     /** The handler returns after its transaction commits. Polling and closing use the same thread. */

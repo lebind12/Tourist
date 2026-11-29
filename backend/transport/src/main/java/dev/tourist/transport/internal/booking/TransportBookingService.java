@@ -14,7 +14,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -36,11 +35,11 @@ class TransportBookingService implements TransportBookings {
     private final TossGateway toss;
     private final JdbcClient jdbc;
     private final Clock clock;
-    private final ApplicationEventPublisher events;
+    private final TransportReservationEvents events;
     private final TransactionTemplate tx;
 
     TransportBookingService(TransportBookingStore store, TripCartOffers offers, HolidayTripGate holiday,
-            TossGateway toss, JdbcClient jdbc, Clock clock, ApplicationEventPublisher events,
+            TossGateway toss, JdbcClient jdbc, Clock clock, TransportReservationEvents events,
             PlatformTransactionManager transactions) {
         this.store = store;
         this.offers = offers;
@@ -61,11 +60,14 @@ class TransportBookingService implements TransportBookings {
             var active = store.active(account, cartItem);
             if (active.isPresent()) {
                 var row = active.orElseThrow();
+                if (row.reservation().status() == Status.CONFIRMED || row.reservation().status() == Status.CANCELLED) {
+                    throw new Rejected("ITEM_NOT_FOUND");
+                }
                 if (expireIfDue(row, now)) {
                     active = Optional.empty();
                 } else if (!row.reservation().selection().equals(selection)) {
                     if (row.reservation().status() != Status.SEAT_SELECTION) throw new Rejected("BOOKING_ACTIVE");
-                    expire(row);
+                    expire(row, now, false);
                     active = Optional.empty();
                 }
             }
@@ -103,6 +105,7 @@ class TransportBookingService implements TransportBookings {
             if (booking.startsAt().isBefore(expiry)) expiry = booking.startsAt();
             jdbc.sql("UPDATE transport.reservation SET status='PAYMENT_PENDING',hold_expires_at=:expiry WHERE id=:id")
                     .param("expiry", utc(expiry)).param("id", id).update();
+            events.changed(id, now, false);
             return store.find(id, false).orElseThrow().reservation();
         });
     }
@@ -116,19 +119,15 @@ class TransportBookingService implements TransportBookings {
     @Override
     public void abandonSelection(UUID account, String id) {
         tx.executeWithoutResult(status -> store.find(id, true).filter(row -> row.account().equals(account)).ifPresent(row -> {
-            if (expireIfDue(row, clock.instant())) return;
+            var now = clock.instant();
+            if (expireIfDue(row, now)) return;
             switch (row.reservation().status()) {
-                case SEAT_SELECTION -> expire(row);
+                case SEAT_SELECTION -> expire(row, now, false);
                 case PAYMENT_PENDING, CONFIRMING -> throw new Rejected("BOOKING_IN_PROGRESS");
                 case CONFIRMED, CANCELLED -> throw new Rejected("ITEM_NOT_FOUND");
                 case EXPIRED -> { }
             }
         }));
-    }
-
-    @Override
-    public List<Reservation> list(UUID account, boolean past) {
-        return store.list(account, past, clock.instant());
     }
 
     @Scheduled(fixedDelayString = "${tourist.transport.expiry-sweep-ms:30000}")
@@ -143,17 +142,19 @@ class TransportBookingService implements TransportBookings {
 
     boolean expireIfDue(Stored row, Instant now) {
         if (row.reservation().status() != Status.PAYMENT_PENDING || row.reservation().holdExpiresAt().isAfter(now)) return false;
-        expire(row);
+        expire(row, now, false);
         return true;
     }
 
-    void expire(Stored row) {
+    void expire(Stored row, Instant now, boolean paymentFailed) {
         store.moveSeats(row, "held", "available");
         jdbc.sql("""
                 UPDATE transport.reservation SET status='EXPIRED',confirming_since=NULL,payment_check_after=NULL
                 WHERE id=:id
                 """).param("id", row.reservation().id()).update();
-        events.publishEvent(new Released(row.reservation().id()));
+        if (row.reservation().holdExpiresAt() != null) {
+            events.changed(row.reservation().id(), now, paymentFailed);
+        }
     }
 
     void requireOrdinary(long trip, Instant now) {
@@ -194,11 +195,13 @@ class TransportBookingService implements TransportBookings {
                     throw new Rejected("REFUND_FAILED");
                 }
             }
+            var now = clock.instant();
             store.moveSeats(row, "sold", "available");
             jdbc.sql("""
                     UPDATE transport.reservation SET status='CANCELLED',cancelled_at=:now,refunded_amount=:refund
                     WHERE id=:id
-                    """).param("now", utc(clock.instant())).param("refund", quote.refundAmount()).param("id", id).update();
+                    """).param("now", utc(now)).param("refund", quote.refundAmount()).param("id", id).update();
+            events.changed(id, now, false);
             return new Cancelled(store.find(id, false).orElseThrow().reservation(), quote);
         });
     }

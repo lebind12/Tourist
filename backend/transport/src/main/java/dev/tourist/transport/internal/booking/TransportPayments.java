@@ -1,7 +1,6 @@
 package dev.tourist.transport.internal.booking;
 
 import dev.tourist.shared.api.payment.TossGateway;
-import dev.tourist.transport.api.TransportBookings.Confirmed;
 import dev.tourist.transport.api.TransportBookings.Rejected;
 import dev.tourist.transport.api.TransportBookings.Reservation;
 import dev.tourist.transport.api.TransportBookings.Status;
@@ -12,7 +11,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -28,11 +26,11 @@ class TransportPayments {
     private final TossGateway toss;
     private final JdbcClient jdbc;
     private final Clock clock;
-    private final ApplicationEventPublisher events;
+    private final TransportReservationEvents events;
     private final TransactionTemplate tx;
 
     TransportPayments(TransportBookingService bookings, TransportBookingStore store, TossGateway toss, JdbcClient jdbc,
-            Clock clock, ApplicationEventPublisher events, PlatformTransactionManager transactions) {
+            Clock clock, TransportReservationEvents events, PlatformTransactionManager transactions) {
         this.bookings = bookings;
         this.store = store;
         this.toss = toss;
@@ -87,6 +85,7 @@ class TransportPayments {
                     payment_check_after=:after WHERE id=:id
                 """).param("key", key).param("now", utc(now))
                 .param("after", utc(now.plusSeconds(toss.approvalLeaseSeconds(0)))).param("id", id).update();
+        events.changed(id, now, false);
         return new Claim(row, true);
     }
 
@@ -99,12 +98,13 @@ class TransportPayments {
             confirm(row, now);
         } else if (result instanceof TossGateway.Declined) {
             if (!row.reservation().holdExpiresAt().isAfter(now)) {
-                bookings.expire(row);
+                bookings.expire(row, now, true);
             } else {
                 jdbc.sql("""
                         UPDATE transport.reservation SET status='PAYMENT_PENDING',payment_key=NULL,confirming_since=NULL,
                             payment_check_after=NULL WHERE id=:id
                         """).param("id", id).update();
+                events.changed(id, now, false);
             }
         } else {
             nextCheck(id, now);
@@ -162,7 +162,7 @@ class TransportPayments {
             resolution = "CONFIRMED";
         } else if (observed.equals("ABORTED") || observed.equals("CANCELED") || observed.equals("EXPIRED")
                 || observed.equals("NOT_FOUND_PAYMENT") && !now.isBefore(row.confirmingSince().plusSeconds(600))) {
-            bookings.expire(row);
+            bookings.expire(row, now, true);
             resolution = "EXPIRED";
         }
         jdbc.sql("""
@@ -187,7 +187,7 @@ class TransportPayments {
                 UPDATE transport.reservation SET status='CONFIRMED',paid_at=:now,confirming_since=NULL,
                     payment_check_after=NULL WHERE id=:id
                 """).param("now", utc(now)).param("id", id).update();
-        events.publishEvent(new Confirmed(id));
+        events.changed(id, now, false);
     }
 
     private void nextCheck(String id, Instant when) {

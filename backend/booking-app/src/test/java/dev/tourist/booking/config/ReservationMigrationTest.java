@@ -52,6 +52,9 @@ class ReservationMigrationTest {
             Flyway.configure().dataSource(url, migrator, password).schemas("lodging")
                     .locations("classpath:db/migration/lodging").target("6").load().migrate();
 
+            Flyway.configure().dataSource(url, migrator, password).schemas("transport")
+                    .locations("classpath:db/migration/transport").target("20").load().migrate();
+
             var account = UUID.randomUUID();
             try (var connection = DriverManager.getConnection(url, migrator, password);
                  var sql = connection.createStatement()) {
@@ -77,6 +80,22 @@ class ReservationMigrationTest {
                     insert.setObject(1, account);
                     assertThat(insert.executeUpdate()).isEqualTo(5);
                 }
+                try (var insert = connection.prepareStatement("""
+                        INSERT INTO transport.reservation
+                            (id, account_id, cart_item_id, trip_id, service_date, grade, passengers, mode,
+                             title, detail, route_id, starts_at, ends_at, amount, status, hold_expires_at, paid_at, created_at)
+                        VALUES ('T-legacy-rail', ?, gen_random_uuid(), 123, DATE '2026-12-07', 'FIRST', 1, 'RAIL',
+                                 '기존 열차', '특실', '10-20', now() + interval '1 day', now() + interval '25 hours',
+                                 12000, 'CONFIRMED', now(), now(), now()),
+                               ('T-never-held', ?, gen_random_uuid(), 123, DATE '2026-12-07', 'FIRST', 1, 'RAIL',
+                                 '기존 열차', '특실', '10-20', now() + interval '1 day', now() + interval '25 hours',
+                                 12000, 'EXPIRED', NULL, NULL, now())
+                        """)) {
+                    insert.setObject(1, account);
+                    insert.setObject(2, account);
+                    assertThat(insert.executeUpdate()).isEqualTo(2);
+                }
+                sql.execute("INSERT INTO transport.reservation_seat VALUES ('T-legacy-rail', 2, '1A')");
                 try (var result = sql.executeQuery("SELECT to_regclass('member.cart_item')")) {
                     assertThat(result.next()).isTrue();
                     assertThat(result.getString(1)).isNull();
@@ -113,6 +132,24 @@ class ReservationMigrationTest {
                 }
                 assertThat(types).containsExactlyInAnyOrder("lodging.reservation.held", "lodging.reservation.confirming",
                         "lodging.reservation.confirmed", "lodging.reservation.expired", "lodging.reservation.cancelled");
+                try (var result = sql.executeQuery("SELECT envelope FROM transport.outbox")) {
+                    assertThat(result.next()).isTrue();
+                    var event = EventJson.read(result.getString("envelope"));
+                    assertThat(event.type()).isEqualTo("transport.reservation.confirmed");
+                    assertThat(event.payload().path("snapshot").asBoolean()).isTrue();
+                    assertThat(event.payload().path("revision").asInt()).isEqualTo(1);
+                    assertThat(consumer.consume(event)).isTrue();
+                    assertThat(result.next()).isFalse();
+                }
+                try (var result = sql.executeQuery("""
+                        SELECT status, display->>'detail' AS detail, display->>'routeId' AS route
+                        FROM member.reservation_view WHERE kind='TRANSPORT' AND reservation_id='T-legacy-rail'
+                        """)) {
+                    assertThat(result.next()).isTrue();
+                    assertThat(result.getString("status")).isEqualTo("CONFIRMED");
+                    assertThat(result.getString("detail")).isEqualTo("특실 · 2호차 1A");
+                    assertThat(result.getString("route")).isEqualTo("10-20");
+                }
                 try (var result = sql.executeQuery("""
                         SELECT count(*) FILTER (WHERE reservation_id = 'R-' || status AND source_revision = 1),
                                (SELECT count(*) FROM member.notification) FROM member.reservation_view
