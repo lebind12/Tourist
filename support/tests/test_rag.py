@@ -183,6 +183,8 @@ async def test_rag_renders_supported_cancellation_terms_and_calculations(number,
     ("Q-037", "일반 고속버스는 출발 2일 전 23:59까지 무료, 출발 전 10%, 출발 시각부터 20%예요.", False, ""),
     ("Q-037", "일반 KTX 승차권 기준입니다. 출발 2일 전 23:59까지 무료, 출발 전 10%, 출발 시각부터 20%예요.", False, ""),
     ("Q-031", "명절 승차권과는 다른 규정입니다. 일반 교통편은 전날 무료, 당일 출발 전 5%, 출발 후 15%예요.", True, ""),
+    ("Q-031", "일반 KTX는 명절 승차권과 달리, 전날 무료, 당일 출발 전 5%, 출발 후 15%예요.", True, ""),
+    ("Q-031", "명절 승차권은 일반 KTX와 달리, 전날 무료, 당일 출발 전 5%, 출발 후 15%예요.", False, ""),
     ("Q-027", "숙소 예약 취소 시 환불률은 당일 출발 전 5%입니다.", False, ""),
 ])
 async def test_full_transport_policy_answer_scores_after_grounding(case_id, model_text, raw_passes, expected_suffix):

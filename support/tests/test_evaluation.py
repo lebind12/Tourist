@@ -233,3 +233,29 @@ def test_rate_claims_distinguish_applicable_and_compared_products(case_id, openi
     result = score(case, Answer("answer", f"{opening} {article.text}", (article,), (number,)))
     assert result.search_passed is True
     assert result.answer_passed is passed
+
+
+@pytest.mark.parametrize(("case_id", "correct_product", "other_product"), [
+    ("Q-031", "일반 KTX", "명절 승차권"),
+    ("Q-037", "명절 SRT", "일반 KTX"),
+])
+@pytest.mark.parametrize("subject_first", [False, True])
+@pytest.mark.parametrize("comma", ["", ","])
+@pytest.mark.parametrize("wrong_product", [False, True])
+def test_contrast_scope_is_independent_of_subject_order_and_comma(
+    case_id, correct_product, other_product, subject_first, comma, wrong_product,
+):
+    root = Path(__file__).resolve().parents[1]
+    company = load_company(root / "config/company.yaml")
+    case = next(row for row in load_questions(root / "eval/questions.yaml", company) if row.id == case_id)
+    number, = case.articles
+    article = next(
+        article for article in parse_document((root / "regulations/policy.md").read_text(), company)
+        if article.number == number
+    )
+    subject, reference = (other_product, correct_product) if wrong_product else (correct_product, other_product)
+    contrast = f"{reference}{'과' if reference.endswith('권') else '와'} 달리{comma}"
+    opening = f"{subject}는 {contrast}" if subject_first else f"{contrast} {subject}는"
+    result = score(case, Answer("answer", f"{opening} {article.text}", (article,), (number,)))
+    assert result.search_passed is True
+    assert result.answer_passed is not wrong_product

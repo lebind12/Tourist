@@ -1,5 +1,5 @@
 version: 1
-grading_revision: 5
+grading_revision: 6
 questions:
 - id: Q-001
   topic: lodge

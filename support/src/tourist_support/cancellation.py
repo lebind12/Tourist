@@ -59,7 +59,9 @@ PRODUCT_SCOPE = re.compile(
 )
 PRODUCT_ARTICLES = {"holiday": {"4.2"}, "ordinary": {"3.1"}, "lodging": {"2.3"}, "rail": {"3.1", "4.2"}}
 PRODUCT_CONTRAST = re.compile(
-    rf"(?P<reference>{PRODUCT_LABEL})(?:(?:과|와)(?:는)?\s*달리|[이가]?\s*(?:아닌|아니라))\s+",
+    rf"(?P<subject>{PRODUCT_LABEL}(?:[은는이가]|의\s*경우)\s+)?"
+    rf"(?P<reference>{PRODUCT_LABEL})(?:(?:과|와)(?:는)?\s*달리|[이가]?\s*(?:아닌|아니라))"
+    r"(?:\s+|$)",
     re.IGNORECASE,
 )
 PRODUCT_COMPARISON = re.compile(
@@ -212,7 +214,8 @@ def without_product_references(text: str, article: str) -> str | None:
         claim = parts[index].strip()
         comparison = PRODUCT_COMPARISON.fullmatch(claim)
         exclusion = PRODUCT_EXCLUSION.fullmatch(claim)
-        reference = comparison or exclusion or PRODUCT_CONTRAST.match(claim)
+        contrast = PRODUCT_CONTRAST.match(claim)
+        reference = comparison or exclusion or contrast
         if reference:
             scope = PRODUCT_SCOPE.fullmatch(reference["reference"])
             if scope is None or article in scope_articles(scope):
@@ -224,6 +227,8 @@ def without_product_references(text: str, article: str) -> str | None:
                     if scope is None or article not in scope_articles(scope):
                         return None
             claim = claim[reference.end():]
+            if reference is contrast:
+                claim = (contrast["subject"] or "") + claim
         if any(article not in scope_articles(product) for product in PRODUCT_SCOPE.finditer(claim)):
             return None
         if reference:
