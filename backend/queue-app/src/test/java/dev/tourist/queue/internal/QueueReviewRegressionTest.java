@@ -111,6 +111,15 @@ class QueueReviewRegressionTest extends QueueRedisTest {
 
             response.set("{\"sampledAt\":\"%s\",\"items\":[]}".formatted(Instant.now()));
             restarted.refresh().block(TIMEOUT);
+            assertEquals(1, store.snapshot(event.id(), START).block(TIMEOUT).pending().size());
+            assertEquals(1, store.monitor(event, START).block(TIMEOUT).waitingBot());
+
+            response.set("""
+                    {"sampledAt":"%s","items":[
+                        {"id":"review-remaining","opensAt":"2026-01-01T00:00:00Z",
+                         "capacity":2,"maxPerSecond":2,"status":"OPEN"}]}
+                    """.formatted(Instant.now()));
+            restarted.refresh().block(TIMEOUT);
             assertNull(restarted.availableEvent(event.id()));
             var snapshot = store.snapshot(event.id(), START).block(TIMEOUT);
             assertEquals(snapshot.lastSequence(), snapshot.pointer());
@@ -124,11 +133,14 @@ class QueueReviewRegressionTest extends QueueRedisTest {
             assertEquals(pass, store.exchange(event, activeTicket, START, null).block(TIMEOUT));
 
             await().atMost(Duration.ofSeconds(8)).untilAsserted(() -> {
-                for (String key : List.of("active", "actors", "ticket_ids", "last_seq", "pointer",
+                for (String key : List.of("active", "actors", "ticket_ids", "last_seq", "pointer", "lifecycle",
                         "admission_receipt:1")) {
                     assertFalse(redis.hasKey(QueueStore.key(event.id(), key)).block(TIMEOUT), key);
                 }
             });
+            assertEquals(QueueFailure.EVENT_NOT_OPEN, assertThrows(QueueFailure.Rejection.class,
+                    () -> queue.join(event.id(), false).block(TIMEOUT)).failure);
+            assertEquals(0L, store.advance(event, "old-leader", START, true).block(TIMEOUT));
         } finally {
             initial.close();
             restarted.close();

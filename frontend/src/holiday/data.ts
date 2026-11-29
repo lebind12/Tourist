@@ -1,4 +1,3 @@
-import { createApiClient } from "../api/client";
 import type { components } from "../api/schema";
 
 type Schemas = components["schemas"];
@@ -14,8 +13,6 @@ export type SeatMap = Schemas["HolidaySeatMap"];
 export type Hold = Schemas["HolidayHold"];
 export type Member = Schemas["MemberProfile"];
 export type Failure = "expired" | "other-window" | "sold-out";
-
-export const holidayApi = createApiClient();
 
 export const number = new Intl.NumberFormat("ko-KR");
 const day = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", weekday: "short" });

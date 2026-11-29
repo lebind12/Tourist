@@ -11,6 +11,9 @@ if ARGV[2] == 'forget' then
     return {}
 end
 
+if #ARGV == 2 and redis.call('SCARD', known) > 0 then
+    return {-2}
+end
 redis.call('SET', version, ARGV[1])
 local present = {}
 for index = 3, #ARGV do

@@ -20,13 +20,12 @@ cd backend
 대기 시간은 현재 순번을 행사 초당 최대 입장으로 나눈 추정치다.
 
 교통 서버는 대기열 서버의 `GET /holiday/.well-known/jwks.json`에서 입장권 공개 키를 읽는다.
-이 경로는 인증 없이 읽을 수 있으며 교통 서버가 내부 주소로 직접 호출한다. 브라우저용
-Vite 프록시에 추가할 필요는 없다. 키 교체 때는 새 서명 키의 공개 PEM과 `kid`를
+이 경로는 인증 없이 읽을 수 있으며 교통 서버가 내부 주소로 직접 호출한다. 공개 경로의 라우팅은 Vite와 T12 Gateway에서 같게 유지한다. 키 교체 때는 새 서명 키의 공개 PEM과 `kid`를
 `tourist.queue.signing.additional-public-keys`에 먼저 추가한다. 검증 서버가 새 키 목록을
 받은 뒤 서명을 전환하고 기존 입장권이 만료될 때까지 이전 공개 키를 유지한다.
 
-Task 7의 Vite 프록시는 `/api/holiday/events/{eventId}/queue-tickets`와 그 하위 경로,
-`/api/admin/queue`를 8081로 전달한다. 행사 목록·상세는 교통 모듈이 실행되는
+Vite 프록시는 `/api/holiday/events/{eventId}/queue-tickets`와 그 하위 경로,
+`/api/holiday/.well-known/jwks.json`, `/api/admin/queue`를 8081로 전달한다. 행사 목록·상세는 교통 모듈이 실행되는
 `booking-app` 8080으로 전달한다. 두 경로 모두 `/api`를 제거한다.
 
 ## 행사
@@ -53,8 +52,9 @@ Flyway가 `seollal` 행사를 시드한다. 서버 시작 때와 서울 시각 �
 수정하려면 행사 행을 갱신한다. 행사를 삭제하면 해당 노선도 함께 삭제된다.
 기존 번호표와 새 행사를 구분할 수 있도록 새 행사에는 새 ID를 쓴다.
 삭제가 카탈로그에 반영되면 미입장 표와 집계는 제거된다. 발급한 입장권에 필요한
-활성 상태와 식별자는 마지막 입장권의 만료 시각에 함께 제거된다. 오래된 인스턴스의
-재투입을 막기 위해 삭제 시각과 상태를 담은 `lifecycle`은 유지한다.
+활성 상태·식별자와 `lifecycle`은 마지막 입장권 만료 뒤 제거된다. 교통 서버에서
+읽은 행사는 Redis에 관측 이력이 있어야 신청과 배정을 할 수 있다.
+빈 카탈로그 응답은 기존 행사가 있으면 적용하지 않는다.
 
 ## 장애 실험
 
@@ -90,8 +90,8 @@ Flyway가 `seollal` 행사를 시드한다. 서버 시작 때와 서울 시각 �
 흐름은 표본이고, 숫자 띠는 전체 집계다. 대기 중인 실제 방문자는 앞뒤에서 각각
 최대 32명을 표본으로 읽고, 가상 대기자는 점 하나당 최대 10명으로 표시한다.
 현재 좌석 선택·홀드·결제 수치는 0이다. 입장권을 받은 사람은 `ADMITTED`에 표시한다.
-`ACTUAL` 흐름의 `id`는 번호표의 SHA-256 소문자 16진수다. Task 7에서 실제 관제의
-`id`를 브라우저가 공유한 해시와 직접 비교하면 본인 점을 표시할 수 있다.
+`ACTUAL` 흐름의 `id`는 번호표의 SHA-256 소문자 16진수다. 관제 화면은
+`id`를 브라우저가 공유한 해시와 직접 비교해 본인 점을 표시한다.
 Task 9에서 외부 요청의 가상 사용자 헤더를 제거하고 내부 생성기 경로에만 허용한다.
 
 Redis 키는 `holiday:{<base64url 행사 ID>}:`로 묶는다. `last_seq`는 마지막 도착 번호,
@@ -100,3 +100,82 @@ Redis 키는 `holiday:{<base64url 행사 ID>}:`로 묶는다. `last_seq`는 마�
 처리기가 이어받는다. `tick`은 처리 사이에 1초 간격을 보장한다. `waiting_bot`,
 `waiting_actual`, `actors`는 관제용 번호와 해시를 담고, `stats`와
 `recent_expired`는 누적·분별 집계와 최근 만료 표본을 담는다.
+
+## 연결 모드 직접 사용
+
+저장소 루트에서 아래 명령을 실행한다. JDK 21, Node 22와 Docker Compose가
+필요하다. 초기화가 끝난 환경에서는 기존 환경 파일과 키를 사용한다.
+
+```sh
+cp -n deploy/local/.env.example deploy/local/.env
+test -f deploy/local/keys/local-1.pem || bash deploy/local/gen-jwt-key.sh local-1
+test -f deploy/local/keys/queue-local-1.pem || bash deploy/local/gen-jwt-key.sh queue-local-1
+```
+
+`deploy/local/.env`의 `TOURIST_QUEUE_TICKET_SECRET`에 `openssl rand -base64 32`로
+생성한 값을, `TOURIST_QUEUE_LOCAL_ADMIN_TOKEN`에 `openssl rand -hex 24`로 생성한 값을
+적는다. 로컬 브라우저의 쿠키 설정은 예시 파일의 `TOURIST_AUTH_COOKIE_SECURE=false`를
+사용한다.
+
+```sh
+docker compose --env-file deploy/local/.env -f deploy/local/compose.yaml up -d --wait postgres redis
+```
+
+서버마다 별도 터미널을 열고 저장소 루트에서 공통 환경을 읽는다.
+
+```sh
+set -a
+. deploy/local/.env
+set +a
+export TOURIST_JWT_PRIVATE_KEY_PATH="$PWD/$TOURIST_JWT_PRIVATE_KEY_PATH"
+export TOURIST_QUEUE_JWT_PRIVATE_KEY_PATH="$PWD/$TOURIST_QUEUE_JWT_PRIVATE_KEY_PATH"
+export TOURIST_QUEUE_JWT_PUBLIC_KEY_PATH="$PWD/$TOURIST_QUEUE_JWT_PUBLIC_KEY_PATH"
+```
+
+첫 터미널에서 `backend/gradlew -p backend :booking-app:bootRun`을 실행한다.
+8080의 `/actuator/health`가 준비되면 두 번째 터미널에서
+`SPRING_PROFILES_ACTIVE=local backend/gradlew -p backend :queue-app:bootRun`을 실행한다.
+세 번째 터미널에서 프런트엔드를 띄운다.
+
+```sh
+cd frontend
+npm ci
+VITE_USE_MOCK=false VITE_QUEUE_LOCAL_ADMIN=true npm run dev -- --host 127.0.0.1 --port 5187
+```
+
+1. `http://127.0.0.1:5187/holiday/seollal`에서 행사 정보와 줄 서기 버튼을 확인한다.
+   줄을 서서 순번을 확인한 뒤 입장하고, 체험 계정으로 시작해 “로그인했어요”가
+   보이는지 확인한다.
+2. 같은 브라우저 프로필의 다른 탭에서 `http://127.0.0.1:5187/admin/queue`를 열고
+   앞서 생성한 관제 토큰으로 로그인한다. 명절 탭에서 대기하거나 입장 중일 때
+   관제 표본에 들어오면 본인 점에 테두리가 나타난다.
+3. `http://127.0.0.1:5187/admin/events`에서 공개 행사 목록과 상세를 확인한다.
+   개발 관제 토큰의 권한은 관제 조회까지다. 행사 변경은 위의 DB 운영 절차를 따르고,
+   좌석 선택 이후 흐름은 Task 6 교통 연동 뒤에 확인한다.
+
+### 연결 모드 자동 확인
+
+새로 시작한 개발 DB·Redis에서만 시험 데이터를 준비한다. 좌석 단계의 준비는 필요 없다.
+booking-app이 스키마를 만든 뒤 다음 SQL을 실행한다.
+
+```sh
+docker compose --env-file deploy/local/.env -f deploy/local/compose.yaml exec -T postgres psql -U postgres -d tourist -v ON_ERROR_STOP=1 <<'SQL'
+UPDATE transport.holiday_event SET max_per_second = 1 WHERE id = 'seollal';
+INSERT INTO transport.holiday_event
+  (id, name, opens_at, travel_from, travel_to, capacity, max_per_second)
+VALUES
+  ('t08-preview', '연결 시험 행사', now() + interval '15 minutes',
+   CURRENT_DATE + 1, CURRENT_DATE + 3, 20, 1);
+SQL
+```
+
+위 환경 파일을 읽은 터미널에서 저장소 루트로 돌아와 실행한다. 첫 실행에 Chromium이
+없으면 `cd frontend && npx playwright install chromium`으로 설치한다.
+
+```sh
+TOURIST_E2E_CAPTURES=/tmp/t08-connected-captures node --test frontend/e2e/t08-connected.pw.mjs
+```
+
+기본 포트를 바꿨다면 프런트엔드와 자동 확인에 `VITE_API_PROXY_TARGET`(booking-app),
+`VITE_QUEUE_PROXY_TARGET`(queue-app)를 지정한다.
+[목업·연결 모드 캡처 비교](../../docs/changes/2026-11-29-T003-t08-connected.md)

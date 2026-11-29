@@ -51,9 +51,13 @@ final class QueueStore {
     }
 
     Mono<Long> join(String eventId, boolean simulated, String identity) {
+        return join(eventId, simulated, identity, false);
+    }
+
+    Mono<Long> join(String eventId, boolean simulated, String identity, boolean observed) {
         return execute(JOIN, eventId, List.of("last_seq", "waiting_bot", "waiting_actual", "actors", "stats", "ticket_ids",
                         "lifecycle"),
-                List.of(simulated ? "bot" : "actual", identity));
+                List.of(simulated ? "bot" : "actual", identity, observed ? "1" : "0"));
     }
 
     Mono<Long> observe(QueueSettings.Event event, Instant observedAt) {
@@ -71,6 +75,9 @@ final class QueueStore {
             List<?> deleted = result;
             if (deleted.contains(-1L)) {
                 throw new IllegalStateException("Superseded holiday event catalog");
+            }
+            if (deleted.contains(-2L)) {
+                throw new IllegalStateException("Empty holiday event catalog would delete all known events");
             }
             return deleted.stream().map(Object::toString).toList();
         });
@@ -112,10 +119,14 @@ final class QueueStore {
     }
 
     Mono<Long> advance(QueueSettings.Event event, String owner, Instant now) {
+        return advance(event, owner, now, false);
+    }
+
+    Mono<Long> advance(QueueSettings.Event event, String owner, Instant now, boolean observed) {
         return execute(ADVANCE, event.id(), List.of("last_seq", "pointer", "pending", "active", "lease", "tick",
                         "waiting_bot", "waiting_actual", "actors", "stats", "recent_expired", "ticket_ids", "lifecycle"),
                 List.of(owner, Long.toString(now.toEpochMilli()), Integer.toString(event.capacity()),
-                        Integer.toString(event.isOpen(now) ? event.maxPerSecond() : 0)));
+                        Integer.toString(event.isOpen(now) ? event.maxPerSecond() : 0), observed ? "1" : "0"));
     }
 
     Mono<Exchange> exchange(QueueSettings.Event event, QueueTicketCodec.Ticket ticket, Instant now, Receipt candidate) {

@@ -148,13 +148,16 @@ it("limits an account to one window, checks stock and holds at most four seats u
   const update = (options = {}) => call<S["HolidayHold"]>("holiday", holdPath, "put", 200, { token, headers, url: rail + "/hold", body, ...options });
   const monitorToken = await adminLogin();
   const monitor = () => call<S["AdminQueueMonitor"]>("admin", admin + "/queue", "get", 200, { token: monitorToken });
-  expect((await monitor()).flows).toContainEqual(expect.objectContaining({ id: first.id, stage: "SEAT_SELECTION", actor: "ACTUAL" }));
+  const firstFingerprint = Array.from(new Uint8Array(await crypto.subtle.digest(
+    "SHA-256", new TextEncoder().encode(first.id),
+  )), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  expect((await monitor()).flows).toContainEqual(expect.objectContaining({ id: firstFingerprint, stage: "SEAT_SELECTION", actor: "ACTUAL" }));
   const hold = await update();
   expect(hold.seats).toEqual(body.seats);
   const holding = await monitor();
   expect(holding.stages.hold.actual).toBe(1);
   expect(holding.stages.paymentComplete.actual).toBe(0);
-  expect(holding.flows).toContainEqual(expect.objectContaining({ id: first.id, stage: "HOLD" }));
+  expect(holding.flows).toContainEqual(expect.objectContaining({ id: firstFingerprint, stage: "HOLD" }));
   expect(await update()).toEqual(hold);
   const selected = await call<S["HolidaySeatMap"]>("holiday", seatsPath, "get", 200, { token, headers, url: rail + "/seats" });
   expect(selected.coaches[0].seats[0].status).toBe("HELD_BY_YOU");

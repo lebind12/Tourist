@@ -34,11 +34,11 @@ final class AdmissionProcessor {
         return Mono.defer(() -> {
             experiments.onTick();
             var now = clock.instant();
-            return Flux.fromIterable(catalog.events())
-                    .filter(event -> !now.isBefore(event.opensAt()))
-                    .flatMap(event -> store.advance(event, owner, now)
+            return Flux.fromIterable(catalog.entries())
+                    .filter(entry -> !now.isBefore(entry.event().opensAt()))
+                    .flatMap(entry -> store.advance(entry.event(), owner, now, entry.observed())
                             .onErrorResume(error -> {
-                                LOG.warn("Could not advance holiday queue for {}", event.id(), error);
+                                LOG.warn("Could not advance holiday queue for {}", entry.event().id(), error);
                                 return Mono.empty();
                             }))
                     .then();

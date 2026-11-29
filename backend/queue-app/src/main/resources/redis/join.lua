@@ -1,5 +1,6 @@
 local tail, waitingBot, waitingActual, actors, stats, ticketIds, lifecycle = unpack(KEYS)
-if redis.call('HGET', lifecycle, 'closed') == '1' then
+if redis.call('HGET', lifecycle, 'closed') == '1'
+    or (ARGV[3] == '1' and redis.call('HEXISTS', lifecycle, 'observed_at') == 0) then
     return 0
 end
 local sequence = redis.call('INCR', tail)

@@ -26,21 +26,26 @@ if wasClosed ~= closed or wasDeleted ~= deleted then
         end
     end
 end
+local ttl
 if deleted ~= wasDeleted then
     local retained = {tail, pointer, active, actors, ticketIds}
     if deleted == '1' then
         redis.call('DEL', stats, recentExpired, lease, tick, crowdTick)
         local latest = redis.call('ZREVRANGE', active, 0, 0, 'WITHSCORES')
-        local ttl = tonumber(latest[2] or 0) - tonumber(ARGV[4])
+        ttl = math.max(1000, tonumber(latest[2] or 0) - tonumber(ARGV[4]))
         for _, key in ipairs(retained) do
-            redis.call('PEXPIRE', key, math.max(0, ttl))
+            redis.call('PEXPIRE', key, ttl)
         end
     else
         for _, key in ipairs(retained) do
             redis.call('PERSIST', key)
         end
+        redis.call('PERSIST', lifecycle)
     end
 end
 redis.call('HSET', lifecycle, 'observed_at', observation, 'closed', closed, 'deleted', deleted,
     'transition', transition, 'capacity', ARGV[5], 'rate', ARGV[6], 'opens_at', ARGV[7])
+if ttl then
+    redis.call('PEXPIRE', lifecycle, ttl)
+end
 return tonumber(transition)
