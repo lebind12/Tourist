@@ -3,9 +3,11 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { test } from "node:test";
 import { chromium } from "playwright";
+import { provideMapTiles } from "./fixtures/map-tiles.mjs";
 import { capture } from "./mock-browser.mjs";
 
-const service = process.env.TOURIST_CONNECTED_URL ?? "http://127.0.0.1:5186";
+const service = process.env.TOURIST_CONNECTED_URL;
+const connectedTest = { timeout: 120_000, skip: !service && "Set TOURIST_CONNECTED_URL for the WireMock profile" };
 const management = "http://127.0.0.1:18086";
 const provider = "http://127.0.0.1:18087";
 const charges = "/v1/payments/confirm";
@@ -27,11 +29,13 @@ async function browser(t) {
   t.after(() => browser.close());
   const context = await browser.newContext({ baseURL: service, viewport: { width: 1440, height: 900 },
     reducedMotion: "reduce", timezoneId: "Asia/Seoul" });
+  const origin = new URL(service).origin;
   const requests = [];
   context.on("response", (response) => {
     const url = new URL(response.url());
-    if (url.origin === service && url.pathname.startsWith("/api/")) requests.push(response.status() + " " + url.pathname);
+    if (url.origin === origin && url.pathname.startsWith("/api/")) requests.push(response.status() + " " + url.pathname);
   });
+  await provideMapTiles(context);
   const page = await context.newPage();
   context.setDefaultTimeout(20_000);
   return { context, page, requests };
@@ -59,7 +63,7 @@ async function seaMap(page) {
   const beach = items.find(({ name }) => name.replaceAll(" ", "") === "해운대해수욕장");
   assert.ok(beach, "부산 표본 관광지 해운대해수욕장이 필요합니다");
   await page.goto("/?attractionId=" + beach.id);
-  await page.getByRole("button", { name: beach.name, exact: true }).waitFor();
+  await page.locator(".map-attraction-toggle").filter({ hasText: beach.name }).waitFor();
   return beach;
 }
 
@@ -129,11 +133,11 @@ function providerReturn(path, payment) {
   });
 }
 
-test("uses real room, cart and reservation APIs through the provider return, reload and refund", { timeout: 120_000 }, async (t) => {
+test("uses real room, cart and reservation APIs through the provider return, reload and refund", connectedTest, async (t) => {
   const { context, page, requests } = await browser(t);
   const member = await trial(page);
   const item = await roomFromMap(page, 10, true).catch((error) => {
-    t.diagnostic(requests.join("\n"));
+    t.diagnostic([...new Set(requests)].join("\n"));
     throw error;
   });
   await capture(page, "cart");
@@ -179,7 +183,7 @@ test("uses real room, cart and reservation APIs through the provider return, rel
   assert.equal((await past.json()).items.find(({ id }) => id === approved.id)?.status, "CANCELLED");
 });
 
-test("honors a real Retry-After and recovers a lost approval via lookup on the reloaded checkout", { timeout: 120_000 }, async (t) => {
+test("honors a real Retry-After and recovers a lost approval via lookup on the reloaded checkout", connectedTest, async (t) => {
   const { context, page } = await browser(t);
   const member = await trial(page);
   const item = await roomFromMap(page, 11);
