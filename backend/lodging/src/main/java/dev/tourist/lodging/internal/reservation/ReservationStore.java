@@ -68,11 +68,6 @@ class ReservationStore {
                 .param("id", id).query(ReservationStore::read).optional();
     }
 
-    List<Stored> list(UUID account) {
-        return jdbc.sql(SELECT + " WHERE r.account_id=:account AND r.status<>'PAYMENT_PENDING'")
-                .param("account", account).query(ReservationStore::read).list();
-    }
-
     String create(UUID account, Selection selection, long amount, Instant now, Instant expiresAt) {
         return jdbc.sql("""
                 INSERT INTO lodging.reservation(account_id,lodging_id,room_type_id,check_in,check_out,guests,amount,

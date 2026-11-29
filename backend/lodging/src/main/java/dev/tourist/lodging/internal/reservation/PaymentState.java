@@ -1,7 +1,5 @@
 package dev.tourist.lodging.internal.reservation;
 
-import dev.tourist.lodging.api.LodgingBookings.HoldReleased;
-import dev.tourist.lodging.api.LodgingBookings.PaymentConfirmed;
 import dev.tourist.lodging.api.LodgingBookings.Reservation;
 import dev.tourist.lodging.api.LodgingBookings.Status;
 import dev.tourist.lodging.internal.reservation.ReservationStore.Stored;
@@ -10,7 +8,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,9 +18,9 @@ class PaymentState {
     private final ReservationStore reservations;
     private final JdbcClient jdbc;
     private final Clock clock;
-    private final ApplicationEventPublisher events;
+    private final ReservationEvents events;
 
-    PaymentState(ReservationStore reservations, JdbcClient jdbc, Clock clock, ApplicationEventPublisher events) {
+    PaymentState(ReservationStore reservations, JdbcClient jdbc, Clock clock, ReservationEvents events) {
         this.reservations = reservations;
         this.jdbc = jdbc;
         this.clock = clock;
@@ -71,6 +68,7 @@ class PaymentState {
                     payment_check_after=:checkAfter,updated_at=:now WHERE id=:id
                 """).param("key", key).param("now", utc(now)).param("checkAfter", utc(now.plusSeconds(leaseSeconds)))
                 .param("id", id).update();
+        events.changed(id, now);
         return new Claim(reservations.find(id, false).orElseThrow(), true);
     }
 
@@ -85,10 +83,12 @@ class PaymentState {
     public void declined(Stored attempt) {
         var current = lockAttempt(attempt);
         if (current.reservation().status() != Status.CONFIRMING) return;
+        var now = clock.instant();
         jdbc.sql("""
                 UPDATE lodging.reservation SET status='PAYMENT_PENDING',payment_key=NULL,confirming_since=NULL,
                     payment_check_after=NULL,updated_at=:now WHERE id=:id
-                """).param("now", utc(clock.instant())).param("id", current.reservation().id()).update();
+                """).param("now", utc(now)).param("id", current.reservation().id()).update();
+        events.changed(current.reservation().id(), now);
     }
 
     @Transactional
@@ -178,12 +178,12 @@ class PaymentState {
                 UPDATE lodging.reservation SET status='CONFIRMED', paid_at=:now,updated_at=:now,
                     confirming_since=NULL,payment_check_after=NULL WHERE id=:id
                 """).param("id", reservation.id()).param("now", utc(now)).update();
-        events.publishEvent(new PaymentConfirmed(reservation.id()));
+        events.changed(reservation.id(), now);
     }
 
     private String expire(Stored row, Instant now) {
         reservations.expire(row, now);
-        events.publishEvent(new HoldReleased(row.reservation().id()));
+        events.changed(row.reservation().id(), now, true);
         return "EXPIRED";
     }
 }

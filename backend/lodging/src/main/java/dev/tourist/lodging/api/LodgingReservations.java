@@ -1,14 +1,13 @@
 package dev.tourist.lodging.api;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import dev.tourist.lodging.api.LodgingBookings.Reservation;
 import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 public interface LodgingReservations {
-    List<Entry> list(UUID account, boolean past);
-    Optional<Entry> entry(UUID account, String id);
     Quote quote(UUID account, String id);
     Cancelled cancel(UUID account, String id);
 
@@ -21,7 +20,10 @@ public interface LodgingReservations {
 
     record Rule(String when, String terms) { }
 
-    record Cancelled(Reservation reservation, Quote quote) { }
+    record Cancelled(@JsonIgnore Entry entry, Quote quote) {
+        @JsonProperty("reservation")
+        public Reservation reservation() { return entry.reservation(); }
+    }
 
     enum Reason { RESERVATION_NOT_FOUND, NOT_CANCELLABLE, REFUND_FAILED }
 

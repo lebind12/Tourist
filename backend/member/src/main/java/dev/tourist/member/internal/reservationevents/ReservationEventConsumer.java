@@ -21,15 +21,19 @@ public final class ReservationEventConsumer {
     private static final String RESERVATION_UPSERT = """
             INSERT INTO member.reservation_view AS current
                 (kind, reservation_id, account_id, title, starts_at, ends_at, amount, status, display,
-                 updated_at, updated_at_nanos)
-            VALUES ('LODGING', ?, ?, ?, ?, ?, ?, ?, CAST(? AS jsonb), ?, ?)
+                 updated_at, updated_at_nanos, source_revision)
+            VALUES ('LODGING', ?, ?, ?, ?, ?, ?, ?, CAST(? AS jsonb), ?, ?, ?)
             ON CONFLICT (kind, reservation_id) DO UPDATE SET
                 title = EXCLUDED.title, starts_at = EXCLUDED.starts_at, ends_at = EXCLUDED.ends_at,
                 amount = EXCLUDED.amount, status = EXCLUDED.status, display = EXCLUDED.display,
-                updated_at = EXCLUDED.updated_at, updated_at_nanos = EXCLUDED.updated_at_nanos
-            WHERE current.account_id = EXCLUDED.account_id AND
-                (current.updated_at, current.updated_at_nanos, current.status_order)
-                < (EXCLUDED.updated_at, EXCLUDED.updated_at_nanos, EXCLUDED.status_order)
+                updated_at = EXCLUDED.updated_at, updated_at_nanos = EXCLUDED.updated_at_nanos,
+                source_revision = EXCLUDED.source_revision
+            WHERE current.account_id = EXCLUDED.account_id AND (
+                (EXCLUDED.source_revision IS NOT NULL AND
+                    (current.source_revision IS NULL OR current.source_revision < EXCLUDED.source_revision))
+                OR (EXCLUDED.source_revision IS NULL AND current.source_revision IS NULL AND
+                    (current.updated_at, current.updated_at_nanos, current.status_order)
+                    < (EXCLUDED.updated_at, EXCLUDED.updated_at_nanos, EXCLUDED.status_order)))
             """;
     private static final String NOTIFICATION_INSERT = """
             INSERT INTO member.notification (id, account_id, kind, title, body, reservation_id, created_at)
@@ -59,9 +63,12 @@ public final class ReservationEventConsumer {
             update.setString(8, reservation.display());
             update.setObject(9, event.occurredAt().truncatedTo(ChronoUnit.MICROS).atOffset(ZoneOffset.UTC));
             update.setInt(10, event.occurredAt().getNano() % 1000);
+            update.setObject(11, reservation.revision(), java.sql.Types.BIGINT);
             changed = update.executeUpdate() > 0;
         }
         if (!changed) return;
+        updateCart(transaction, event, reservation.status());
+        if (reservation.snapshot()) return;
         Notice notice = reservation.notice();
         if (notice == null) return;
 
@@ -77,10 +84,24 @@ public final class ReservationEventConsumer {
         }
     }
 
+    private static void updateCart(Connection transaction, EventEnvelope event, Status status) throws SQLException {
+        String sql = switch (status) {
+            case CONFIRMED, CANCELLED -> "DELETE FROM member.cart_item";
+            case EXPIRED -> "UPDATE member.cart_item SET active_reservation_id = NULL";
+            case PAYMENT_PENDING, CONFIRMING -> null;
+        };
+        if (sql == null) return;
+        try (var statement = transaction.prepareStatement(sql + " WHERE account_id = ? AND active_reservation_id = ?")) {
+            statement.setObject(1, event.accountId());
+            statement.setString(2, event.aggregateId());
+            statement.executeUpdate();
+        }
+    }
+
     private enum Status { PAYMENT_PENDING, CONFIRMING, CONFIRMED, EXPIRED, CANCELLED }
 
     private record LodgingView(String title, Instant startsAt, Instant endsAt, long amount, Status status,
-                               String display, boolean paymentFailed) {
+                               String display, boolean paymentFailed, Long revision, boolean snapshot) {
 
         private static LodgingView from(EventEnvelope event) {
             if (event.schemaVersion() != 1) throw new IllegalArgumentException("Unsupported reservation event version");
@@ -98,13 +119,19 @@ public final class ReservationEventConsumer {
             Instant endsAt = time(payload, "endsAt");
             var amount = payload.path("amount");
             var paymentFailed = payload.path("paymentFailed");
+            var revision = payload.path("revision");
+            var snapshot = payload.path("snapshot");
             if (!status.name().equals(text(payload, "status")) || !startsAt.isBefore(endsAt)
                     || !amount.isIntegralNumber() || !amount.canConvertToLong() || amount.longValue() < 0
-                    || (!paymentFailed.isMissingNode() && (!paymentFailed.isBoolean() || status != Status.EXPIRED))) {
+                    || (!paymentFailed.isMissingNode() && (!paymentFailed.isBoolean() || status != Status.EXPIRED))
+                    || (!revision.isMissingNode() && (!revision.isIntegralNumber() || !revision.canConvertToLong()
+                        || revision.longValue() < 1))
+                    || (!snapshot.isMissingNode() && !snapshot.isBoolean())) {
                 throw new IllegalArgumentException("Invalid lodging reservation event payload");
             }
             return new LodgingView(title, startsAt, endsAt, amount.longValue(), status,
-                    display(payload.path("display")), paymentFailed.asBoolean(false));
+                    display(payload.path("display")), paymentFailed.asBoolean(false),
+                    revision.isMissingNode() ? null : revision.longValue(), snapshot.asBoolean(false));
         }
 
         private Notice notice() {

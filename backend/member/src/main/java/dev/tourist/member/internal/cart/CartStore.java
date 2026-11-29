@@ -4,7 +4,6 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
@@ -63,16 +62,6 @@ class CartStore {
     void link(UUID account, UUID id, String reservation) {
         jdbc.sql("UPDATE member.cart_item SET active_reservation_id=:reservation WHERE account_id=:account AND id=:id")
                 .param("account", account).param("id", id).param("reservation", reservation).update();
-    }
-
-    void unlink(String reservation) {
-        jdbc.sql("UPDATE member.cart_item SET active_reservation_id=NULL WHERE active_reservation_id=:reservation")
-                .param("reservation", reservation).update();
-    }
-
-    void finish(String reservation) {
-        jdbc.sql("DELETE FROM member.cart_item WHERE active_reservation_id=:reservation")
-                .param("reservation", reservation).update();
     }
 
     private static Item read(ResultSet rs, int row) throws SQLException {

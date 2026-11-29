@@ -8,7 +8,6 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,10 +16,10 @@ class ReservationService implements LodgingBookings, ReviewReservations {
     private final ReservationStore store;
     private final LodgingQueries queries;
     private final Clock clock;
-    private final ApplicationEventPublisher events;
+    private final ReservationEvents events;
     private final long holdSeconds;
 
-    ReservationService(ReservationStore store, LodgingQueries queries, Clock clock, ApplicationEventPublisher events,
+    ReservationService(ReservationStore store, LodgingQueries queries, Clock clock, ReservationEvents events,
                        @Value("${tourist.lodging.hold-seconds:600}") long holdSeconds) {
         if (holdSeconds < 1) throw new IllegalArgumentException("hold-seconds must be positive");
         this.store = store;
@@ -44,8 +43,20 @@ class ReservationService implements LodgingBookings, ReviewReservations {
     @Override
     @Transactional
     public Reservation hold(UUID account, Selection selection) {
+        return hold(account, selection, null);
+    }
+
+    @Override
+    @Transactional
+    public Reservation hold(UUID account, Selection selection, String previousReservation) {
         var offer = store.offer(selection).orElseThrow(() -> new Rejected(Reason.INVALID_SELECTION));
         store.lockAccount(account);
+        if (previousReservation != null && store.find(previousReservation, true)
+                .filter(row -> row.account().equals(account))
+                .map(ReservationStore.Stored::reservation)
+                .filter(row -> row.status() == Status.CONFIRMED || row.status() == Status.CANCELLED).isPresent()) {
+            throw new Rejected(Reason.ALREADY_BOOKED);
+        }
         var now = clock.instant();
         if (!offer.startsAt().isAfter(now)) throw new Rejected(Reason.INVALID_SELECTION);
         var existing = store.active(account, selection);
@@ -57,6 +68,7 @@ class ReservationService implements LodgingBookings, ReviewReservations {
             amount += store.acquire(selection, day).orElseThrow(() -> new Rejected(Reason.SOLD_OUT, selection));
         }
         var id = store.create(account, selection, amount, now, now.plusSeconds(holdSeconds));
+        events.changed(id, now);
         return store.find(id, false).orElseThrow().reservation();
     }
 
@@ -78,7 +90,7 @@ class ReservationService implements LodgingBookings, ReviewReservations {
         var reservation = row.reservation();
         if (reservation.status() != Status.PAYMENT_PENDING || reservation.holdExpiresAt().isAfter(now)) return false;
         store.expire(row, now);
-        events.publishEvent(new HoldReleased(reservation.id()));
+        events.changed(reservation.id(), now);
         return true;
     }
 
@@ -88,8 +100,4 @@ class ReservationService implements LodgingBookings, ReviewReservations {
                 row.reservation().selection().checkOut(), row.reservation().status() == Status.CONFIRMED));
     }
 
-    @Override
-    public Optional<Status> status(UUID account, String id) {
-        return store.find(id, false).filter(row -> row.account().equals(account)).map(row -> row.reservation().status());
-    }
 }
