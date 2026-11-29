@@ -67,8 +67,12 @@ export const supportHandlers = [
       const row = supportRecord(state, String(params.conversationId));
       if (row?.ownerId !== member.id) return problem(404, "CONVERSATION_NOT_FOUND");
       const pending = row.pending;
+      const excluded = row.lookupTarget?.excluded ?? [];
       if (row.conversation.status !== "BOT" || !pending || pending.surfaceId !== action.surfaceId
-        || pending.expiresAt <= Date.now()) return problem(409, "CONSENT_UNAVAILABLE");
+        || pending.expiresAt <= Date.now()
+        || (excluded.length && (!pending.reservationId || excluded.includes(pending.reservationId)))) {
+        return problem(409, "CONSENT_UNAVAILABLE");
+      }
       completeLookup(row, member, pending, action.sourceComponentId === "approve");
       return HttpResponse.json(memberMessages(row));
     });

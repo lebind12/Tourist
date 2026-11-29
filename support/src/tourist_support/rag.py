@@ -11,6 +11,7 @@ from .cancellation import NATIVE_DAYS, PERIODS, lodging_pairs_match
 from .handoff import HANDOFF_CLARIFICATION, handoff_intent
 from .regulations import Article, Company
 from .reservations import (
+    EXCLUSION_CLARIFICATION,
     LOOKUP_TARGET_CLARIFICATION,
     RESERVATION_ID,
     LookupIntent,
@@ -18,6 +19,7 @@ from .reservations import (
     Reservation,
     ReservationLoginRequired,
     ReservationUnavailable,
+    excluded_reservation_ids,
     lookup_intent,
 )
 from .traces import RunOptions, Trace, active_trace, run_options, scrub
@@ -124,7 +126,8 @@ class Rag:
         if isinstance(intent, LookupTargetRequired):
             if intent.third_party:
                 return Answer("lookup_denied", LOOKUP_DENIED)
-            return Answer("clarify", LOOKUP_TARGET_CLARIFICATION)
+            prompt = EXCLUSION_CLARIFICATION if excluded_reservation_ids(question) else LOOKUP_TARGET_CLARIFICATION
+            return Answer("clarify", prompt)
         if intent:
             return Answer("lookup_denied", LOOKUP_DENIED) if intent.third_party else Answer("consent_required", CONSENT_REQUIRED)
         if handoff == "clarify":

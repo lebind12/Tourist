@@ -2,7 +2,8 @@ import { cartState } from "./cart-state";
 import type { Schemas } from "./mock-http";
 import { sharedMockState } from "./shared-mock-state";
 import {
-  lookupIntent, lookupTargetClarification, mockConsent, reservationNumberReply,
+  excludedReservationIds, exclusionClarification, exclusionDenied, exclusionResetReply,
+  lookupIntent, lookupTargetClarification, mockConsent, reservationNumberReply, resetsReservationExclusions,
   type LookupDecision, type PendingLookup, type PendingLookupTarget,
 } from "./support-consent";
 import { handoffClarification, handoffIntent } from "./support-handoff";
@@ -107,7 +108,8 @@ export function memberMessage(entry: Message) {
 
 export function completeLookup(record: SupportRecord, member: Member, pending: PendingLookup, approved: boolean) {
   delete record.pending;
-  delete record.lookupTarget;
+  if (record.lookupTarget?.excluded.length) record.lookupTarget.expiresAt = null;
+  else delete record.lookupTarget;
   const bot = "Tourist 챗봇";
   if (!approved) {
     append(record, "BOT", bot, "예약을 조회하지 않았어요. 다른 질문을 입력해 주세요.");
@@ -128,58 +130,68 @@ export function completeLookup(record: SupportRecord, member: Member, pending: P
 }
 
 export function recordMemberMessage(record: SupportRecord, member: Member, text: string) {
-  const number = record.conversation.status === "BOT" ? reservationNumberReply(text) : undefined;
+  const thread = record.conversation;
+  const isBot = thread.status === "BOT";
+  const handoff = isBot ? handoffIntent(text) : "none";
+  const number = isBot ? reservationNumberReply(text) : undefined;
+  const reset = resetsReservationExclusions(text);
+  const remembered = record.lookupTarget;
+  const excluded = reset ? [] : [...new Set([...(remembered?.excluded ?? []), ...excludedReservationIds(text)])];
   const currentTime = Date.now();
-  const waiting = record.lookupTarget && record.lookupTarget.expiresAt > currentTime ? record.lookupTarget : undefined;
+  const waiting = remembered && remembered.expiresAt !== null && remembered.expiresAt > currentTime ? remembered : undefined;
   const selected = record.pending?.reservationId && record.pending.expiresAt > currentTime ? record.pending : undefined;
   const privateTargetReply = "숙소 예약 조회 대상 지정";
-  let correction: LookupDecision | undefined;
+  const thirdParty = /친구|가족|타인|다른\s*사람|남의|다른\s*계정/.test(text);
+  let lookup: LookupDecision | null = isBot && handoff !== "request" ? lookupIntent(text) : null;
+  let blocked = false;
   if (number) {
-    const excluded = waiting?.excluded ?? [];
-    const isExcluded = excluded.includes(number);
-    if (selected?.reservationId === number || (isExcluded && !selected)) return;
-    if (waiting || selected) {
-      const confirmation = waiting?.confirmation ?? selected?.confirmation ?? false;
-      correction = isExcluded ? { kind: "target_required", excluded, confirmation }
-        : { kind: "ready", reservationId: number, excluded, confirmation };
+    const current = selected ?? waiting;
+    if (excluded.includes(number)) {
+      blocked = true;
+      lookup = { kind: "target_required", confirmation: current?.confirmation ?? false };
+    } else if (selected?.reservationId === number) {
+      return;
+    } else if (current) {
+      lookup = { kind: "ready", reservationId: number, confirmation: current.confirmation ?? false };
     } else if (record.targetReplyId) {
       return;
     }
+  } else if (lookup?.kind === "ready" && excluded.length && !thirdParty) {
+    blocked = lookup.reservationId !== undefined && excluded.includes(lookup.reservationId);
+    if (blocked || !lookup.reservationId) lookup = { kind: "target_required", confirmation: lookup.confirmation };
   }
+
   delete record.lookupTarget;
   delete record.pending;
   delete record.targetReplyId;
-  const thread = record.conversation;
-  if (thread.status !== "BOT") {
-    append(record, "MEMBER", member.displayName, text);
-    return;
+  const expiresAt = Date.now() + 5 * 60_000;
+  const active = lookup?.kind === "target_required" && !thirdParty;
+  if (active || excluded.length) {
+    record.lookupTarget = { excluded, confirmation: lookup?.confirmation ?? false, expiresAt: active ? expiresAt : null };
   }
-  const handoff = handoffIntent(text);
-  if (handoff === "request") {
+  if (!isBot || handoff === "request") {
     append(record, "MEMBER", member.displayName, text);
-    thread.status = "WAITING_AGENT";
-    thread.handoff = { reason: "사용자 요청", summary: text.trim().replace(/\s+/g, " ").slice(0, 160), at: now() };
+    if (handoff === "request") {
+      thread.status = "WAITING_AGENT";
+      thread.handoff = { reason: "사용자 요청", summary: text.trim().replace(/\s+/g, " ").slice(0, 160), at: now() };
+    }
     return;
   }
 
-  const lookup = correction ?? lookupIntent(text);
   const memberText = number && lookup ? privateTargetReply : lookup ? "숙소 예약 조회 요청" : text.replace(/R-\d+/gi, "[예약번호]");
   const entry = append(record, "MEMBER", member.displayName, memberText);
   if (number && lookup) record.targetReplyId = entry.id;
   const bot = "Tourist 챗봇";
-  if (lookup) {
-    if (/친구|가족|타인|다른\s*사람|남의|다른\s*계정/.test(text)) {
+  if (reset) {
+    append(record, "BOT", bot, exclusionResetReply);
+  } else if (lookup) {
+    if (thirdParty) {
       append(record, "BOT", bot, "본인 예약만 조회할 수 있어요.");
       return;
     }
-    const expiresAt = Date.now() + 5 * 60_000;
-    if (lookup.kind === "target_required" || lookup.excluded.length) {
-      record.lookupTarget = {
-        excluded: lookup.excluded, confirmation: lookup.confirmation, expiresAt,
-      };
-    }
     if (lookup.kind === "target_required") {
-      append(record, "BOT", bot, lookupTargetClarification);
+      const prompt = blocked ? exclusionDenied : excluded.length ? exclusionClarification : lookupTargetClarification;
+      append(record, "BOT", bot, prompt);
       return;
     }
     record.pending = { surfaceId: crypto.randomUUID(), reservationId: lookup.reservationId,

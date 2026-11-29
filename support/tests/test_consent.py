@@ -274,6 +274,10 @@ LOOKUP_TARGET_CASES = json.loads(
     (Path(__file__).resolve().parents[2] / "frontend/tests/fixtures/support-lookup-target-cases.json")
     .read_text(encoding="utf-8")
 )
+LOOKUP_TARGET_CASES += json.loads(
+    (Path(__file__).resolve().parents[2] / "frontend/tests/fixtures/support-exclusion-review-cases.json")
+    .read_text(encoding="utf-8")
+)
 
 
 @pytest.mark.asyncio
@@ -287,7 +291,7 @@ async def test_explicit_lookup_target_survives_approval(case):
     def booking(request):
         target = request.url.params.get("reservationId")
         calls.append(target)
-        if target == "R-222":
+        if target in {"R-222", "R-333"}:
             return httpx.Response(404)
         return httpx.Response(200, json={
             "id": target or "R-2285", "kind": "LODGING", "status": "CONFIRMED", "title": "시험 숙소",
@@ -325,10 +329,25 @@ async def test_explicit_lookup_target_survives_approval(case):
             assert created.status_code == 201
             cid = int(created.json()["id"])
             path = f"/support/conversations/{cid}"
+            old_surface = None
+            if case.get("before"):
+                old = await client.post(path + "/messages", json={"text": case["before"]})
+                old_surface = old.json()["consent"][0]["createSurface"]["surfaceId"]
             sent = await client.post(path + "/messages", json={"text": case["text"]})
+            if case.get("additionalExclusion"):
+                sent = await client.post(path + "/messages", json={"text": case["additionalExclusion"]})
             assert sent.status_code == 201
+            if old_surface:
+                rejected = await client.post(path + "/consent-actions", json={"version": "1.0", "action": {
+                    "surfaceId": old_surface, "sourceComponentId": "approve", "name": "lookup.approve",
+                    "context": {}, "timestamp": datetime.now(UTC).isoformat(),
+                }})
+                assert rejected.status_code == 409
             thread = (await client.get(path)).json()
-            assert thread["status"] == "BOT" and thread.get("handoff") is None
+            if case.get("outcome") == "handoff":
+                assert thread["status"] == "WAITING_AGENT" and "consent" not in sent.json()
+            else:
+                assert thread["status"] == "BOT" and thread.get("handoff") is None
             assert calls == []
             async def stored_exclusions():
                 values = await db.pool.fetchval(
@@ -339,6 +358,11 @@ async def test_explicit_lookup_target_survives_approval(case):
             if "excluded" in case:
                 expected = sorted(case["excluded"])
                 assert await stored_exclusions() == expected
+                if case.get("outcome") in {"handoff", "third_party"}:
+                    assert "consent" not in sent.json() and calls == []
+                    if case["outcome"] == "third_party":
+                        assert "본인 예약만" in sent.json()["items"][-1]["text"]
+                    return
                 if expected:
                     unrelated = await client.post("/support/conversations", json={"topic": "제외와 무관한 상담"})
                     other_id = int(unrelated.json()["id"])
@@ -354,7 +378,7 @@ async def test_explicit_lookup_target_survives_approval(case):
                     for excluded in case["excluded"]:
                         rejected = await client.post(path + "/messages", json={"text": excluded})
                         assert rejected.status_code == 201 and "consent" not in rejected.json()
-                        assert "예약번호를 하나만 알려 주세요" in rejected.json()["items"][-1]["text"]
+                        assert "앞에서 빼 달라고 하신 예약" in rejected.json()["items"][-1]["text"]
                         assert all("reservation" not in item for item in rejected.json()["items"])
                         assert not await db.pool.fetchval(
                             "SELECT EXISTS(SELECT 1 FROM support.pending_lookup WHERE conversation_id=$1)", cid,
@@ -362,11 +386,23 @@ async def test_explicit_lookup_target_survives_approval(case):
                         assert await stored_exclusions() == expected and calls == []
                 if "restart" in case:
                     await client.post(path + "/messages", json={"text": "조회하지 말아 주세요."})
+                    assert await stored_exclusions() == expected
+                    blocked = await client.post(path + "/messages", json={"text": case["restart"]})
+                    assert "consent" not in blocked.json() and calls == []
+                    await client.post(path + "/messages", json={"text": "제외 취소"})
                     assert await stored_exclusions() == []
                     sent = await client.post(path + "/messages", json={"text": case["restart"]})
                     assert sent.status_code == 201
                 else:
                     assert await stored_exclusions() == expected
+                if case.get("outcome") == "clarify":
+                    assert "consent" not in sent.json()
+                    assert "어떤 예약을 확인할까요?" in sent.json()["items"][-1]["text"]
+                    if case.get("follow"):
+                        continued = await client.post(path + "/messages", json={"text": case["follow"]})
+                        assert continued.status_code == 201 and "consent" not in continued.json()
+                    sent = await client.post(path + "/messages", json={"text": case["target"]})
+                    assert sent.status_code == 201 and calls == []
             if "reply" in case:
                 assert "consent" not in sent.json()
                 assert "예약번호를 하나만 알려 주세요" in sent.json()["items"][-1]["text"]
@@ -453,5 +489,15 @@ async def test_explicit_lookup_target_survives_approval(case):
                 duplicate = await client.post(path + "/messages", json={"text": case["reply"]})
                 assert "consent" not in duplicate.json()
             if "excluded" in case:
+                assert await stored_exclusions() == ([] if "restart" in case else sorted(case["excluded"]))
+            if case.get("outcome") == "clarify":
+                excluded = case["excluded"][0]
+                blocked = await client.post(path + "/messages", json={"text": f"제 예약 {excluded}을 조회해 주세요."})
+                assert blocked.status_code == 201 and "consent" not in blocked.json()
+                assert "앞에서 빼 달라고 하신 예약" in blocked.json()["items"][-1]["text"]
+                reset = await client.post(path + "/messages", json={"text": "제외 취소"})
+                assert reset.status_code == 201 and "consent" not in reset.json()
                 assert await stored_exclusions() == []
+                fresh = await client.post(path + "/messages", json={"text": f"제 예약 {excluded}을 조회해 주세요."})
+                assert fresh.status_code == 201 and "consent" in fresh.json()
             assert calls == [target]

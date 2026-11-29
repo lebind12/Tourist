@@ -183,6 +183,7 @@ test("excluded reservations stay blocked and an allowed number completes the nex
   assert.equal(await reads(), before + 1);
   await capture(page, "t10-excluded-reservation-no-card");
 
+  await send("제외 취소");
   await send("제 예약 R-3401과 R-222 중 하나를 조회해 주세요.");
   await chat.getByText(/예약번호를 하나만 알려 주세요/).nth(1).waitFor();
   assert.equal(await dialog.count(), 0);

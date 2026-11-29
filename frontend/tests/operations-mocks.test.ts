@@ -10,6 +10,7 @@ import { transportHandlers } from "../src/mocks/handlers/transport";
 import { call, expectContractCoverage, trial } from "./t02-contract";
 import handoffCases from "./fixtures/support-handoff-cases.json";
 import lookupTargets from "./fixtures/support-lookup-target-cases.json";
+import exclusionReview from "./fixtures/support-exclusion-review-cases.json";
 
 type S = components["schemas"];
 const server = setupServer(...memberAuthHandlers, ...holidayHandlers, ...supportHandlers, ...adminHandlers, ...transportHandlers);
@@ -287,7 +288,7 @@ it.each(handoffCases)("classifies the shared support case $id", async ({ text, o
   if (outcome === "clarify") expect(messages.items.at(-1)?.text).toContain("무엇을 도와드릴까요?");
 });
 
-it.each(lookupTargets)("keeps the explicitly selected lookup target $id through approval", async (scenario) => {
+it.each([...lookupTargets, ...exclusionReview])("keeps the explicitly selected lookup target $id through approval", async (scenario) => {
   const { text, target, found } = scenario;
   const token = await trial();
   const chat = await call<S["SupportConversation"]>("support", support, "post", 201, {
@@ -297,11 +298,27 @@ it.each(lookupTargets)("keeps the explicitly selected lookup target $id through 
   const send = (text: string, path = url) => call<S["SupportMessages"]>("support", thread + "/messages", "post", 201, {
     token, url: path + "/messages", body: { text },
   });
+  const old = "before" in scenario && scenario.before ? await send(scenario.before) : undefined;
   let pending = await send(text);
+  if ("additionalExclusion" in scenario && scenario.additionalExclusion) {
+    pending = await send(scenario.additionalExclusion);
+  }
+  if (old) {
+    const surfaceId = old.consent?.[0].createSurface?.surfaceId;
+    expect(surfaceId).toBeDefined();
+    await approveSurface(surfaceId, 409);
+  }
   const exclusions = () => supportStore.read((state) => [...(state.records[chat.id].lookupTarget?.excluded ?? [])].sort());
   if ("excluded" in scenario && scenario.excluded) {
     const expected = [...scenario.excluded].sort();
     expect(exclusions()).toEqual(expected);
+    if ("outcome" in scenario && (scenario.outcome === "handoff" || scenario.outcome === "third_party")) {
+      expect(pending.consent).toBeUndefined();
+      const updated = await call<S["SupportConversation"]>("support", thread, "get", 200, { token, url });
+      expect(updated.status).toBe(scenario.outcome === "handoff" ? "WAITING_AGENT" : "BOT");
+      if (scenario.outcome === "third_party") expect(pending.items.at(-1)?.text).toContain("본인 예약만");
+      return;
+    }
     if (expected.length) {
       const unrelated = await call<S["SupportConversation"]>("support", support, "post", 201, {
         token, body: { topic: "제외와 무관한 상담" },
@@ -313,7 +330,7 @@ it.each(lookupTargets)("keeps the explicitly selected lookup target $id through 
       for (const excluded of scenario.excluded) {
         const rejected = await send(excluded);
         expect(rejected.consent).toBeUndefined();
-        expect(rejected.items.at(-1)?.text).toContain("예약번호를 하나만 알려 주세요");
+        expect(rejected.items.at(-1)?.text).toContain("앞에서 빼 달라고 하신 예약");
         expect(rejected.items.every((item) => !item.reservation)).toBe(true);
         expect(supportStore.read((state) => state.records[chat.id].pending)).toBeUndefined();
         expect(exclusions()).toEqual(expected);
@@ -321,8 +338,17 @@ it.each(lookupTargets)("keeps the explicitly selected lookup target $id through 
     }
     if ("restart" in scenario && scenario.restart) {
       await send("조회하지 말아 주세요.");
+      expect(exclusions()).toEqual(expected);
+      expect((await send(scenario.restart)).consent).toBeUndefined();
+      await send("제외 취소");
       expect(exclusions()).toEqual([]);
       pending = await send(scenario.restart);
+    }
+    if ("outcome" in scenario && scenario.outcome === "clarify" && target) {
+      expect(pending.consent).toBeUndefined();
+      expect(pending.items.at(-1)?.text).toContain("어떤 예약을 확인할까요?");
+      if ("follow" in scenario && scenario.follow) expect((await send(scenario.follow)).consent).toBeUndefined();
+      pending = await send(target);
     }
   }
   if ("reply" in scenario && scenario.reply) {
@@ -395,7 +421,18 @@ it.each(lookupTargets)("keeps the explicitly selected lookup target $id through 
   if (!found) expect(stored.items.at(-1)?.text).toContain("찾지 못했어요");
   await approveSurface(surfaceId, 409);
   if ("reply" in scenario && scenario.reply) expect((await send(scenario.reply)).consent).toBeUndefined();
-  if ("excluded" in scenario) expect(exclusions()).toEqual([]);
+  if ("excluded" in scenario) {
+    expect(exclusions()).toEqual("restart" in scenario ? [] : [...(scenario.excluded ?? [])].sort());
+  }
+  if ("outcome" in scenario && scenario.outcome === "clarify") {
+    const excluded = scenario.excluded[0];
+    const blocked = await send(`제 예약 ${excluded}을 조회해 주세요.`);
+    expect(blocked.consent).toBeUndefined();
+    expect(blocked.items.at(-1)?.text).toContain("앞에서 빼 달라고 하신 예약");
+    expect((await send("제외 취소")).consent).toBeUndefined();
+    expect(exclusions()).toEqual([]);
+    expect((await send(`제 예약 ${excluded}을 조회해 주세요.`)).consent).toBeDefined();
+  }
 });
 
 it("opens one pending A2UI lookup and rejects its replay in the member mock", async () => {
