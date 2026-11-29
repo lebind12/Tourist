@@ -44,6 +44,14 @@ related: [docs/plans/2026-11-27-tourist-roadmap.md, docs/adr/0013-infra-deploy.m
 
 검증(2026-11-29). 로컬 Grafana 12.3에서 파일로 프로비저닝한 대시보드 5개를 API에서 HTTP 200으로 읽었다. Prometheus가 패널 쿼리 9개를 모두 받아들였다. 업로더의 기본 실행은 UID와 제목을 출력했다. Cloud 업로드는 사용자 확인 뒤 진행한다.
 
+### 1단계 독립 검토 1 반영
+
+- Critical 지적은 없었다.
+- Task 1의 Important 지적을 반영했다. `otel-compose.sh config`와 `config --quiet`는 모두 Compose에 `config --quiet`를 전달한다. 실행 명령은 `up -d otel-collector`로 제한한다. Compose 출력은 숨기고, 실패하면 실행한 명령 이름과 종료 코드를 알린다.
+- Task 2의 Minor 지적을 반영했다. `run-python.sh support`는 `deploy/local/.env`를 읽은 뒤 `TOURIST_SUPPORT_PORT`를 적용한다. 값을 생략하면 `8090`을 쓴다.
+- 수정 전 실제 Compose 설정 출력에 모의 Basic 인증값이 나타났고, `uv` 대역은 설정 포트 `18090` 대신 `8090`을 받았다. 수정 후 `python3 -m unittest discover -s deploy/local -v`의 7개 시험이 통과했다. 실제 Compose로 두 설정 검사 명령, 금지 인자 거부, 잘못된 YAML 오류를 확인했다.
+- 수집기 10% 및 100% 설정 검증을 통과했다. 외부 네트워크를 차단한 환경에서 모의 수신기로 시험 스팬을 전달하고 HTTP 200을 확인했다. 대시보드 미리보기는 5개를 출력했고 로컬 Prometheus는 쿼리 9개를 처리했다.
+
 ### Task 4: 실제 지표 연결 확인 (2단계)
 - [ ] 기능 계획 병합 뒤 로컬에서 각 대시보드에 데이터가 보이는지 확인, 캡처, 진행 기록.
 
