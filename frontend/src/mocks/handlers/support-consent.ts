@@ -16,8 +16,18 @@ const targetMentions = new RegExp(targetMention.source, "gi");
 const targetDeclaration = new RegExp(`^${policy.lookupTargetPrefix}(${reservationId.source})${policy.lookupTargetSuffix}$`, "i");
 const exclusionSignal = new RegExp(policy.reservationExclusionSignal, "i");
 const exclusionReset = new RegExp(`^${policy.reservationExclusionReset}$`);
-const exclusionAnaphor = new RegExp(policy.reservationExclusionAnaphor);
-const exclusionInstruction = new RegExp(policy.reservationExclusionInstruction);
+const previousReservation = new RegExp(policy.reservationPreviousReference, "g");
+const exclusionInstruction = new RegExp(
+  `${policy.reservationExclusionInstruction}\\s*(?=${policy.reservationExclusionBoundary}|$)`,
+);
+const standaloneExclusionAfterReference = new RegExp(
+  `^${policy.reservationExclusionModifiers}${exclusionInstruction.source}`,
+);
+const exclusionAfterReference = new RegExp(
+  `^${policy.reservationExclusionModifiers}`
+  + `(?:${policy.reservationExclusionInstruction}|${policy.reservationExclusionContinuation})`
+  + `(?=\\s|${policy.reservationExclusionBoundary}|$)`,
+);
 const reservationReferences = new RegExp(policy.reservationReference, "g");
 const reservationReference = new RegExp(policy.reservationReference);
 const wholeReservationReference = new RegExp(`^${policy.reservationReference}$`);
@@ -49,7 +59,7 @@ export const exclusionClarification = policy.reservationExclusionClarification;
 export const exclusionDenied = policy.reservationExclusionDenied;
 export const exclusionResetReply = policy.reservationExclusionResetReply;
 
-export function hasExclusionSignal(text: string): boolean {
+function hasExclusionSignal(text: string): boolean {
   const speech = reservationReference.test(text) ? text : text.replace(handoffExclusion, " ");
   return exclusionSignal.test(speech);
 }
@@ -62,12 +72,7 @@ export function anonymizeLookupReferences(text: string): string {
   return text.replace(reservationReferences, "[예약번호]");
 }
 
-export function referencesPreviousReservation(text: string): boolean {
-  return exclusionAnaphor.test(text);
-}
-
-export function excludedReservationIds(text: string): string[] {
-  if (!hasExclusionSignal(text)) return [];
+function mentionedReservationIds(text: string): string[] {
   return [...new Set([...text.matchAll(reservationReferences)].map((match) => `R-${match[2]}`))];
 }
 
@@ -120,22 +125,32 @@ export function startsWithLookupRequest(text: string): boolean {
   for (const [index, clause] of clauses.entries()) {
     if (targetDeclaration.test(clause)) continue;
     if (lookupRequestIntent(clauses.slice(0, index + 1).join(". "))) return true;
-    if (!excludedReservationIds(clause).length) break;
+    if (!hasExclusionSignal(clause) || !mentionedReservationIds(clause).length) break;
   }
   return false;
 }
 
+type ReservationExclusion = { namedIds: string[]; referencesPrevious: boolean };
+
 export type LookupDecision =
   | { kind: "ready"; reservationId?: string; confirmation: boolean }
-  | { kind: "target_required"; confirmation: boolean };
+  | { kind: "target_required"; confirmation: boolean; exclusion?: ReservationExclusion };
 
 export function lookupIntent(text: string): LookupDecision | null {
   const normalized = normalizeLookupReferences(text);
   const signal = hasExclusionSignal(normalized);
   const intent = lookupRequestIntent(normalized, !signal);
   if (!signal) return intent;
-  const instruction = exclusionInstruction.test(normalized) && (reservationId.test(normalized) || referencesPreviousReservation(normalized));
-  return intent || instruction ? { kind: "target_required", confirmation: intent?.confirmation ?? false } : null;
+  const speech = normalized.replace(quoted, "\n");
+  const predicate = intent ? exclusionAfterReference : standaloneExclusionAfterReference;
+  const referencesPrevious = [...speech.matchAll(previousReservation)].some((reference) =>
+    predicate.test(speech.slice(reference.index + reference[0].length)),
+  );
+  const namedIds = mentionedReservationIds(normalized);
+  const instruction = referencesPrevious || (namedIds.length > 0 && exclusionInstruction.test(speech));
+  return intent || instruction ? {
+    kind: "target_required", confirmation: intent?.confirmation ?? false, exclusion: { namedIds, referencesPrevious },
+  } : null;
 }
 
 function lookupRequestIntent(text: string, allowConfirmation = true): LookupDecision | null {

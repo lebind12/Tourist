@@ -19,7 +19,6 @@ from .reservations import (
     ReservationLoginRequired,
     ReservationUnavailable,
     anonymize_lookup_references,
-    has_exclusion_signal,
     lookup_intent,
 )
 from .traces import RunOptions, Trace, active_trace, run_options, scrub
@@ -126,7 +125,7 @@ class Rag:
         if isinstance(intent, LookupTargetRequired):
             if intent.third_party:
                 return Answer("lookup_denied", LOOKUP_DENIED)
-            prompt = EXCLUSION_CLARIFICATION if has_exclusion_signal(question) else LOOKUP_TARGET_CLARIFICATION
+            prompt = EXCLUSION_CLARIFICATION if intent.exclusion else LOOKUP_TARGET_CLARIFICATION
             return Answer("clarify", prompt)
         if intent:
             return Answer("lookup_denied", LOOKUP_DENIED) if intent.third_party else Answer("consent_required", CONSENT_REQUIRED)

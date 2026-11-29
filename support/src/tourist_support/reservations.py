@@ -37,8 +37,18 @@ _verified_target = re.compile(
 _target_mention = re.compile(r"(?<![A-Za-z0-9_])R-[0-9]", re.IGNORECASE)
 _exclusion_signal = re.compile(_policy["reservationExclusionSignal"], re.IGNORECASE | re.ASCII)
 _exclusion_reset = re.compile(_policy["reservationExclusionReset"])
-_exclusion_anaphor = re.compile(_policy["reservationExclusionAnaphor"])
-_exclusion_instruction = re.compile(_policy["reservationExclusionInstruction"])
+_previous_reservation = re.compile(_policy["reservationPreviousReference"])
+_exclusion_instruction = re.compile(
+    rf"{_policy['reservationExclusionInstruction']}\s*(?={_policy['reservationExclusionBoundary']}|$)"
+)
+_standalone_exclusion_after_reference = re.compile(
+    rf"{_policy['reservationExclusionModifiers']}{_exclusion_instruction.pattern}"
+)
+_exclusion_after_reference = re.compile(
+    rf"{_policy['reservationExclusionModifiers']}"
+    rf"(?:{_policy['reservationExclusionInstruction']}|{_policy['reservationExclusionContinuation']})"
+    rf"(?=\s|{_policy['reservationExclusionBoundary']}|$)"
+)
 _reservation_reference = re.compile(_policy["reservationReference"])
 _handoff_exclusion = re.compile(
     rf"(?:{_policy['reservationHandoffExclusion']}|"
@@ -66,7 +76,7 @@ EXCLUSION_DENIED = _policy["reservationExclusionDenied"]
 EXCLUSION_RESET_REPLY = _policy["reservationExclusionResetReply"]
 
 
-def has_exclusion_signal(text: str) -> bool:
+def _has_exclusion_signal(text: str) -> bool:
     speech = text if _reservation_reference.search(text) else _handoff_exclusion.sub(" ", text)
     return _exclusion_signal.search(speech) is not None
 
@@ -79,13 +89,7 @@ def anonymize_lookup_references(text: str) -> str:
     return _reservation_reference.sub("[예약번호]", text)
 
 
-def references_previous_reservation(text: str) -> bool:
-    return _exclusion_anaphor.search(text) is not None
-
-
-def excluded_reservation_ids(text: str) -> frozenset[str]:
-    if not has_exclusion_signal(text):
-        return frozenset()
+def _mentioned_reservation_ids(text: str) -> frozenset[str]:
     return frozenset(f"R-{match[2]}" for match in _reservation_reference.finditer(text))
 
 
@@ -107,9 +111,16 @@ class LookupIntent:
 
 
 @dataclass(frozen=True)
+class ReservationExclusion:
+    named_ids: frozenset[str]
+    references_previous: bool
+
+
+@dataclass(frozen=True)
 class LookupTargetRequired:
     confirmation: bool
     third_party: bool = False
+    exclusion: ReservationExclusion | None = None
 
 
 def reservation_number_reply(text: str) -> str | None:
@@ -160,22 +171,30 @@ def starts_with_lookup_request(question: str) -> bool:
             continue
         if _lookup_request_intent(". ".join(clauses[:index + 1])) is not None:
             return True
-        if not excluded_reservation_ids(clause):
+        if not (_has_exclusion_signal(clause) and _mentioned_reservation_ids(clause)):
             break
     return False
 
 
 def lookup_intent(question: str) -> LookupIntent | LookupTargetRequired | None:
     normalized = normalize_lookup_references(question)
-    signal = has_exclusion_signal(normalized)
+    signal = _has_exclusion_signal(normalized)
     intent = _lookup_request_intent(normalized, allow_confirmation=not signal)
     if not signal:
         return intent
-    instruction = _exclusion_instruction.search(normalized) and (
-        RESERVATION_ID.search(normalized) or references_previous_reservation(normalized)
+    speech = _quoted.sub("\n", normalized)
+    exclusion_after_reference = _exclusion_after_reference if intent else _standalone_exclusion_after_reference
+    references_previous = any(
+        exclusion_after_reference.match(speech, reference.end())
+        for reference in _previous_reservation.finditer(speech)
     )
+    named_ids = _mentioned_reservation_ids(normalized)
+    instruction = references_previous or (named_ids and _exclusion_instruction.search(speech))
     if intent or instruction:
-        return LookupTargetRequired(bool(intent and intent.confirmation), bool(THIRD_PARTY.search(question)))
+        return LookupTargetRequired(
+            bool(intent and intent.confirmation), bool(THIRD_PARTY.search(question)),
+            ReservationExclusion(named_ids, references_previous),
+        )
     return None
 
 

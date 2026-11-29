@@ -289,6 +289,7 @@ async def check_exclusion_dialogue(client, path, pool, cid, steps, calls):
     cards = []
     reads = []
     excluded = []
+    unresolved = False
     for index, step in enumerate(steps):
         if "text" in step:
             response = await client.post(path + "/messages", json={"text": step["text"]})
@@ -324,10 +325,13 @@ async def check_exclusion_dialogue(client, path, pool, cid, steps, calls):
         else:
             assert "consent" not in history and pending is None
         excluded = step.get("excluded", excluded)
-        saved = await pool.fetchval(
-            "SELECT excluded_ids FROM support.pending_lookup_target WHERE conversation_id=$1", cid,
+        unresolved = step.get("unresolved", unresolved)
+        saved = await pool.fetchrow(
+            """SELECT excluded_ids, unresolved_exclusion
+               FROM support.pending_lookup_target WHERE conversation_id=$1""", cid,
         )
-        assert sorted(saved or []) == excluded
+        assert sorted(saved["excluded_ids"] if saved else []) == excluded
+        assert bool(saved and saved["unresolved_exclusion"]) == unresolved
 
 
 @pytest.mark.asyncio

@@ -308,6 +308,7 @@ it.each(exclusionDialogues)("keeps exclusion scope across dialogue $id", async (
     const surfaces = new Map<number, string>();
     const cards: string[] = [];
     let excluded: string[] = [];
+    let unresolved = false;
     for (const [index, step] of steps.entries()) {
       if (step.text !== undefined) {
         const sent = await call<S["SupportMessages"]>("support", thread + "/messages", "post", 201, {
@@ -345,8 +346,10 @@ it.each(exclusionDialogues)("keeps exclusion scope across dialogue $id", async (
       } else {
         expect(record.pending).toBeUndefined();
       }
-      excluded = step.excluded ?? excluded;
+      if ("excluded" in step && step.excluded) excluded = step.excluded;
+      if ("unresolved" in step && step.unresolved !== undefined) unresolved = step.unresolved;
       expect([...(record.lookupTarget?.excluded ?? [])].sort()).toEqual(excluded);
+      expect(record.lookupTarget?.unresolvedExclusion ?? false).toBe(unresolved);
     }
   } finally {
     booking.mockRestore();

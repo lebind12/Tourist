@@ -41,14 +41,14 @@
   {
     "id": "unknown-ref",
     "steps": [
-      {"text":"이걸 빼고 다른 제 예약을 조회해 주세요.","reply":"clarify"},
+      {"text":"이걸 빼고 다른 제 예약을 조회해 주세요.","reply":"clarify","unresolved":true},
       {"text":"수수료가 궁금해요.","reply":"general"},
       {"text":"다른 제 예약을 조회해 주세요.","reply":"clarify"},
       {"text":"R-2285","consent":"R-2285"},
       {"approve":3,"card":"R-2285"},
       {"text":"R-222 제외 취소해 주세요.","reply":"reset"},
       {"text":"다른 제 예약을 조회해 주세요.","reply":"clarify"},
-      {"text":"제외 취소","reply":"reset"},
+      {"text":"제외 취소","reply":"reset","unresolved":false},
       {"text":"다른 제 예약을 조회해 주세요.","consent":"latest"}
     ]
   },
@@ -72,6 +72,103 @@
       {"text":"다른 제 예약을 조회해 주세요.","reply":"clarify"},
       {"text":"제 예약 R-2294를 조회해 주세요.","consent":"R-2294"},
       {"approve":3,"card":"R-2294"}
+    ]
+   },
+  {
+    "id": "prior-only",
+    "steps": [
+      {"text":"제 예약 R-2285를 조회해 주세요.","consent":"R-2285"},
+      {"text":"이 예약만 빼 주세요.","reply":"clarify","excluded":["R-2285"]},
+      {"text":"다른 제 예약을 조회해 주세요.","reply":"clarify"},
+      {"approve":0},
+      {"text":"R-2285","reply":"denied"},
+      {"text":"R-2294","consent":"R-2294"},
+      {"approve":5,"card":"R-2294"}
+    ]
+  },
+  {
+    "id": "prior-adverb",
+    "steps": [
+      {"text":"제 예약 R-2294를 조회해 주세요.","consent":"R-2294"},
+      {"text":"이건 일단 빼고 다른 제 예약을 조회해 주세요.","reply":"clarify","excluded":["R-2294"]},
+      {"text":"R-2294","reply":"denied"},
+      {"approve":0},
+      {"text":"R-2285","consent":"R-2285"},
+      {"approve":4,"card":"R-2285"}
+    ]
+  },
+  {
+    "id": "prior-particle",
+    "steps": [
+      {"text":"제 예약 R-2294를 조회해 주세요.","consent":"R-2294"},
+      {"text":"그 예약도 빼 주세요.","reply":"clarify","excluded":["R-2294"]},
+      {"text":"다른 제 예약을 조회해 주세요.","reply":"clarify"},
+      {"approve":0},
+      {"text":"제 예약 R-2294를 조회해 주세요.","reply":"denied"}
+    ]
+  },
+  {
+    "id": "prior-modifier-standalone",
+    "steps": [
+      {"text":"제 예약 R-2294를 조회해 주세요.","consent":"R-2294"},
+      {"text":"이건 일단 빼고","reply":"clarify","excluded":["R-2294"]},
+      {"text":"다른 제 예약을 조회해 주세요.","reply":"clarify"},
+      {"approve":0},
+      {"text":"제 예약 R-2294를 조회해 주세요.","reply":"denied"}
+    ]
+  },
+  {
+    "id": "prior-card-modifiers",
+    "steps": [
+      {"text":"제 예약 R-2294를 조회해 주세요.","consent":"R-2294"},
+      {"approve":0,"card":"R-2294"},
+      {"text":"그 예약만은, 일단 우선 조회하지 말고","reply":"clarify","excluded":["R-2294"]},
+      {"text":"R-2294","reply":"denied"},
+      {"text":"R-2285","consent":"R-2285"},
+      {"approve":4,"card":"R-2285"},
+      {"approve":4}
+    ]
+  },
+  {
+    "id": "prior-standalone-negation",
+    "steps": [
+      {"text":"제 예약 R-2294를 조회해 주세요.","consent":"R-2294"},
+      {"text":"그 예약은 조회하지 말고","reply":"clarify","excluded":["R-2294"]},
+      {"text":"다른 제 예약을 조회해 주세요.","reply":"clarify"},
+      {"approve":0},
+      {"text":"R-2294","reply":"denied"}
+    ]
+  },
+  {
+    "id": "prior-without-referent",
+    "steps": [
+      {"text":"이 예약은 당장은 좀 제외해 주세요.","reply":"clarify","unresolved":true},
+      {"text":"수수료가 궁금해요.","reply":"general"},
+      {"text":"다른 제 예약을 조회해 주세요.","reply":"clarify"},
+      {"text":"제 예약 R-2294를 조회해 주세요.","consent":"R-2294"},
+      {"approve":3,"card":"R-2294"},
+      {"text":"다른 제 예약을 조회해 주세요.","reply":"clarify"},
+      {"text":"제외 취소","reply":"reset","unresolved":false},
+      {"text":"다른 제 예약을 조회해 주세요.","consent":"latest"},
+      {"approve":7,"card":"R-2285"}
+    ]
+  },
+  {
+    "id": "prior-policy-modifiers",
+    "steps": [
+      {"text":"제 예약 R-2294를 조회해 주세요.","consent":"R-2294"},
+      {"text":"그 예약도 일단 수수료 없이 취소할 수 있나요?","reply":"general"},
+      {"approve":0},
+      {"text":"제 예약 R-2294를 조회해 주세요.","consent":"R-2294"},
+      {"approve":3,"card":"R-2294"},
+      {"text":"그 예약의 취소 수수료만 빼 주세요.","reply":"general"},
+      {"text":"제 예약 R-2294를 조회해 주세요.","consent":"R-2294"},
+      {"approve":6,"card":"R-2294"},
+      {"text":"그 예약은 ‘취소 수수료만’ 빼 주세요.","reply":"general"},
+      {"text":"제 예약 R-2294를 조회해 주세요.","consent":"R-2294"},
+      {"approve":9,"card":"R-2294"},
+      {"text":"그 예약 없이 취소할 수 있나요? 취소 수수료만 빼 주세요.","reply":"general"},
+      {"text":"제 예약 R-2294를 조회해 주세요.","consent":"R-2294"}
     ]
   }
 ]

@@ -220,11 +220,17 @@ test("excluded reservations stay blocked and an allowed number completes the nex
   assert.equal(await reads(), before + 2);
   await capture(page, "t10-clarified-reservation-card");
 
-  const clarification = await send("그걸 빼고 다른 제 예약을 조회해 주세요.");
+  const clarification = await send("그 예약도 일단 빼고 다른 제 예약을 조회해 주세요.");
   assert.equal(clarification.consent, undefined);
   assert.match(clarification.items.at(-1).text, /어떤 예약을 확인할까요/);
+  const denials = chat.getByText(/제외하신 예약으로 인식했어요/);
+  const priorDenials = await denials.count();
   const blocked = await send("Ｒ‑3401");
   assert.equal(blocked.consent, undefined);
   assert.match(blocked.items.at(-1).text, /제외하신 예약으로 인식했어요/);
+  await denials.nth(priorDenials).waitFor();
+  assert.equal(await dialog.count(), 0);
+  assert.equal(await details.count(), 1);
   assert.equal(await reads(), before + 2);
+  await capture(page, "t10-prior-card-exclusion-with-modifiers");
 });

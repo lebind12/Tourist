@@ -25,9 +25,6 @@ from .reservations import (
     EXCLUSION_RESET_REPLY,
     LOOKUP_TARGET_CLARIFICATION,
     LookupTargetRequired,
-    excluded_reservation_ids,
-    has_exclusion_signal,
-    references_previous_reservation,
     reservation_exclusion_reset,
     reservation_number_reply,
 )
@@ -200,9 +197,9 @@ class Conversations:
                    FROM support.pending_lookup_target WHERE conversation_id=$1""", cid,
             )
             reset = reservation_exclusion_reset(text) if bot else None
-            signal = has_exclusion_signal(text)
+            exclusion = lookup.exclusion if isinstance(lookup, LookupTargetRequired) else None
             pending = None
-            if number or (lookup and signal):
+            if number or (exclusion and exclusion.references_previous):
                 pending = await conn.fetchrow(
                     """SELECT reservation_id, confirmation FROM support.pending_lookup
                        WHERE conversation_id=$1 AND expires_at>statement_timestamp()""", cid,
@@ -216,17 +213,15 @@ class Conversations:
                 else:
                     exclusions.clear()
                     unresolved = False
-            elif lookup and signal:
-                named = excluded_reservation_ids(text)
-                exclusions.update(named)
-                refers_back = references_previous_reservation(text)
+            elif exclusion:
+                exclusions.update(exclusion.named_ids)
                 referred = None
-                if refers_back:
+                if exclusion.references_previous:
                     card = json.loads(prior_bot["reservation"]) if prior_bot and prior_bot["reservation"] else {}
                     referred = (pending["reservation_id"] if pending else None) or card.get("id")
                     if referred:
                         exclusions.add(referred)
-                if not referred and (refers_back or not named) and intent and not intent.third_party:
+                if not referred and (exclusion.references_previous or not exclusion.named_ids) and intent and not intent.third_party:
                     unresolved = True
             blocked = False
             if number:
@@ -278,7 +273,7 @@ class Conversations:
                 elif isinstance(intent, LookupTargetRequired):
                     prompt = (
                         EXCLUSION_DENIED if blocked
-                        else EXCLUSION_CLARIFICATION if exclusions or unresolved or signal else LOOKUP_TARGET_CLARIFICATION
+                        else EXCLUSION_CLARIFICATION if exclusions or unresolved or exclusion else LOOKUP_TARGET_CLARIFICATION
                     )
                     await self._append(conn, row, "BOT", "Tourist 챗봇", prompt + notice)
                 else:

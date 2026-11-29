@@ -2,8 +2,8 @@ import { cartState } from "./cart-state";
 import type { Schemas } from "./mock-http";
 import { sharedMockState } from "./shared-mock-state";
 import {
-  anonymizeLookupReferences, excludedReservationIds, exclusionClarification, exclusionDenied, exclusionResetReply,
-  hasExclusionSignal, lookupIntent, lookupTargetClarification, mockConsent, referencesPreviousReservation,
+  anonymizeLookupReferences, exclusionClarification, exclusionDenied, exclusionResetReply,
+  lookupIntent, lookupTargetClarification, mockConsent,
   reservationExclusionReset, reservationNumberReply,
   type LookupDecision, type PendingLookup, type PendingLookupTarget,
 } from "./support-consent";
@@ -147,8 +147,8 @@ export function recordMemberMessage(record: SupportRecord, member: Member, text:
   const selected = pending?.reservationId ? pending : undefined;
   const privateTargetReply = "숙소 예약 조회 대상 지정";
   const thirdParty = /친구|가족|타인|다른\s*사람|남의|다른\s*계정/.test(text);
-  const signal = hasExclusionSignal(text);
   const requested = isBot ? lookupIntent(text) : null;
+  const exclusion = requested?.kind === "target_required" ? requested.exclusion : undefined;
   let lookup: LookupDecision | null = handoff !== "request" ? requested : null;
   if (reset) {
     if (reset.reservationId) {
@@ -157,17 +157,17 @@ export function recordMemberMessage(record: SupportRecord, member: Member, text:
       exclusions.clear();
       unresolvedExclusion = false;
     }
-  } else if (requested && signal) {
-    const named = excludedReservationIds(text);
-    for (const id of named) exclusions.add(id);
-    const refersBack = referencesPreviousReservation(text);
+  } else if (exclusion) {
+    for (const id of exclusion.namedIds) exclusions.add(id);
     let referred: string | undefined;
-    if (refersBack) {
+    if (exclusion.referencesPrevious) {
       const lastBot = record.messages.filter((entry) => entry.role === "BOT").at(-1);
       referred = pending?.reservationId ?? lastBot?.reservation?.id;
       if (referred) exclusions.add(referred);
     }
-    if (!referred && (refersBack || !named.length) && lookup && !thirdParty) unresolvedExclusion = true;
+    if (!referred && (exclusion.referencesPrevious || !exclusion.namedIds.length) && lookup && !thirdParty) {
+      unresolvedExclusion = true;
+    }
   }
   const excluded = [...exclusions];
   let blocked = false;
@@ -221,7 +221,7 @@ export function recordMemberMessage(record: SupportRecord, member: Member, text:
     }
     if (lookup.kind === "target_required") {
       const prompt = blocked ? exclusionDenied
-        : excluded.length || unresolvedExclusion || signal ? exclusionClarification : lookupTargetClarification;
+        : excluded.length || unresolvedExclusion || exclusion ? exclusionClarification : lookupTargetClarification;
       append(record, "BOT", bot, prompt);
       return;
     }
