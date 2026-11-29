@@ -63,7 +63,7 @@ async def service_lifespan(app: FastAPI):
     jwks = os.getenv("SUPPORT_JWKS_URL", booking_url + "/member/.well-known/jwks.json")
     company = load_company(Path(os.getenv("SUPPORT_COMPANY_FILE", ROOT / "config/company.yaml")))
     async with (
-        RegulationStore(dsn) as store, Vertex() as model,
+        RegulationStore(dsn) as store, app.state.model_factory() as model,
         httpx.AsyncClient(base_url=booking_url, timeout=5) as client,
     ):
         await store.migrate()
@@ -162,9 +162,10 @@ def problem(status: int, code: str, headers=None) -> JSONResponse:
     )
 
 
-def create_app(runtime: Runtime | None = None) -> FastAPI:
+def create_app(runtime: Runtime | None = None, *, model_factory=Vertex) -> FastAPI:
     app = FastAPI(lifespan=lifespan)
     app.state.runtime = runtime
+    app.state.model_factory = model_factory
     app.state.loop_monitor = LoopMonitor()
     app.state.blocking_llm = False
     origins = os.getenv("SUPPORT_TRACE_ORIGINS", "http://127.0.0.1:5173,http://localhost:5173")

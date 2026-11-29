@@ -38,7 +38,8 @@ const excludeMockWorker: Plugin = {
 
 export default defineConfig(({ mode }) => {
   const root = import.meta.dirname;
-  const env = loadEnv(mode, root, "VITE_API_PROXY_TARGET");
+  const env = loadEnv(mode, root, ["VITE_API_PROXY_TARGET", "VITE_SUPPORT_PROXY_TARGET"]);
+  const rewrite = (path: string) => path.replace(/^\/api(?=\/)/, "");
 
   return {
     appType: "mpa",
@@ -48,12 +49,18 @@ export default defineConfig(({ mode }) => {
       port: 5173,
       strictPort: true,
       proxy: {
+        "^/api/(?:support/|admin/(?:support(?:/|$)|support-traces(?:/|\\?|$)|support-lab(?:/|$)|bot-metrics(?:\\?|$)))": {
+          target: env.VITE_SUPPORT_PROXY_TARGET || "http://127.0.0.1:8197",
+          changeOrigin: true,
+          ws: true,
+          rewrite,
+        },
         "^/api(?:/|\\?|$)": {
           target: env.VITE_API_PROXY_TARGET || "http://localhost:8080",
           changeOrigin: true,
           rewrite(path) {
-            const suffix = path.slice("/api".length);
-            return suffix.startsWith("/") ? suffix : `/${suffix}`;
+            const suffix = rewrite(path);
+            return suffix === path ? `/${path.slice("/api".length)}` : suffix;
           },
         },
       },

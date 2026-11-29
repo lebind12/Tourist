@@ -124,12 +124,12 @@ export function AdminApp() {
   if (!session) return <Login expired={expired} onLogin={(next) => { setExpired(false); setSession({ session: next, expiresAt: Date.now() + next.expiresIn * 1000 }); }} />;
   return <div className="ops-layout">
     <aside className="ops-nav"><Brand />
-      <nav aria-label="관리 메뉴">{navigation.filter(({ path }) => path !== "/admin/support-lab" || session.role === "OWNER" || localLab).map(({ path, label, Icon }) =>
+      <nav aria-label="관리 메뉴">{navigation.filter(({ path }) => path !== "/admin/support-lab" || session.role === "OWNER").map(({ path, label, Icon }) =>
         <NavLink key={path} to={path} end><Icon size={18} aria-hidden />{label}</NavLink>)}</nav>
       <footer><Waves size={17} aria-hidden /><div><strong>Tourist 운영 환경</strong><small>데모 데이터</small></div></footer>
     </aside>
     <div className="ops-main">
-      <header className="ops-top"><Tag tone="blue">데모 서비스 · 공개 관리자 계정</Tag>
+      <header className="ops-top"><Tag tone="blue">{session.role === "OWNER" ? "운영자 계정" : "데모 서비스 · 공개 관리자 계정"}</Tag>
         <div>{liveScreens.has(pathname) && <span><Radio size={15} aria-hidden /> 2초마다 갱신</span>}
           <details className="ops-account"><summary><span className="ops-avatar"><UserRound size={15} /></span> {session.role === "DEMO" ? "공개 관리자" : session.displayName}<ArrowDown size={13} aria-hidden /></summary>
             <button className="ops-button" onClick={() => { setExpired(false); setSession(undefined); }}>로그아웃</button>
@@ -140,7 +140,7 @@ export function AdminApp() {
         <Route path="/admin/inbox" element={<Inbox api={api} name={session.displayName} />} />
         <Route path="/admin/bot-metrics" element={<Metrics api={api} />} />
         <Route path="/admin/support-traces" element={<TraceExplorer token={session.accessToken} />} />
-        {(session.role === "OWNER" || localLab) &&
+        {session.role === "OWNER" &&
           <Route path="/admin/support-lab" element={<SupportLab token={session.accessToken} />} />}
         <Route path="/admin/queue" element={<QueueMonitor api={api} />} />
         <Route path="/admin/payments" element={<Payments api={api} />} />

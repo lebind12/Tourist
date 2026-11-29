@@ -20,6 +20,7 @@ function memberOnly(run: (context: Context, member: Member) => Response | Promis
 }
 
 export const supportHandlers = [
+  http.post(thread + "/socket-ticket", memberOnly(() => new HttpResponse(null, { status: 503 }))),
   http.get(path, memberOnly((_, member) => supportStore.read((state) => {
     const items = listSupportRecords(state).filter((row) => row.ownerId === member.id).map((row) => row.conversation);
     return HttpResponse.json({ items } satisfies Schemas["SupportConversations"]);

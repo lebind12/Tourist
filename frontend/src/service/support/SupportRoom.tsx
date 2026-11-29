@@ -6,7 +6,7 @@ import { CancellationDialog } from "../bookings/CancellationDialog";
 import {
   bookingApi, clockLabel, requestData, reservationPath, shortDate, useBookingData, type Reservation,
 } from "../bookings/data";
-import { loadConversation, statusLabels, supportApi, type Conversation, type Handoff, type Message, type Reaction, type Snapshot } from "./api";
+import { connectSupport, loadConversation, statusLabels, supportApi, type Conversation, type Handoff, type Message, type Reaction, type Snapshot } from "./api";
 
 const quickReplies = [
   { label: "내 예약 조회", text: "내 예약 조회" },
@@ -44,33 +44,53 @@ export function SupportRoom({ initial, memberId, onBack, onConversation, onCance
     const version = ++readVersion.current;
     try {
       const next = await loadConversation(id, signal);
-      if (signal.aborted || version !== readVersion.current) return;
+      if (signal.aborted || version !== readVersion.current) return true;
       setSnapshot((current) => next.conversation.revision >= current.conversation.revision ? next : current);
       setRefreshError(false);
       onConversation(next.conversation);
+      return true;
     } catch {
-      if (!signal.aborted && version === readVersion.current) setRefreshError(true);
+      if (signal.aborted || version !== readVersion.current) return true;
+      setRefreshError(true);
+      return false;
     }
   }, [id, onConversation]);
 
   useEffect(() => {
     const controller = new AbortController();
-    let pollInProgress = false;
-    function poll() {
-      if (document.hidden || busyRequest.current || pollInProgress) return;
-      pollInProgress = true;
-      void sync(controller.signal).finally(() => { pollInProgress = false; });
+    let reading = false;
+    let dirty = true;
+    let connected = false;
+    function read() {
+      if (document.hidden || busyRequest.current || reading || controller.signal.aborted) return;
+      reading = true;
+      dirty = false;
+      void sync(controller.signal).then((updated) => {
+        reading = false;
+        if (!updated) dirty = true;
+        else if (dirty) read();
+      });
     }
-    poll();
-    const interval = window.setInterval(poll, pollMs);
-    document.addEventListener("visibilitychange", poll);
+    function refresh() {
+      dirty = true;
+      read();
+    }
+    read();
+    connectSupport(id, initial.revision, controller.signal, refresh, (active) => {
+      connected = active;
+      if (active) refresh();
+    });
+    const interval = window.setInterval(() => {
+      if (!connected || dirty) read();
+    }, pollMs);
+    document.addEventListener("visibilitychange", refresh);
     return () => {
       controller.abort();
       busyRequest.current?.abort();
       window.clearInterval(interval);
-      document.removeEventListener("visibilitychange", poll);
+      document.removeEventListener("visibilitychange", refresh);
     };
-  }, [sync]);
+  }, [id, initial.revision, sync]);
 
   const { conversation, messages } = snapshot;
   const lastMessage = messages.at(-1)?.id;

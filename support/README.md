@@ -13,18 +13,24 @@ SUPPORT_LOCAL_LAB=1 SUPPORT_TRACE_ORIGINS=http://127.0.0.1:5173 \
 
 `regulation_cli generate`는 Vertex에서 기준 규정을 문서로 다시 생성한다. `load`는 기준값과 문서를 대조하고, 이미 적재한 버전이면 임베딩을 다시 요청하지 않는다. 두 명령은 Vertex 요청 건수를 출력한다.
 
-관리 앱 질의 실험실을 실행하려면 별도 터미널에서 작업 트리 루트 기준으로 다음 명령을 실행한다.
+## 서비스·관리 앱 연결
+
+예약 서버는 회원·관리자 로그인을 처리한다. `SUPPORT_BOOKING_URL`에 예약 서버 주소를 넣으면 상담 서버가 같은 서버에서 토큰 검증용 공개 키를 읽고 본인 예약을 조회한다. 예약 서버에 `TOURIST_ADMIN_OWNER_PASSWORD`를 설정하면 `admin-owner` 계정으로 로그인할 수 있다.
+
+상담 서버를 8197 포트로 실행할 때 `SUPPORT_SOCKET_ORIGINS`에 프런트 주소 `http://127.0.0.1:5197`을 추가한다. 로컬 무로그인 실험실도 사용하려면 `SUPPORT_LOCAL_LAB=1`과 같은 주소의 `SUPPORT_TRACE_ORIGINS`를 함께 설정한다. 별도 터미널에서 작업 트리 루트 기준으로 프런트를 실행한다.
 
 ```sh
 cd frontend
 npm ci
-VITE_SUPPORT_LOCAL_LAB=true VITE_SUPPORT_TRACE_URL=http://127.0.0.1:8082 \
-  npm run dev -- --host 127.0.0.1
+VITE_USE_MOCK=false VITE_API_PROXY_TARGET=http://127.0.0.1:8188 \
+  VITE_SUPPORT_PROXY_TARGET=http://127.0.0.1:8197 VITE_SUPPORT_LOCAL_LAB=true \
+  npm run dev -- --host 127.0.0.1 --port 5197
 ```
 
-브라우저에서 `http://127.0.0.1:5173/admin/support-lab`을 연다. 질문을 실행하면 일곱 단계가 순서대로 표시된다. 모델 호출 상자를 열면 해당 응답에 포함된 생각 요약, 토큰 수, 종료 사유를 볼 수 있다. 연속으로 두 번 실행한 뒤 두 결과를 비교하거나 평가 문항 초안을 저장할 수 있다.
+서비스 앱 `http://127.0.0.1:5197/`에서 상담 위젯을 연다. 관리 앱 `/admin`에서 공개 계정 `admin-demo` / `tourist-demo`로 상담함·챗봇 지표·LLM 추적을 볼 수 있다. Vite는 상담 HTTP와 WebSocket을 상담 서버로 보내고, 로그인 등의 요청은 예약 서버로 보낸다. 배포 시에는 프록시에 같은 경로 라우팅을 구성한다.
 
-- 로컬 실험실은 개발 모드에서만 노출된다. 서버는 루프백 접속과 허용된 브라우저 출처를 확인한다. 실제 운영에서는 운영자 JWT가 필요하다.
+질의 실험실은 `/admin/support-lab`에서 운영자 계정으로 사용한다. 개발 모드에서는 로그아웃한 상태에서 로컬 실험실에 바로 들어갈 수 있다. 서버는 루프백 접속과 허용된 출처를 확인한다. 질문을 실행하면 일곱 단계가 표시된다. 모델 호출 상자에서 응답의 생각 요약, 토큰 수와 종료 사유를 보고, 두 실행을 비교하거나 평가 문항 초안을 저장할 수 있다.
+
 - 공개 관리자에게는 상담 추적의 질문·답변·프롬프트·도구 원문을 가린다.
 - `OTEL_EXPORTER_OTLP_ENDPOINT` 또는 `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`를 설정하면 추적 ID와 단계 메타데이터를 내보낸다. 프로토콜 기본값은 `http/protobuf`다.
 - 테스트는 별도 데이터베이스를 쓴다. `SUPPORT_TEST_DATABASE_URL`을 설정하면 PostgreSQL 통합 시험까지 실행한다. 규정 적재 시험은 시험 데이터베이스의 활성 규정을 바꾼다.
@@ -32,6 +38,22 @@ VITE_SUPPORT_LOCAL_LAB=true VITE_SUPPORT_TRACE_URL=http://127.0.0.1:8082 \
 ```sh
 uv run pytest -q
 uv run ruff check
+```
+
+### 연결 모드 브라우저 시험
+
+예약 서버는 그대로 둔다. 별도의 pgvector 시험 데이터베이스를 `SUPPORT_DATABASE_URL`에 지정한 다음 상담 서버를 아래 프로필로 실행한다. 이 프로필은 규정 4.2를 반환하는 Vertex 대역을 쓰며, 시작할 때 시험 데이터베이스에 규정을 적재한다.
+
+```sh
+cd support
+SUPPORT_BOOKING_URL=http://127.0.0.1:8188 SUPPORT_SOCKET_ORIGINS=http://127.0.0.1:5298 \
+  uv run uvicorn connected_support_app:app --app-dir tests --host 127.0.0.1 --port 8198
+```
+
+프런트의 상담 프록시를 8198로 바꾸고 5298에서 실행한다. 별도 터미널에서 `frontend`로 이동해 시험한다.
+
+```sh
+TOURIST_SUPPORT_CONNECTED_URL=http://127.0.0.1:5298 node --test e2e/connected-support.pw.mjs
 ```
 
 ## 상담 WebSocket
