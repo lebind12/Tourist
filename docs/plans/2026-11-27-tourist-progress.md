@@ -28,7 +28,7 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 | T02 디자인·전체 목업 | [t02-frontend](2026-11-29-t02-frontend.md) | `feat/t02-frontend` | 목업 승인(관리 앱 포함) | 2026-11-28 | 탐색 목업: 명절 앱 (T027), 서비스 앱 (T042) / 본 화면(세 앱, 목업 모드): 2026-11-29 | 각 기능 계획(T04~T10)에서 실제 API 연결 후 |
 | T03 인증 | [t03-auth](2026-11-27-t03-auth.md) | `feat/t03-auth` | 승인(직접 확인 보류) | 2026-11-27 | 2026-11-28 (T007) | 2026-11-29 (T017), 직접 확인 보류 |
 | T04 데이터 적재 | [t04-data](2026-11-29-t04-data.md) | `feat/t04-data` | 승인(직접 확인 보류) | 2026-11-29 | 해당 없음(화면 연결은 T02 Task 5) | 2026-11-29 (T017), 직접 확인 보류 |
-| T05 숙소 예약·결제 | [t05-lodging-booking](2026-11-29-t05-lodging-booking.md) | `feat/t05-lodging-booking` | 구현 중 | 2026-11-29 | 2026-11-29 | – |
+| T05 숙소 예약·결제 | [t05-lodging-booking](2026-11-29-t05-lodging-booking.md) | `feat/t05-lodging-booking` | 직접 사용 승인 대기 | 2026-11-29 | 2026-11-29 | – |
 | T06 교통 일반 예매 | 작성 예정 | – | 대기 | – | – | – |
 | T07 일정·이벤트·알림 | 작성 예정 | – | 대기 | – | – | – |
 | T08 명절 대기열·예매 | 작성 예정 | – | 대기 | – | – | – |
@@ -662,12 +662,12 @@ GET /tour/recommendations?kind=quiet → 200, 5곳, 첫 항목 아미산 전망�
 | 1 | 결제 단계 화면 목업·계약(목업 승인 지점) | Codex gpt-6.2-sol | Claude Sonnet | 목업 승인 2026-11-29 | `c3a3058` | 검토 A With fixes (`ctx_2bf413d04207`), 반영 `8149626` | 2026-11-29-T077 |
 | 2 | 숙소 검색·상세·대안 | Codex gpt-6.2-sol | – | 검토 반영 | `70ef9ee` | 검토 B With fixes (`ctx_495a8ea546cb`), 반영 `de1a4c8` | 2026-11-29-T001 |
 | 3 | 리뷰·생성 리뷰 | Codex gpt-6.2-sol | – | 검토 반영 | `c2554e8` | 검토 B With fixes (`ctx_495a8ea546cb`), 반영 `de1a4c8` | 2026-11-29-T001 |
-| 4 | 장바구니·예약 홀드·만료 | Codex gpt-6.2-sol | Codex Astra, Claude Sonnet | 재검토 반영 | `04fc860` | 검토 C: No(Astra, ctx_bf5b5bd05c1a), 반영 `7997162`. 재검토: With fixes(Sonnet, ctx_8b8b18d5b585), 반영 `fix(t05): 재검토 반영 — 승인 선점 경합 시험` | 2026-11-29-T078 |
-| 5 | 토스 결제·결제 확인 중·대사 | Codex gpt-6.2-sol | Codex Astra, Claude Sonnet | 재검토 반영 | `9427fa1` | 검토 C: No(Astra, ctx_bf5b5bd05c1a), 반영 `7997162`. 재검토: With fixes(Sonnet, ctx_8b8b18d5b585), 반영 `fix(t05): 재검토 반영 — 승인 선점 경합 시험` | 2026-11-29-T078 |
-| 6 | 취소·환불·내 예약 | Codex gpt-6.2-sol | Codex Astra, Claude Sonnet | 재검토 반영 | `4b4dd2b` | 검토 C: No(Astra, ctx_bf5b5bd05c1a), 반영 `7997162`. 재검토: With fixes(Sonnet, ctx_8b8b18d5b585), 반영 `fix(t05): 재검토 반영 — 승인 선점 경합 시험` | 2026-11-29-T078 |
-| 7 | 과부하 보호 | Codex gpt-6.2-sol | Codex Astra, Claude Sonnet | 재검토 반영 | `206a779` | 검토 C: No(Astra, ctx_bf5b5bd05c1a), 반영 `7997162`. 재검토: With fixes(Sonnet, ctx_8b8b18d5b585), 반영 `fix(t05): 재검토 반영 — 승인 선점 경합 시험` | 2026-11-29-T078 |
-| 8 | 화면 연결(목업 승인 뒤) | Codex | – | 검토 대기 | `feat(t05): 숙소 예약·결제 화면 연결` | – | 2026-11-29-T080 |
-| 9 | 직접 사용 준비 | – | – | 대기 | – | – | – |
+| 4 | 장바구니·예약 홀드·만료 | Codex gpt-6.2-sol | Codex Astra, Claude Sonnet | 재검토 반영 | `04fc860` | 검토 C: No(Astra, ctx_bf5b5bd05c1a), 반영 `7997162`. 재검토: With fixes(Sonnet, ctx_8b8b18d5b585), 반영 `c1ec74d` | 2026-11-29-T078 |
+| 5 | 토스 결제·결제 확인 중·대사 | Codex gpt-6.2-sol | Codex Astra, Claude Sonnet | 재검토 반영 | `9427fa1` | 검토 C: No(Astra, ctx_bf5b5bd05c1a), 반영 `7997162`. 재검토: With fixes(Sonnet, ctx_8b8b18d5b585), 반영 `c1ec74d` | 2026-11-29-T078 |
+| 6 | 취소·환불·내 예약 | Codex gpt-6.2-sol | Codex Astra, Claude Sonnet | 재검토 반영 | `4b4dd2b` | 검토 C: No(Astra, ctx_bf5b5bd05c1a), 반영 `7997162`. 재검토: With fixes(Sonnet, ctx_8b8b18d5b585), 반영 `c1ec74d` | 2026-11-29-T078 |
+| 7 | 과부하 보호 | Codex gpt-6.2-sol | Codex Astra, Claude Sonnet | 재검토 반영 | `206a779` | 검토 C: No(Astra, ctx_bf5b5bd05c1a), 반영 `7997162`. 재검토: With fixes(Sonnet, ctx_8b8b18d5b585), 반영 `c1ec74d` | 2026-11-29-T078 |
+| 8 | 화면 연결(목업 승인 뒤) | Codex | – | 검토 대기 | `7191353` | – | 2026-11-29-T080 |
+| 9 | 직접 사용 준비 | Codex | – | 직접 사용 승인 대기 | `docs(t05): 숙소 예약·결제 직접 사용 안내` | – | 2026-11-29-T082 |
 
 ### 구현 메모
 
@@ -739,3 +739,9 @@ GET /tour/recommendations?kind=quiet → 200, 5곳, 첫 항목 아미산 전망�
 - 숙소 상세에 기준 관광지를 전달하고, 지도 연결은 중심 기준 축별 2°까지 조회한다. 빈 체크인 정보와 선택 가능한 객실이 없는 경우를 표시한다. 리뷰는 서울 날짜로 체크아웃 다음 날부터 쓰고, 목록은 최신 100개와 전체 이용자 집계를 표시한다. 목업 주변 대안에도 총액 ±30% 조건을 적용했다.
 - 토스 리다이렉트에서 읽은 주문 번호와 금액을 서버에서 조회한 예약과 대조한다. 승인 5xx나 응답 유실이면 예약 상태를 다시 읽는다. 확인 중 조회가 끊겨도 최대 10초 간격으로 다시 확인하며, 429는 응답의 `Retry-After`를 사용한다.
 - Compose의 부산 표본과 WireMock 프로필을 연결한 Chromium에서 객실·결제 새로고침, 실패 콜백, 새 탭 성공 콜백, 확정·취소, 승인 응답 유실·502 재조회와 429 대응을 확인했다. 명절 첫 로드 JavaScript는 gzip 79,925바이트다. 실제 토스 테스트 카드 왕복은 Task 9의 사용자 확인 항목이다. [작업 일지](../devlog/2026-11-29.md#2026-11-29-T080)
+
+#### Task 9 · 2026-11-29
+
+- 실제 토스 테스트 키를 주입한 booking-app과 5191 프런트를 띄우고, 실제 연결 프런트에서 부산 표본 숙소 조회와 관리 포트의 헬스를 확인했다. 5185의 목업 서버를 유지했고, 카드 결제는 사용자 확인 시나리오에 담았다.
+- PostgreSQL 마이그레이션·부산 표본·생성 리뷰, 장애 주입, 마지막 1실, 서울 체크아웃 경계와 WireMock 실행을 문서화했다. 마지막 1실 SQL로 표본 행의 재고를 1로 바꿀 수 있음을 확인한 뒤 롤백했다. 리뷰 시드에서 어제 체크아웃은 201, 오늘 체크아웃은 403을 확인했다.
+- 목업과 연결 캡처를 비교하고 직접 열어 확인했다. 사용자 직접 승인과 브랜치 전체 검토가 남았다. [실행·직접 확인 안내와 캡처](../changes/2026-11-29-T082-t05-connected.md)
