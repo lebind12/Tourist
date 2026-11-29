@@ -3,6 +3,8 @@ import re
 from pathlib import Path
 from typing import Literal
 
+from .reservations import lookup_intent
+
 _policy = json.loads(Path(__file__).with_name("handoff_policy.json").read_text(encoding="utf-8"))
 _target = _policy["target"]
 _short_request = re.compile(rf"{_target}\s*{_policy['shortRequest']}")
@@ -17,12 +19,15 @@ _statement_boundary_mark = rf"[.!。！{_clause_punctuation}]"
 _clause_end = rf"[ \t]*(?:{_quote_boundary_mark}|[\r\n]|$)"
 _past_quote_label = rf"{_policy['pastQuoteContext']}{_policy['pastQuoteNoun']}"
 _attribution_end = rf"(?={_clause_end}|\s+{_policy['currentQuoteTime']}|{_policy['clauseSeparator']})"
-_lookup_command = rf"{_policy['bookingObject']}{_policy['quoteLookupEnding']}"
-_following_command = (
-    rf"[\s{_clause_punctuation}]+(?:{_policy['currentQuoteTime']})?"
-    rf"(?:{_handoff_command}|{_lookup_command})(?={_clause_end})"
+_current_confirmation = rf"{_policy['currentQuoteTime']}{_policy['currentQuoteConfirmation']}(?=\s*(?:{_statement_boundary_mark}|$))"
+_following_separator = rf"[\s{_clause_punctuation}]+"
+_following_handoff = rf"(?:{_policy['currentQuoteTime']})?{_handoff_command}(?={_clause_end})"
+_connective_end = rf"(?=[ \t]*(?:{_sentence_end}|[\r\n]|$)|{_following_separator}(?:{_following_handoff}|{_current_confirmation}))"
+_past_connective = rf"{_past_quote_label}\s*{_policy['pastQuoteNominalConnective']}"
+_after_past_connective = re.compile(
+    rf"({_past_connective}){_following_separator}(?=([^{_sentence_punctuation}{_clause_punctuation}\r\n]+))"
 )
-_connective_end = rf"(?=[ \t]*(?:{_sentence_end}|[\r\n]|$)|{_following_command})"
+_dependent_reason_end = re.compile(_policy["dependentReasonEnd"])
 _past_quote_attribution = (
     rf"{_past_quote_label}(?:\s*(?:{_policy['pastQuoteNominalStatement']}{_attribution_end}"
     rf"|{_policy['pastQuoteNominalConnective']}{_connective_end})|(?={_clause_end}))"
@@ -34,12 +39,11 @@ _clauses = re.compile(rf"{_speech_boundary}|{_policy['clauseSeparator']}")
 _delimited_quote = _policy["quotedSpeech"]
 _quote_boundary = rf"{_sentence_end}|{_policy['unmarkedQuoteBoundary']}"
 _sentence_content = rf"[^{_sentence_punctuation}]*"
-_current_confirmation = rf"{_policy['currentQuoteTime']}{_policy['currentQuoteConfirmation']}(?=\s*(?:{_statement_boundary_mark}|$))"
 _correction_separator = rf"(?:\s*{_statement_boundary_mark}+\s*|\s+)"
-_reaffirmed_reference = rf"{_past_quote_denial}{_correction_separator}{_current_confirmation}"
+_reaffirmed_reference = rf"{_past_quote_reference}{_correction_separator}{_current_confirmation}"
 _quote_correction = rf"{_quote_boundary_mark}+\s*{_reaffirmed_reference}"
-_current_handoff = rf"(?<![^\s,，:：])(?={_policy['currentQuoteTime']}){_sentence_content}{_request_phrase}"
-_corrected_quote = rf"{_sentence_content}?(?={_current_handoff}\s*{_quote_correction})"
+_quoted_handoff = rf"(?<![^\s,，:：])(?:(?={_policy['currentQuoteTime']}){_sentence_content}{_request_phrase}|{_handoff_command})"
+_corrected_quote = rf"{_sentence_content}?(?={_quoted_handoff}\s*{_quote_correction})"
 _referenced_quote = rf"{_sentence_content}(?={_quote_boundary_mark}+\s*{_past_quote_reference})"
 _unmarked_quote = rf"{_corrected_quote}|{_referenced_quote}|[\s\S]*?(?={_quote_boundary}|$)"
 _introduced_quote = rf"{_policy['quoteIntro']}\s*(?:{_delimited_quote}|{_unmarked_quote})"
@@ -61,6 +65,13 @@ _booking_cancellation = re.compile(rf"{_policy['bookingObject']}\s*{_policy['boo
 HANDOFF_CLARIFICATION = _policy["clarification"]
 
 
+def _separate_lookup(match: re.Match[str]) -> str:
+    following = match[2].strip()
+    if not _dependent_reason_end.search(following) and lookup_intent(following):
+        return f"{match[1]}. "
+    return match[0]
+
+
 def _scope_request(match: re.Match[str]) -> str:
     text, following = match.string, match.end()
     if _past_reference.match(text, following) and not _reaffirmation.match(text, following):
@@ -73,7 +84,8 @@ def handoff_intent(question: str) -> Literal["request", "clarify", "none"]:
         return "request"
 
     intent: Literal["request", "clarify", "none"] = "none"
-    current_speech = _request_before_past_context.sub(_scope_request, _quoted.sub("[인용]", question))
+    speech = _after_past_connective.sub(_separate_lookup, question)
+    current_speech = _request_before_past_context.sub(_scope_request, _quoted.sub("[인용] ", speech))
     clauses = [clause for part in _clauses.split(current_speech) if (clause := part.strip())]
     for clause, following in zip(clauses, clauses[1:] + [""]):
         if _quote_tail.match(following):
