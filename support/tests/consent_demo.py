@@ -17,6 +17,7 @@ key = ec.generate_private_key(ec.SECP256R1())
 members: dict[str, dict] = {}
 booking_reads = 0
 model_calls = {"embedding": 0, "generation": 0}
+RESERVATION = {"id": "R-3401", "kind": "LODGING", "status": "CONFIRMED", "title": "시연 숙소"}
 
 
 class CountedFixture(FixtureVertex):
@@ -97,9 +98,29 @@ async def summary(request: Request, reservationId: str | None = None):
     authorized(request)
     global booking_reads
     booking_reads += 1
-    if reservationId not in (None, "R-3401"):
+    if reservationId not in (None, RESERVATION["id"]):
         raise HTTPException(404)
-    return {"id": "R-3401", "kind": "LODGING", "status": "CONFIRMED", "title": "시연 숙소"}
+    return RESERVATION
+
+
+@booking.get("/cart/reservations/R-3401")
+async def reservation_detail(request: Request):
+    authorized(request)
+    return RESERVATION | {
+        "detail": "시연 객실", "party": "2명", "startsAt": "2027-01-20T15:00:00+09:00",
+        "endsAt": "2027-01-21T11:00:00+09:00", "paidAt": None, "amount": 100_000, "point": [129.0756, 35.1796],
+        "selection": {"property": "demo", "room": "demo", "checkIn": "2027-01-20", "checkOut": "2027-01-21", "guests": 2},
+    }
+
+
+@booking.get("/cart/reservations/R-3401/cancellation-quote")
+async def cancellation_quote(request: Request):
+    authorized(request)
+    return {
+        "reservationId": RESERVATION["id"], "originalAmount": 100_000, "feeRate": 0,
+        "feeAmount": 0, "refundAmount": 100_000,
+        "policy": {"article": "규정 2.3 숙소 예약 취소", "rules": [{"when": "체크인 7일 전까지", "terms": "100% 환불"}]},
+    }
 
 
 @booking.get("/consent-fixture/counts")

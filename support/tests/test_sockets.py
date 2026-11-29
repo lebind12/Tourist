@@ -133,6 +133,19 @@ async def test_websocket_ticket_origin_owner_order_reconnect_and_agent(monkeypat
                         hashlib.sha256(expired.encode()).digest(),
                     )
                     await denied(target, ["tourist.support.v1", expired])
+
+                    await db.pool.execute(
+                        """UPDATE support.socket_event
+                           SET payload=jsonb_set(payload, '{message,reservationId}', to_jsonb('R-77'::text))
+                           WHERE conversation_id=$1 AND revision=4""",
+                        cid,
+                    )
+                    async with connect(root + f"{cid}/socket?after=3", origin=origin,
+                                       subprotocols=["tourist.support.v1", await ticket()]) as user:
+                        replayed = json.loads(await asyncio.wait_for(user.recv(), 3))
+                        assert replayed["revision"] == 4
+                        assert replayed["message"]["text"] == "상담원 답변"
+                        assert "reservationId" not in replayed["message"]
             finally:
                 server.should_exit = True
                 await asyncio.wait_for(task, 5)

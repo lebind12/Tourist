@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .cancellation import NATIVE_DAYS, PERIODS, lodging_pairs_match
 from .regulations import Article, Company
-from .reservations import RESERVATION_ID, Reservation
+from .reservations import RESERVATION_ID, Reservation, ReservationUnavailable
 from .traces import RunOptions, Trace, active_trace, run_options, scrub
 from .vertex import ModelUnavailable
 
@@ -17,6 +17,7 @@ FALLBACK = "규정에서 찾지 못했어요. 상담원 연결을 도와드릴�
 UNAVAILABLE = "지금 답변을 확인하기 어려워요. 잠시 뒤 다시 시도하거나 상담원에게 연결해 주세요."
 HANDOFF = "상담원에게 연결할게요."
 LOOKUP_DENIED = "본인 예약만 조회할 수 있어요. 표시할 숙소 예약을 찾지 못했어요."
+LOOKUP_UNAVAILABLE = "지금 예약 정보를 불러오지 못했어요. 잠시 뒤 다시 요청해 주세요."
 HANDOFF_REQUEST = re.compile(
     r"(상담원|상담사|직원|사람).{0,25}(연결|얘기|대화|넘겨|통화)|"
     r"(연결|넘겨).{0,15}(상담원|상담사|직원|사람)"
@@ -247,13 +248,19 @@ clarify는 text를 빈 문자열로 두세요. clarify와 fallback의 evidence�
         if not token or not self.reservations or intent.third_party:
             return denied
         trace = active_trace.get()
-        with trace.step("tool", tool="예약 조회") if trace else nullcontext({}) as detail:
-            result = await self.reservations.find(token, intent.reservation_id)
-            detail["found"] = result is not None
+        try:
+            with trace.step("tool", tool="예약 조회") if trace else nullcontext({}) as detail:
+                result = await self.reservations.find(token, intent.reservation_id)
+                detail["found"] = result is not None
+        except ReservationUnavailable:
+            return Answer("unavailable", LOOKUP_UNAVAILABLE)
         if result is None:
             return denied
         if intent.confirmation:
-            text = f"{result.id} 예약의 취소·변경은 아래 예약 카드에서 확인 화면을 열어 진행해 주세요."
+            text = (
+                f"{result.id} 예약 카드의 ‘예약 상세 보기’를 눌러 예약 상세 화면에서 취소 확인 화면을 열 수 있어요. "
+                "예약 변경은 상담에서 처리할 수 없어요."
+            )
         else:
             status = {
                 "CONFIRMED": "확정", "PAYMENT_CHECKING": "결제 확인 중", "EXPIRED": "만료", "CANCELLED": "취소됨",

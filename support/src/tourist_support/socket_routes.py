@@ -91,8 +91,12 @@ def socket_router(identity, parse_id):
                     conversation_id, cursor,
                 )
                 for row in rows:
+                    payload = json.loads(row["payload"])
+                    if payload["type"] == "MESSAGE_CREATED":
+                        # Replayed events can predate the member-safe message projection.
+                        payload["message"].pop("reservationId", None)
                     async with asyncio.timeout(5):
-                        await ws.send_json(admin_view(json.loads(row["payload"]), full=not consumed["public_view"]))
+                        await ws.send_json(admin_view(payload, full=not consumed["public_view"]))
                     cursor = row["revision"]
                 done, _ = await asyncio.wait({incoming}, timeout=0 if rows else POLL_SECONDS)
                 if done:

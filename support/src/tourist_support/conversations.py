@@ -160,19 +160,19 @@ class Conversations:
                 await trace.save(conn, cid, mid)
 
     async def send(self, cid: int, member: Member, text: str) -> list[dict]:
-        intent = lookup_intent(text)
-        text = PRIVATE_QUESTION if intent else scrub(text)
         async with self.pool.acquire() as conn, conn.transaction():
             row = await self._fetch(conn, cid, member.id, lock=True)
             if row["status"] == "RESOLVED":
                 raise SupportError(409, "CONVERSATION_RESOLVED")
+            intent = lookup_intent(text) if row["status"] == "BOT" else None
+            text = PRIVATE_QUESTION if intent else scrub(text)
             await conn.execute("DELETE FROM support.pending_lookup WHERE conversation_id=$1", cid)
             previous = await self._last(conn, cid, "MEMBER")
             prior_bot = await self._last(conn, cid, "BOT")
             request_id = uuid4()
             row = await self._append(conn, row, "MEMBER", row["customer"], text, mid=request_id)
 
-            if row["status"] == "BOT" and intent:
+            if intent:
                 notice = "" if prior_bot else "\n\n" + self.rag.notice
                 if intent.third_party:
                     await self._append(conn, row, "BOT", "Tourist 챗봇", LOOKUP_DENIED + notice)
@@ -367,7 +367,7 @@ class Conversations:
         if entry is None:
             payload.update(type="CONVERSATION_UPDATED", conversation=conversation(row))
         else:
-            payload.update(type="MESSAGE_CREATED", message=message(entry))
+            payload.update(type="MESSAGE_CREATED", message=message(entry, include_reservation=True))
         await conn.execute(
             "INSERT INTO support.socket_event VALUES ($1,$2,$3)",
             row["id"], row["revision"], json.dumps(payload, default=datetime.isoformat, ensure_ascii=False),

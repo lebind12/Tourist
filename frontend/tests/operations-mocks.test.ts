@@ -205,6 +205,10 @@ it("runs conversation #1042 from member message through citation, reaction, hand
   });
   await send("좌석을 다른 날로 바꿀 수는 없나요?");
   await send("상담원 연결해 주세요");
+  const humanMessage = "제 예약 R-77 상태 확인하고 날짜를 뒤로 변경해 주세요";
+  const waitingMessage = await send(humanMessage);
+  expect(waitingMessage.consent).toBeUndefined();
+  expect(waitingMessage.items.at(-1)?.text).toBe(humanMessage);
   await call("admin", inbox, "get", 400, { token: agent, url: inbox + "?status=invalid", code: "INVALID_REQUEST" });
   const waiting = await call<S["AdminInbox"]>("admin", inbox, "get", 200, { token: agent, url: inbox + "?status=WAITING_AGENT" });
   expect(waiting.items).toEqual(expect.arrayContaining([expect.objectContaining({ id: "1042", status: "WAITING_AGENT" })]));
@@ -227,6 +231,9 @@ it("runs conversation #1042 from member message through citation, reaction, hand
     token: agent, url: adminUrl + "/resolution", code: "INVALID_CONVERSATION_STATE",
   });
   await call("admin", inboxThread + "/assignment", "put", 200, { token: agent, url: adminUrl + "/assignment" });
+  const assignedMessage = await send(humanMessage);
+  expect(assignedMessage.consent).toBeUndefined();
+  expect(assignedMessage.items.at(-1)?.text).toBe(humanMessage);
   await call("admin", inboxThread + "/messages", "post", 201, {
     token: agent, url: adminUrl + "/messages", body: { text: "안녕하세요, 상담원 민지예요." },
   });

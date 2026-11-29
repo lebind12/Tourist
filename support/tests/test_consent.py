@@ -11,7 +11,7 @@ import pytest
 from tourist_support.app import Runtime, create_app
 from tourist_support.auth import Member
 from tourist_support.conversations import Conversations
-from tourist_support.rag import Rag
+from tourist_support.rag import Answer, Rag
 from tourist_support.regulations import Article, load_company
 from tourist_support.reservations import Reservations
 from tourist_support.storage import RegulationStore
@@ -19,9 +19,52 @@ from tourist_support.storage import RegulationStore
 
 @pytest.mark.asyncio
 @pytest.mark.skipif(not os.getenv("SUPPORT_TEST_DATABASE_URL"), reason="requires pgvector test DB")
+@pytest.mark.parametrize("assigned", [False, True], ids=["waiting", "assigned"])
+async def test_human_support_preserves_lookup_request_for_member_and_agent(assigned):
+    class Bot:
+        notice = "대역"
+
+        async def answer(self, text, token, previous):
+            assert text == "상담원 연결"
+            return Answer("handoff", "")
+
+        async def lookup_after_consent(self, intent, token):
+            pytest.fail("A human support message must not trigger an automatic lookup")
+
+    member = Member(uuid4(), "fixture-owner")
+
+    async def verify(token):
+        return member if token == member.token else None
+
+    async def profile(_):
+        return "테스트 회원"
+
+    async with RegulationStore(os.environ["SUPPORT_TEST_DATABASE_URL"]) as db:
+        await db.migrate()
+        service = Conversations(db.pool, Bot())
+        app = create_app(Runtime(service, verify, profile))
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://fixture.test",
+                                     headers={"Authorization": "Bearer fixture-owner"}) as client:
+            created = await client.post("/support/conversations", json={"topic": "상담원 연결 시험"})
+            cid = int(created.json()["id"])
+            path = f"/support/conversations/{cid}/messages"
+            await client.post(path, json={"text": "상담원 연결"})
+            if assigned:
+                await service.assign(cid, uuid4(), "대역 상담원")
+            text = "제 예약 R-77 상태 확인하고 날짜를 뒤로 변경해 주세요"
+            reply = await client.post(path, json={"text": text})
+            assert reply.status_code == 201
+            assert "consent" not in reply.json()
+            assert reply.json()["items"][-1]["text"] == text
+            assert (await service.inbox_thread(cid))["messages"][-1]["text"] == text
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(not os.getenv("SUPPORT_TEST_DATABASE_URL"), reason="requires pgvector test DB")
 async def test_lookup_requires_owned_single_use_consent_and_keeps_identifiers_out_of_model():
     calls = []
     model_inputs = []
+    booking_response = 200
 
     class Model:
         async def embed(self, text):
@@ -41,6 +84,10 @@ async def test_lookup_requires_owned_single_use_consent_and_keeps_identifiers_ou
         calls.append((request.method, request.url.path))
         assert request.headers["Authorization"] == "Bearer fixture-owner"
         assert request.url.params["reservationId"] == "R-990"
+        if booking_response == "timeout":
+            raise httpx.ReadTimeout("fixture timeout", request=request)
+        if booking_response != 200:
+            return httpx.Response(booking_response)
         return httpx.Response(200, json={"id": "R-990", "kind": "LODGING", "status": "CONFIRMED", "title": "대역 숙소"})
 
     owner, foreign = Member(uuid4(), "fixture-owner"), Member(uuid4(), "fixture-foreign")
@@ -68,9 +115,10 @@ async def test_lookup_requires_owned_single_use_consent_and_keeps_identifiers_ou
             path = await room()
             other = await room()
 
-            async def request():
-                reply = await client.post(path + "/messages", json={"text": "제 숙소 예약 R-990을 조회해 주세요."})
+            async def request(text="제 숙소 예약 R-990을 조회해 주세요."):
+                reply = await client.post(path + "/messages", json={"text": text})
                 assert reply.status_code == 201
+                assert reply.json()["items"][-2]["text"] == "숙소 예약 조회 요청"
                 return reply.json()["consent"][0]["createSurface"]["surfaceId"]
 
             async def action(surface, name="lookup.approve", path=path, token="fixture-owner"):
@@ -125,6 +173,14 @@ async def test_lookup_requires_owned_single_use_consent_and_keeps_identifiers_ou
             }
             assert "reservationId" not in payload["items"][-1]
             message_id = payload["items"][-1]["id"]
+            event = json.loads(await db.pool.fetchval(
+                """SELECT payload FROM support.socket_event
+                   WHERE conversation_id=$1 AND payload #>> '{message,id}'=$2""",
+                int(path.rsplit("/", 1)[-1]), message_id,
+            ))
+            assert event["type"] == "MESSAGE_CREATED"
+            assert event["message"]["reservation"] == payload["items"][-1]["reservation"]
+            assert "reservationId" not in event["message"]
             reaction = await client.put(f"{path}/messages/{message_id}/reaction", json={"reaction": "LIKE"})
             assert reaction.status_code == 200
             assert reaction.json()["reservation"] == payload["items"][-1]["reservation"]
@@ -137,3 +193,20 @@ async def test_lookup_requires_owned_single_use_consent_and_keeps_identifiers_ou
             assert reply.status_code == 201 and "consent" not in reply.json()
             assert (await action(rejected_replay)).status_code == 409
             assert calls == [("GET", "/cart/reservations/support-summary")]
+
+            for booking_response, expected in [
+                (503, "지금 예약 정보를 불러오지 못했어요. 잠시 뒤 다시 요청해 주세요."),
+                ("timeout", "지금 예약 정보를 불러오지 못했어요. 잠시 뒤 다시 요청해 주세요."),
+                (404, "본인 예약만 조회할 수 있어요. 표시할 숙소 예약을 찾지 못했어요."),
+            ]:
+                surface = await request()
+                previous_calls = len(calls)
+                assert (await action(surface)).json()["items"][-1]["text"] == expected
+                assert (await action(surface)).status_code == 409
+                assert len(calls) == previous_calls + 1
+
+            booking_response = 200
+            surface = await request("제 예약 R-990 날짜를 뒤로 변경해 주세요.")
+            reply = await action(surface)
+            assert "‘예약 상세 보기’" in reply.json()["items"][-1]["text"]
+            assert "예약 상세 화면에서 취소 확인" in reply.json()["items"][-1]["text"]

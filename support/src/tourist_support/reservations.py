@@ -7,6 +7,10 @@ from pydantic import BaseModel, ValidationError
 RESERVATION_ID = re.compile(r"(?<![A-Za-z0-9_])R-[0-9]{1,32}(?![A-Za-z0-9_])", re.IGNORECASE)
 
 
+class ReservationUnavailable(RuntimeError):
+    pass
+
+
 class Reservation(BaseModel):
     id: str
     kind: Literal["LODGING"]
@@ -27,11 +31,15 @@ class Reservations:
                 "/cart/reservations/support-summary", params={"reservationId": reservation_id} if reservation_id else {},
                 headers=headers, follow_redirects=False,
             )
+            if response.is_server_error:
+                raise ReservationUnavailable
             if response.status_code != 200:
                 return None
             reservation = Reservation.model_validate(response.json())
             if RESERVATION_ID.fullmatch(reservation.id) and (not reservation_id or reservation.id == reservation_id):
                 return reservation
-        except (httpx.HTTPError, ValidationError, KeyError, ValueError, AttributeError, TypeError):
+        except httpx.RequestError as exc:
+            raise ReservationUnavailable from exc
+        except (ValidationError, KeyError, ValueError, AttributeError, TypeError):
             return None
         return None

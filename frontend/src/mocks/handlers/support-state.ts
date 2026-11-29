@@ -119,10 +119,13 @@ export function completeLookup(record: SupportRecord, member: Member, pending: P
 
 export function recordMemberMessage(record: SupportRecord, member: Member, text: string) {
   delete record.pending;
+  const thread = record.conversation;
+  if (thread.status !== "BOT") {
+    append(record, "MEMBER", member.displayName, text);
+    return;
+  }
   const lookup = requestsLookup(text);
   append(record, "MEMBER", member.displayName, lookup ? "숙소 예약 조회 요청" : text.replace(/R-\d+/gi, "[예약번호]"));
-  const thread = record.conversation;
-  if (thread.status !== "BOT") return;
 
   if (!lookup && /상담원.*연결/.test(text)) {
     thread.status = "WAITING_AGENT";

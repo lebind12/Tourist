@@ -66,7 +66,7 @@ test("A2UI consent gates the real support route and does not auto-read on reopen
   await dialog.waitFor({ state: "hidden" });
   assert.deepEqual(await counts(), before);
 
-  await chat.getByRole("textbox", { name: "상담 메시지" }).fill("제 숙소 예약 R-3401을 조회해 주세요.");
+  await chat.getByRole("textbox", { name: "상담 메시지" }).fill("제 숙소 예약 R-3401을 취소해 주세요.");
   await chat.getByRole("button", { name: "보내기" }).click();
   await dialog.getByRole("button", { name: "동의하고 조회" }).waitFor();
   assert.deepEqual(await counts(), before);
@@ -75,6 +75,7 @@ test("A2UI consent gates the real support route and does not auto-read on reopen
   await dialog.waitFor({ state: "hidden" });
   assert.deepEqual(await counts(), { ...before, reads: before.reads + 1 });
   await chat.getByRole("link", { name: "예약 상세 보기" }).waitFor();
+  await chat.getByText(/예약 상세 화면에서 취소 확인/).waitFor();
   await capture(page, "t10-a2ui-approved");
   await chat.getByRole("button", { name: "도움이 됐어요" }).last().click();
   await chat.getByRole("button", { name: "도움이 됐어요", pressed: true }).waitFor();
@@ -91,4 +92,25 @@ test("A2UI consent gates the real support route and does not auto-read on reopen
   assert.deepEqual(await counts(), { reads: before.reads + 1, embedding: before.embedding + 1,
     generation: before.generation + 1 });
   await capture(page, "t10-a2ui-general");
+
+  const afterGeneral = await counts();
+  await chat.getByRole("button", { name: "상담원 연결", exact: true }).click();
+  await chat.getByText(/상담원에게 인계됨/).waitFor();
+  const humanMessage = "제 예약 R-77 상태 확인하고 날짜를 뒤로 변경해 주세요";
+  await chat.getByRole("textbox", { name: "상담 메시지" }).fill(humanMessage);
+  await chat.getByRole("button", { name: "보내기" }).click();
+  await chat.getByText(humanMessage, { exact: true }).waitFor();
+  assert.equal(await dialog.count(), 0);
+  assert.deepEqual(await counts(), afterGeneral);
+  await capture(page, "t10-a2ui-human");
+
+  await chat.getByRole("link", { name: "예약 상세 보기" }).click();
+  await page.getByRole("heading", { name: "시연 숙소" }).waitFor();
+  await page.getByRole("button", { name: "예약 취소", exact: true }).click();
+  const cancellation = page.getByRole("dialog", { name: "예약을 취소할까요?" });
+  await cancellation.getByText("예상 환불 금액", { exact: true }).last().waitFor();
+  await capture(page, "t10-a2ui-cancellation");
+  await cancellation.getByRole("button", { name: "예약 유지" }).click();
+  assert.deepEqual(clientBookingReads.map((url) => new URL(url).pathname),
+    ["/api/cart/reservations/R-3401", "/api/cart/reservations/R-3401/cancellation-quote"]);
 });
