@@ -1,7 +1,11 @@
-local sequence = redis.call('INCR', KEYS[1])
+local tail, waitingBot, waitingActual, actors, stats, ticketIds = unpack(KEYS)
+local sequence = redis.call('INCR', tail)
+redis.call('HSET', ticketIds, sequence, ARGV[2])
 if ARGV[1] == 'bot' then
-    redis.call('ZADD', KEYS[2], sequence, sequence)
-    redis.call('HSET', KEYS[3], sequence, 'bot')
-    redis.call('HINCRBY', KEYS[4], 'simulatedArrivals', 1)
+    redis.call('ZADD', waitingBot, sequence, sequence)
+    redis.call('HSET', actors, sequence, 'bot')
+    redis.call('HINCRBY', stats, 'simulatedArrivals', 1)
+else
+    redis.call('ZADD', waitingActual, sequence, sequence)
 end
 return sequence

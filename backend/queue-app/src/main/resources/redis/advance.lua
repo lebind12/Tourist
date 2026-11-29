@@ -1,5 +1,5 @@
 local tailKey, pointerKey, pendingKey, activeKey, lease, tick, waitingBot, waitingActual,
-    actors, stats, recentExpired = unpack(KEYS)
+    actors, stats, recentExpired, ticketIds = unpack(KEYS)
 local owner = redis.call('GET', lease)
 if not owner then
     redis.call('SET', lease, ARGV[1], 'NX', 'PX', 2500)
@@ -21,6 +21,7 @@ local function expire(key)
         local actor = redis.call('HGET', actors, sequence) or 'actual'
         redis.call('ZADD', recentExpired, now, sequence .. ':' .. actor)
         redis.call('HDEL', actors, sequence)
+        redis.call('HDEL', ticketIds, sequence)
     end
     redis.call('ZREMRANGEBYSCORE', key, '-inf', now)
     return #sequences
@@ -38,9 +39,22 @@ for _, field in ipairs(redis.call('HKEYS', stats)) do
         redis.call('HDEL', stats, field)
     end
 end
-local free = tonumber(ARGV[3]) - redis.call('ZCARD', pendingKey) - redis.call('ZCARD', activeKey)
 local tail = tonumber(redis.call('GET', tailKey) or 0)
 local pointer = tonumber(redis.call('GET', pointerKey) or 0)
+if ARGV[5] == '1' then
+    for _, key in ipairs({waitingBot, waitingActual, pendingKey}) do
+        for _, sequence in ipairs(redis.call('ZRANGE', key, 0, -1)) do
+            redis.call('HDEL', actors, sequence)
+            redis.call('HDEL', ticketIds, sequence)
+        end
+        redis.call('DEL', key)
+    end
+    if tail > pointer then
+        redis.call('SET', pointerKey, tail)
+    end
+    return 0
+end
+local free = tonumber(ARGV[3]) - redis.call('ZCARD', pendingKey) - redis.call('ZCARD', activeKey)
 local count = math.max(0, math.min(free, tonumber(ARGV[4]), tail - pointer))
 if count > 0 then
     local deadline = now + 10000

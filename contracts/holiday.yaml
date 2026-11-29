@@ -116,6 +116,8 @@ paths:
                 title: Conflict
                 status: 409
                 code: EVENT_NOT_OPEN
+        "503":
+          $ref: "#/components/responses/QueueCatalogUnavailable"
   /holiday/events/{eventId}/queue-tickets/{ticketId}:
     get:
       operationId: getHolidayQueuePosition
@@ -170,6 +172,8 @@ paths:
                 title: Gone
                 status: 410
                 code: QUEUE_TICKET_EXPIRED
+        "503":
+          $ref: "#/components/responses/QueueCatalogUnavailable"
   /holiday/events/{eventId}/queue-tickets/{ticketId}/admission:
     post:
       operationId: issueHolidayAdmission
@@ -231,6 +235,8 @@ paths:
                 title: Gone
                 status: 410
                 code: QUEUE_TICKET_EXPIRED
+        "503":
+          $ref: "#/components/responses/QueueCatalogUnavailable"
   /holiday/events/{eventId}/trips:
     get:
       operationId: listHolidayTrips
@@ -597,6 +603,18 @@ paths:
                 status: 410
                 code: ADMISSION_EXPIRED
 components:
+  responses:
+    QueueCatalogUnavailable:
+      description: The queue event catalog is unavailable. Retry with the same ticket if one was already issued.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/HolidayProblem"
+          example:
+            type: about:blank
+            title: Service Unavailable
+            status: 503
+            code: QUEUE_CATALOG_UNAVAILABLE
   securitySchemes:
     TouristMemberBearer:
       type: http
@@ -933,6 +951,7 @@ components:
             - EVENT_NOT_OPEN
             - QUEUE_TICKET_NOT_FOUND
             - QUEUE_TICKET_EXPIRED
+            - QUEUE_CATALOG_UNAVAILABLE
             - NOT_YOUR_TURN
             - OTHER_WINDOW
             - ADMISSION_EXPIRED

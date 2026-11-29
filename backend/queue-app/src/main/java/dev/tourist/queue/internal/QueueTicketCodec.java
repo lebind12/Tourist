@@ -33,23 +33,25 @@ final class QueueTicketCodec {
 
     String encode(String eventId, Ticket ticket) {
         String payload = ENCODER.encodeToString(eventId.getBytes(StandardCharsets.UTF_8))
-                + "." + ticket.sequence() + "." + ticket.issuedAt().toEpochMilli() + "." + ticket.initialPosition();
+                + "." + ticket.sequence() + "." + ticket.issuedAt().toEpochMilli() + "." + ticket.initialPosition()
+                + "." + ticket.identity();
         return payload + "." + ENCODER.encodeToString(sign(payload));
     }
 
     Ticket decode(String eventId, String encoded) {
         String[] parts = encoded.split("\\.", -1);
-        if (parts.length != 5 || !parts[0].equals(ENCODER.encodeToString(eventId.getBytes(StandardCharsets.UTF_8)))) {
+        if ((parts.length != 5 && parts.length != 6)
+                || !parts[0].equals(ENCODER.encodeToString(eventId.getBytes(StandardCharsets.UTF_8)))) {
             throw QueueFailure.QUEUE_TICKET_NOT_FOUND.rejection();
         }
         try {
             String signature = ENCODER.encodeToString(sign(encoded.substring(0, encoded.lastIndexOf('.'))));
             if (!MessageDigest.isEqual(signature.getBytes(StandardCharsets.US_ASCII),
-                    parts[4].getBytes(StandardCharsets.UTF_8))) {
+                    parts[parts.length - 1].getBytes(StandardCharsets.UTF_8))) {
                 throw QueueFailure.QUEUE_TICKET_NOT_FOUND.rejection();
             }
             return new Ticket(Long.parseLong(parts[1]), Instant.ofEpochMilli(Long.parseLong(parts[2])),
-                    Long.parseLong(parts[3]));
+                    Long.parseLong(parts[3]), parts.length == 6 ? parts[4] : fingerprint(encoded));
         } catch (IllegalArgumentException invalid) {
             throw QueueFailure.QUEUE_TICKET_NOT_FOUND.rejection();
         }
@@ -74,6 +76,6 @@ final class QueueTicketCodec {
         }
     }
 
-    record Ticket(long sequence, Instant issuedAt, long initialPosition) {
+    record Ticket(long sequence, Instant issuedAt, long initialPosition, String identity) {
     }
 }

@@ -33,7 +33,7 @@ final class AdminQueueController {
             return Mono.just(ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .header(HttpHeaders.WWW_AUTHENTICATE, "Bearer")
                     .contentType(MediaType.APPLICATION_PROBLEM_JSON)
-                    .body(new QueueController.Problem("about:blank", "Unauthorized", 401, "ADMIN_AUTH_REQUIRED")));
+                    .body(new QueueProblemHandler.Problem("about:blank", "Unauthorized", 401, "ADMIN_AUTH_REQUIRED")));
         }
         return monitor.read().map(ResponseEntity::ok);
     }

@@ -20,9 +20,19 @@ import reactor.core.scheduler.Schedulers;
 final class QueueStore {
 
     private static final RedisScript<List> SNAPSHOT = RedisScript.of("""
+            local function slots(key)
+                local entries = redis.call('ZRANGE', key, 0, -1, 'WITHSCORES')
+                local slots = {}
+                for index = 1, #entries, 2 do
+                    local sequence = entries[index]
+                    local identity = redis.call('HGET', KEYS[5], sequence)
+                        or redis.call('HGET', KEYS[6], sequence) or ''
+                    table.insert(slots, {sequence, entries[index + 1], identity})
+                end
+                return slots
+            end
             return {tonumber(redis.call('GET', KEYS[1]) or 0), tonumber(redis.call('GET', KEYS[2]) or 0),
-                    redis.call('ZRANGE', KEYS[3], 0, -1, 'WITHSCORES'),
-                    redis.call('ZRANGE', KEYS[4], 0, -1, 'WITHSCORES')}
+                    slots(KEYS[3]), slots(KEYS[4])}
             """, List.class);
     private static final RedisScript<Long> ADVANCE = load("advance.lua", Long.class);
     private static final RedisScript<Long> ADMIT = load("admit.lua", Long.class);
@@ -35,38 +45,40 @@ final class QueueStore {
         this.redis = redis;
     }
 
-    Mono<Long> join(String eventId, boolean simulated) {
-        return execute(JOIN, eventId, List.of("last_seq", "waiting_bot", "actors", "stats"),
-                List.of(simulated ? "bot" : "actual"));
+    Mono<Long> join(String eventId, boolean simulated, String identity) {
+        return execute(JOIN, eventId, List.of("last_seq", "waiting_bot", "waiting_actual", "actors", "stats", "ticket_ids"),
+                List.of(simulated ? "bot" : "actual", identity));
     }
 
-    Mono<Long> rememberPresence(String eventId, long sequence, String fingerprint) {
-        return execute(REMEMBER_PRESENCE, eventId, List.of("pointer", "pending", "active", "waiting_actual", "actors"),
-                List.of(Long.toString(sequence), fingerprint));
+    Mono<Long> rememberPresence(String eventId, QueueTicketCodec.Ticket ticket, String fingerprint) {
+        return execute(REMEMBER_PRESENCE, eventId, List.of("ticket_ids", "actors"),
+                List.of(Long.toString(ticket.sequence()), ticket.identity(), fingerprint));
     }
 
     Mono<Snapshot> snapshot(String eventId, Instant sampledAt) {
-        return execute(SNAPSHOT, eventId, List.of("last_seq", "pointer", "pending", "active"), List.of())
+        return execute(SNAPSHOT, eventId, List.of("last_seq", "pointer", "pending", "active", "ticket_ids", "actors"), List.of())
                 .map(values -> new Snapshot((Long) values.get(0), (Long) values.get(1),
-                        deadlines((List<?>) values.get(2)), deadlines((List<?>) values.get(3)), sampledAt));
+                        slots((List<?>) values.get(2)), slots((List<?>) values.get(3)), sampledAt));
     }
 
     Mono<Long> advance(QueueSettings.Event event, String owner, Instant now) {
         return execute(ADVANCE, event.id(), List.of("last_seq", "pointer", "pending", "active", "lease", "tick",
-                        "waiting_bot", "waiting_actual", "actors", "stats", "recent_expired"),
+                        "waiting_bot", "waiting_actual", "actors", "stats", "recent_expired", "ticket_ids"),
                 List.of(owner, Long.toString(now.toEpochMilli()), Integer.toString(event.capacity()),
-                        Integer.toString(event.isOpen(now) ? event.maxPerSecond() : 0)));
+                        Integer.toString(event.isOpen(now) ? event.maxPerSecond() : 0),
+                        event.status() == QueueSettings.Status.CLOSED ? "1" : "0"));
     }
 
-    Mono<Long> admit(String eventId, long sequence, Instant now) {
-        return execute(ADMIT, eventId, List.of("pointer", "pending", "active", "stats"),
-                List.of(Long.toString(sequence), Long.toString(now.toEpochMilli())));
+    Mono<Long> admit(String eventId, QueueTicketCodec.Ticket ticket, Instant now, Instant expiresAt) {
+        return execute(ADMIT, eventId, List.of("pointer", "pending", "active", "stats", "ticket_ids", "actors"),
+                List.of(Long.toString(ticket.sequence()), Long.toString(now.toEpochMilli()), ticket.identity(),
+                        Long.toString(expiresAt.toEpochMilli())));
     }
 
-    Mono<QueueMonitor.Readings> monitor(String eventId, Instant now) {
-        return execute(MONITOR, eventId, List.of("last_seq", "pointer", "pending", "active",
+    Mono<QueueMonitor.Readings> monitor(QueueSettings.Event event, Instant now) {
+        return execute(MONITOR, event.id(), List.of("last_seq", "pointer", "pending", "active",
                         "waiting_bot", "waiting_actual", "actors", "stats", "recent_expired"),
-                List.of(Long.toString(now.toEpochMilli())))
+                List.of(Long.toString(now.toEpochMilli()), event.status() == QueueSettings.Status.CLOSED ? "1" : "0"))
                 .map(QueueMonitor.Readings::fromRedis);
     }
 
@@ -86,12 +98,14 @@ final class QueueStore {
         }
     }
 
-    private static Map<Long, Long> deadlines(List<?> values) {
-        var deadlines = new HashMap<Long, Long>();
-        for (int index = 0; index < values.size(); index += 2) {
-            deadlines.put(Long.parseLong(values.get(index).toString()), Long.parseLong(values.get(index + 1).toString()));
+    private static Map<Long, Slot> slots(List<?> values) {
+        var slots = new HashMap<Long, Slot>();
+        for (var value : values) {
+            var row = (List<?>) value;
+            slots.put(Long.parseLong(row.get(0).toString()),
+                    new Slot(Long.parseLong(row.get(1).toString()), row.get(2).toString()));
         }
-        return Map.copyOf(deadlines);
+        return Map.copyOf(slots);
     }
 
     static String key(String eventId, String suffix) {
@@ -99,6 +113,12 @@ final class QueueStore {
         return "holiday:{" + slot + "}:" + suffix;
     }
 
-    record Snapshot(long lastSequence, long pointer, Map<Long, Long> pending, Map<Long, Long> active, Instant sampledAt) {
+    record Slot(long deadline, String identity) {
+        boolean validFor(QueueTicketCodec.Ticket ticket, long now) {
+            return deadline > now && identity.equals(ticket.identity());
+        }
+    }
+
+    record Snapshot(long lastSequence, long pointer, Map<Long, Slot> pending, Map<Long, Slot> active, Instant sampledAt) {
     }
 }

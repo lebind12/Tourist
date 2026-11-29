@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 import java.util.stream.Stream;
 
 import org.springframework.core.io.ClassPathResource;
@@ -20,6 +21,9 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
+
+import static dev.tourist.shared.api.auth.AdmissionPassVerifier.LIFETIME;
+import static java.time.temporal.ChronoUnit.SECONDS;
 
 @RestController
 @RequestMapping(CrowdBoundary.INTERNAL)
@@ -65,8 +69,11 @@ final class CrowdQueueController {
         if (!catalog.joinableEvent(eventId).isOpen(clock.instant())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT);
         }
-        return execute(JOIN, List.of("last_seq", "waiting_bot", "actors", "stats", "crowd_tick"),
-                List.of(Integer.toString(request.count())))
+        return Mono.fromSupplier(() -> UUID.randomUUID().toString())
+                .subscribeOn(Schedulers.boundedElastic())
+                .flatMap(identity -> execute(JOIN,
+                        List.of("last_seq", "waiting_bot", "actors", "stats", "crowd_tick", "ticket_ids"),
+                        List.of(Integer.toString(request.count()), identity)))
                 .map(row -> new Joined((long) row.get(0), (long) row.get(1)));
     }
 
@@ -77,10 +84,15 @@ final class CrowdQueueController {
                 || sequences.stream().anyMatch(sequence -> sequence == null || sequence < 1)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
+        var event = catalog.availableEvent(eventId);
+        if (event == null || event.status() == QueueSettings.Status.CLOSED) {
+            throw new ResponseStatusException(HttpStatus.GONE);
+        }
         Instant now = clock.instant();
-        var arguments = Stream.concat(Stream.of(Long.toString(now.toEpochMilli())),
+        Instant expiresAt = now.truncatedTo(SECONDS).plus(LIFETIME);
+        var arguments = Stream.concat(Stream.of(Long.toString(now.toEpochMilli()), Long.toString(expiresAt.toEpochMilli())),
                 sequences.stream().map(sequence -> Long.toString(sequence))).toList();
-        return execute(ADMIT, List.of("pointer", "pending", "active", "stats", "actors"), arguments)
+        return execute(ADMIT, List.of("pointer", "pending", "active", "stats", "ticket_ids", "actors"), arguments)
                 .publishOn(Schedulers.boundedElastic())
                 .map(rows -> new Admissions(((List<?>) rows).stream()
                         .map(row -> issue((List<?>) row, now)).toList()));
@@ -89,7 +101,7 @@ final class CrowdQueueController {
     private Issued issue(List<?> row, Instant now) {
         long sequence = (long) row.get(0);
         Instant expiresAt = Instant.ofEpochMilli((long) row.get(1));
-        var ticket = new QueueTicketCodec.Ticket(sequence, now, 0);
+        var ticket = new QueueTicketCodec.Ticket(sequence, now, 0, row.get(2).toString());
         return new Issued(sequence, issuer.issue(eventId, ticket, expiresAt), expiresAt);
     }
 

@@ -6,17 +6,23 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 
+import com.nimbusds.jwt.SignedJWT;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
 
 import static com.atlassian.oai.validator.model.Request.Method.GET;
 import static com.atlassian.oai.validator.model.Request.Method.POST;
+import static dev.tourist.shared.api.auth.AdmissionPassVerifier.EVENT_ID;
+import static dev.tourist.shared.api.auth.AdmissionPassVerifier.SEQUENCE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @ActiveProfiles("local")
@@ -28,9 +34,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class CrowdQueueTest extends QueueRedisTest {
 
     private static final String INTERNAL = "/internal/queue";
+    private static final Duration TIMEOUT = Duration.ofSeconds(3);
 
     @Autowired QueueStore store;
     @Autowired Clock clock;
+    @Autowired ReactiveStringRedisTemplate redis;
 
     @Test
     void internalBatchRequiresBotHeaderAndItsOwnBearerToken() throws Exception {
@@ -53,7 +61,8 @@ class CrowdQueueTest extends QueueRedisTest {
     void batchesAddSimulatedArrivalsAndRedeemOnlyReadyBots() throws Exception {
         var spoof = request(POST, TICKETS, Map.of("X-Tourist-Actor", "bot"));
         assertEquals(201, spoof.statusCode(), spoof.body());
-        long actual = JSON.readTree(spoof.body()).get("sequence").asLong();
+        var actualTicket = JSON.readTree(spoof.body());
+        long actual = actualTicket.get("sequence").asLong();
         var batch = post("/arrivals", """
                 {"count":3,"opening":false}
                 """);
@@ -61,6 +70,13 @@ class CrowdQueueTest extends QueueRedisTest {
         var joined = JSON.readTree(batch.body());
         assertEquals(actual + 1, joined.get("first").asLong());
         assertEquals(3, joined.get("count").asInt());
+        var identities = redis.<String, String>opsForHash()
+                .multiGet(QueueStore.key("demo", "ticket_ids"),
+                        List.of(Long.toString(actual + 1), Long.toString(actual + 2), Long.toString(actual + 3)))
+                .block(TIMEOUT);
+        assertNotNull(identities);
+        assertTrue(identities.stream().allMatch(identity -> identity != null && !identity.isBlank()));
+        assertEquals(3, new HashSet<>(identities).size());
         var repeated = post("/arrivals", """
                 {"count":3,"opening":false}
                 """);
@@ -72,7 +88,7 @@ class CrowdQueueTest extends QueueRedisTest {
         assertEquals(3, waiting.get("simulated").asInt());
 
         var event = new QueueSettings.Event("demo", clock.instant().minusSeconds(60), 5, 2, QueueSettings.Status.OPEN);
-        assertEquals(2, store.advance(event, "test-crowd", clock.instant()).block(Duration.ofSeconds(3)));
+        assertEquals(2, store.advance(event, "test-crowd", clock.instant()).block(TIMEOUT));
         String requestBody = """
                 {"sequences":[%d,%d,%d,%d]}
                 """.formatted(actual, actual + 1, actual + 1, actual + 2);
@@ -81,7 +97,9 @@ class CrowdQueueTest extends QueueRedisTest {
         var issued = JSON.readTree(claims.body()).get("issued");
         assertEquals(1, issued.size());
         assertEquals(actual + 1, issued.get(0).get("sequence").asLong());
-        assertFalse(issued.get(0).get("token").asString().isBlank());
+        var claimsSet = SignedJWT.parse(issued.get(0).get("token").asString()).getJWTClaimsSet();
+        assertEquals("demo", claimsSet.getStringClaim(EVENT_ID));
+        assertEquals(actual + 1, claimsSet.getLongClaim(SEQUENCE));
 
         var remaining = request(GET, INTERNAL + "/state", Map.of(
                 "Authorization", "Bearer crowd-test-token", "X-Tourist-Actor", "bot"));
@@ -89,6 +107,8 @@ class CrowdQueueTest extends QueueRedisTest {
         assertEquals(2, state.get("waiting").asInt());
         assertEquals(actual + 1, state.get("pointer").asLong());
         assertTrue(JSON.readTree(post("/admissions", requestBody).body()).get("issued").isEmpty());
+        var actualAdmission = TICKETS + "/" + actualTicket.get("id").asString() + "/admission";
+        assertContract(HOLIDAY, POST, actualAdmission, request(POST, actualAdmission), 200);
     }
 
     private HttpResponse<String> post(String path, String body) throws Exception {

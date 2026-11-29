@@ -3,6 +3,7 @@ package dev.tourist.queue.internal;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 import org.slf4j.Logger;
@@ -12,6 +13,9 @@ import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
+
+import static dev.tourist.shared.api.auth.AdmissionPassVerifier.LIFETIME;
+import static java.time.temporal.ChronoUnit.SECONDS;
 
 @Service
 final class QueueService {
@@ -41,15 +45,18 @@ final class QueueService {
         if (!event.isOpen(now)) {
             return Mono.error(QueueFailure.EVENT_NOT_OPEN.rejection());
         }
-        return store.join(eventId, simulated).flatMap(sequence -> {
-            long position = Math.max(0, sequence - cached(eventId).pointer());
-            var ticket = new QueueTicketCodec.Ticket(sequence, now, position);
-            var joined = new Joined(codec.encode(eventId, ticket), sequence, pollAfterMs(position));
-            if (simulated) {
-                return Mono.just(joined);
-            }
-            return store.rememberPresence(eventId, sequence, QueueTicketCodec.fingerprint(joined.id())).thenReturn(joined);
-        });
+        return Mono.fromSupplier(() -> UUID.randomUUID().toString())
+                .subscribeOn(Schedulers.boundedElastic())
+                .flatMap(identity -> store.join(eventId, simulated, identity).flatMap(sequence -> {
+                    long position = Math.max(0, sequence - cached(eventId).pointer());
+                    var ticket = new QueueTicketCodec.Ticket(sequence, now, position, identity);
+                    var joined = new Joined(codec.encode(eventId, ticket), sequence, pollAfterMs(position));
+                    if (simulated) {
+                        return Mono.just(joined);
+                    }
+                    return store.rememberPresence(eventId, ticket, QueueTicketCodec.fingerprint(joined.id()))
+                            .thenReturn(joined);
+                }));
     }
 
     Position poll(String eventId, String encoded) {
@@ -57,24 +64,27 @@ final class QueueService {
         var ticket = codec.decode(eventId, encoded);
         var event = ticketEvent(eventId);
         var snapshot = cached(eventId);
-        long position = Math.max(0, ticket.sequence() - snapshot.pointer());
-        var status = status(ticket.sequence(), position, snapshot);
-        long behind = Math.max(0, snapshot.lastSequence() - ticket.sequence());
+        boolean closed = event.status() == QueueSettings.Status.CLOSED;
+        long position = closed ? 0 : Math.max(0, ticket.sequence() - snapshot.pointer());
+        var status = status(ticket, position, snapshot, closed);
+        long behind = closed ? 0 : Math.max(0, snapshot.lastSequence() - ticket.sequence());
         double progress = position == 0 ? 1 : Math.max(0, 1 - (double) position / ticket.initialPosition());
         long estimatedSeconds = Math.ceilDiv(position, event.maxPerSecond());
         return new Position(status, position, behind,
                 estimatedSeconds, progress, pollAfterMs(position), snapshot.sampledAt());
     }
 
-    private Status status(long sequence, long position, QueueStore.Snapshot snapshot) {
+    private Status status(QueueTicketCodec.Ticket ticket, long position, QueueStore.Snapshot snapshot, boolean closed) {
         if (position > 0) {
             return Status.WAITING;
         }
         long now = clock.millis();
-        if (snapshot.active().getOrDefault(sequence, 0L) > now) {
+        var active = snapshot.active().get(ticket.sequence());
+        if (active != null && active.validFor(ticket, now)) {
             return Status.ADMITTED;
         }
-        if (snapshot.pending().getOrDefault(sequence, 0L) > now) {
+        var pending = snapshot.pending().get(ticket.sequence());
+        if (!closed && pending != null && pending.validFor(ticket, now)) {
             return Status.ADMITTABLE;
         }
         throw QueueFailure.QUEUE_TICKET_EXPIRED.rejection();
@@ -82,17 +92,28 @@ final class QueueService {
 
     Mono<Admission> admit(String eventId, String encoded) {
         var ticket = codec.decode(eventId, encoded);
-        ticketEvent(eventId);
-        return store.admit(eventId, ticket.sequence(), clock.instant()).publishOn(Schedulers.boundedElastic()).map(result -> {
-            if (result == 0) {
-                throw QueueFailure.NOT_YOUR_TURN.rejection();
-            }
-            if (result < 0) {
-                throw QueueFailure.QUEUE_TICKET_EXPIRED.rejection();
-            }
-            var expiresAt = Instant.ofEpochMilli(result);
-            return new Admission(issuer.issue(eventId, ticket, expiresAt), expiresAt);
-        });
+        if (ticketEvent(eventId).status() == QueueSettings.Status.CLOSED) {
+            return Mono.error(QueueFailure.QUEUE_TICKET_EXPIRED.rejection());
+        }
+        return Mono.fromSupplier(() -> {
+                    var expiresAt = clock.instant().truncatedTo(SECONDS).plus(LIFETIME);
+                    return new Admission(issuer.issue(eventId, ticket, expiresAt), expiresAt);
+                })
+                .subscribeOn(Schedulers.boundedElastic())
+                .flatMap(pass -> {
+                    if (ticketEvent(eventId).status() == QueueSettings.Status.CLOSED) {
+                        return Mono.error(QueueFailure.QUEUE_TICKET_EXPIRED.rejection());
+                    }
+                    return store.admit(eventId, ticket, clock.instant(), pass.expiresAt()).map(result -> {
+                        if (result == 0) {
+                            throw QueueFailure.NOT_YOUR_TURN.rejection();
+                        }
+                        if (result < 0) {
+                            throw QueueFailure.QUEUE_TICKET_EXPIRED.rejection();
+                        }
+                        return pass;
+                    });
+                });
     }
 
     @Scheduled(fixedDelay = 1000)
@@ -112,7 +133,7 @@ final class QueueService {
     }
 
     private QueueSettings.Event ticketEvent(String eventId) {
-        var event = catalog.event(eventId);
+        var event = catalog.availableEvent(eventId);
         if (event == null) {
             throw QueueFailure.QUEUE_TICKET_NOT_FOUND.rejection();
         }

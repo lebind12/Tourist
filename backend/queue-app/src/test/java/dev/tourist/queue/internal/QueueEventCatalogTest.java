@@ -12,7 +12,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
-import org.springframework.web.server.ResponseStatusException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -48,7 +47,8 @@ class QueueEventCatalogTest {
             var settings = new QueueSettings("", List.of(), null, "live", "",
                     "http://127.0.0.1:" + server.getAddress().getPort(), true, null);
             var catalog = new QueueEventCatalog(settings, clock);
-            assertThrows(ResponseStatusException.class, () -> catalog.joinableEvent("live"));
+            assertEquals(QueueFailure.QUEUE_CATALOG_UNAVAILABLE,
+                    assertThrows(QueueFailure.Rejection.class, () -> catalog.joinableEvent("live")).failure);
             catalog.refresh().block(Duration.ofSeconds(3));
 
             var event = catalog.joinableEvent("live");
@@ -62,8 +62,8 @@ class QueueEventCatalogTest {
             clock.now = clock.now.plusSeconds(31);
             catalog.refresh().block(Duration.ofSeconds(3));
             assertEquals(event, catalog.event("live"));
-            assertEquals(503, assertThrows(ResponseStatusException.class, () -> catalog.joinableEvent("live"))
-                    .getStatusCode().value());
+            assertEquals(503, assertThrows(QueueFailure.Rejection.class, () -> catalog.joinableEvent("live"))
+                    .failure.status.value());
         } finally {
             server.stop(0);
         }
