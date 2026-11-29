@@ -35,11 +35,13 @@ _verified_target = re.compile(
     rf"({_policy['lookupTargetPrefix']}{RESERVATION_ID.pattern}){_policy['lookupVerifiedTargetSuffix']}$", re.IGNORECASE
 )
 _target_mention = re.compile(r"(?<![A-Za-z0-9_])R-[0-9]", re.IGNORECASE)
-_target_exclusion = re.compile(_policy["lookupTargetExclusion"])
+_exclusion_scope = _policy["lookupTargetExclusionScope"]
+_exclusion = _policy["lookupTargetExclusion"]
+_target_exclusion = re.compile(_exclusion_scope + _exclusion)
 _target_selection = re.compile(_policy["lookupTargetSelection"])
 _target_list_join = re.compile(_policy["lookupTargetListJoin"])
 _target_fragment_end = re.compile(_policy["lookupTargetFragmentEnd"])
-_excluded_fragment_end = re.compile(rf"{_policy['lookupTargetExclusion']}\s*")
+_excluded_fragment_end = re.compile(rf"{_exclusion_scope}{_exclusion}\s*")
 _comma = re.compile(r"[,，、]+")
 LOOKUP_TARGET_CLARIFICATION = _policy["lookupTargetClarification"]
 _polite_ending = _policy["politeRequestEnding"]
@@ -56,7 +58,7 @@ _lookup_request = re.compile(
 )
 _confirmation_ending = re.compile(rf"(?:{_polite_ending}|하고\s*싶(?:어요|습니다))$")
 _standalone_exclusion = re.compile(
-    rf"{_policy['lookupTargetPrefix']}({RESERVATION_ID.pattern})(?:{_policy['lookupTargetExclusion']}"
+    rf"{_policy['lookupTargetPrefix']}({RESERVATION_ID.pattern}){_exclusion_scope}(?:{_exclusion}"
     rf"|{_policy['lookupTargetExclusionCommand']}{_polite_ending})",
     re.IGNORECASE,
 )
@@ -67,6 +69,7 @@ class LookupIntent:
     reservation_id: str | None
     confirmation: bool
     third_party: bool = False
+    excluded: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -172,7 +175,7 @@ def lookup_intent(question: str) -> LookupIntent | LookupTargetRequired | None:
                     target = lookup_target_declaration(verified[1])
             if target in excluded or (target is None and _target_mention.search(question)):
                 return LookupTargetRequired(confirmation, excluded, third_party)
-            return LookupIntent(target, confirmation, third_party)
+            return LookupIntent(target, confirmation, third_party, excluded)
     return None
 
 

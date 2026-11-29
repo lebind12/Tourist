@@ -150,6 +150,7 @@ class Conversations:
             )
             if not pending:
                 raise SupportError(409, "CONSENT_UNAVAILABLE")
+            await conn.execute("DELETE FROM support.pending_lookup_target WHERE conversation_id=$1", cid)
             if action.sourceComponentId == "decline":
                 await self._append(conn, row, "BOT", "Tourist 챗봇", "예약을 조회하지 않았어요. 다른 질문을 입력해 주세요.")
                 return
@@ -179,21 +180,29 @@ class Conversations:
             prior_bot = await self._last(conn, cid, "BOT")
             number = reservation_number_reply(text) if row["status"] == "BOT" else None
             if number:
-                target = await conn.fetchrow(
-                    """SELECT confirmation, excluded_ids FROM support.pending_lookup_target
-                       WHERE conversation_id=$1 AND expires_at>clock_timestamp()""", cid,
+                context = await conn.fetchrow(
+                    """SELECT pending.reservation_id, coalesce(target.confirmation,pending.confirmation) AS confirmation,
+                              coalesce(target.excluded_ids,'{}'::text[]) AS excluded_ids
+                       FROM support.conversation AS thread
+                       LEFT JOIN support.pending_lookup AS pending
+                         ON pending.conversation_id=thread.id AND pending.reservation_id IS NOT NULL
+                         AND pending.expires_at>statement_timestamp()
+                       LEFT JOIN support.pending_lookup_target AS target
+                         ON target.conversation_id=thread.id AND target.expires_at>statement_timestamp()
+                       WHERE thread.id=$1 AND (pending.conversation_id IS NOT NULL OR target.conversation_id IS NOT NULL)""",
+                    cid,
                 )
-                if target:
-                    if number in target["excluded_ids"]:
+                if context:
+                    excluded = frozenset(context["excluded_ids"])
+                    selected = context["reservation_id"]
+                    if selected == number or (number in excluded and selected is None):
                         return await self._history(conn, cid)
-                    intent = LookupIntent(number, target["confirmation"])
-                else:
-                    duplicate = await conn.fetchval(
-                        """SELECT EXISTS(SELECT 1 FROM support.pending_lookup WHERE conversation_id=$1
-                           AND reservation_id=$2 AND expires_at>clock_timestamp())""", cid, number,
+                    intent = (
+                        LookupTargetRequired(context["confirmation"], excluded) if number in excluded
+                        else LookupIntent(number, context["confirmation"], excluded=excluded)
                     )
-                    if duplicate or (previous and previous["answer_kind"] == "lookup_target_reply"):
-                        return await self._history(conn, cid)
+                elif previous and previous["answer_kind"] == "lookup_target_reply":
+                    return await self._history(conn, cid)
             await conn.execute("DELETE FROM support.pending_lookup_target WHERE conversation_id=$1", cid)
             await conn.execute("DELETE FROM support.pending_lookup WHERE conversation_id=$1", cid)
             if number:
@@ -212,10 +221,6 @@ class Conversations:
                 if intent.third_party:
                     await self._append(conn, row, "BOT", "Tourist 챗봇", LOOKUP_DENIED + notice)
                 elif isinstance(intent, LookupTargetRequired):
-                    await conn.execute(
-                        """INSERT INTO support.pending_lookup_target VALUES ($1,$2,$3,clock_timestamp()+$4::interval)""",
-                        cid, intent.confirmation, sorted(intent.excluded), CONSENT_LIFETIME,
-                    )
                     await self._append(conn, row, "BOT", "Tourist 챗봇", LOOKUP_TARGET_CLARIFICATION + notice)
                 else:
                     await conn.execute(
@@ -223,6 +228,13 @@ class Conversations:
                         cid, request_id, uuid4(), intent.reservation_id, intent.confirmation, CONSENT_LIFETIME,
                     )
                     await self._append(conn, row, "BOT", "Tourist 챗봇", CONSENT_REQUIRED + notice)
+                if not intent.third_party and (isinstance(intent, LookupTargetRequired) or intent.excluded):
+                    await conn.execute(
+                        """INSERT INTO support.pending_lookup_target VALUES ($1,$2,$3,
+                           coalesce((SELECT expires_at FROM support.pending_lookup WHERE conversation_id=$1),
+                                    clock_timestamp()+$4::interval))""",
+                        cid, intent.confirmation, sorted(intent.excluded), CONSENT_LIFETIME,
+                    )
                 return await self._history(conn, cid)
 
             if number:

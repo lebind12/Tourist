@@ -157,7 +157,11 @@ test("an excluded reservation stays excluded and a bare number completes the nex
   await page.getByRole("button", { name: "상담 챗봇" }).click();
   await page.getByRole("button", { name: "문의하기" }).click();
   await page.getByRole("dialog").getByRole("button", { name: /체험 계정으로/ }).click();
-  await send("제 예약 ‘R-3401’ 말고 ‘예약 R-222’를 조회해 주세요.");
+  await send("제 예약 R-3401은 조회 대상에서 제외하고 다른 예약을 조회해 주세요.");
+  await chat.getByText(/예약번호를 하나만 알려 주세요/).waitFor();
+  assert.equal(await dialog.count(), 0);
+  assert.equal(await reads(), before);
+  await send("R-222");
   await approve.waitFor();
   assert.equal(await reads(), before);
   await approve.click();
@@ -168,7 +172,7 @@ test("an excluded reservation stays excluded and a bare number completes the nex
   await capture(page, "t10-excluded-reservation-no-card");
 
   await send("제 예약 R-3401과 R-222 중 하나를 조회해 주세요.");
-  await chat.getByText(/예약번호를 하나만 알려 주세요/).waitFor();
+  await chat.getByText(/예약번호를 하나만 알려 주세요/).nth(1).waitFor();
   assert.equal(await dialog.count(), 0);
   assert.equal(await reads(), before + 1);
   await capture(page, "t10-clarify-reservation-number");

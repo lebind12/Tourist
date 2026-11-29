@@ -68,7 +68,8 @@ async def readiness_probe(dsn: str):
                     connection = await asyncpg.connect(dsn, timeout=READY_CONNECT_BUDGET)
                 # One simple-query message keeps the timeout local to this probe.
                 await connection.execute(
-                    "SET LOCAL statement_timeout = '1s'; SELECT 1 FROM support.pending_lookup LIMIT 0"
+                    """SET LOCAL statement_timeout = '1s';
+                       SELECT 1 FROM support.pending_lookup CROSS JOIN support.pending_lookup_target LIMIT 0"""
                 )
         except TimeoutError:
             if connection is not None:

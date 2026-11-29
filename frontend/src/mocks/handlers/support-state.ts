@@ -107,6 +107,7 @@ export function memberMessage(entry: Message) {
 
 export function completeLookup(record: SupportRecord, member: Member, pending: PendingLookup, approved: boolean) {
   delete record.pending;
+  delete record.lookupTarget;
   const bot = "Tourist 챗봇";
   if (!approved) {
     append(record, "BOT", bot, "예약을 조회하지 않았어요. 다른 질문을 입력해 주세요.");
@@ -128,13 +129,22 @@ export function completeLookup(record: SupportRecord, member: Member, pending: P
 
 export function recordMemberMessage(record: SupportRecord, member: Member, text: string) {
   const number = record.conversation.status === "BOT" ? reservationNumberReply(text) : undefined;
-  const waiting = record.lookupTarget && record.lookupTarget.expiresAt > Date.now() ? record.lookupTarget : undefined;
+  const currentTime = Date.now();
+  const waiting = record.lookupTarget && record.lookupTarget.expiresAt > currentTime ? record.lookupTarget : undefined;
+  const selected = record.pending?.reservationId && record.pending.expiresAt > currentTime ? record.pending : undefined;
   const privateTargetReply = "숙소 예약 조회 대상 지정";
+  let correction: LookupDecision | undefined;
   if (number) {
-    if (waiting?.excluded.includes(number)) return;
-    const previous = record.messages.filter((message) => message.role === "MEMBER").at(-1);
-    if (!waiting && ((record.pending?.reservationId === number && record.pending.expiresAt > Date.now())
-      || (record.targetReplyId && previous?.id === record.targetReplyId))) return;
+    const excluded = waiting?.excluded ?? [];
+    const isExcluded = excluded.includes(number);
+    if (selected?.reservationId === number || (isExcluded && !selected)) return;
+    if (waiting || selected) {
+      const confirmation = waiting?.confirmation ?? selected?.confirmation ?? false;
+      correction = isExcluded ? { kind: "target_required", excluded, confirmation }
+        : { kind: "ready", reservationId: number, excluded, confirmation };
+    } else if (record.targetReplyId) {
+      return;
+    }
   }
   delete record.lookupTarget;
   delete record.pending;
@@ -152,9 +162,7 @@ export function recordMemberMessage(record: SupportRecord, member: Member, text:
     return;
   }
 
-  const lookup: LookupDecision | null = number && waiting
-    ? { kind: "ready", reservationId: number, confirmation: waiting.confirmation }
-    : lookupIntent(text);
+  const lookup = correction ?? lookupIntent(text);
   const memberText = number && lookup ? privateTargetReply : lookup ? "숙소 예약 조회 요청" : text.replace(/R-\d+/gi, "[예약번호]");
   const entry = append(record, "MEMBER", member.displayName, memberText);
   if (number && lookup) record.targetReplyId = entry.id;
@@ -164,15 +172,18 @@ export function recordMemberMessage(record: SupportRecord, member: Member, text:
       append(record, "BOT", bot, "본인 예약만 조회할 수 있어요.");
       return;
     }
-    if (lookup.kind === "target_required") {
+    const expiresAt = Date.now() + 5 * 60_000;
+    if (lookup.kind === "target_required" || lookup.excluded.length) {
       record.lookupTarget = {
-        excluded: lookup.excluded, confirmation: lookup.confirmation, expiresAt: Date.now() + 5 * 60_000,
+        excluded: lookup.excluded, confirmation: lookup.confirmation, expiresAt,
       };
+    }
+    if (lookup.kind === "target_required") {
       append(record, "BOT", bot, lookupTargetClarification);
       return;
     }
     record.pending = { surfaceId: crypto.randomUUID(), reservationId: lookup.reservationId,
-      confirmation: lookup.confirmation, expiresAt: Date.now() + 5 * 60_000 };
+      confirmation: lookup.confirmation, expiresAt };
     append(record, "BOT", bot, "본인 숙소 예약을 확인하려면 조회에 동의해 주세요.");
   } else if (number) {
     append(record, "BOT", bot, "숙소 예약을 조회하려면 조회 요청을 먼저 입력해 주세요.");
