@@ -68,6 +68,27 @@ class DemoTest(unittest.TestCase):
                 self.assertEqual(demo.request(server.server_port, path, headers=headers)[0], 404)
             self.assertEqual(demo.request(server.server_port, "/reservations", headers={"Accept": "application/json"})[0], 404)
 
+    def test_holiday_root_uses_the_configured_demo_event(self):
+        with tempfile.TemporaryDirectory() as directory, contextlib.ExitStack() as stack:
+            args = SimpleNamespace(dist=directory, booking_port=1, queue_port=2, crowd_port=3,
+                                   event="alternate-approval")
+            (Path(directory) / "holiday.html").write_text("holiday.html")
+            server = stack.enter_context(demo.LoopbackServer(("127.0.0.1", 0), demo.browser_handler(args)))
+            demo.start_thread(stack, server)
+            for method, path, expected in (
+                ("GET", "/holiday", "/holiday/alternate-approval"),
+                ("HEAD", "/holiday/?source=admin", "/holiday/alternate-approval?source=admin"),
+            ):
+                with self.subTest(method=method, path=path):
+                    status, headers, body = demo.request(server.server_port, path, method)
+                    self.assertEqual(status, 302)
+                    self.assertEqual(dict(headers)["Location"], expected)
+                    self.assertEqual(dict(headers)["Cache-Control"], "no-store")
+                    self.assertEqual(body, b"")
+            for path in ("/holiday/alternate-approval", "/holiday/other-event"):
+                status, _, body = demo.request(server.server_port, path)
+                self.assertEqual((status, body), (200, b"holiday.html"))
+
     def test_same_origin_routes_queue_and_traffic_to_their_services(self):
         self.assertEqual(demo.api_service("/admin/queue"), "queue")
         self.assertEqual(demo.api_service("/holiday/events/approval/queue-tickets/t/admission"), "queue")

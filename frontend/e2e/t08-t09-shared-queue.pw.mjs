@@ -5,11 +5,12 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "playwright";
 
-const [adminOrigin, passengerOrigin, captureDir] = process.argv.slice(2);
-assert.ok(adminOrigin && passengerOrigin && captureDir,
-  "Usage: node frontend/e2e/t08-t09-shared-queue.pw.mjs <admin origin> <passenger origin> <capture directory>");
-const event = "t08-task7-approval";
-const eventPath = `/api/holiday/events/${event}`;
+const [origin, captureDir, event = "t08-task7-approval"] = process.argv.slice(2);
+assert.ok(origin && captureDir,
+  "Usage: node frontend/e2e/t08-t09-shared-queue.pw.mjs <admin origin> <capture directory> [event ID]");
+const adminOrigin = new URL(origin).origin;
+const encodedEvent = encodeURIComponent(event);
+const eventPath = `/api/holiday/events/${encodedEvent}`;
 const traffic = "/api/admin/traffic/runs";
 const tickets = eventPath + "/queue-tickets";
 const responseAt = (page, method, predicate) => page.waitForResponse((response) =>
@@ -20,13 +21,29 @@ const browser = await chromium.launch();
 const timers = new AbortController();
 let stopOwnedRun;
 
-async function checkPassenger(openAfter, waitUntil, elapsed, monitor) {
-  await waitUntil(openAfter);
-  const openedAt = elapsed();
+async function checkPassenger(openAfter, waitUntil, elapsed, monitor, savedAdmin) {
   const context = await browser.newContext({ viewport: { width: 1360, height: 900 } });
   try {
-    const page = await context.newPage();
-    await page.goto(passengerOrigin + `/holiday/${event}`);
+    await context.addInitScript(({ origin, saved }) => {
+      if (location.origin === origin) sessionStorage.setItem("tourist-admin-session", saved);
+    }, { origin: adminOrigin, saved: savedAdmin });
+    const launcher = await context.newPage();
+    await launcher.goto(adminOrigin + "/admin/traffic");
+    const openHoliday = launcher.getByRole("link", { name: "명절 예매 열기" });
+    await openHoliday.waitFor();
+    await waitUntil(openAfter);
+    const openedAt = elapsed();
+    const [page, firstEvent] = await Promise.all([
+      context.waitForEvent("page"),
+      context.waitForEvent("response", (response) =>
+        response.request().method() === "GET" && /^\/api\/holiday\/events\/[^/]+$/.test(new URL(response.url()).pathname)),
+      openHoliday.click(),
+    ]);
+    assert.ok(firstEvent.request().frame().page() === page, "the first event request belongs to the opened passenger tab");
+    assert.equal(new URL(firstEvent.url()).pathname, eventPath);
+    assert.equal(firstEvent.status(), 200);
+    assert.equal((await firstEvent.json()).id, event);
+    assert.equal(new URL(page.url()).pathname, `/holiday/${encodedEvent}`);
     const positions = [];
     page.on("response", async (response) => {
       const path = new URL(response.url()).pathname;
@@ -35,13 +52,16 @@ async function checkPassenger(openAfter, waitUntil, elapsed, monitor) {
         positions.push(value.position);
       }
     });
-    const admitted = responseAt(page, "POST", (path) => path.endsWith("/admission"));
+    const admitted = responseAt(page, "POST", (path) => path.startsWith(tickets + "/") && path.endsWith("/admission"))
+      .then((response) => ({ status: response.status(), time: elapsed() }));
     void admitted.catch(() => {});
+    const join = page.getByRole("button", { name: "줄 서기" });
+    await join.waitFor();
     const joinedAt = elapsed();
     const [joined, first] = await Promise.all([
       responseAt(page, "POST", (path) => path === tickets),
       responseAt(page, "GET", (path) => path.startsWith(tickets + "/")),
-      page.getByRole("button", { name: "줄 서기" }).click(),
+      join.click(),
     ]);
     assert.equal(joined.status(), 201);
     assert.equal(first.status(), 200);
@@ -53,9 +73,11 @@ async function checkPassenger(openAfter, waitUntil, elapsed, monitor) {
     assert.ok(shared.waiting.simulated > 0);
     assert.ok(shared.flows.some((flow) => flow.id === fingerprint && flow.actor === "ACTUAL"));
     await screenshot(page, `passenger-waiting-${openAfter}s.png`);
+    const captureFinishedAt = elapsed();
 
-    assert.equal((await admitted).status(), 200);
-    const waitSeconds = elapsed() - joinedAt;
+    const admission = await admitted;
+    assert.equal(admission.status, 200);
+    const waitSeconds = admission.time - joinedAt;
     assert.ok(waitSeconds <= 30, `passenger waited ${waitSeconds.toFixed(1)}s`);
     assert.ok(positions.some((position) => position > 0 && position < initial) && positions.includes(0),
       `passenger must see an intermediate smaller position and 0: ${positions.join(", ")}`);
@@ -74,9 +96,11 @@ async function checkPassenger(openAfter, waitUntil, elapsed, monitor) {
     await page.getByRole("heading", { name: "좌석 선택" }).waitFor();
     await screenshot(page, `real-seats-${openAfter}s.png`);
     console.log(JSON.stringify({
-      passengerOpenedAt: +openedAt.toFixed(2), waitSeconds: +waitSeconds.toFixed(2), initial, positions,
+      passengerOpenedAt: +openedAt.toFixed(2), firstEventPath: eventPath, joinedAt: +joinedAt.toFixed(2),
+      admissionAt: +admission.time.toFixed(2), captureFinishedAt: +captureFinishedAt.toFixed(2),
+      waitSeconds: +waitSeconds.toFixed(2), initial, positions,
       monitored: shared.waiting, sameActualFlow: true, trips: count,
-      http: { join: 201, position: 200, monitor: 200, admit: 200, trips: 200, seats: 200 },
+      http: { event: 200, join: 201, position: 200, monitor: 200, admit: 200, trips: 200, seats: 200 },
     }));
   } finally {
     await context.close();
@@ -94,6 +118,8 @@ try {
   ]);
   assert.equal(login.status(), 200);
   assert.equal(current.status(), 200);
+  const session = await login.json();
+  const savedAdmin = JSON.stringify({ session, expiresAt: Date.now() + session.expiresIn * 1000 });
   const auth = (await current.request().allHeaders()).authorization;
   const monitor = async () => {
     const result = await context.request.get(adminOrigin + "/api/admin/queue", { headers: { Authorization: auth } });
@@ -138,7 +164,10 @@ try {
       if (second === 30 || second === 60) await screenshot(admin, `shared-monitor-${second}s.png`);
     }
   };
-  await Promise.all([timeline(), checkPassenger(30, waitUntil, elapsed, monitor), checkPassenger(65, waitUntil, elapsed, monitor)]);
+  await Promise.all([
+    timeline(),
+    ...[30, 65, 125].map((seconds) => checkPassenger(seconds, waitUntil, elapsed, monitor, savedAdmin)),
+  ]);
 
   await admin.getByRole("link", { name: "트래픽 생성", exact: true }).click();
   const [stop] = await Promise.all([

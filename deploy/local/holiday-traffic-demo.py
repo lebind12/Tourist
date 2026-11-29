@@ -14,7 +14,7 @@ import sys
 import threading
 import time
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit, urlunsplit
 
 ROOT = Path(__file__).resolve().parents[2]
 CATALOG = "/internal/holiday/queue-events"
@@ -106,7 +106,12 @@ def browser_handler(args):
 
     class BrowserHandler(DemoResponse):
         def document(self):
-            path = urlsplit(self.path).path
+            url = urlsplit(self.path)
+            path = url.path
+            if path in ("/holiday", "/holiday/"):
+                target = urlunsplit(("", "", f"/holiday/{quote(args.event, safe='')}", url.query, ""))
+                self.respond(302, [("Location", target), ("Cache-Control", "no-store")], b"")
+                return
             if path.startswith("/api/"):
                 self.proxy()
                 return
