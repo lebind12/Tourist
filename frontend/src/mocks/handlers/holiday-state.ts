@@ -82,13 +82,13 @@ export function currentTraffic(state: Readonly<HolidayState>, now = Date.now()):
   const run = state.traffic;
   if (!run || run.status !== "RUNNING") return run;
   const remainingSeconds = Math.max(0, Math.ceil((Date.parse(run.endsAt) - now) / 1000));
-  return { ...run, remainingSeconds, status: remainingSeconds ? "RUNNING" : "FINISHED" };
+  return remainingSeconds ? { ...run, remainingSeconds } : { ...run, remainingSeconds, status: "FINISHED", endReason: "FINISHED" };
 }
 
 export function trafficCooldown(state: Readonly<HolidayState>, now = Date.now()) {
   const run = currentTraffic(state, now);
   if (!run || run.status === "RUNNING") return null;
-  const until = Date.parse(run.endsAt) + 300_000;
+  const until = Date.parse(run.endsAt) + (run.endReason === "FAILED" ? 30_000 : 300_000);
   return until > now ? iso(until) : null;
 }
 

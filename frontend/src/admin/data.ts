@@ -40,7 +40,10 @@ export function useAdminData<T>(load: (signal: AbortSignal) => Promise<T>, poll?
     void update();
     return () => { controller.abort(); window.clearTimeout(timeout); };
   }, [load, poll, revision]);
-  return { resource, refresh: () => setRevision((value) => value + 1) };
+  return { resource, refresh: (reset = false) => {
+    if (reset === true) setResource({ kind: "loading" });
+    setRevision((value) => value + 1);
+  } };
 }
 
 export const int = new Intl.NumberFormat("ko-KR");

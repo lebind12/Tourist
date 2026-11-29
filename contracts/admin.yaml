@@ -822,6 +822,10 @@ paths:
                 title: Too Many Requests
                 status: 429
                 code: TRAFFIC_COOLDOWN
+        "502":
+          $ref: "#/components/responses/AdminUpstreamUnavailable"
+        "503":
+          $ref: "#/components/responses/AdminSigningKeysUnavailable"
   /admin/traffic/runs/current:
     get:
       operationId: getAdminTrafficRun
@@ -857,6 +861,10 @@ paths:
                 title: Unauthorized
                 status: 401
                 code: ADMIN_AUTH_REQUIRED
+        "502":
+          $ref: "#/components/responses/AdminUpstreamUnavailable"
+        "503":
+          $ref: "#/components/responses/AdminSigningKeysUnavailable"
   /admin/traffic/runs/{runId}:
     delete:
       operationId: stopAdminTrafficRun
@@ -908,11 +916,38 @@ paths:
                 title: Not Found
                 status: 404
                 code: TRAFFIC_RUN_NOT_FOUND
+        "502":
+          $ref: "#/components/responses/AdminUpstreamUnavailable"
+        "503":
+          $ref: "#/components/responses/AdminSigningKeysUnavailable"
 components:
   securitySchemes:
     TouristAdminBearer:
       type: http
       scheme: bearer
+  responses:
+    AdminSigningKeysUnavailable:
+      description: Admin signing keys cannot be fetched. Retry the request.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/AdminProblem"
+          example:
+            type: about:blank
+            title: Service Unavailable
+            status: 503
+            code: UPSTREAM_UNAVAILABLE
+    AdminUpstreamUnavailable:
+      description: An upstream service is unavailable. Retry the request.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/AdminProblem"
+          example:
+            type: about:blank
+            title: Bad Gateway
+            status: 502
+            code: UPSTREAM_UNAVAILABLE
   schemas:
     AdminCredentials:
       type: object
@@ -1496,6 +1531,13 @@ components:
             - RUNNING
             - STOPPED
             - FINISHED
+        endReason:
+          type: string
+          description: 실행 종료 사유. 실행 중이거나 이전 실행 기록에 사유가 없으면 생략한다.
+          enum:
+            - MANUAL
+            - FINISHED
+            - FAILED
         targetWaiting:
           type: integer
           minimum: 0
@@ -1523,6 +1565,7 @@ components:
           type: string
           format: date-time
           nullable: true
+          description: 공개 계정이 다시 실행할 수 있는 시각. 장애 종료 뒤에는 30초, 수동 중지와 정상 완료 뒤에는 5분을 기다린다.
     AdminProblem:
       type: object
       additionalProperties: false
@@ -1556,5 +1599,6 @@ components:
             - TRAFFIC_ALREADY_RUNNING
             - TRAFFIC_COOLDOWN
             - TRAFFIC_RUN_NOT_FOUND
+            - UPSTREAM_UNAVAILABLE
         detail:
           type: string

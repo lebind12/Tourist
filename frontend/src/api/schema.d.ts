@@ -1531,6 +1531,11 @@ export interface components {
             preset: "NORMAL" | "BUSY" | "OPENING" | "CUSTOM";
             /** @enum {string} */
             status: "RUNNING" | "STOPPED" | "FINISHED";
+            /**
+             * @description 실행 종료 사유. 실행 중이거나 이전 실행 기록에 사유가 없으면 생략한다.
+             * @enum {string}
+             */
+            endReason?: "MANUAL" | "FINISHED" | "FAILED";
             targetWaiting: number;
             arrivalsPerSecond: number;
             /** Format: date-time */
@@ -1541,7 +1546,10 @@ export interface components {
         };
         AdminTrafficStatus: {
             run?: components["schemas"]["AdminTrafficRun"];
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description 공개 계정이 다시 실행할 수 있는 시각. 장애 종료 뒤에는 30초, 수동 중지와 정상 완료 뒤에는 5분을 기다린다.
+             */
             cooldownUntil: string | null;
         };
         AdminProblem: {
@@ -1549,7 +1557,7 @@ export interface components {
             title: string;
             status: number;
             /** @enum {string} */
-            code: "ADMIN_AUTH_REQUIRED" | "ADMIN_JWKS_UNAVAILABLE" | "QUEUE_CATALOG_UNAVAILABLE" | "INVALID_REQUEST" | "INVALID_CREDENTIALS" | "LOGIN_RATE_LIMITED" | "CONVERSATION_NOT_FOUND" | "INVALID_CONVERSATION_STATE" | "EVENT_NOT_FOUND" | "DEMO_FORBIDDEN" | "TRAFFIC_ALREADY_RUNNING" | "TRAFFIC_COOLDOWN" | "TRAFFIC_RUN_NOT_FOUND";
+            code: "ADMIN_AUTH_REQUIRED" | "ADMIN_JWKS_UNAVAILABLE" | "QUEUE_CATALOG_UNAVAILABLE" | "INVALID_REQUEST" | "INVALID_CREDENTIALS" | "LOGIN_RATE_LIMITED" | "CONVERSATION_NOT_FOUND" | "INVALID_CONVERSATION_STATE" | "EVENT_NOT_FOUND" | "DEMO_FORBIDDEN" | "TRAFFIC_ALREADY_RUNNING" | "TRAFFIC_COOLDOWN" | "TRAFFIC_RUN_NOT_FOUND" | "UPSTREAM_UNAVAILABLE";
             detail?: string;
         };
         /** @enum {string} */
@@ -2506,6 +2514,40 @@ export interface components {
         };
     };
     responses: {
+        /** @description Admin signing keys cannot be fetched. Retry the request. */
+        AdminSigningKeysUnavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "type": "about:blank",
+                 *       "title": "Service Unavailable",
+                 *       "status": 503,
+                 *       "code": "UPSTREAM_UNAVAILABLE"
+                 *     }
+                 */
+                "application/problem+json": components["schemas"]["AdminProblem"];
+            };
+        };
+        /** @description An upstream service is unavailable. Retry the request. */
+        AdminUpstreamUnavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "type": "about:blank",
+                 *       "title": "Bad Gateway",
+                 *       "status": 502,
+                 *       "code": "UPSTREAM_UNAVAILABLE"
+                 *     }
+                 */
+                "application/problem+json": components["schemas"]["AdminProblem"];
+            };
+        };
         /** @description The reservation service is at capacity. */
         CartBookingBusy: {
             headers: {
@@ -3888,6 +3930,8 @@ export interface operations {
                     "application/problem+json": components["schemas"]["AdminProblem"];
                 };
             };
+            502: components["responses"]["AdminUpstreamUnavailable"];
+            503: components["responses"]["AdminSigningKeysUnavailable"];
         };
     };
     getAdminTrafficRun: {
@@ -3940,6 +3984,8 @@ export interface operations {
                     "application/problem+json": components["schemas"]["AdminProblem"];
                 };
             };
+            502: components["responses"]["AdminUpstreamUnavailable"];
+            503: components["responses"]["AdminSigningKeysUnavailable"];
         };
     };
     stopAdminTrafficRun: {
@@ -4008,6 +4054,8 @@ export interface operations {
                     "application/problem+json": components["schemas"]["AdminProblem"];
                 };
             };
+            502: components["responses"]["AdminUpstreamUnavailable"];
+            503: components["responses"]["AdminSigningKeysUnavailable"];
         };
     };
     listCartItems: {

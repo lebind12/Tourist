@@ -8,6 +8,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.HexFormat;
 import java.util.Map;
+import java.util.UUID;
 
 import com.atlassian.oai.validator.OpenApiInteractionValidator;
 import org.junit.jupiter.api.Test;
@@ -48,11 +49,10 @@ class AdminQueueContractTest extends QueueRedisTest {
 
     @Test
     void countsArrivalsAdmissionsAndTimeoutsAndUsesSafeFlowIds() throws Exception {
-        var real = request(POST, QUEUE);
+        var real = request(POST, QUEUE, Map.of("X-Tourist-Actor", "bot"));
         assertEquals(201, real.statusCode(), real.body());
         String ticket = JSON.readTree(real.body()).get("id").asString();
-        var bot = request(POST, QUEUE, Map.of("X-Tourist-Actor", "bot"));
-        assertEquals(201, bot.statusCode(), bot.body());
+        store.join("monitor", true, UUID.randomUUID().toString()).block(TIMEOUT);
 
         var waiting = monitor();
         assertEquals(1, waiting.get("waiting").get("actual").asInt());

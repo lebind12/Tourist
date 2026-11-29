@@ -252,6 +252,7 @@ ul, ol { padding: 0; margin: 0; list-style: none; }
 .ops-custom fieldset { grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 12px 0 0; border: 0; }
 .ops-custom label { color: var(--color-muted); font-size: 10px; }
 .ops-custom input, .ops-custom select { width: 100%; margin-top: 5px; }
+.ops-custom form button { align-self: end; }
 .ops-holiday-link { display: flex; align-items: center; gap: 10px; padding: 11px 14px; }
 .ops-holiday-link .ops-button { margin-left: auto; }
 

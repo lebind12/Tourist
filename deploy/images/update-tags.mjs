@@ -11,8 +11,11 @@ const document = parseDocument(readFileSync(path, 'utf8'));
 const images = document.get('images').toJSON();
 const expected = ['booking-app', 'queue-app', 'support', 'collector']
   .map((name) => `ghcr.io/lebind12/tourist-${name}`);
+const published = new Set([...expected, 'ghcr.io/lebind12/tourist-crowd']);
 
-if (images.length !== expected.length || !expected.every((name) => images.some((image) => image.name === name))) {
+const configured = new Set(images.map((image) => image.name));
+if (images.length !== configured.size || !expected.every((name) => configured.has(name))
+    || !images.every((image) => published.has(image.name))) {
   throw new Error('Kustomize image names must match the published images.');
 }
 

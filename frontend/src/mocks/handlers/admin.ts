@@ -135,7 +135,7 @@ export const adminHandlers = [
     const run = currentTraffic(state);
     if (!run || run.id !== params.runId) return problem(404, "TRAFFIC_RUN_NOT_FOUND");
     if (run.status !== "RUNNING") return HttpResponse.json(run);
-    state.traffic = { ...run, status: "STOPPED", endsAt: new Date().toISOString(), remainingSeconds: 0 };
+    state.traffic = { ...run, status: "STOPPED", endReason: "MANUAL", endsAt: new Date().toISOString(), remainingSeconds: 0 };
     return HttpResponse.json(state.traffic);
   }))),
 ];

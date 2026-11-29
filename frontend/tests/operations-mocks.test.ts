@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import type { components } from "../src/api/schema";
 import { adminHandlers, resetAdminMock } from "../src/mocks/handlers/admin";
 import { holidayHandlers, resetHolidayMock } from "../src/mocks/handlers/holiday";
+import { holidayStore } from "../src/mocks/handlers/holiday-state";
 import { memberAuthHandlers, resetMemberAuthMock } from "../src/mocks/handlers/member-auth";
 import { supportHandlers, resetSupportMock } from "../src/mocks/handlers/support";
 import { transportHandlers } from "../src/mocks/handlers/transport";
@@ -51,6 +52,12 @@ afterAll(async () => {
     `holiday ${ticket} get 503`,
     `holiday ${admission} post 503`,
     `admin ${admin}/queue get 503`,
+    `admin ${runs} post 502`,
+    `admin ${active} get 502`,
+    `admin ${runs}/{runId} delete 502`,
+    `admin ${runs} post 503`,
+    `admin ${active} get 503`,
+    `admin ${runs}/{runId} delete 503`,
   ]);
 });
 
@@ -363,7 +370,8 @@ it("shows metrics, rolling queue samples and payment reconciliation, and enforce
   expect(view.position).toBe(progress.waiting.simulated + 1);
   await call("admin", active, "get", 200, { token });
   await call("admin", runs + "/{runId}", "delete", 404, { token, url: runs + "/missing", code: "TRAFFIC_RUN_NOT_FOUND" });
-  await call("admin", runs + "/{runId}", "delete", 200, { token, url: runs + "/" + run.id });
+  const stoppedRun = await call<S["AdminTrafficRun"]>("admin", runs + "/{runId}", "delete", 200, { token, url: runs + "/" + run.id });
+  expect(stoppedRun.endReason).toBe("MANUAL");
   await call("admin", runs, "post", 429, { token, body: { preset: "NORMAL" }, code: "TRAFFIC_COOLDOWN" });
   advance(300_000);
   const stopped = await call<S["AdminQueueMonitor"]>("admin", admin + "/queue", "get", 200, { token });
@@ -374,9 +382,15 @@ it("shows metrics, rolling queue samples and payment reconciliation, and enforce
   expect(restarted.totals.admissionsIssued).toBe(stopped.totals.admissionsIssued);
   advance(600_000);
   await call("admin", active, "get", 401, { token, code: "ADMIN_AUTH_REQUIRED" });
-  expect((await call<S["AdminTrafficStatus"]>("admin", active, "get", 200, {
-    token: await adminLogin(),
-  })).run?.status).toBe("FINISHED");
+  const refreshedToken = await adminLogin();
+  expect((await call<S["AdminTrafficStatus"]>("admin", active, "get", 200, { token: refreshedToken })).run)
+    .toMatchObject({ status: "FINISHED", endReason: "FINISHED" });
+  await holidayStore.update((state) => {
+    state.traffic = { ...run, status: "STOPPED", endReason: "FAILED", endsAt: new Date().toISOString(), remainingSeconds: 0 };
+  });
+  const failed = await call<S["AdminTrafficStatus"]>("admin", active, "get", 200, { token: refreshedToken });
+  expect(failed.run?.endReason).toBe("FAILED");
+  expect(failed.cooldownUntil).toBe(new Date(Date.now() + 30_000).toISOString());
 });
 
 it("applies the admin login contract limit and opens a new window after a minute", async () => {
