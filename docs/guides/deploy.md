@@ -140,9 +140,13 @@ queue-app의 `TOURIST_QUEUE_ADMIN_JWKS_URL`과 crowd의 `CROWD_JWKS_URL`을 book
     printf '%s\n' 'AKS did not return a Pod CIDR.' >&2
     exit 1
   fi
+  umask 077
+  secret_file=$(mktemp "$TOURIST_SECRET_DIR/booking-admin.XXXXXXXX")
+  trap 'unlink "$secret_file"' EXIT
+  cat "$TOURIST_SECRET_DIR/booking-admin.env" > "$secret_file"
+  printf '\nTOURIST_ADMIN_TRUSTED_PROXIES=%s\n' "$pod_cidrs" >> "$secret_file"
   kubectl -n tourist create secret generic booking-admin \
-    --from-env-file="$TOURIST_SECRET_DIR/booking-admin.env" \
-    --from-literal="TOURIST_ADMIN_TRUSTED_PROXIES=$pod_cidrs" --dry-run=client -o yaml |
+    --from-env-file="$secret_file" --dry-run=client -o yaml |
     kubectl apply --server-side -f -
 )
 ```
