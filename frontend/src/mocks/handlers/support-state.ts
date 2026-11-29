@@ -1,7 +1,7 @@
 import { cartState } from "./cart-state";
 import type { Schemas } from "./mock-http";
 import { sharedMockState } from "./shared-mock-state";
-import { requestsLookup, mockConsent, type PendingLookup } from "./support-consent";
+import { lookupIntent, mockConsent, type PendingLookup } from "./support-consent";
 import { handoffClarification, handoffIntent } from "./support-handoff";
 
 type Conversation = Schemas["SupportConversation"];
@@ -133,7 +133,7 @@ export function recordMemberMessage(record: SupportRecord, member: Member, text:
     return;
   }
 
-  const lookup = requestsLookup(text);
+  const lookup = lookupIntent(text);
   append(record, "MEMBER", member.displayName, lookup ? "숙소 예약 조회 요청" : text.replace(/R-\d+/gi, "[예약번호]"));
   const bot = "Tourist 챗봇";
   if (lookup) {
@@ -141,7 +141,7 @@ export function recordMemberMessage(record: SupportRecord, member: Member, text:
       append(record, "BOT", bot, "본인 예약만 조회할 수 있어요.");
       return;
     }
-    record.pending = { surfaceId: crypto.randomUUID(), reservationId: text.match(/R-\d+/i)?.[0].toUpperCase(),
+    record.pending = { surfaceId: crypto.randomUUID(), reservationId: lookup.reservationId,
       expiresAt: Date.now() + 5 * 60_000 };
     append(record, "BOT", bot, "본인 숙소 예약을 확인하려면 조회에 동의해 주세요.");
   } else if (handoff === "clarify") {

@@ -1,3 +1,4 @@
+import policy from "../../../../support/src/tourist_support/handoff_policy.json";
 import type { Schemas } from "./mock-http";
 
 export type PendingLookup = { surfaceId: string; reservationId?: string; expiresAt: number };
@@ -5,11 +6,35 @@ export type PendingLookup = { surfaceId: string; reservationId?: string; expires
 const lookupRequest = /(?:내|제|본인(?:의)?|나의)\s*(?:숙소\s*)?예약|예약(?:을|를)?\s*(?:내역|조회)|예약한\s*숙소/;
 const lookupGuidance = /(?:조회|확인|보는)\s*(?:방법|절차|하는\s*법)|(?:어디서|어떻게).{0,12}(?:조회|확인|봐)|(?:어떻게|뭐라고).{0,12}(?:표시|나와|뜨)/;
 const lookupData = /예약\s*(?:번호|정보)(?:를|가|는|이|은)?\s*(?:알려|뭐|무엇)|예약한\s*숙소.{0,6}(?:어디|뭐|무엇)/;
-const lookupAction = /조회|내역|보여|확정인지|확인|찾아|상태/;
+const reservationId = /(?<![A-Za-z0-9_])R-[0-9]{1,32}(?![A-Za-z0-9_])/i;
+const changeAction = /(?:취소|변경|바꿔|옮겨).{0,10}(?:해|주세요|줘|싶)|날짜.{0,12}(?:뒤로|앞으로).{0,7}(?:변경|바꿔)/;
+const lookupClauses = new RegExp(`[${policy.sentencePunctuation}${policy.quoteClausePunctuation}\\r\\n]+`);
+const quoted = new RegExp(policy.quotedSpeech, "g");
+const politeEnding = policy.politeRequestEnding;
+const information = policy.lookupInformationObject;
+const booking = policy.bookingObject;
+const lookupRequestAct = new RegExp(
+  `(?:${policy.lookupDirective}\\s*${politeEnding}`
+    + `|${information}(?:을|를)?\\s*알려\\s*${politeEnding}`
+    + `|${information}(?:이|가|은|는)?\\s*${policy.lookupInformationQuestion}`
+    + `|${booking}\\s*${policy.lookupFieldQuestion}`
+    + `|(?:${information}|${booking})(?:을|를|만|도)?\\s*${policy.lookupReadWish}`
+    + `|${policy.lookupShortRequest})$`,
+);
+const confirmationEnding = new RegExp(`(?:${politeEnding}|하고\\s*싶(?:어요|습니다))$`);
 
-export function requestsLookup(text: string) {
-  if (/R-\d+/i.test(text)) return lookupAction.test(text) || /(?:취소|변경|바꿔|옮겨).{0,10}(?:해|주세요|줘|싶)/.test(text);
-  return !lookupGuidance.test(text) && (lookupData.test(text) || (lookupRequest.test(text) && lookupAction.test(text)));
+export function lookupIntent(text: string): { reservationId?: string } | null {
+  const clauses = text.replace(quoted, " ").split(lookupClauses).reverse();
+  for (const part of clauses) {
+    const clause = part.trim();
+    const id = clause.match(reservationId)?.[0].toUpperCase();
+    if (!id && lookupGuidance.test(clause)) continue;
+    const confirmation = id && changeAction.test(clause) && confirmationEnding.test(clause);
+    if (confirmation || ((id || lookupData.test(clause) || lookupRequest.test(clause)) && lookupRequestAct.test(clause))) {
+      return { reservationId: id };
+    }
+  }
+  return null;
 }
 
 export function mockConsent(surfaceId: string): NonNullable<Schemas["SupportMessages"]["consent"]> {

@@ -1,5 +1,5 @@
 import policy from "../../../../support/src/tourist_support/handoff_policy.json";
-import { requestsLookup } from "./support-consent";
+import { lookupIntent } from "./support-consent";
 
 const shortRequest = new RegExp(`^${policy.target}\\s*${policy.shortRequest}$`);
 const politeEnding = policy.politeRequestEnding;
@@ -21,13 +21,6 @@ const pastConnective = `${pastQuoteLabel}\\s*${policy.pastQuoteNominalConnective
 const afterPastConnective = new RegExp(
   `(${pastConnective})${followingSeparator}(?=([^${policy.sentencePunctuation}${clausePunctuation}\\r\\n]+))`,
   "g",
-);
-const lookupInformation = policy.lookupInformationObject;
-const lookupRequestAct = new RegExp(
-  `(?:(?:${policy.lookupDirective})\\s*${politeEnding}`
-    + `|${lookupInformation}(?:을|를)?\\s*알려\\s*${politeEnding}`
-    + `|${lookupInformation}(?:이|가|은|는)?\\s*${policy.lookupInformationQuestion}`
-    + `|${policy.lookupShortRequest})$`,
 );
 const pastQuoteAttribution = `${pastQuoteLabel}(?:\\s*(?:${policy.pastQuoteNominalStatement}${attributionEnd}`
   + `|${policy.pastQuoteNominalConnective}${connectiveEnd})|(?=${clauseEnd}))`;
@@ -66,8 +59,7 @@ const bookingCancellation = new RegExp(`^${policy.bookingObject}\\s*${policy.boo
 export const handoffClarification = policy.clarification;
 
 function separateLookup(match: string, past: string, following: string): string {
-  const clause = following.trim();
-  return lookupRequestAct.test(clause) && requestsLookup(clause) ? `${past}. ` : match;
+  return lookupIntent(following) ? `${past}. ` : match;
 }
 
 function scopeRequest(match: string, requestText: string, offset: number, text: string): string {

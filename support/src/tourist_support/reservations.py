@@ -1,5 +1,7 @@
+import json
 import re
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Literal
 
 import httpx
@@ -21,6 +23,24 @@ LOOKUP_DATA = re.compile(
 )
 THIRD_PARTY = re.compile(r"(친구|가족|타인|다른\s*사람|남의|다른\s*계정)")
 
+_policy = json.loads(Path(__file__).with_name("handoff_policy.json").read_text(encoding="utf-8"))
+_lookup_clauses = re.compile(
+    rf"[{_policy['sentencePunctuation']}{_policy['quoteClausePunctuation']}\r\n]+"
+)
+_quoted = re.compile(_policy["quotedSpeech"])
+_polite_ending = _policy["politeRequestEnding"]
+_information = _policy["lookupInformationObject"]
+_booking = _policy["bookingObject"]
+_lookup_request = re.compile(
+    rf"(?:{_policy['lookupDirective']}\s*{_polite_ending}"
+    rf"|{_information}(?:을|를)?\s*알려\s*{_polite_ending}"
+    rf"|{_information}(?:이|가|은|는)?\s*{_policy['lookupInformationQuestion']}"
+    rf"|{_booking}\s*{_policy['lookupFieldQuestion']}"
+    rf"|(?:{_information}|{_booking})(?:을|를|만|도)?\s*{_policy['lookupReadWish']}"
+    rf"|{_policy['lookupShortRequest']})$"
+)
+_confirmation_ending = re.compile(rf"(?:{_polite_ending}|하고\s*싶(?:어요|습니다))$")
+
 
 @dataclass(frozen=True)
 class LookupIntent:
@@ -30,15 +50,19 @@ class LookupIntent:
 
 
 def lookup_intent(question: str) -> LookupIntent | None:
-    identifier = RESERVATION_ID.search(question)
-    confirmation = bool(identifier and ACTION.search(question))
-    if not identifier and LOOKUP_GUIDANCE.search(question):
-        return None
-    if LOOKUP_DATA.search(question) or ((identifier or LOOKUP.search(question)) and (
-        confirmation or re.search(r"조회|내역|보여|확정인지|확인|찾아|상태", question)
-    )):
-        return LookupIntent(identifier[0].upper() if identifier else None, confirmation,
-                            bool(THIRD_PARTY.search(question)))
+    clauses = _lookup_clauses.split(_quoted.sub(" ", question))
+    for part in reversed(clauses):
+        clause = part.strip()
+        identifier = RESERVATION_ID.search(clause)
+        if not identifier and LOOKUP_GUIDANCE.search(clause):
+            continue
+        confirmation = bool(identifier and ACTION.search(clause) and _confirmation_ending.search(clause))
+        if confirmation or (
+            (identifier or LOOKUP.search(clause) or LOOKUP_DATA.search(clause)) and _lookup_request.search(clause)
+        ):
+            return LookupIntent(
+                identifier[0].upper() if identifier else None, confirmation, bool(THIRD_PARTY.search(question))
+            )
     return None
 
 
