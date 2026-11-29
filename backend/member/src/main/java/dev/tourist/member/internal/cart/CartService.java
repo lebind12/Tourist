@@ -15,6 +15,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,7 +36,8 @@ class CartService {
     }
 
     List<View> items(UUID account) {
-        return cart.list(account).stream().flatMap(item -> describe(item).stream())
+        return cart.list(account).stream().filter(item -> !alreadyPaid(account, item))
+                .flatMap(item -> describe(item).stream())
                 .sorted(Comparator.comparing(View::useAt).thenComparing(View::id)).toList();
     }
 
@@ -62,6 +64,7 @@ class CartService {
     @Transactional
     Started start(UUID account, UUID id) {
         var item = cart.lock(account, id).orElseThrow(() -> new Rejected("ITEM_NOT_FOUND"));
+        if (alreadyPaid(account, item)) throw new Rejected("ITEM_NOT_FOUND");
         var view = describe(item).orElseThrow(() -> new Rejected("ITEM_NOT_FOUND"));
         if (view.past()) throw new Rejected("ITEM_IN_PAST");
         if (item.draft().kind() == Kind.TRANSPORT) throw new Rejected("TRANSPORT_NOT_READY");
@@ -71,10 +74,24 @@ class CartService {
         return new Started(hold.id(), hold.holdExpiresAt());
     }
 
+    @Async
     @TransactionalEventListener
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void release(LodgingBookings.HoldReleased release) {
         cart.unlink(release.reservationId());
+    }
+
+    @Async
+    @TransactionalEventListener
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void paid(LodgingBookings.PaymentConfirmed payment) {
+        cart.finish(payment.reservationId());
+    }
+
+    private boolean alreadyPaid(UUID account, Item item) {
+        if (item.activeReservation() == null) return false;
+        var status = lodging.status(account, item.activeReservation()).orElse(null);
+        return status == LodgingBookings.Status.CONFIRMED || status == LodgingBookings.Status.CANCELLED;
     }
 
     LodgingQueries.Alternatives alternatives(Selection selection) {

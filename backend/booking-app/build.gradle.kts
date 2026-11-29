@@ -23,6 +23,7 @@ dependencies {
     testImplementation(libs.archunit.junit)
     testImplementation(libs.testcontainers.postgresql)
     testImplementation(libs.swagger.validator.mockmvc)
+    testImplementation(libs.wiremock.standalone)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 

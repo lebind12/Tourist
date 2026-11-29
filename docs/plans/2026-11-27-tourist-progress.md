@@ -662,8 +662,8 @@ GET /tour/recommendations?kind=quiet → 200, 5곳, 첫 항목 아미산 전망�
 | 1 | 결제 단계 화면 목업·계약(목업 승인 지점) | Codex gpt-6.2-sol | Claude Sonnet | 목업 승인 2026-11-29 | `c3a3058` | 검토 A With fixes (`ctx_2bf413d04207`), 반영 `8149626` | 2026-11-29-T077 |
 | 2 | 숙소 검색·상세·대안 | Codex gpt-6.2-sol | – | 검토 반영 | `70ef9ee` | 검토 B With fixes (`ctx_495a8ea546cb`), 반영 `de1a4c8` | 2026-11-29-T001 |
 | 3 | 리뷰·생성 리뷰 | Codex gpt-6.2-sol | – | 검토 반영 | `c2554e8` | 검토 B With fixes (`ctx_495a8ea546cb`), 반영 `de1a4c8` | 2026-11-29-T001 |
-| 4 | 장바구니·예약 홀드·만료 | Codex gpt-6.2-sol | – | 검토 대기 | `feat(t05): 장바구니와 숙소 예약 홀드` | – | 2026-11-29-T078 |
-| 5 | 토스 결제·결제 확인 중·대사 | – | – | 대기 | – | – | – |
+| 4 | 장바구니·예약 홀드·만료 | Codex gpt-6.2-sol | – | 검토 대기 | `04fc860` | – | 2026-11-29-T078 |
+| 5 | 토스 결제·결제 확인 중·대사 | Codex gpt-6.2-sol | – | 검토 대기 | `feat(t05): 토스 결제 승인과 결제 확인 중 대사` | – | 2026-11-29-T078 |
 | 6 | 취소·환불·내 예약 | – | – | 대기 | – | – | – |
 | 7 | 과부하 보호 | – | – | 대기 | – | – | – |
 | 8 | 화면 연결(목업 승인 뒤) | – | – | 대기 | – | – | – |
@@ -698,3 +698,10 @@ GET /tour/recommendations?kind=quiet → 200, 5곳, 첫 항목 아미산 전망�
 - 장바구니는 `member` V6에 저장한다. 담을 때 가격과 조회 시 가격을 제공하고 같은 숙소·객실·숙박 기간의 중복을 막는다. 숙소 예약 시작은 booking-app에서 장바구니가 숙소 공개 API를 임시로 동기 호출한다. T07에서 이벤트로 바꾼다.
 - `lodging` V4는 예약과 리뷰의 예약 외래 키를 추가했다. 재고 행을 날짜 순서로 조건부 갱신하고 하루라도 실패하면 전체를 되돌린 뒤 대안을 계산한다. 만료는 예약 상태와 재고를 같은 트랜잭션에서 갱신하고 장바구니에서 만료된 예약 연결을 해제한다.
 - PostgreSQL에서 마지막 1실에 대한 50요청 중 한 건만 성공했고 두 숙박일 모두 홀드 1을 확인했다. 둘째 날 마감일 때 첫날 갱신 롤백, 만료 후 재예약, 현재·담을 때 가격, 계정 격리, 실제 저장 예약으로 작성한 리뷰를 확인했다. 결제 승인과 만료의 경합 시험은 실제 승인 경로가 생기는 Task 5에서 실행한다.
+
+#### Task 5 · 2026-11-29
+
+- 토스 승인 `POST /v1/payments/confirm`과 주문 조회 `GET /v1/payments/orders/{orderId}`, 취소 `POST /v1/payments/{paymentKey}/cancel`을 Basic 인증으로 호출한다. 승인에는 서버 금액과 예약 번호·결제 시도에 고정된 멱등 키를 사용한다. 분명한 카드 거절은 다시 결제할 수 있게 한다. [토스 코어 API](https://docs.tosspayments.com/reference), [토스 오류 코드](https://docs.tosspayments.com/reference/error-codes)
+- 외부 승인 요청 전에 `CONFIRMING`을 커밋하므로 응답 유실과 홀드 만료가 겹쳐도 재고가 풀리지 않는다. 대사는 토스 조회에서 주문·결제 키·금액과 상태를 확인한 뒤 확정 또는 만료한다. `NOT_FOUND_PAYMENT`는 토스 인증 승인 가능 시간 10분이 지난 뒤 만료 근거로 사용한다. 30분이 넘은 확인 중 건은 관리자용 공개 모듈 조회에 포함한다. [토스 웹훅 이벤트](https://docs.tosspayments.com/reference/using-api/webhook-events)
+- 테스트 환경에서 `TOURIST_LODGING_FAULT_CONTROLS_ENABLED=true`와 별도 관리 포트의 `MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE=health,lodgingfaults`를 지정하면 `POST /actuator/lodgingfaults`의 `approvalDelaySeconds`, `dropApprovalResponse`를 바꿀 수 있다. 기본 노출은 헬스뿐이다. 응답 유실 스위치는 토스 호출의 결과를 버려 확인 중 전이를 재현한다.
+- 제공자 실기 시험은 테스트 클라이언트 키로 가상계좌 결제창을 열고 인증에 성공한 뒤, 반환된 주문 번호·금액을 대조하고 시험 시크릿 키를 읽어 승인 API를 한 번 호출한다. 결과는 HTTP 200 `WAITING_FOR_DEPOSIT`이었다. WireMock은 카드 `DONE` 확정, 거절, 시간 초과·끊김, 중복 승인, 금액 위조, 만료 경계, 웹훅 본문과 조회 불일치, 대사 확정·만료와 수동 목록을 재현했다. Gradle 120개가 통과했다. [토스 테스트 환경](https://docs.tosspayments.com/guides/v2/get-started/environment)

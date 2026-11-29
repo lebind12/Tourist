@@ -29,7 +29,8 @@ class ReservationStore {
 
     ReservationStore(JdbcClient jdbc) { this.jdbc = jdbc; }
 
-    record Stored(UUID account, Reservation reservation, Instant startsAt, Instant endsAt, List<Double> point) { }
+    record Stored(UUID account, Reservation reservation, Instant startsAt, Instant endsAt, List<Double> point,
+                  String paymentKey, Instant confirmingSince, Instant paymentCheckAfter) { }
 
     Optional<Offer> offer(Selection selection) {
         return jdbc.sql("""
@@ -113,6 +114,11 @@ class ReservationStore {
 
     static OffsetDateTime utc(Instant instant) { return instant.atOffset(ZoneOffset.UTC); }
 
+    static Instant instant(ResultSet rs, String field) throws SQLException {
+        var value = rs.getObject(field, OffsetDateTime.class);
+        return value == null ? null : value.toInstant();
+    }
+
     private static Instant at(LocalDate day, ResultSet rs, String field) throws SQLException {
         return day.atTime(rs.getObject(field, LocalTime.class)).atZone(SEOUL).toInstant();
     }
@@ -124,12 +130,12 @@ class ReservationStore {
     private static Stored read(ResultSet rs, int index) throws SQLException {
         var selection = new Selection(rs.getString("lodging_id"), rs.getString("room_type_id"),
                 rs.getObject("check_in", LocalDate.class), rs.getObject("check_out", LocalDate.class), rs.getInt("guests"));
-        var paid = rs.getObject("paid_at", OffsetDateTime.class);
         var reservation = new Reservation(rs.getString("id"), Status.valueOf(rs.getString("status")),
                 rs.getString("property_name"), rs.getString("room_name"), selection, rs.getLong("amount"),
                 rs.getObject("hold_expires_at", OffsetDateTime.class).toInstant(), rs.getString("guest_name"),
-                paid == null ? null : paid.toInstant());
+                instant(rs, "paid_at"));
         return new Stored(rs.getObject("account_id", UUID.class), reservation, at(selection.checkIn(), rs, "arrival"),
-                at(selection.checkOut(), rs, "departure"), point(rs));
+                at(selection.checkOut(), rs, "departure"), point(rs), rs.getString("payment_key"),
+                instant(rs, "confirming_since"), instant(rs, "payment_check_after"));
     }
 }

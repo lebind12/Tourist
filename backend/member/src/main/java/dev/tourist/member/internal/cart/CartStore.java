@@ -70,6 +70,11 @@ class CartStore {
                 .param("reservation", reservation).update();
     }
 
+    void finish(String reservation) {
+        jdbc.sql("DELETE FROM member.cart_item WHERE active_reservation_id=:reservation")
+                .param("reservation", reservation).update();
+    }
+
     private static Item read(ResultSet rs, int row) throws SQLException {
         var draft = new Draft(Kind.valueOf(rs.getString("kind")), rs.getLong("target_id"), rs.getString("choice"),
                 rs.getObject("from_date", LocalDate.class), rs.getObject("to_date", LocalDate.class), rs.getInt("quantity"));

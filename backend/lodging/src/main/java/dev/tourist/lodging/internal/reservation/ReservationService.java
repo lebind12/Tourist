@@ -87,4 +87,9 @@ class ReservationService implements LodgingBookings, ReviewReservations {
         return store.find(id, false).map(row -> new Stay(row.account(), row.reservation().selection().property(),
                 row.reservation().selection().checkOut(), row.reservation().status() == Status.CONFIRMED));
     }
+
+    @Override
+    public Optional<Status> status(UUID account, String id) {
+        return store.find(id, false).filter(row -> row.account().equals(account)).map(row -> row.reservation().status());
+    }
 }
