@@ -84,7 +84,7 @@ class ReservationService implements LodgingBookings, ReviewReservations {
 
     @Override
     public Optional<Stay> findForReview(String id) {
-        return store.find(id, false).map(row -> new Stay(row.account(), row.reservation().selection().property(),
+        return store.find(id, true).map(row -> new Stay(row.account(), row.reservation().selection().property(),
                 row.reservation().selection().checkOut(), row.reservation().status() == Status.CONFIRMED));
     }
 

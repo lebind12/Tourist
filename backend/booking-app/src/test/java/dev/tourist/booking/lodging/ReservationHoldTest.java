@@ -140,6 +140,11 @@ class ReservationHoldTest extends PostgresIntegrationTest {
 
     private org.springframework.mock.web.MockHttpServletResponse cart(MockHttpServletRequestBuilder request, int status)
             throws Exception {
+        return cartResponse(mvc, request, status);
+    }
+
+    static org.springframework.mock.web.MockHttpServletResponse cartResponse(MockMvc mvc,
+            MockHttpServletRequestBuilder request, int status) throws Exception {
         var exchange = mvc.perform(request).andReturn();
         var response = exchange.getResponse();
         assertThat(response.getStatus()).as(response.getContentAsString()).isEqualTo(status);

@@ -663,8 +663,8 @@ GET /tour/recommendations?kind=quiet → 200, 5곳, 첫 항목 아미산 전망�
 | 2 | 숙소 검색·상세·대안 | Codex gpt-6.2-sol | – | 검토 반영 | `70ef9ee` | 검토 B With fixes (`ctx_495a8ea546cb`), 반영 `de1a4c8` | 2026-11-29-T001 |
 | 3 | 리뷰·생성 리뷰 | Codex gpt-6.2-sol | – | 검토 반영 | `c2554e8` | 검토 B With fixes (`ctx_495a8ea546cb`), 반영 `de1a4c8` | 2026-11-29-T001 |
 | 4 | 장바구니·예약 홀드·만료 | Codex gpt-6.2-sol | – | 검토 대기 | `04fc860` | – | 2026-11-29-T078 |
-| 5 | 토스 결제·결제 확인 중·대사 | Codex gpt-6.2-sol | – | 검토 대기 | `feat(t05): 토스 결제 승인과 결제 확인 중 대사` | – | 2026-11-29-T078 |
-| 6 | 취소·환불·내 예약 | – | – | 대기 | – | – | – |
+| 5 | 토스 결제·결제 확인 중·대사 | Codex gpt-6.2-sol | – | 검토 대기 | `9427fa1` | – | 2026-11-29-T078 |
+| 6 | 취소·환불·내 예약 | Codex gpt-6.2-sol | – | 검토 대기 | `feat(t05): 숙소 예약 취소·환불과 내 예약` | – | 2026-11-29-T078 |
 | 7 | 과부하 보호 | – | – | 대기 | – | – | – |
 | 8 | 화면 연결(목업 승인 뒤) | – | – | 대기 | – | – | – |
 | 9 | 직접 사용 준비 | – | – | 대기 | – | – | – |
@@ -705,3 +705,9 @@ GET /tour/recommendations?kind=quiet → 200, 5곳, 첫 항목 아미산 전망�
 - 외부 승인 요청 전에 `CONFIRMING`을 커밋하므로 응답 유실과 홀드 만료가 겹쳐도 재고가 풀리지 않는다. 대사는 토스 조회에서 주문·결제 키·금액과 상태를 확인한 뒤 확정 또는 만료한다. `NOT_FOUND_PAYMENT`는 토스 인증 승인 가능 시간 10분이 지난 뒤 만료 근거로 사용한다. 30분이 넘은 확인 중 건은 관리자용 공개 모듈 조회에 포함한다. [토스 웹훅 이벤트](https://docs.tosspayments.com/reference/using-api/webhook-events)
 - 테스트 환경에서 `TOURIST_LODGING_FAULT_CONTROLS_ENABLED=true`와 별도 관리 포트의 `MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE=health,lodgingfaults`를 지정하면 `POST /actuator/lodgingfaults`의 `approvalDelaySeconds`, `dropApprovalResponse`를 바꿀 수 있다. 기본 노출은 헬스뿐이다. 응답 유실 스위치는 토스 호출의 결과를 버려 확인 중 전이를 재현한다.
 - 제공자 실기 시험은 테스트 클라이언트 키로 가상계좌 결제창을 열고 인증에 성공한 뒤, 반환된 주문 번호·금액을 대조하고 시험 시크릿 키를 읽어 승인 API를 한 번 호출한다. 결과는 HTTP 200 `WAITING_FOR_DEPOSIT`이었다. WireMock은 카드 `DONE` 확정, 거절, 시간 초과·끊김, 중복 승인, 금액 위조, 만료 경계, 웹훅 본문과 조회 불일치, 대사 확정·만료와 수동 목록을 재현했다. Gradle 120개가 통과했다. [토스 테스트 환경](https://docs.tosspayments.com/guides/v2/get-started/environment)
+
+#### Task 6 · 2026-11-29
+
+- 서울 날짜로 체크인까지 남은 일수를 계산하고 1,000원 미만을 버린 환불액과 규정 2.3을 응답한다. 토스가 환불을 확인한 뒤 예약 취소와 판매 재고 차감을 한 트랜잭션에서 처리한다. 제공자 응답 유실 뒤에도 같은 금액과 멱등 키로 재시도할 수 있게 첫 취소 시각을 기록한다.
+- 내 예약의 숙소 항목은 booking-app의 숙소 공개 API를 임시로 동기 조회한다. T07에서 예약 표시 행으로 전환한다. 알림은 빈 목록을 반환하며 열람 API는 빈 목록 기준으로 응답한다.
+- Gradle 123개가 통과했다. 환불 경계 7·6·3·2·1·0일, 확인 중 취소 거절, 토스 오류 후 예약·판매 재고 보존, 두 번째 취소 차단을 검증했다. 프런트 타입 검사, Vitest 99개, 빌드, 계약 린트도 통과했다.

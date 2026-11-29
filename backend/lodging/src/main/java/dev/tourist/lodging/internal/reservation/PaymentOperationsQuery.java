@@ -46,10 +46,14 @@ class PaymentOperationsQuery implements LodgingPaymentOperations {
                 """).query((rs, i) -> new Reconciliation(instant(rs, "checked_at"), rs.getLong("checked"),
                         rs.getLong("confirmed"), rs.getLong("released"), rs.getLong("remaining"))).list();
         var compensations = jdbc.sql("""
-                SELECT checked_at,reservation_id,provider_result FROM lodging.payment_reconciliation
-                WHERE resolution='EXPIRED' ORDER BY checked_at DESC,id DESC LIMIT 100
+                SELECT checked_at,reservation_id,'HOLD_RELEASED' AS action,provider_result AS reason,0::bigint AS amount
+                FROM lodging.payment_reconciliation WHERE resolution='EXPIRED'
+                UNION ALL
+                SELECT cancelled_at,id,'REFUNDED','고객의 숙소 예약 취소',refunded_amount
+                FROM lodging.reservation WHERE refunded_amount>0
+                ORDER BY checked_at DESC,reservation_id DESC LIMIT 100
                 """).query((rs, i) -> new Compensation(instant(rs, "checked_at"), rs.getString("reservation_id"),
-                        "HOLD_RELEASED", rs.getString("provider_result"), 0)).list();
+                        rs.getString("action"), rs.getString("reason"), rs.getLong("amount"))).list();
         return new Report(counts, unknown, runs, compensations);
     }
 }

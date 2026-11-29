@@ -40,7 +40,7 @@ class SchemaIsolationTest extends PostgresIntegrationTest {
 
     @Test
     void flywayInstallsTourDataInEveryServerSchema() throws SQLException {
-        var migrations = Map.of("member", "6", "lodging", "5", "transport", "3");
+        var migrations = Map.of("member", "6", "lodging", "6", "transport", "3");
         try (var connection = connectAsMigrator(); var statement = connection.createStatement()) {
             for (var migration : migrations.entrySet()) {
                 try (var result = statement.executeQuery("select version, success from "

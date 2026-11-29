@@ -74,7 +74,7 @@ class CartController {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     ResponseEntity<Map<String, Object>> invalidBody() { return problem(HttpStatus.BAD_REQUEST, "INVALID_ITEM"); }
 
-    private static ResponseEntity<Map<String, Object>> problem(HttpStatus status, String code) {
+    static ResponseEntity<Map<String, Object>> problem(HttpStatus status, String code) {
         return response(status, body(status, code));
     }
 

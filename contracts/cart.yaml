@@ -607,6 +607,17 @@ paths:
                 title: Conflict
                 status: 409
                 code: NOT_CANCELLABLE
+        "502":
+          description: The refund could not be confirmed by the payment provider.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CartProblem"
+              example:
+                type: about:blank
+                title: Bad Gateway
+                status: 502
+                code: REFUND_FAILED
   /cart/notifications:
     get:
       operationId: listCartNotifications
@@ -1127,6 +1138,7 @@ components:
             - INVALID_PERIOD
             - RESERVATION_NOT_FOUND
             - NOT_CANCELLABLE
+            - REFUND_FAILED
             - NOTIFICATION_NOT_FOUND
             - TRANSPORT_NOT_READY
             - SOLD_OUT

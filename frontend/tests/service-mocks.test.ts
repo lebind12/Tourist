@@ -37,6 +37,7 @@ afterAll(async () => {
   vi.useRealTimers();
   server.close();
   await expectContractCoverage(["cart", "lodging", "transport"], [
+    "cart /cart/reservations/{reservationId}/cancellation post 502",
     "lodging /lodging/reservations post 429",
     "lodging /lodging/reservations/{id} get 429",
     "lodging /lodging/reservations/{id}/payment post 429",

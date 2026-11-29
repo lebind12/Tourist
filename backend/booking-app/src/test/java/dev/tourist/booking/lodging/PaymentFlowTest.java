@@ -50,7 +50,7 @@ class PaymentFlowTest extends PostgresIntegrationTest {
     static void paymentProperties(DynamicPropertyRegistry registry) {
         registry.add("tourist.lodging.toss.base-url", TOSS::baseUrl);
         registry.add("tourist.lodging.toss.secret-key", () -> "wiremock-tourist");
-        registry.add("tourist.lodging.toss.timeout-ms", () -> "1200");
+        registry.add("tourist.lodging.toss.timeout-ms", () -> "3000");
     }
 
     @AfterAll
@@ -66,6 +66,7 @@ class PaymentFlowTest extends PostgresIntegrationTest {
 
     MockMvc mvc;
     String auth;
+    UUID account;
     long room;
     long property;
     String id;
@@ -78,7 +79,9 @@ class PaymentFlowTest extends PostgresIntegrationTest {
         clock.now.set(BASE);
         mvc = MockMvcBuilders.webAppContextSetup(context).build();
         var token = mvc.perform(post("/member/auth/trial")).andReturn().getResponse();
-        auth = "Bearer " + json.readTree(token.getContentAsByteArray()).path("accessToken").asString();
+        var member = json.readTree(token.getContentAsByteArray());
+        auth = "Bearer " + member.path("accessToken").asString();
+        account = UUID.fromString(member.path("member").path("id").asString());
         property = jdbc.sql("""
                 INSERT INTO lodging.lodging(source,source_id,name,type,lat,lng)
                 VALUES('test',:fixture,'결제 시험 숙소','호텔',37.501,127.053) RETURNING id
@@ -128,7 +131,7 @@ class PaymentFlowTest extends PostgresIntegrationTest {
         prepare(200);
         clock.now.set(BASE.plusSeconds(599));
         TOSS.stubFor(com.github.tomakehurst.wiremock.client.WireMock.post(urlEqualTo("/v1/payments/confirm"))
-                .willReturn(okJson(provider("timed-out", "DONE")).withFixedDelay(3500)));
+                .willReturn(okJson(provider("timed-out", "DONE")).withFixedDelay(7000)));
         assertThat(confirm("timed-out", 110000, 503).path("code").asString()).isEqualTo("PAYMENT_UNKNOWN");
         clock.now.set(BASE.plusSeconds(620));
         assertThat(detail().path("status").asString()).isEqualTo("CONFIRMING");
@@ -138,7 +141,7 @@ class PaymentFlowTest extends PostgresIntegrationTest {
         webhook("DONE");
         assertThat(detail().path("status").asString()).isEqualTo("CONFIRMING");
 
-        clock.now.set(BASE.plusSeconds(630));
+        clock.now.set(BASE.plusSeconds(635));
         TOSS.stubFor(com.github.tomakehurst.wiremock.client.WireMock.get(urlEqualTo("/v1/payments/orders/" + order)).willReturn(okJson(provider("timed-out", "DONE"))));
         webhook("ABORTED");
         assertThat(detail().path("status").asString()).isEqualTo("CONFIRMED");
@@ -195,6 +198,74 @@ class PaymentFlowTest extends PostgresIntegrationTest {
         assertThat(operations.report().unknown()).noneMatch(row -> row.reservationId().equals(id));
         assertThat(operations.report().reconciliations()).anyMatch(run -> run.confirmed() >= 1);
         assertInventory(0, 1);
+    }
+
+    @Test
+    void quotesCalendarBoundariesInSeoulAndRoundsRefundsDownToAThousandWon() throws Exception {
+        for (int[] test : new int[][]{{7, 113000}, {6, 79000}, {3, 79000}, {2, 56000}, {1, 56000}, {0, 0}}) {
+            LocalDate date = LocalDate.of(2027, 1, 26).plusDays(test[0]);
+            String reference = "R-QUOTE-" + UUID.randomUUID();
+            jdbc.sql("""
+                    INSERT INTO lodging.reservation(id,account_id,lodging_id,room_type_id,check_in,check_out,guests,amount,
+                        status,hold_expires_at,payment_key,paid_at,created_at,updated_at)
+                    VALUES(:id,:account,:property,:room,:arrival,:departure,2,113987,'CONFIRMED',
+                        '2027-01-26T03:10Z','test-quote','2027-01-26T03:01Z','2027-01-26T03:00Z','2027-01-26T03:00Z')
+                    """).param("id", reference).param("account", account).param("property", property).param("room", room)
+                    .param("arrival", date).param("departure", date.plusDays(1)).update();
+            var response = checkResponse(mvc, get("/lodging/reservations/" + reference + "/cancellation-quote")
+                    .header("Authorization", auth), 200).andReturn().getResponse();
+            var quote = json.readTree(response.getContentAsByteArray());
+            assertThat(quote.path("refundAmount").asLong()).isEqualTo(test[1]);
+            assertThat(quote.path("feeAmount").asLong()).isEqualTo(113987 - test[1]);
+            assertThat(quote.path("policy").path("article").asString()).contains("2.3");
+        }
+    }
+
+    @Test
+    void failedRefundKeepsTheBookingAndSuccessfulRefundReleasesSoldInventoryOnlyOnce() throws Exception {
+        prepare(200);
+        TOSS.stubFor(com.github.tomakehurst.wiremock.client.WireMock.post(urlEqualTo("/v1/payments/confirm"))
+                .willReturn(okJson(provider("refund-key", "DONE"))));
+        confirm("refund-key", 110000, 200);
+        var upcoming = ReservationHoldTest.cartResponse(mvc,
+                get("/cart/reservations").param("period", "UPCOMING").header("Authorization", auth), 200);
+        assertThat(json.readTree(upcoming.getContentAsByteArray()).path("items").get(0).path("id").asString()).isEqualTo(id);
+        ReservationHoldTest.cartResponse(mvc, get("/cart/reservations/" + id + "/cancellation-quote")
+                .header("Authorization", auth), 200);
+        var notifications = ReservationHoldTest.cartResponse(mvc, get("/cart/notifications")
+                .header("Authorization", auth), 200);
+        assertThat(json.readTree(notifications.getContentAsByteArray()).path("items").size()).isZero();
+
+        String tossCancel = "/v1/payments/refund-key/cancel";
+        String cancellation = "/lodging/reservations/" + id + "/cancellation";
+        TOSS.stubFor(com.github.tomakehurst.wiremock.client.WireMock.post(urlEqualTo(tossCancel)).willReturn(serverError()));
+        checkResponse(mvc, post(cancellation).header("Authorization", auth), 502);
+        assertThat(detail().path("status").asString()).isEqualTo("CONFIRMED");
+        assertInventory(0, 1);
+        TOSS.stubFor(com.github.tomakehurst.wiremock.client.WireMock.post(urlEqualTo(tossCancel))
+                .withHeader("Idempotency-Key", equalTo("cancel-" + id))
+                .withRequestBody(matchingJsonPath("$.cancelAmount", equalTo("110000")))
+                .willReturn(okJson(provider("refund-key", "CANCELED").replace("\"approvedAt\"", "\"balanceAmount\":0,\"approvedAt\""))));
+        var cancelled = ReservationHoldTest.cartResponse(mvc, post("/cart/reservations/" + id + "/cancellation")
+                .header("Authorization", auth), 200);
+        assertThat(json.readTree(cancelled.getContentAsByteArray()).path("reservation").path("status").asString())
+                .isEqualTo("CANCELLED");
+        checkResponse(mvc, post(cancellation).header("Authorization", auth), 409);
+        assertInventory(0, 0);
+        TOSS.verify(2, postRequestedFor(urlEqualTo(tossCancel)));
+        var past = ReservationHoldTest.cartResponse(mvc,
+                get("/cart/reservations").param("period", "PAST").header("Authorization", auth), 200);
+        assertThat(json.readTree(past.getContentAsByteArray()).path("items").get(0).path("id").asString()).isEqualTo(id);
+    }
+
+    @Test
+    void cannotCancelWhilePaymentIsBeingChecked() throws Exception {
+        prepare(200);
+        TOSS.stubFor(com.github.tomakehurst.wiremock.client.WireMock.post(urlEqualTo("/v1/payments/confirm"))
+                .willReturn(serverError()));
+        confirm("pending-key", 110000, 503);
+        checkResponse(mvc, post("/lodging/reservations/" + id + "/cancellation").header("Authorization", auth), 409);
+        assertInventory(1, 0);
     }
 
     JsonNode prepare(int expected) throws Exception {

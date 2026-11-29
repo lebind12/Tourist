@@ -30,7 +30,7 @@ class ReservationStore {
     ReservationStore(JdbcClient jdbc) { this.jdbc = jdbc; }
 
     record Stored(UUID account, Reservation reservation, Instant startsAt, Instant endsAt, List<Double> point,
-                  String paymentKey, Instant confirmingSince, Instant paymentCheckAfter) { }
+                  String paymentKey, Instant confirmingSince, Instant paymentCheckAfter, Instant cancellationQuoteAt) { }
 
     Optional<Offer> offer(Selection selection) {
         return jdbc.sql("""
@@ -66,6 +66,11 @@ class ReservationStore {
     Optional<Stored> find(String id, boolean lock) {
         return jdbc.sql(SELECT + " WHERE r.id=:id" + (lock ? " FOR UPDATE OF r" : ""))
                 .param("id", id).query(ReservationStore::read).optional();
+    }
+
+    List<Stored> list(UUID account) {
+        return jdbc.sql(SELECT + " WHERE r.account_id=:account AND r.status<>'PAYMENT_PENDING'")
+                .param("account", account).query(ReservationStore::read).list();
     }
 
     String create(UUID account, Selection selection, long amount, Instant now, Instant expiresAt) {
@@ -136,6 +141,6 @@ class ReservationStore {
                 instant(rs, "paid_at"));
         return new Stored(rs.getObject("account_id", UUID.class), reservation, at(selection.checkIn(), rs, "arrival"),
                 at(selection.checkOut(), rs, "departure"), point(rs), rs.getString("payment_key"),
-                instant(rs, "confirming_since"), instant(rs, "payment_check_after"));
+                instant(rs, "confirming_since"), instant(rs, "payment_check_after"), instant(rs, "cancellation_quote_at"));
     }
 }
