@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type Dispatch, type FormEvent, type ReactNode, type SetStateAction } from "react";
 import { Link } from "react-router";
 import { createApiClient } from "../../api/client";
 import type { components } from "../../api/schema";
@@ -8,9 +8,13 @@ type Hit = Schemas["ProjectRagHit"];
 type Statement = Schemas["ProjectRagStatement"];
 type Turn = Schemas["ProjectRagTurn"];
 type ChatResponse = Schemas["ProjectRagChatResponse"];
-type ChatExchange = {
+export type ChatExchange = {
   question: string;
   response: ChatResponse;
+};
+type ProjectChatProps = {
+  exchanges: ChatExchange[];
+  setExchanges: Dispatch<SetStateAction<ChatExchange[]>>;
 };
 
 const api = createApiClient();
@@ -171,9 +175,8 @@ function ChatAnswer({ response }: { response: ChatResponse }) {
   );
 }
 
-function ProjectChat() {
+function ProjectChat({ exchanges, setExchanges }: ProjectChatProps) {
   const [question, setQuestion] = useState("");
-  const [exchanges, setExchanges] = useState<ChatExchange[]>([]);
   const [pending, setPending] = useState<string>();
   const [error, setError] = useState<string>();
   const canAsk = !pending && Boolean(question.trim());
@@ -259,7 +262,7 @@ function ProjectChat() {
   );
 }
 
-export function ProjectPage() {
+export function ProjectPage({ exchanges, setExchanges }: ProjectChatProps) {
   const [mode, setMode] = useState<"search" | "chat">("search");
   return (
     <ProjectShell>
@@ -272,7 +275,7 @@ export function ProjectPage() {
           style={{ ...actionStyle, fontWeight: mode === "chat" ? 700 : undefined }}>프로젝트 질문</button>
       </div>
       <div hidden={mode !== "search"}><ProjectSearch /></div>
-      <div hidden={mode !== "chat"}><ProjectChat /></div>
+      <div hidden={mode !== "chat"}><ProjectChat exchanges={exchanges} setExchanges={setExchanges} /></div>
     </ProjectShell>
   );
 }

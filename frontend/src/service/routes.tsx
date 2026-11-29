@@ -4,7 +4,7 @@ import { createApiClient } from "../api/client";
 import { App } from "./App";
 import { LoginPage } from "./pages/LoginPage";
 import { MePage } from "./pages/MePage";
-import { ProjectPage } from "./pages/ProjectPage";
+import { ProjectPage, type ChatExchange } from "./pages/ProjectPage";
 import { ProjectSourcePage } from "./pages/ProjectSourcePage";
 import { SignupPage } from "./pages/SignupPage";
 
@@ -41,6 +41,8 @@ function HomePage() {
 }
 
 export function ServiceRoutes() {
+  const [projectExchanges, setProjectExchanges] = useState<ChatExchange[]>([]);
+
   return (
     <BrowserRouter>
       <Routes>
@@ -49,7 +51,7 @@ export function ServiceRoutes() {
           <Route path="login" element={<LoginPage />} />
           <Route path="signup" element={<SignupPage />} />
           <Route path="me" element={<MePage />} />
-          <Route path="project" element={<ProjectPage />} />
+          <Route path="project" element={<ProjectPage exchanges={projectExchanges} setExchanges={setProjectExchanges} />} />
           <Route path="project/source" element={<ProjectSourcePage />} />
           <Route path="*" element={<HomePage />} />
         </Route>

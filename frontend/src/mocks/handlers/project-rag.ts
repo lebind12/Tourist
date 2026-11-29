@@ -139,7 +139,7 @@ export const projectRagHandlers = [
         ? `${title}에서 설계 결정을 확인할 수 있어요. 이 기록만으로는 현재 구현 여부를 확인하기 어려워요.`
         : id === queue.id
           ? "명절 예매 설계에서는 대기열 번호표를 먼저 받고, 차례가 된 뒤 로그인해요. 화면은 주기적으로 순번을 확인해요."
-          : "상담 서버 설계에서는 FastAPI를 사용하고, 답변과 임베딩에는 Vertex AI의 Gemini 모델을 사용해요.",
+          : "상담 서버 설계에서는 FastAPI를 사용하고, 답변에는 gemini-3.5-flash, 임베딩에는 gemini-embedding-001을 사용해요.",
       sourceIds: [id],
     }));
     return HttpResponse.json<Schemas["ProjectRagChatResponse"]>({ state: "answered", statements, hits });

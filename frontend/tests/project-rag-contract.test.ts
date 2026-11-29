@@ -123,3 +123,22 @@ it("keeps matching hits when answer generation fails", async () => {
     state: "unavailable", statements: [], hits: [{ id: "queue-decision" }],
   });
 });
+
+it("names the answer and embedding models supported by the cited section", async () => {
+  const { data } = await api.POST("/project/chat", {
+    body: { question: "ADR 0011에서 어떤 모델을 써?", history: [] },
+  });
+  expect(data?.state).toBe("answered");
+  const statement = data?.statements[0];
+  const citation = data?.hits.find((hit) => hit.id === statement?.sourceIds[0]);
+  expect(citation).toBeDefined();
+  const url = new URL(citation!.url, "http://localhost");
+  const source = await fetch(`http://localhost/api${url.pathname}${url.search}`);
+  await expectContract(source, sourcePath, "get", 200);
+  const { sections } = await source.json();
+  const section = sections.find((entry: { id: string }) => entry.id === url.searchParams.get("section"));
+  for (const model of ["gemini-3.5-flash", "gemini-embedding-001"]) {
+    expect(statement?.text).toContain(model);
+    expect(section?.text).toContain(model);
+  }
+});

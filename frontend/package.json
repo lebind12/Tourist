@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "vite",
     "test": "vitest run",
+    "test:browser": "node --test tests/project-rag.browser.mjs",
     "typecheck": "tsc --noEmit",
     "build": "vite build",
     "contracts:types": "node scripts/contracts.mjs types",
