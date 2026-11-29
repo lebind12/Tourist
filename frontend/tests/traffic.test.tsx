@@ -4,9 +4,15 @@ import createClient from "openapi-fetch";
 import { MemoryRouter } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 import { Traffic } from "../src/admin/Traffic";
+import { QueueMonitor } from "../src/admin/QueueMonitor";
 import type { paths } from "../src/api/schema";
 
 afterEach(cleanup);
+
+const run = {
+  id: "demo-run", preset: "BUSY", status: "RUNNING", targetWaiting: 800, arrivalsPerSecond: 45,
+  startedAt: new Date().toISOString(), endsAt: new Date(Date.now() + 60_000).toISOString(), remainingSeconds: 60,
+};
 
 function showTraffic(role: "OWNER" | "DEMO", code = "INVALID_REQUEST", status = 400) {
   const api = createClient<paths>({
@@ -40,4 +46,81 @@ it("keeps custom settings disabled for a demo account and shows a conflict messa
   await waitFor(() => expect(start.matches(":disabled")).toBe(false));
   fireEvent.click(start);
   expect((await screen.findByRole("alert")).textContent).toContain("이미 실행 중인 트래픽이 있어요");
+});
+
+it("refreshes after manual stop, retains the last preset, and shows the public cooldown", async () => {
+  const cooldownUntil = new Date(Date.now() + 300_000).toISOString();
+  const stopped = { ...run, status: "STOPPED", endReason: "MANUAL", remainingSeconds: 0 };
+  let active = true;
+  const api = createClient<paths>({
+    baseUrl: "http://127.0.0.1/api",
+    fetch: async (request) => {
+      if (request.method === "DELETE") {
+        active = false;
+        return Response.json(stopped);
+      }
+      return Response.json(active ? { run, cooldownUntil: null } : { run: stopped, cooldownUntil });
+    },
+  });
+  render(<MemoryRouter><Traffic api={api} role="DEMO" connected /></MemoryRouter>);
+  fireEvent.click(await screen.findByRole("button", { name: "중지" }));
+  expect(await screen.findByText("중지됨")).toBeTruthy();
+  expect(screen.getByRole("timer", { name: "재실행까지 남은 시간" })).toBeTruthy();
+  expect(screen.getByRole("radio", { name: /혼잡/, checked: true })).toBeTruthy();
+  expect(screen.getByRole("button", { name: /^실행$/ }).matches(":disabled")).toBe(true);
+});
+
+it("shows a queue failure and sends the last preset on an immediate public retry", async () => {
+  const failed = { ...run, status: "STOPPED", endReason: "FAILED", remainingSeconds: 0 };
+  let retried = false;
+  const api = createClient<paths>({
+    baseUrl: "http://127.0.0.1/api",
+    fetch: async (request) => {
+      if (request.method === "POST") {
+        expect(await request.json()).toEqual({ preset: "BUSY" });
+        retried = true;
+        return Response.json(run, { status: 201 });
+      }
+      return Response.json({ run: retried ? run : failed, cooldownUntil: null });
+    },
+  });
+  render(<MemoryRouter><Traffic api={api} role="DEMO" connected /></MemoryRouter>);
+  expect(await screen.findByText("대기열 장애")).toBeTruthy();
+  expect(screen.getByText(/바로 다시 시작할 수 있어요/)).toBeTruthy();
+  expect(screen.queryByRole("timer", { name: "재실행까지 남은 시간" })).toBeNull();
+  const start = screen.getByRole("button", { name: /^실행$/ });
+  expect(start.matches(":disabled")).toBe(false);
+  fireEvent.click(start);
+  expect(await screen.findByRole("heading", { name: "혼잡 프리셋 실행 중" })).toBeTruthy();
+});
+
+it("clears a past conflict when a subsequent poll observes a new run state", async () => {
+  let snapshot: object = { cooldownUntil: null };
+  const api = createClient<paths>({
+    baseUrl: "http://127.0.0.1/api",
+    fetch: async (request) => request.method === "GET"
+      ? Response.json(snapshot)
+      : Response.json({ code: "TRAFFIC_ALREADY_RUNNING" }, { status: 409 }),
+  });
+  render(<MemoryRouter><Traffic api={api} role="OWNER" connected /></MemoryRouter>);
+  const start = screen.getByRole("button", { name: /^실행$/ });
+  await waitFor(() => expect(start.matches(":disabled")).toBe(false));
+  fireEvent.click(start);
+  expect(await screen.findByRole("alert")).toBeTruthy();
+  snapshot = { run: { ...run, status: "FINISHED", endReason: "FINISHED" }, cooldownUntil: null };
+  expect(await screen.findByText("완료됨", {}, { timeout: 2500 })).toBeTruthy();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it.each([false, true])("checks traffic state only when the monitor enables it (%s)", async (showTraffic) => {
+  const fetch = vi.fn(async (request: Request) => request.url.endsWith("/admin/queue")
+    ? Response.json({ code: "UPSTREAM_UNAVAILABLE" }, { status: 502 })
+    : Response.json({ run, cooldownUntil: null }));
+  const api = createClient<paths>({ baseUrl: "http://127.0.0.1/api", fetch });
+  render(<QueueMonitor api={api} connected showTraffic={showTraffic} />);
+  expect(await screen.findByText("정보를 불러오지 못했어요.")).toBeTruthy();
+  if (showTraffic) expect(await screen.findByRole("timer", { name: "트래픽 남은 시간" })).toBeTruthy();
+  else expect(screen.queryByRole("timer")).toBeNull();
+  const paths = fetch.mock.calls.map(([request]) => new URL(request.url).pathname);
+  expect(paths).toEqual(showTraffic ? ["/api/admin/queue", "/api/admin/traffic/runs/current"] : ["/api/admin/queue"]);
 });

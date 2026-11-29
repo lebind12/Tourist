@@ -1158,6 +1158,11 @@ export interface components {
             preset: "NORMAL" | "BUSY" | "OPENING" | "CUSTOM";
             /** @enum {string} */
             status: "RUNNING" | "STOPPED" | "FINISHED";
+            /**
+             * @description 실행 종료 사유. 실행 중이거나 이전 실행 기록에 사유가 없으면 생략한다.
+             * @enum {string}
+             */
+            endReason?: "MANUAL" | "FINISHED" | "FAILED";
             targetWaiting: number;
             arrivalsPerSecond: number;
             /** Format: date-time */
@@ -1168,7 +1173,10 @@ export interface components {
         };
         AdminTrafficStatus: {
             run?: components["schemas"]["AdminTrafficRun"];
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description 공개 계정이 다시 실행할 수 있는 시각. 장애로 끝난 실행에는 대기 시간을 적용하지 않는다.
+             */
             cooldownUntil: string | null;
         };
         AdminProblem: {

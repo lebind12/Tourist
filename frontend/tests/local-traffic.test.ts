@@ -10,6 +10,9 @@ const jwk = { ...await exportJWK(publicKey), kid: "local-test", alg: "ES256" };
 const routes: Array<{ method: string | undefined; path: string | undefined; authorization: string | undefined }> = [];
 const upstreams: Server[] = [];
 let frontend: ViteDevServer | undefined;
+let service: Server;
+let jwksUnavailable = false;
+let upstreamHangs = false;
 let origin: string;
 
 async function listen(server: Server) {
@@ -30,13 +33,15 @@ function session(role: string, audience = "support-admin", expiration = "15m") {
 beforeAll(async () => {
   const booking = await listen(createServer((req, res) => {
     if (req.url !== "/member/.well-known/jwks.json") { res.writeHead(404).end(); return; }
+    if (jwksUnavailable) { res.writeHead(503).end(); return; }
     res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ keys: [jwk] }));
   }));
-  const upstream = await listen(createServer((req, res) => {
+  service = createServer((req, res) => {
     routes.push({ method: req.method, path: req.url, authorization: req.headers.authorization });
     req.resume();
-    req.on("end", () => res.writeHead(200, { "Content-Type": "application/json" }).end("{}"));
-  }));
+    if (!upstreamHangs) req.on("end", () => res.writeHead(200, { "Content-Type": "application/json" }).end("{}"));
+  });
+  const upstream = await listen(service);
   vi.stubEnv("VITE_TRAFFIC_LOCAL_ADMIN", "true");
   vi.stubEnv("VITE_API_PROXY_TARGET", booking);
   vi.stubEnv("VITE_QUEUE_PROXY_TARGET", upstream);
@@ -67,17 +72,39 @@ afterAll(async () => {
 const current = "/api/admin/traffic/runs/current";
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 
+it("reports an unavailable key server as a gateway error without challenging the session", async () => {
+  jwksUnavailable = true;
+  try {
+    const response = await fetch(origin + current, { headers: auth(await session("OWNER")) });
+    expect(response.status).toBe(502);
+    expect(response.headers.has("WWW-Authenticate")).toBe(false);
+    expect(await response.json()).toMatchObject({ code: "UPSTREAM_UNAVAILABLE" });
+    expect(routes).toHaveLength(0);
+  } finally {
+    jwksUnavailable = false;
+  }
+});
+
 it("routes verified admin sessions using only the upstream credential for their role", async () => {
   const demo = auth(await session("DEMO"));
   const owner = auth(await session("OWNER"));
   expect((await fetch(origin + current, { headers: demo })).status).toBe(200);
   expect((await fetch(origin + "/api/admin/traffic/runs", { method: "POST", headers: owner, body: "{}" })).status).toBe(200);
-  expect((await fetch(origin + "/api/admin/queue", { headers: owner })).status).toBe(200);
+  const query = "?eventId=seollal%2Bextra&eventId=another+event";
+  expect((await fetch(origin + "/api/admin/queue" + query, { headers: owner })).status).toBe(200);
   expect(routes.splice(0)).toEqual([
     { method: "GET", path: "/admin/traffic/runs/current", authorization: "Bearer test-demo" },
     { method: "POST", path: "/admin/traffic/runs", authorization: "Bearer test-owner" },
-    { method: "GET", path: "/admin/queue", authorization: "Bearer test-monitor" },
+    { method: "GET", path: "/admin/queue" + query, authorization: "Bearer test-monitor" },
   ]);
+});
+
+it("blocks queue monitor subpaths before reaching any upstream", async () => {
+  const headers = auth(await session("OWNER"));
+  for (const path of ["/api/admin/queue/", "/api/admin/queue/stream"]) {
+    expect((await fetch(origin + path, { headers })).status).toBe(404);
+  }
+  expect(routes.splice(0)).toEqual([]);
 });
 
 it("rejects missing, internal, expired, and non-admin credentials before reaching the upstream", async () => {
@@ -102,4 +129,25 @@ it("keeps the local credentials out of the browser environment and excludes inte
   const headers = auth(await session("OWNER"));
   expect((await fetch(origin + "/api/internal/queue/state", { headers })).status).toBe(404);
   expect(routes).toHaveLength(0);
+});
+
+it("returns a gateway error when the upstream hangs past the configured deadline", async () => {
+  upstreamHangs = true;
+  try {
+    const response = await fetch(origin + current, {
+      headers: auth(await session("OWNER")), signal: AbortSignal.timeout(11000),
+    });
+    expect(response.status).toBe(502);
+    expect(await response.json()).toMatchObject({ code: "UPSTREAM_UNAVAILABLE" });
+    expect(routes.splice(0)).toHaveLength(1);
+  } finally {
+    upstreamHangs = false;
+  }
+}, 12000);
+
+it("returns a gateway error when the upstream connection fails", async () => {
+  await new Promise<void>((done) => service.close(() => done()));
+  const response = await fetch(origin + current, { headers: auth(await session("OWNER")) });
+  expect(response.status).toBe(502);
+  expect(await response.json()).toMatchObject({ code: "UPSTREAM_UNAVAILABLE" });
 });

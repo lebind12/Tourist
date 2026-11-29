@@ -1,10 +1,11 @@
 import { request, type IncomingMessage, type ServerResponse } from "node:http";
-import { createRemoteJWKSet, jwtVerify } from "jose";
+import { createRemoteJWKSet, errors, jwtVerify } from "jose";
 import type { Plugin } from "vite";
 
 const uuid = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const uuidPattern = new RegExp(`^${uuid}$`, "i");
 const stopRoute = new RegExp(`^/admin/traffic/runs/${uuid}$`, "i");
+class JwksUnavailable extends Error {}
 
 export function localTraffic(bookingTarget: string, queueTarget: string): Plugin {
   const booking = localOrigin(bookingTarget);
@@ -23,7 +24,15 @@ export function localTraffic(bookingTarget: string, queueTarget: string): Plugin
     const token = authorization?.length === 1 ? /^Bearer ([^,\s]+)$/i.exec(authorization[0])?.[1] : undefined;
     if (!token || token.length > 8192) return;
     try {
-      const { payload, protectedHeader } = await jwtVerify(token, jwks, {
+      const { payload } = await jwtVerify(token, async (header, signature) => {
+        if (typeof header.kid !== "string" || !header.kid) throw new errors.JWSInvalid("Missing key ID");
+        try {
+          return await jwks(header, signature);
+        } catch (failure) {
+          if (failure instanceof errors.JWKSNoMatchingKey) throw failure;
+          throw new JwksUnavailable();
+        }
+      }, {
         algorithms: ["ES256"],
         issuer: "tourist-member",
         audience: "support-admin",
@@ -31,25 +40,29 @@ export function localTraffic(bookingTarget: string, queueTarget: string): Plugin
         maxTokenAge: "15m",
       });
       const { role, sub, jti, display_name } = payload;
-      if (protectedHeader.kid && (role === "DEMO" || role === "OWNER")
+      if ((role === "DEMO" || role === "OWNER")
         && sub && uuidPattern.test(sub) && jti && uuidPattern.test(jti)
         && typeof display_name === "string" && display_name.trim() && display_name.length <= 40) return role;
-    } catch {
-      return;
+    } catch (failure) {
+      if (failure instanceof JwksUnavailable) return "unavailable";
     }
   }
 
   async function forward(incoming: IncomingMessage, response: ServerResponse, path: string, monitor: boolean) {
     const role = await roleOf(incoming);
     if (response.destroyed) return;
+    if (role === "unavailable") {
+      problem(response, 502, "UPSTREAM_UNAVAILABLE", "Bad Gateway");
+      return;
+    }
     if (!role) {
       response.setHeader("WWW-Authenticate", "Bearer");
       problem(response, 401, "ADMIN_AUTH_REQUIRED", "Unauthorized");
       return;
     }
-    const target = new URL(path, monitor ? queue : crowd);
     const credential = monitor ? monitorToken : tokens[role];
-    const upstream = request(target, {
+    const upstream = request(monitor ? queue : crowd, {
+      path,
       method: incoming.method,
       signal: AbortSignal.timeout(8000),
       headers: {
@@ -82,15 +95,17 @@ export function localTraffic(bookingTarget: string, queueTarget: string): Plugin
         throw new Error("Local traffic requires Vite to listen on 127.0.0.1 or ::1");
       }
       server.middlewares.use((incoming, response, next) => {
-        const path = incoming.url?.split("?", 1)[0].slice("/api".length);
-        if (!incoming.url?.startsWith("/api/") || !path) return next();
+        const url = incoming.url ?? "";
+        if (!url.startsWith("/api/")) return next();
+        const upstreamPath = url.slice("/api".length);
+        const path = upstreamPath.split("?", 1)[0];
         const monitor = path === "/admin/queue";
-        if (monitor || path === "/admin/traffic" || path.startsWith("/admin/traffic/")) {
+        if (monitor || path.startsWith("/admin/queue/") || path === "/admin/traffic" || path.startsWith("/admin/traffic/")) {
           const method = incoming.method;
           const reading = method === "GET" && (monitor || path === "/admin/traffic/runs/current");
           const starting = method === "POST" && path === "/admin/traffic/runs";
           const stopping = method === "DELETE" && stopRoute.test(path);
-          if (reading || starting || stopping) void forward(incoming, response, path, monitor);
+          if (reading || starting || stopping) void forward(incoming, response, monitor ? upstreamPath : path, monitor);
           else problem(response, 404, "NOT_FOUND", "Not Found");
           return;
         }

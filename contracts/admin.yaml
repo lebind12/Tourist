@@ -1460,6 +1460,13 @@ components:
             - RUNNING
             - STOPPED
             - FINISHED
+        endReason:
+          type: string
+          description: 실행 종료 사유. 실행 중이거나 이전 실행 기록에 사유가 없으면 생략한다.
+          enum:
+            - MANUAL
+            - FINISHED
+            - FAILED
         targetWaiting:
           type: integer
           minimum: 0
@@ -1487,6 +1494,7 @@ components:
           type: string
           format: date-time
           nullable: true
+          description: 공개 계정이 다시 실행할 수 있는 시각. 장애로 끝난 실행에는 대기 시간을 적용하지 않는다.
     AdminProblem:
       type: object
       additionalProperties: false

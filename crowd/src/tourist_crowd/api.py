@@ -42,6 +42,12 @@ class RunStatus(StrEnum):
     FINISHED = "FINISHED"
 
 
+class EndReason(StrEnum):
+    MANUAL = "MANUAL"
+    FINISHED = "FINISHED"
+    FAILED = "FAILED"
+
+
 @dataclass(frozen=True)
 class RunPlan:
     preset: str
@@ -103,6 +109,7 @@ class Run:
     ends_at: datetime
     deadline: float
     status: RunStatus = RunStatus.RUNNING
+    end_reason: EndReason | None = None
 
     def record(self) -> dict:
         return {
@@ -111,11 +118,13 @@ class Run:
             "started_at": self.started_at.isoformat(),
             "ends_at": self.ends_at.isoformat(),
             "status": self.status,
+            **({"end_reason": self.end_reason} if self.end_reason else {}),
         }
 
     @classmethod
     def restore(cls, record: dict) -> "Run":
         plan = record["plan"]
+        reason = record.get("end_reason")
         return cls(
             record["id"],
             RunPlan(plan["preset"], Limits(**plan["limits"]), plan["duration"]),
@@ -123,6 +132,7 @@ class Run:
             datetime.fromisoformat(record["ends_at"]),
             deadline=0,
             status=RunStatus(record["status"]),
+            end_reason=EndReason(reason) if reason is not None else None,
         )
 
     def response(self) -> dict:
@@ -136,6 +146,7 @@ class Run:
             "startedAt": iso(self.started_at),
             "endsAt": iso(self.ends_at),
             "remainingSeconds": max(0, math.ceil(remaining)),
+            **({"endReason": self.end_reason} if self.status != RunStatus.RUNNING and self.end_reason else {}),
         }
 
 
@@ -185,7 +196,7 @@ class RunManager:
         async with self._lock:
             if self._run is None or self._run.id != run_id:
                 raise ApiError(404, "TRAFFIC_RUN_NOT_FOUND")
-            await self._stop_if_running()
+            await self._stop_if_running(EndReason.MANUAL)
             self._save(self._run)
             return self._run.response()
 
@@ -193,13 +204,13 @@ class RunManager:
         async with self._lock:
             await self._stop_if_running()
 
-    async def _stop_if_running(self) -> None:
+    async def _stop_if_running(self, reason: EndReason | None = None) -> None:
         if self._run is not None and self._run.status == RunStatus.RUNNING:
             assert self._task is not None
             self._task.cancel()
             await asyncio.gather(self._task, return_exceptions=True)
             if self._run.status == RunStatus.RUNNING:
-                self._mark_stopped(self._run)
+                self._mark_ended(self._run, reason)
                 self._save(self._run)
 
     def _load(self, legacy_state_file: Path | None) -> Run | None:
@@ -217,7 +228,7 @@ class RunManager:
         run = Run.restore(json.loads(raw))
         interrupted = run.status == RunStatus.RUNNING
         if interrupted:
-            self._mark_stopped(run)
+            self._mark_ended(run, None)
         if interrupted or source != self._state_file:
             self._save(run)
         return run
@@ -238,34 +249,32 @@ class RunManager:
                 path.unlink(missing_ok=True)
 
     def _cooldown_until(self) -> datetime | None:
-        if self._run is None or self._run.status == RunStatus.RUNNING:
+        if self._run is None or self._run.status == RunStatus.RUNNING or self._run.end_reason == EndReason.FAILED:
             return None
         until = self._run.ends_at + COOLDOWN
         return until if until > self._now() else None
 
-    def _mark_stopped(self, run: Run) -> None:
-        run.status = RunStatus.STOPPED
-        run.ends_at = max(run.started_at, min(run.ends_at, self._now()))
+    def _mark_ended(self, run: Run, reason: EndReason | None, *, at_deadline: bool = False) -> None:
+        run.status = RunStatus.FINISHED if reason == EndReason.FINISHED else RunStatus.STOPPED
+        run.end_reason = reason
+        if not at_deadline:
+            run.ends_at = max(run.started_at, min(run.ends_at, self._now()))
 
     async def _drive(self, run: Run) -> None:
         deadline = asyncio.timeout_at(run.deadline)
+        reason = EndReason.FINISHED
         try:
             async with deadline:
                 await self._generate(run.plan.limits)
-        except TimeoutError:
-            if not deadline.expired():
-                LOG.exception("Traffic run %s timed out", run.id)
-        except Exception:
-            LOG.exception("Traffic run %s failed", run.id)
-        finally:
-            if deadline.expired():
-                run.status = RunStatus.FINISHED
-            else:
-                self._mark_stopped(run)
-            try:
-                self._save(run)
-            except OSError:
-                LOG.exception("Could not save traffic run %s", run.id)
+        except Exception as failure:
+            if not (isinstance(failure, TimeoutError) and deadline.expired()):
+                LOG.exception("Traffic run %s failed", run.id)
+                reason = EndReason.FAILED
+        self._mark_ended(run, reason, at_deadline=reason == EndReason.FINISHED and deadline.expired())
+        try:
+            self._save(run)
+        except OSError:
+            LOG.exception("Could not save traffic run %s", run.id)
 
 
 def create_app(manager: RunManager, *, admin_token: str, public_token: str) -> Starlette:

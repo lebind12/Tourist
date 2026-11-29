@@ -15,26 +15,37 @@ const presets = [
 ] satisfies { id: Preset; title: string; description: string; target: number; arrival: string; Icon: typeof Users }[];
 
 export function Traffic({ api, role, connected = false }: { api: AdminApi; role: AdminSchemas["AdminSession"]["role"]; connected?: boolean }) {
-  const [preset, setPreset] = useState<Preset>("NORMAL");
+  const [selection, setSelection] = useState<{runId: string | undefined; preset: Preset}>();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<{message: string; snapshot: string}>();
   const request = useRef<AbortController | null>(null);
   const load = useCallback(async (signal: AbortSignal) => readAdmin(await api.GET("/admin/traffic/runs/current", { signal })), [api]);
   const { resource, refresh } = useAdminData(load, 1000);
   const run = resource.kind === "ready" ? resource.data.run : undefined;
   const cooldown = resource.kind === "ready" ? resource.data.cooldownUntil : null;
   const active = run?.status === "RUNNING";
+  const failed = run?.status === "STOPPED" && run.endReason === "FAILED";
   const canStart = resource.kind === "ready" && !resource.stale && !busy && !active && !cooldown;
   const custom = connected && role === "OWNER";
-  const presetName = presets.find((row) => row.id === run?.preset)?.title;
+  const runPreset = presets.find((row) => row.id === run?.preset);
+  const chosen = selection?.runId === run?.id ? selection?.preset : undefined;
+  const preset = chosen ?? runPreset?.id ?? "NORMAL";
+  const displayedPreset = active ? run.preset : preset;
+  const snapshot = JSON.stringify([run?.id, run?.status, run?.endReason, cooldown]);
+  const freshSnapshot = resource.kind === "ready" && !resource.stale ? snapshot : undefined;
+  const statusLabel = active ? "실행 중" : failed ? "대기열 장애"
+    : run?.status === "STOPPED" ? "중지됨" : run?.status === "FINISHED" ? "완료됨" : "대기 중";
   useEffect(() => () => request.current?.abort(), []);
+  useEffect(() => {
+    if (freshSnapshot !== undefined) setError((previous) => previous?.snapshot === freshSnapshot ? previous : undefined);
+  }, [freshSnapshot]);
 
   async function change(command: Command) {
     if (request.current) return;
     const controller = new AbortController();
     request.current = controller;
     setBusy(true);
-    setError("");
+    setError(undefined);
     try {
       if (command.kind === "stop") {
         readAdmin(await api.DELETE("/admin/traffic/runs/{runId}", { signal: controller.signal, params: { path: { runId: command.runId } } }));
@@ -42,7 +53,7 @@ export function Traffic({ api, role, connected = false }: { api: AdminApi; role:
         readAdmin(await api.POST("/admin/traffic/runs", { signal: controller.signal, body: command.draft }));
       }
     } catch (failure) {
-      if (!controller.signal.aborted) setError(trafficError(failure));
+      if (!controller.signal.aborted) setError({ message: trafficError(failure), snapshot });
     } finally {
       request.current = null;
       if (!controller.signal.aborted) { refresh(true); setBusy(false); }
@@ -64,17 +75,18 @@ export function Traffic({ api, role, connected = false }: { api: AdminApi; role:
 
   return <>
     <PageTitle title="트래픽 생성" summary="가상 사용자를 투입해 명절 예매가 붐비는 상황을 체험하세요.">
-      <Tag tone={active ? "mint" : "neutral"}>{active ? "실행 중" : run?.status === "STOPPED" ? "중지됨" : run?.status === "FINISHED" ? "실행 종료" : "대기 중"}</Tag>
+      <Tag tone={active ? "mint" : failed ? "coral" : "neutral"}>{statusLabel}</Tag>
     </PageTitle>
     <div className="ops-stack">
       {resource.kind !== "ready" && <LoadNotice kind={resource.kind} refresh={refresh} />}
       {resource.kind === "ready" && resource.stale && <LoadNotice kind="failed" refresh={refresh} />}
-      {error && <p className="ops-error" role="alert">{error}</p>}
+      {failed && <p className="ops-error" role="status">대기열 문제로 실행이 멈췄어요. 바로 다시 시작할 수 있어요.</p>}
+      {error && (freshSnapshot === undefined || error.snapshot === freshSnapshot) && <p className="ops-error" role="alert">{error.message}</p>}
       <section className="ops-card ops-traffic">
         <CardTitle title="트래픽 프리셋" description="한 번에 하나씩, 최대 10분까지 실행할 수 있어요."><span className="ops-button ops-static"><Clock3 size={15} aria-hidden /> 최대 10분</span></CardTitle>
         <fieldset disabled={!canStart}><legend className="ops-sr">트래픽 프리셋 선택</legend>
-          {presets.map(({ id, title, description, target, arrival, Icon }) => <label key={id} data-selected={(active ? run.preset : preset) === id}>
-            <input type="radio" name="traffic-preset" value={id} checked={(active ? run.preset : preset) === id} onChange={() => setPreset(id)} />
+          {presets.map(({ id, title, description, target, arrival, Icon }) => <label key={id} data-selected={displayedPreset === id}>
+            <input type="radio" name="traffic-preset" value={id} checked={displayedPreset === id} onChange={() => setSelection({ runId: run?.id, preset: id })} />
             <span className="ops-icon-block"><Icon size={21} aria-hidden /></span><strong>{title}</strong><small>{description}</small>
             <div><b>{int.format(target)}</b> 명</div><p><Gauge size={14} aria-hidden /> {arrival}</p>
           </label>)}
@@ -85,7 +97,7 @@ export function Traffic({ api, role, connected = false }: { api: AdminApi; role:
           {!active && <button className="ops-button ops-primary" disabled={!canStart} onClick={() => void change({ kind: "start", draft: { preset } })}><Play size={16} aria-hidden /> 실행</button>}</footer>
       </section>
       {active && <section className="ops-card ops-traffic-run">
-        <CardTitle title={presetName ? `${presetName} 프리셋 실행 중` : "세부 설정 실행 중"} description="실행한 설정이 대기열 관제에 반영돼요."><button className="ops-button ops-danger" disabled={busy} onClick={() => void change({ kind: "stop", runId: run.id })}><Square size={14} aria-hidden /> 중지</button></CardTitle>
+        <CardTitle title={runPreset ? `${runPreset.title} 프리셋 실행 중` : "세부 설정 실행 중"} description="실행한 설정이 대기열 관제에 반영돼요."><button className="ops-button ops-danger" disabled={busy} onClick={() => void change({ kind: "stop", runId: run.id })}><Square size={14} aria-hidden /> 중지</button></CardTitle>
         <div><dl><dt>남은 시간</dt><dd><Countdown endsAt={Date.parse(run.endsAt)} label="트래픽 남은 시간" /></dd></dl>
           <dl><dt>{connected ? "전체 대기 목표" : "가상 대기 목표"}</dt><dd>{int.format(run.targetWaiting)} <small>명</small></dd></dl>
           <Link to="/admin/queue" className="ops-button">대기열 관제로 바로 가기 <ArrowRight size={15} aria-hidden /></Link></div>

@@ -62,8 +62,8 @@ class AdminTrafficContractTest(unittest.IsolatedAsyncioTestCase):
         self.state_file = Path(temporary) / "run.json"
         self.manager, self.client = self.open_manager(self.state_file)
 
-    def open_manager(self, state_file):
-        manager = RunManager(self.generator.run, state_file=state_file, now=lambda: self.now)
+    def open_manager(self, state_file, *, generate=None):
+        manager = RunManager(generate or self.generator.run, state_file=state_file, now=lambda: self.now)
         app = create_app(manager, admin_token="local-admin", public_token="local-public")
         client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1")
         self.addAsyncCleanup(client.aclose)
@@ -118,6 +118,8 @@ class AdminTrafficContractTest(unittest.IsolatedAsyncioTestCase):
         active = self.assert_response(await self.client.get(CURRENT, headers=PUBLIC), 200)
         self.assertEqual(started["id"], active["run"]["id"])
         self.assertIsNone(active["cooldownUntil"])
+        self.assertNotIn("endReason", started)
+        self.assertNotIn("endReason", active["run"])
         await asyncio.wait_for(self.generator.started.wait(), 1)
         self.now += timedelta(seconds=2)
         path = RUNS + "/" + started["id"]
@@ -125,6 +127,7 @@ class AdminTrafficContractTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.generator.stopped.is_set())
         self.assertEqual(("STOPPED", 0, self.now),
                          (stopped["status"], stopped["remainingSeconds"], datetime.fromisoformat(stopped["endsAt"])))
+        self.assertEqual("MANUAL", stopped.get("endReason"))
         self.assertEqual(stopped, self.assert_response(await self.client.delete(path, headers=PUBLIC), 200))
         self.assert_response(await self.client.delete(RUNS + "/unknown", headers=PUBLIC), 404, "TRAFFIC_RUN_NOT_FOUND")
 
@@ -168,11 +171,51 @@ class AdminTrafficContractTest(unittest.IsolatedAsyncioTestCase):
         status = self.assert_response(await self.client.get(CURRENT, headers=ADMIN), 200)
         self.assertEqual((run["id"], "FINISHED", 0),
                          (status["run"]["id"], status["run"]["status"], status["run"]["remainingSeconds"]))
+        self.assertEqual("FINISHED", status["run"].get("endReason"))
         public = self.assert_response(await self.client.get(CURRENT, headers=PUBLIC), 200)
         self.assertEqual(datetime.fromisoformat(run["endsAt"]) + timedelta(minutes=5),
                          datetime.fromisoformat(public["cooldownUntil"]))
         _, restarted = self.open_manager(self.state_file)
         self.assertEqual(public, self.assert_response(await restarted.get(CURRENT, headers=PUBLIC), 200))
+
+    async def test_queue_failure_records_reason_and_allows_immediate_public_retry(self):
+        bad_gateway = httpx.Response(503, request=httpx.Request("POST", "http://127.0.0.1/internal/queue"))
+        for failure in (TimeoutError("queue details"), httpx.ReadTimeout("queue details"),
+                        httpx.HTTPStatusError("queue details", request=bad_gateway.request, response=bad_gateway)):
+            with self.subTest(failure=type(failure).__name__):
+                async def fail(_limits, error=failure):
+                    raise error
+
+                state_file = self.state_file.with_name(f"{type(failure).__name__}.json")
+                _, client = self.open_manager(state_file, generate=fail)
+                draft = {"preset": "BUSY"}
+                start = self.assert_response(await client.post(RUNS, headers=PUBLIC, json=draft), 201)
+                await asyncio.sleep(0)
+                reply = await client.get(CURRENT, headers=PUBLIC)
+                state = self.assert_response(reply, 200)
+                self.assertEqual((start["id"], "STOPPED", "FAILED", 0),
+                                 (state["run"]["id"], state["run"]["status"],
+                                  state["run"].get("endReason"), state["run"]["remainingSeconds"]))
+                self.assertNotIn("queue details", reply.text)
+                self.assertIsNone(state["cooldownUntil"])
+                repeated_stop = await client.delete(f"{RUNS}/{start['id']}", headers=PUBLIC)
+                self.assertEqual(state["run"], self.assert_response(repeated_stop, 200))
+                _, restarted = self.open_manager(state_file)
+                self.assertEqual(state, self.assert_response(await restarted.get(CURRENT, headers=PUBLIC), 200))
+                retry = self.assert_response(await restarted.post(RUNS, headers=PUBLIC, json=draft), 201)
+                self.assertNotEqual(start["id"], retry["id"])
+
+    async def test_legacy_terminal_record_keeps_cooldown_without_inventing_a_reason(self):
+        run = self.assert_response(await self.client.post(RUNS, headers=PUBLIC, json={"preset": "NORMAL"}), 201)
+        self.assert_response(await self.client.delete(f"{RUNS}/{run['id']}", headers=PUBLIC), 200)
+        legacy = json.loads(self.state_file.read_text())
+        legacy.pop("end_reason")
+        self.state_file.write_text(json.dumps(legacy))
+        _, restarted = self.open_manager(self.state_file)
+        state = self.assert_response(await restarted.get(CURRENT, headers=PUBLIC), 200)
+        self.assertEqual("STOPPED", state["run"]["status"])
+        self.assertNotIn("endReason", state["run"])
+        self.assertEqual(self.now + timedelta(minutes=5), datetime.fromisoformat(state["cooldownUntil"]))
 
     async def test_restart_restores_last_run_and_does_not_reset_public_cooldown(self):
         choice = {"preset": "NORMAL"}
@@ -198,6 +241,7 @@ class AdminTrafficContractTest(unittest.IsolatedAsyncioTestCase):
         state = self.assert_response(await restarted.get(CURRENT, headers=PUBLIC), 200)
         restored = state["run"]
         self.assertEqual((run["id"], "STOPPED", 0), (restored["id"], restored["status"], restored["remainingSeconds"]))
+        self.assertNotIn("endReason", restored)
         self.assertEqual(self.now, datetime.fromisoformat(restored["endsAt"]))
         self.assertEqual(self.now + timedelta(minutes=5), datetime.fromisoformat(state["cooldownUntil"]))
         self.assertFalse(self.generator.started.is_set())
