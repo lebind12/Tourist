@@ -2,6 +2,13 @@
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+booking_url=
+if [[ ${1:-} == --admin-ui && $# == 2 ]]; then
+    booking_url=$2
+elif [[ $# != 0 ]]; then
+    printf 'Usage: %s [--admin-ui http://127.0.0.1:BOOKING_PORT]\n' "$0" >&2
+    exit 2
+fi
 python=$(uv run --locked --project "$root/crowd" python -c 'import sys; print(sys.executable)')
 java=java
 if [[ -n "${JAVA_HOME:-}" ]]; then
@@ -9,21 +16,23 @@ if [[ -n "${JAVA_HOME:-}" ]]; then
 fi
 (cd "$root/backend" && ./gradlew :queue-app:bootJar --console=plain)
 
-read -r queue_port crowd_port < <("$python" -c '
+read -r queue_port crowd_port vite_port < <("$python" -c '
 from contextlib import closing
 from socket import socket
-with closing(socket()) as queue, closing(socket()) as crowd:
+with closing(socket()) as queue, closing(socket()) as crowd, closing(socket()) as vite:
     queue.bind(("127.0.0.1", 0))
     crowd.bind(("127.0.0.1", 0))
-    print(queue.getsockname()[1], crowd.getsockname()[1])
+    vite.bind(("127.0.0.1", 0))
+    print(queue.getsockname()[1], crowd.getsockname()[1], vite.getsockname()[1])
 ')
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/tourist-t09.XXXXXX")
 queue_pid=
 crowd_pid=
+vite_pid=
 redis_id=
 state_file=
 cleanup() {
-    for pid in "$crowd_pid" "$queue_pid"; do
+    for pid in "$vite_pid" "$crowd_pid" "$queue_pid"; do
         if [[ -n "$pid" ]]; then
             kill "$pid" 2>/dev/null || true
             wait "$pid" 2>/dev/null || true
@@ -74,7 +83,11 @@ if [[ -e "$(dirname "$state_candidate")" ]]; then
 fi
 state_file=$state_candidate
 export CROWD_STATE_FILE="$scratch/legacy-run.json"
-export CROWD_MAX_WAITING=1500
+if [[ -n "$booking_url" ]]; then
+    export CROWD_MAX_WAITING="${CROWD_MAX_WAITING:-1500}"
+else
+    export CROWD_MAX_WAITING=1500
+fi
 export CROWD_QUEUE_INTERNAL_URL="http://127.0.0.1:$queue_port/internal/queue"
 
 "$java" -jar "$root/backend/queue-app/build/libs/queue-app.jar" \
@@ -88,4 +101,22 @@ queue_pid=$!
 "$python" -m tourist_crowd --port "$crowd_port" >"$scratch/crowd.log" 2>&1 &
 crowd_pid=$!
 printf 'Loopback ports: queue-app=%s, crowd=%s, Redis=%s\n' "$queue_port" "$crowd_port" "$redis_port"
+if [[ -n "$booking_url" ]]; then
+    deadline=$((SECONDS + 120))
+    until curl --noproxy '*' --max-time 2 --fail --silent --output /dev/null "http://127.0.0.1:$queue_port/actuator/health"; do
+        if ! kill -0 "$queue_pid" 2>/dev/null || ((SECONDS >= deadline)); then
+            printf 'queue-app did not become ready. See %s/queue.log\n' "$scratch" >&2
+            exit 1
+        fi
+        sleep 1
+    done
+    export VITE_USE_MOCK=false VITE_QUEUE_LOCAL_ADMIN=false VITE_TRAFFIC_LOCAL_ADMIN=true
+    export VITE_API_PROXY_TARGET="$booking_url" VITE_QUEUE_PROXY_TARGET="http://127.0.0.1:$queue_port"
+    export TOURIST_LOCAL_CROWD_URL="http://127.0.0.1:$crowd_port"
+    (cd "$root/frontend" && exec node node_modules/vite/bin/vite.js --host 127.0.0.1 --port "$vite_port") &
+    vite_pid=$!
+    printf '관리 화면: http://127.0.0.1:%s/admin/traffic\n' "$vite_port"
+    wait "$vite_pid"
+    exit
+fi
 "$python" "$root/crowd/tests/local_traffic_check.py" "$queue_port" "$crowd_port"

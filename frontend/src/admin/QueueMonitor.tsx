@@ -30,15 +30,15 @@ function useMyFlows(flows: Flow[]) {
 }
 
 const pollAfter = (data: Monitor) => data.pollAfterMs;
-export function QueueMonitor({ api, connected }: { api: AdminApi; connected: boolean }) {
+export function QueueMonitor({ api, connected, showTraffic }: { api: AdminApi; connected: boolean; showTraffic: boolean }) {
   const load = useCallback(async (signal: AbortSignal) => readAdmin(await api.GET("/admin/queue", { signal })), [api]);
   const loadTraffic = useCallback(async (signal: AbortSignal) =>
-    connected ? null : readAdmin(await api.GET("/admin/traffic/runs/current", { signal })), [api, connected]);
+    showTraffic ? readAdmin(await api.GET("/admin/traffic/runs/current", { signal })) : null, [api, showTraffic]);
   const { resource, refresh } = useAdminData(load, pollAfter);
-  const traffic = useAdminData(loadTraffic, connected ? undefined : 2000).resource;
-  const run = traffic.kind === "ready" ? traffic.data?.run : undefined;
+  const traffic = useAdminData(loadTraffic, showTraffic ? 2000 : undefined).resource;
+  const run = traffic.kind === "ready" && !traffic.stale ? traffic.data?.run : undefined;
   return <>
-    <PageTitle title="대기열 관제" summary={connected ? "대기열과 입장권 발급 현황" : "2027 설 특별 예매의 대기열과 좌석 흐름"}>{run?.status === "RUNNING" && <span className="ops-traffic-clock"><Tag tone="mint">트래픽 프리셋 실행 중</Tag>
+    <PageTitle title="대기열 관제" summary={connected ? "대기열과 입장권 발급 현황" : "2027 설 특별 예매의 대기열과 좌석 흐름"}>{run?.status === "RUNNING" && <span className="ops-traffic-clock"><Tag tone="mint">{run.preset === "CUSTOM" ? "트래픽 세부 설정 실행 중" : "트래픽 프리셋 실행 중"}</Tag>
       <Clock3 size={13} aria-hidden /><Countdown endsAt={Date.parse(run.endsAt)} label="트래픽 남은 시간" /></span>}</PageTitle>
     {resource.kind !== "ready" ? <LoadNotice kind={resource.kind} refresh={refresh} /> : <>
       {resource.stale && <LoadNotice kind="failed" refresh={refresh} />}

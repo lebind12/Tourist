@@ -14,7 +14,9 @@ type Session = AdminSchemas["AdminSession"];
 const anonymous = createApiClient();
 const mockMode = import.meta.env.DEV && import.meta.env.MODE !== "production" && import.meta.env.VITE_USE_MOCK === "true";
 const localQueue = import.meta.env.DEV && !mockMode && import.meta.env.VITE_QUEUE_LOCAL_ADMIN === "true";
-const adminSessionKey = localQueue ? "tourist-local-queue-session" : "tourist-admin-session";
+const localTraffic = import.meta.env.DEV && !mockMode && import.meta.env.VITE_TRAFFIC_LOCAL_ADMIN === "true";
+const adminSessionKey = localQueue ? "tourist-local-queue-session"
+  : localTraffic ? "tourist-local-traffic-session" : "tourist-admin-session";
 type StoredSession = { session: Session; expiresAt: number };
 
 function restoreAdmin(): StoredSession | undefined {
@@ -63,7 +65,8 @@ function Login({ onLogin, expired }: { onLogin: (session: Session) => void; expi
       const code = error instanceof AdminRequestError ? error.code : undefined;
       setMessage(code === "ADMIN_AUTH_REQUIRED" ? "관제 토큰을 확인해 주세요."
         : code === "INVALID_CREDENTIALS" ? "아이디와 비밀번호를 확인해 주세요."
-          : "로그인할 수 없어요. 잠시 후 다시 시도해 주세요.");
+          : code === "LOGIN_RATE_LIMITED" ? "로그인 시도가 너무 많아요. 잠시 뒤 다시 시도해 주세요."
+            : "로그인할 수 없어요. 잠시 후 다시 시도해 주세요.");
     } finally { setPending(false); }
   }
   async function copy(value: string) {
@@ -86,8 +89,8 @@ function Login({ onLogin, expired }: { onLogin: (session: Session) => void; expi
         <aside>
           <div className="ops-login-path" aria-hidden><i /><i /><i /><i /><i /></div>
           <h3>{localQueue ? "로컬에서 확인할 수 있는 항목" : "공개 계정으로 할 수 있는 일"}</h3>
-          {!localQueue && <div><Headphones aria-hidden /><p><strong>상담 처리</strong><small>챗봇이 넘긴 상담을 배정받고 답장하기</small></p></div>}
-          <div><Gauge aria-hidden /><p><strong>운영 현황 조회</strong><small>{localQueue ? "대기열과 행사 보기" : "대기열, 챗봇 평가, 결제 대사, 행사 보기"}</small></p></div>
+          {!localQueue && !localTraffic && <div><Headphones aria-hidden /><p><strong>상담 처리</strong><small>챗봇이 넘긴 상담을 배정받고 답장하기</small></p></div>}
+          <div><Gauge aria-hidden /><p><strong>운영 현황 조회</strong><small>{localTraffic ? "가상 사용자와 실제 방문자의 대기 상태 보기" : localQueue ? "대기열과 행사 보기" : "대기열, 챗봇 평가, 결제 대사, 행사 보기"}</small></p></div>
           {!localQueue && <div><Activity aria-hidden /><p><strong>트래픽 프리셋 실행</strong><small>가상 사용자로 붐비는 명절 예매 체험하기</small></p></div>}
         </aside>
       </div>
@@ -122,15 +125,17 @@ export function AdminApp() {
   }, [token]);
 
   if (!session) return <Login expired={expired} onLogin={(next) => { setExpired(false); setSession({ session: next, expiresAt: Date.now() + next.expiresIn * 1000 }); }} />;
-  const visibleNavigation = localQueue ? navigation.filter(({ path }) => path === "/admin/queue" || path === "/admin/events") : navigation;
+  const visibleNavigation = localQueue ? navigation.filter(({ path }) => path === "/admin/queue" || path === "/admin/events")
+    : localTraffic ? navigation.filter(({ path }) => path === "/admin/queue" || path === "/admin/traffic")
+      : navigation;
   return <div className="ops-layout">
     <aside className="ops-nav"><Brand />
       <nav aria-label="관리 메뉴">{visibleNavigation.map(({ path, label, Icon }) =>
         <NavLink key={path} to={path} end><Icon size={18} aria-hidden />{label}</NavLink>)}</nav>
-      <footer><Waves size={17} aria-hidden /><div><strong>Tourist 운영 환경</strong><small>{localQueue ? "로컬 연결" : "데모 데이터"}</small></div></footer>
+      <footer><Waves size={17} aria-hidden /><div><strong>Tourist 운영 환경</strong><small>{localQueue || localTraffic ? "로컬 연결" : "데모 데이터"}</small></div></footer>
     </aside>
     <div className="ops-main">
-      <header className="ops-top"><Tag tone="blue">{localQueue ? "로컬 관제" : "데모 서비스 · 공개 관리자 계정"}</Tag>
+      <header className="ops-top"><Tag tone="blue">{localQueue ? "로컬 관제" : session.role === "OWNER" ? "운영자 계정" : "데모 서비스 · 공개 관리자 계정"}</Tag>
         <div>{liveScreens.has(pathname) && <span><Radio size={15} aria-hidden /> 2초마다 갱신</span>}
           <details className="ops-account"><summary><span className="ops-avatar"><UserRound size={15} /></span> {localQueue || session.role === "OWNER" ? session.displayName : "공개 관리자"}<ArrowDown size={13} aria-hidden /></summary>
             <button className="ops-button" onClick={() => { setExpired(false); setSession(undefined); }}>로그아웃</button>
@@ -138,15 +143,15 @@ export function AdminApp() {
         </div>
       </header>
       <div className="ops-content"><Routes>
-        {!localQueue && <>
+        {!localQueue && !localTraffic && <>
           <Route path="/admin/inbox" element={<Inbox api={api} name={session.displayName} />} />
           <Route path="/admin/bot-metrics" element={<Metrics api={api} />} />
           <Route path="/admin/payments" element={<Payments api={api} />} />
-          <Route path="/admin/traffic" element={<Traffic api={api} role={session.role} />} />
         </>}
-        <Route path="/admin/queue" element={<QueueMonitor api={api} connected={!mockMode} />} />
-        <Route path="/admin/events" element={<Events api={api} role={session.role} publicCatalog={!mockMode} />} />
-        <Route path="*" element={<Navigate to={localQueue ? "/admin/queue" : "/admin/inbox"} replace />} />
+        {!localQueue && <Route path="/admin/traffic" element={<Traffic api={api} role={session.role} connected={localTraffic} />} />}
+        <Route path="/admin/queue" element={<QueueMonitor api={api} connected={!mockMode} showTraffic={localTraffic || mockMode} />} />
+        {!localTraffic && <Route path="/admin/events" element={<Events api={api} role={session.role} publicCatalog={!mockMode} />} />}
+        <Route path="*" element={<Navigate to={localQueue ? "/admin/queue" : localTraffic ? "/admin/traffic" : "/admin/inbox"} replace />} />
       </Routes></div>
     </div>
   </div>;

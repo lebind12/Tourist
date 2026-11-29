@@ -3,6 +3,7 @@ import { extname, resolve } from "node:path";
 import react from "@vitejs/plugin-react";
 import { loadEnv, type Plugin } from "vite";
 import { defineConfig } from "vitest/config";
+import { localTraffic } from "./scripts/local-traffic";
 
 const appRoutes: Plugin = {
   name: "tourist-app-routes",
@@ -36,9 +37,15 @@ const excludeMockWorker: Plugin = {
   },
 };
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, command, isPreview }) => {
   const root = import.meta.dirname;
-  const env = loadEnv(mode, root, ["VITE_API_PROXY_TARGET", "VITE_QUEUE_PROXY_TARGET"]);
+  const env = loadEnv(mode, root, "VITE_");
+  const traffic = command === "serve" && !isPreview && mode !== "production" && env.VITE_TRAFFIC_LOCAL_ADMIN === "true";
+  const bookingTarget = env.VITE_API_PROXY_TARGET || (traffic ? "http://127.0.0.1:8080" : "http://localhost:8080");
+  const queueTarget = env.VITE_QUEUE_PROXY_TARGET || (traffic ? "http://127.0.0.1:8081" : "http://localhost:8081");
+  if (traffic && (env.VITE_USE_MOCK === "true" || env.VITE_QUEUE_LOCAL_ADMIN === "true")) {
+    throw new Error("Local traffic uses real admin login and real queue data");
+  }
   const rewrite = (path: string) => {
     const suffix = path.slice("/api".length);
     return suffix.startsWith("/") ? suffix : `/${suffix}`;
@@ -46,19 +53,20 @@ export default defineConfig(({ mode }) => {
 
   return {
     appType: "mpa",
-    plugins: [appRoutes, react(), excludeMockWorker],
+    plugins: [appRoutes, react(), excludeMockWorker, ...(traffic ? [localTraffic(bookingTarget, queueTarget)] : [])],
     test: { css: { include: /ui\.css$/ } },
     server: {
+      host: traffic ? "127.0.0.1" : undefined,
       port: 5173,
       strictPort: true,
       proxy: {
         "^/api/(?:admin/queue(?:/|\\?|$)|holiday/\\.well-known/jwks\\.json(?:\\?|$)|holiday/events/[^/?]+/queue-tickets(?:/|\\?|$))": {
-          target: env.VITE_QUEUE_PROXY_TARGET || "http://localhost:8081",
+          target: queueTarget,
           changeOrigin: true,
           rewrite,
         },
         "^/api(?:/|\\?|$)": {
-          target: env.VITE_API_PROXY_TARGET || "http://localhost:8080",
+          target: bookingTarget,
           changeOrigin: true,
           rewrite,
         },
