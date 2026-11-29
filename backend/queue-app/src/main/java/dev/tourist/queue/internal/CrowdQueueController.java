@@ -76,7 +76,8 @@ final class CrowdQueueController {
                 || request.targetWaiting() <= 0 || request.targetWaiting() > MAX_WAITING) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
-        if (!catalog.joinableEvent(eventId).isOpen(clock.instant())) {
+        var entry = catalog.joinableEntry(eventId);
+        if (!entry.event().isOpen(clock.instant())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT);
         }
         return Mono.fromSupplier(() -> UUID.randomUUID().toString())
@@ -84,7 +85,8 @@ final class CrowdQueueController {
                 .flatMap(identity -> execute(JOIN,
                         List.of("last_seq", "waiting_bot", "actors", "stats", "crowd_tick", "ticket_ids", "lifecycle",
                                 "pointer"),
-                        List.of(Integer.toString(request.count()), identity, Integer.toString(request.targetWaiting()))))
+                        List.of(Integer.toString(request.count()), identity, Integer.toString(request.targetWaiting()),
+                                entry.observed() ? "1" : "0")))
                 .map(CrowdQueueController::joined);
     }
 

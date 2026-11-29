@@ -2,6 +2,7 @@ import argparse
 import fcntl
 import logging
 import os
+import stat
 from contextlib import contextmanager
 from dataclasses import asdict
 from pathlib import Path
@@ -20,6 +21,10 @@ def state_file_for(port: str) -> Path:
 @contextmanager
 def own_state_file(path: Path):
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    directory = path.parent.lstat()
+    if (not stat.S_ISDIR(directory.st_mode) or directory.st_uid != os.getuid()
+            or stat.S_IMODE(directory.st_mode) != 0o700):
+        raise ValueError(f"Traffic state directory must be owned by the current user with mode 0700: {path.parent}")
     lock_path = path.with_name(f"{path.name}.lock")
     with lock_path.open("a", encoding="utf-8") as lock:
         try:

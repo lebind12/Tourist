@@ -11,7 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import httpx
 import pytest
 
-from tourist_crowd.__main__ import state_file_for
+from tourist_crowd.__main__ import own_state_file, state_file_for
 from tourist_crowd.generator import queue_origin
 
 RUNS = "/admin/traffic/runs"
@@ -173,3 +173,25 @@ def test_queue_target_shares_ownership_and_cooldown_across_working_directories(l
         assert current["run"]["id"] == run["id"]
         retry = client.post(RUNS, headers=PUBLIC, json={"preset": "NORMAL"})
         assert (retry.status_code, retry.json()["code"]) == (429, "TRAFFIC_COOLDOWN")
+
+
+@pytest.mark.parametrize("invalid", ["permissions", "owner", "symlink"])
+def test_invalid_state_directory_is_rejected_before_opening_lock(tmp_path, monkeypatch, invalid):
+    directory = tmp_path / "state"
+    if invalid == "symlink":
+        target = tmp_path / "target"
+        target.mkdir(mode=0o700)
+        directory.symlink_to(target, target_is_directory=True)
+    else:
+        directory.mkdir(mode=0o700)
+        if invalid == "permissions":
+            directory.chmod(0o755)
+        else:
+            monkeypatch.setattr(os, "getuid", lambda: directory.stat().st_uid + 1)
+
+    with (
+        pytest.raises(ValueError, match="owned by the current user with mode 0700"),
+        own_state_file(directory / "run.json"),
+    ):
+        pytest.fail("Invalid directory was accepted")
+    assert not (directory / "run.json.lock").exists()

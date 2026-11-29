@@ -14,6 +14,7 @@ import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
+import org.springframework.web.server.ResponseStatusException;
 
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -141,6 +142,11 @@ class QueueReviewRegressionTest extends QueueRedisTest {
             assertEquals(QueueFailure.EVENT_NOT_OPEN, assertThrows(QueueFailure.Rejection.class,
                     () -> queue.join(event.id(), false).block(TIMEOUT)).failure);
             assertEquals(0L, store.advance(event, "old-leader", START, true).block(TIMEOUT));
+            var crowd = new CrowdQueueController(redis, initial, issuer, settings, clock);
+            var arrival = new CrowdQueueController.ArrivalRequest(1, false, 1500);
+            assertEquals(409, assertThrows(ResponseStatusException.class,
+                    () -> crowd.join(arrival).block(TIMEOUT)).getStatusCode().value());
+            assertFalse(redis.hasKey(QueueStore.key(event.id(), "waiting_bot")).block(TIMEOUT));
         } finally {
             initial.close();
             restarted.close();

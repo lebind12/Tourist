@@ -1,5 +1,6 @@
 local tail, waiting, actors, stats, tick, ticketIds, lifecycle, pointerKey = unpack(KEYS)
-if redis.call('HGET', lifecycle, 'closed') == '1' then
+if redis.call('HGET', lifecycle, 'closed') == '1'
+    or (ARGV[4] == '1' and redis.call('HEXISTS', lifecycle, 'observed_at') == 0) then
     return {-1}
 end
 local tailSequence = tonumber(redis.call('GET', tail) or 0)
