@@ -339,6 +339,17 @@ async def test_explicit_lookup_target_survives_approval(case):
             if "excluded" in case:
                 expected = sorted(case["excluded"])
                 assert await stored_exclusions() == expected
+                if expected:
+                    unrelated = await client.post("/support/conversations", json={"topic": "제외와 무관한 상담"})
+                    other_id = int(unrelated.json()["id"])
+                    independent = await client.post(
+                        f"/support/conversations/{other_id}/messages",
+                        json={"text": f"제 예약 {expected[0]}을 조회해 주세요."},
+                    )
+                    assert independent.status_code == 201 and "consent" in independent.json()
+                    assert await db.pool.fetchval(
+                        "SELECT reservation_id FROM support.pending_lookup WHERE conversation_id=$1", other_id,
+                    ) == expected[0]
                 if "consent" not in sent.json():
                     for excluded in case["excluded"]:
                         rejected = await client.post(path + "/messages", json={"text": excluded})

@@ -302,6 +302,13 @@ it.each(lookupTargets)("keeps the explicitly selected lookup target $id through 
   if ("excluded" in scenario && scenario.excluded) {
     const expected = [...scenario.excluded].sort();
     expect(exclusions()).toEqual(expected);
+    if (expected.length) {
+      const unrelated = await call<S["SupportConversation"]>("support", support, "post", 201, {
+        token, body: { topic: "제외와 무관한 상담" },
+      });
+      expect((await send(`제 예약 ${expected[0]}을 조회해 주세요.`, support + "/" + unrelated.id)).consent).toBeDefined();
+      expect(supportStore.read((state) => state.records[unrelated.id].pending?.reservationId)).toBe(expected[0]);
+    }
     if (!pending.consent) {
       for (const excluded of scenario.excluded) {
         const rejected = await send(excluded);

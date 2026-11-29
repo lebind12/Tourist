@@ -131,7 +131,7 @@ test("A2UI consent gates the real support route and does not auto-read on reopen
     ["/api/cart/reservations/R-3401", "/api/cart/reservations/R-3401/cancellation-quote"]);
 });
 
-test("an excluded reservation stays excluded and a bare number completes the next turn", {
+test("excluded reservations stay blocked and an allowed number completes the next turn", {
   skip: !baseURL, timeout: 60_000,
 }, async (t) => {
   const browser = await chromium.launch();
@@ -149,7 +149,12 @@ test("an excluded reservation stays excluded and a bare number completes the nex
   const reads = async () => (await (await context.request.get("/api/consent-fixture/counts")).json()).reads;
   async function send(text) {
     await chat.getByRole("textbox", { name: "상담 메시지" }).fill(text);
-    await chat.getByRole("button", { name: "보내기" }).click();
+    const [response] = await Promise.all([
+      page.waitForResponse((entry) => entry.request().method() === "POST" && entry.url().endsWith("/messages")),
+      chat.getByRole("button", { name: "보내기" }).click(),
+    ]);
+    assert.equal(response.status(), 201);
+    return response.json();
   }
 
   const before = await reads();
@@ -157,11 +162,18 @@ test("an excluded reservation stays excluded and a bare number completes the nex
   await page.getByRole("button", { name: "상담 챗봇" }).click();
   await page.getByRole("button", { name: "문의하기" }).click();
   await page.getByRole("dialog").getByRole("button", { name: /체험 계정으로/ }).click();
-  await send("제 예약 R-3401은 조회 대상에서 제외하고 다른 예약을 조회해 주세요.");
+  await send("제 예약 R-3401과 R-222는 조회 대상에서 제외해 주세요. 다른 제 예약을 조회해 주세요.");
   await chat.getByText(/예약번호를 하나만 알려 주세요/).waitFor();
   assert.equal(await dialog.count(), 0);
   assert.equal(await reads(), before);
-  await send("R-222");
+  for (const excluded of ["R-3401", "R-222"]) {
+    const reply = await send(excluded);
+    assert.equal(reply.consent, undefined);
+    assert.match(reply.items.at(-1).text, /예약번호를 하나만 알려 주세요/);
+    assert.equal(await details.count(), 0);
+    assert.equal(await reads(), before);
+  }
+  await send("R-333");
   await approve.waitFor();
   assert.equal(await reads(), before);
   await approve.click();

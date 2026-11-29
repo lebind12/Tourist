@@ -58,7 +58,8 @@ _lookup_request = re.compile(
 )
 _confirmation_ending = re.compile(rf"(?:{_polite_ending}|하고\s*싶(?:어요|습니다))$")
 _standalone_exclusion = re.compile(
-    rf"{_policy['lookupTargetPrefix']}({RESERVATION_ID.pattern}){_exclusion_scope}(?:{_exclusion}"
+    rf"{_policy['lookupTargetPrefix']}{RESERVATION_ID.pattern}"
+    rf"(?:{_policy['lookupTargetListJoin']}{RESERVATION_ID.pattern})*{_exclusion_scope}(?:{_exclusion}"
     rf"|{_policy['lookupTargetExclusionCommand']}{_polite_ending})",
     re.IGNORECASE,
 )
@@ -100,11 +101,6 @@ def lookup_target_declaration(clause: str) -> str | None:
     return declaration[1].upper() if declaration else None
 
 
-def lookup_target_context(clause: str) -> bool:
-    speech = _lookup_speech(clause).strip()
-    return bool(_target_declaration.fullmatch(speech) or _standalone_exclusion.fullmatch(speech))
-
-
 def _lookup_scopes(question: str) -> list[str]:
     parts = _lookup_clauses.split(_lookup_speech(question))
     clauses: list[str] = []
@@ -124,7 +120,16 @@ def _lookup_scopes(question: str) -> list[str]:
     return clauses
 
 
-def _lookup_targets(clause: str, mentions: list[re.Match[str]]) -> tuple[set[str], frozenset[str]]:
+def starts_with_lookup_request(question: str) -> bool:
+    clauses = _lookup_scopes(question)
+    for index, clause in enumerate(clauses):
+        if _target_declaration.fullmatch(clause) or _standalone_exclusion.fullmatch(clause):
+            continue
+        return lookup_intent(". ".join(clauses[:index + 1])) is not None
+    return False
+
+
+def _lookup_targets(clause: str, mentions: list[re.Match[str]]) -> tuple[set[str], set[str]]:
     included: set[str] = set()
     selected: set[str] = set()
     excluded: set[str] = set()
@@ -144,7 +149,7 @@ def _lookup_targets(clause: str, mentions: list[re.Match[str]]) -> tuple[set[str
             included.add(target)
             if _target_selection.match(following):
                 selected.add(target)
-    return (selected or included) - excluded, frozenset(excluded)
+    return selected or included, excluded
 
 
 def lookup_intent(question: str) -> LookupIntent | LookupTargetRequired | None:
@@ -152,11 +157,6 @@ def lookup_intent(question: str) -> LookupIntent | LookupTargetRequired | None:
     for index in range(len(clauses) - 1, -1, -1):
         clause = clauses[index]
         mentions = list(RESERVATION_ID.finditer(clause))
-        identifiers, excluded = _lookup_targets(clause, mentions)
-        prior_exclusion = _standalone_exclusion.fullmatch(clauses[index - 1]) if index else None
-        if prior_exclusion:
-            excluded = excluded | {prior_exclusion[1].upper()}
-            identifiers -= excluded
         declared = lookup_target_declaration(clauses[index - 1]) if index else None
         has_target = bool(mentions or declared or _target_mention.search(clause))
         if not has_target and LOOKUP_GUIDANCE.search(clause):
@@ -165,17 +165,26 @@ def lookup_intent(question: str) -> LookupIntent | LookupTargetRequired | None:
         if confirmation or (
             (has_target or LOOKUP.search(clause) or LOOKUP_DATA.search(clause)) and _lookup_request.search(clause)
         ):
+            identifiers, excluded = _lookup_targets(clause, mentions)
+            # Consecutive exclusion instructions modify this request, up to an unrelated clause.
+            exclusion_end = index - 1 if declared else index
+            for prior in reversed(clauses[:exclusion_end]):
+                if not _standalone_exclusion.fullmatch(prior):
+                    break
+                excluded.update(value.upper() for value in RESERVATION_ID.findall(prior))
+            identifiers -= excluded
+            exclusions = frozenset(excluded)
             third_party = bool(THIRD_PARTY.search(question))
             if len(identifiers) > 1 or len(_target_mention.findall(clause)) != len(mentions):
-                return LookupTargetRequired(confirmation, excluded, third_party)
+                return LookupTargetRequired(confirmation, exclusions, third_party)
             target = next(iter(identifiers), declared)
             if target is None and index:
                 verified = _verified_target.search(clauses[index - 1])
                 if verified:
                     target = lookup_target_declaration(verified[1])
             if target in excluded or (target is None and _target_mention.search(question)):
-                return LookupTargetRequired(confirmation, excluded, third_party)
-            return LookupIntent(target, confirmation, third_party, excluded)
+                return LookupTargetRequired(confirmation, exclusions, third_party)
+            return LookupIntent(target, confirmation, third_party, exclusions)
     return None
 
 

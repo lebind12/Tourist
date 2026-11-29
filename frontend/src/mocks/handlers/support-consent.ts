@@ -37,7 +37,8 @@ const lookupRequestAct = new RegExp(
 );
 const confirmationEnding = new RegExp(`(?:${politeEnding}|하고\\s*싶(?:어요|습니다))$`);
 const standaloneExclusion = new RegExp(
-  `^${policy.lookupTargetPrefix}(${reservationId.source})${policy.lookupTargetExclusionScope}(?:${policy.lookupTargetExclusion}`
+  `^${policy.lookupTargetPrefix}${reservationId.source}(?:${policy.lookupTargetListJoin}${reservationId.source})*`
+    + `${policy.lookupTargetExclusionScope}(?:${policy.lookupTargetExclusion}`
     + `|${policy.lookupTargetExclusionCommand}${politeEnding})$`,
   "i",
 );
@@ -60,11 +61,6 @@ function lookupTargetDeclaration(clause: string): string | undefined {
   return lookupSpeech(clause).trim().match(targetDeclaration)?.[1].toUpperCase();
 }
 
-export function lookupTargetContext(clause: string): boolean {
-  const speech = lookupSpeech(clause).trim();
-  return targetDeclaration.test(speech) || standaloneExclusion.test(speech);
-}
-
 function lookupScopes(text: string): string[] {
   const parts = lookupSpeech(text).split(lookupClauses);
   const clauses: string[] = [];
@@ -85,6 +81,12 @@ function lookupScopes(text: string): string[] {
     clauses.push(part);
   }
   return clauses;
+}
+
+export function startsWithLookupRequest(text: string): boolean {
+  const clauses = lookupScopes(text);
+  const index = clauses.findIndex((clause) => !targetDeclaration.test(clause) && !standaloneExclusion.test(clause));
+  return index >= 0 && lookupIntent(clauses.slice(0, index + 1).join(". ")) !== null;
 }
 
 function lookupTargets(clause: string, mentions: RegExpMatchArray[]) {
@@ -117,15 +119,17 @@ export function lookupIntent(text: string): LookupDecision | null {
   for (let index = clauses.length - 1; index >= 0; index--) {
     const clause = clauses[index];
     const mentions = [...clause.matchAll(reservationIds)];
-    const { candidates, excluded } = lookupTargets(clause, mentions);
-    const priorExclusion = index > 0 ? standaloneExclusion.exec(clauses[index - 1]) : null;
-    if (priorExclusion) excluded.add(priorExclusion[1].toUpperCase());
-    const included = [...candidates].filter((id) => !excluded.has(id));
     const declared = index > 0 ? lookupTargetDeclaration(clauses[index - 1]) : undefined;
     const hasTarget = mentions.length > 0 || declared !== undefined || targetMention.test(clause);
     if (!hasTarget && lookupGuidance.test(clause)) continue;
     const confirmation = hasTarget && changeAction.test(clause) && confirmationEnding.test(clause);
     if (confirmation || ((hasTarget || lookupData.test(clause) || lookupRequest.test(clause)) && lookupRequestAct.test(clause))) {
+      const { candidates, excluded } = lookupTargets(clause, mentions);
+      for (let prior = index - (declared ? 2 : 1); prior >= 0; prior--) {
+        if (!standaloneExclusion.test(clauses[prior])) break;
+        for (const [id] of clauses[prior].matchAll(reservationIds)) excluded.add(id.toUpperCase());
+      }
+      const included = [...candidates].filter((id) => !excluded.has(id));
       if (included.length > 1 || [...clause.matchAll(targetMentions)].length !== mentions.length) {
         return { kind: "target_required", excluded: [...excluded], confirmation };
       }
