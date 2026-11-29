@@ -3,7 +3,9 @@ name = "tourist-support"
 version = "0.1.0"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "asyncpg>=0.32.0",
     "fastapi",
+    "google-genai>=3.6.1",
     "markdown-it-py>=4.3.0",
     "pyyaml>=6.0.4",
     "uvicorn",
