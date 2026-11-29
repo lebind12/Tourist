@@ -1,5 +1,7 @@
 import { useCallback, useRef, useState } from "react";
+import { authSession } from "../../common/auth/session";
 import { Button, Modal } from "../../common/ui";
+import { useMember } from "../session";
 import { CapacityNotice, retryAtCapacity, useRequestScope, type RunRequest } from "./booking-retry";
 import { bookingApi, RequestFailure, requestData, useBookingData, won, type Cancellation, type Reservation } from "./data";
 import { CancellationResult } from "./CancellationResult";
@@ -8,6 +10,7 @@ export function CancellationDialog({ reservation, onClose, onCancelled, onNaviga
   reservation: Reservation; onClose: () => void; onCancelled: (reservation: Reservation) => void;
   onNavigate?: () => void;
 }) {
+  const memberId = useMember()?.id;
   const load = useCallback(async (signal: AbortSignal, run: RunRequest) => requestData(
     await run(() => bookingApi.GET("/cart/reservations/{reservationId}/cancellation-quote", {
       params: { path: { reservationId: reservation.id } }, signal,
@@ -22,16 +25,20 @@ export function CancellationDialog({ reservation, onClose, onCancelled, onNaviga
   const submitting = useRef(false);
 
   async function confirm() {
-    if (submitting.current) return;
+    const isCurrentMember = () => memberId !== undefined && memberId === authSession.getMember()?.id;
+    if (submitting.current || !isCurrentMember()) return;
     submitting.current = true;
     setPending(true);
     setError("");
     const { signal } = scope.current;
     try {
-      const data = requestData(await retryAtCapacity(() => bookingApi.POST("/cart/reservations/{reservationId}/cancellation", {
-        params: { path: { reservationId: reservation.id } }, signal,
-      }), signal, setCancelRetryAt), "예약을 취소하지 못했어요.");
-      if (signal.aborted) return;
+      const data = requestData(await retryAtCapacity(() => {
+        if (!isCurrentMember()) throw new DOMException("Member session changed", "AbortError");
+        return bookingApi.POST("/cart/reservations/{reservationId}/cancellation", {
+          params: { path: { reservationId: reservation.id } }, signal,
+        });
+      }, signal, setCancelRetryAt), "예약을 취소하지 못했어요.");
+      if (signal.aborted || !isCurrentMember()) return;
       if (data.reservation.status !== "CANCELLED" || data.reservation.id !== reservation.id || data.quote.reservationId !== reservation.id) {
         throw new RequestFailure(200, "취소 결과를 확인하지 못했어요.");
       }
@@ -39,7 +46,7 @@ export function CancellationDialog({ reservation, onClose, onCancelled, onNaviga
       onCancelled(data.reservation);
     } catch (failure) {
       submitting.current = false;
-      if (!signal.aborted) setError(failure instanceof RequestFailure ? failure.message : "예약을 취소하지 못했어요. 다시 시도해 주세요.");
+      if (!signal.aborted && isCurrentMember()) setError(failure instanceof RequestFailure ? failure.message : "예약을 취소하지 못했어요. 다시 시도해 주세요.");
     } finally {
       if (!signal.aborted) setPending(false);
     }

@@ -1,6 +1,27 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { provideMapTiles } from "./fixtures/map-tiles.mjs";
 import { capture, mockBrowser } from "./mock-browser.mjs";
+
+test("support cancellation on an open map opens the linked transport search", async (t) => {
+  const { page, context } = await mockBrowser(t, { reducedMotion: "reduce" });
+  page.setDefaultTimeout(20_000);
+  await provideMapTiles(context);
+  await page.goto("/cart");
+  await page.getByRole("button", { name: /체험 계정으로/ }).click();
+  await page.getByRole("heading", { name: "장바구니" }).waitFor();
+  await page.goto("/?q=해운대");
+  await page.getByRole("button", { name: "숙소 목록" }).waitFor();
+  await page.getByRole("button", { name: "상담 챗봇" }).press("Enter");
+  const chat = page.getByRole("region", { name: "Tourist 상담" });
+  for (const name of ["문의하기", "취소·환불 규정", "취소 확인 화면으로"]) {
+    await chat.getByRole("button", { name, exact: true }).evaluate((button) => button.click());
+  }
+  await page.getByRole("button", { name: "예약 취소 확정" }).press("Enter");
+  await page.getByRole("dialog", { name: "예약 취소 완료" }).getByRole("link", { name: "교통편 다시 검색하기" }).press("Enter");
+  await page.waitForURL((url) => url.searchParams.get("view") === "transport");
+  await page.getByRole("complementary", { name: /가는 교통편/ }).getByLabel("출발 날짜").waitFor();
+});
 
 test("a completed cancellation from support opens the shared reservation result", async (t) => {
   const { page } = await mockBrowser(t);

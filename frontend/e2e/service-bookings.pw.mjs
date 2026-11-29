@@ -325,3 +325,59 @@ test("a lodging receipt without dates or location opens an editable general stay
   await page.getByRole("tab", { name: /지난/ }).click();
   await page.getByRole("article").filter({ hasText: "R-2285" }).getByText("취소됨", { exact: true }).waitFor();
 });
+
+for (const responsePending of [false, true]) {
+  test(`direct account change hides the previous reservation and ${responsePending ? "pending" : "complete"} receipt`, async (t) => {
+    const { page } = await bookingBrowser(t);
+    await page.addInitScript(({ responsePending }) => {
+      const fetchRequest = window.fetch;
+      window.fetch = async (input, options) => {
+        const url = input instanceof Request ? input.url : String(input);
+        const isDetail = url.endsWith("/cart/reservations/R-2285");
+        const isCancel = url.endsWith("/cart/reservations/R-2285/cancellation");
+        const secondMember = input instanceof Request && input.headers.get("Authorization") === window.otherAuthorization;
+        if (isDetail && secondMember) await new Promise((resolve) => { window.releaseDetail = resolve; });
+        const response = await fetchRequest(input, options);
+        if (!response.ok || (!isDetail && !isCancel)) return response;
+        if (isCancel && responsePending) await new Promise((resolve) => { window.releaseCancellation = resolve; });
+        const result = await response.json();
+        (isDetail ? result : result.reservation).title = secondMember ? "두 번째 회원의 숙소" : "첫 번째 회원의 숙소";
+        return Response.json(result, { status: response.status });
+      };
+    }, { responsePending });
+    await signIn(page, "/reservations/R-2285");
+    await page.getByRole("heading", { name: "첫 번째 회원의 숙소" }).waitFor();
+    await page.getByRole("button", { name: "예약 취소", exact: true }).click();
+    await page.getByRole("button", { name: "예약 취소 확정" }).click();
+    const receipt = page.getByRole("dialog", { name: "예약 취소 완료" });
+    if (responsePending) await page.waitForFunction(() => Boolean(window.releaseCancellation));
+    else await receipt.waitFor();
+
+    await page.evaluate(async () => {
+      const next = await (await fetch("/api/member/auth/trial", { method: "POST" })).json();
+      next.member = { ...next.member, kind: "regular", displayName: "다른 회원" };
+      window.otherAuthorization = "Bearer " + next.accessToken;
+      window.exposedPreviousBooking = false;
+      const observer = new MutationObserver(() => {
+        if (document.querySelector(".service-account-trigger")?.textContent.includes("다른 회원님")
+          && document.querySelector("main")?.textContent.includes("첫 번째 회원의 숙소")) window.exposedPreviousBooking = true;
+      });
+      observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+      const channel = new BroadcastChannel("tourist-auth");
+      channel.postMessage({ kind: "session", session: next });
+      channel.close();
+    });
+    await page.waitForFunction(() => document.querySelector(".service-account-trigger")?.textContent.includes("다른 회원님"));
+    assert.equal(await page.getByText("첫 번째 회원의 숙소", { exact: true }).count(), 0);
+    assert.equal(await page.getByRole("dialog").count(), 0);
+    await page.waitForFunction(() => Boolean(window.releaseDetail));
+    await page.evaluate(() => {
+      window.releaseDetail();
+      window.releaseCancellation?.();
+    });
+    await page.getByRole("heading", { name: "두 번째 회원의 숙소" }).waitFor();
+    await page.getByRole("button", { name: "예약 취소", exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => window.exposedPreviousBooking), false);
+    assert.equal(await receipt.count(), 0);
+  });
+}

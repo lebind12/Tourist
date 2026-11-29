@@ -128,6 +128,22 @@ it("stops after a second 401", async () => {
   expect(paths.slice(1)).toEqual(["/api/member/me", "/api/member/auth/refresh", "/api/member/me"]);
 });
 
+it("does not replay a request for the previous member after a direct account change", async () => {
+  const initial = await logIn();
+  const next = await (await fetch(`${origin}/api/member/auth/trial`, { method: "POST" })).json();
+  const members: (string | null)[] = [];
+  server.use(http.get("*/api/member/me", ({ request }) => {
+    const token = request.headers.get("Authorization");
+    members.push(token);
+    if (token !== "Bearer " + initial.accessToken) return HttpResponse.json(next.member);
+    session.setSession(next);
+    return HttpResponse.json({ code: "INVALID_TOKEN" }, { status: 401 });
+  }));
+  const { response } = await createAuthedClient().GET("/member/me");
+  expect(response.status).toBe(401);
+  expect(members).toEqual(["Bearer " + initial.accessToken]);
+});
+
 it("logOutClearsSession", async () => {
   await logIn();
   await session.logOut();
