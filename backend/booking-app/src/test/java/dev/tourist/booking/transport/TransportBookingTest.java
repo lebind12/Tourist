@@ -541,6 +541,126 @@ class TransportBookingTest extends PostgresIntegrationTest {
     }
 
     @Test
+    void takingOverEndsOnlyThePreviousAdmissionEvenWhenItsPaymentConfirmsLate() throws Exception {
+        installHolidayFixture();
+        String auth = token();
+        String old = admission(2, clock.instant().plusSeconds(600));
+        String next = admission(3, clock.instant().plusSeconds(600));
+        String id = holidayHoldId(trip, auth, old, "old");
+        beginUncertainHolidayPayment(id, auth, old, "old");
+        exchange(holiday(get(trips()), auth, next, "next").header("X-Holiday-Abandoned-Window", "old"), 200);
+        assertThat(endings(old)).hasSize(1);
+        assertThat(endings(next)).isEmpty();
+
+        providerShowsPaid(id);
+        deliverWebhook(id);
+        deliverWebhook(id);
+        assertThat(statuses()).containsExactly("sold", "sold");
+        assertThat(endings(old)).hasSize(1);
+        assertThat(endings(next)).isEmpty();
+        exchange(holiday(get(trips()), auth, next, "next"), 200);
+    }
+
+    @Test
+    void webhookConfirmationEndsTheAdmissionOnce() throws Exception {
+        installHolidayFixture();
+        String auth = token();
+        String pass = admission(2, clock.instant().plusSeconds(600));
+        String id = holidayHoldId(trip, auth, pass, "webhook");
+        beginUncertainHolidayPayment(id, auth, pass, "webhook");
+        providerShowsPaid(id);
+        deliverWebhook(id);
+        deliverWebhook(id);
+        assertThat(statuses()).containsExactly("sold", "sold");
+        assertThat(endings(pass)).hasSize(1);
+    }
+
+    @Test
+    void scheduledReconciliationEndsTheAdmissionOnce() throws Exception {
+        installHolidayFixture();
+        String auth = token();
+        String pass = admission(2, clock.instant().plusSeconds(600));
+        String id = holidayHoldId(trip, auth, pass, "batch");
+        beginUncertainHolidayPayment(id, auth, pass, "batch");
+        providerShowsPaid(id);
+        for (int retry = 0; retry < 2; retry++) {
+            org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+                    context.getBean("transportPayments"), "reconcileDue");
+        }
+        assertThat(statuses()).containsExactly("sold", "sold");
+        assertThat(endings(pass)).hasSize(1);
+        assertThat(jdbc.sql("SELECT source FROM transport.payment_reconciliation WHERE reservation_id=:id")
+                .param("id", id).query(String.class).single()).isEqualTo("BATCH");
+    }
+
+    @Test
+    void cancellationRestoresTheQuotaAndConcurrentHoldsStillShareIt() throws Exception {
+        installHolidayFixture();
+        long second = insertTrip(day.plusDays(1));
+        long third = insertTrip(day.plusDays(2));
+        String auth = token();
+        String initial = admission(2, clock.instant().plusSeconds(600));
+        String id = holidayHoldId(trip, auth, initial, "first");
+        beginUncertainHolidayPayment(id, auth, initial, "first");
+        providerShowsPaid(id);
+        deliverWebhook(id);
+        String next = admission(3, clock.instant().plusSeconds(600));
+        holidayHoldId(second, auth, next, "next");
+        assertThat(exchange(holiday(holidayHold(third, "1A", "1B"), auth, next, "next"), 409)
+                .path("code").asString()).isEqualTo("SEAT_LIMIT_EXCEEDED");
+
+        await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> assertThat(status(
+                get("/cart/reservations/{id}", id).header("Authorization", auth))).isEqualTo(200));
+        String key = "holiday-" + id;
+        TOSS.stubFor(com.github.tomakehurst.wiremock.client.WireMock.post(urlEqualTo("/v1/payments/" + key + "/cancel"))
+                .willReturn(okJson(payment("transport-" + id, key, "CANCELED", 0))));
+        exchange(post("/cart/reservations/{id}/cancellation", id).header("Authorization", auth), 200);
+        var begin = new CountDownLatch(1);
+        try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            var a = workers.submit(() -> { begin.await(); return status(holiday(holidayHold(trip, "1A", "1B"), auth, next, "next")); });
+            var b = workers.submit(() -> { begin.await(); return status(holiday(holidayHold(third, "1A", "1B"), auth, next, "next")); });
+            begin.countDown();
+            assertThat(List.of(a.get(), b.get())).containsExactlyInAnyOrder(200, 409);
+        }
+    }
+
+    private String holidayHoldId(long tripId, String auth, String pass, String window) throws Exception {
+        return exchange(holiday(holidayHold(tripId, "1A", "1B"), auth, pass, window), 200).path("id").asString();
+    }
+
+    private void beginUncertainHolidayPayment(String id, String auth, String pass, String window) throws Exception {
+        TOSS.stubFor(com.github.tomakehurst.wiremock.client.WireMock.post(urlEqualTo("/v1/payments/confirm"))
+                .willReturn(serverError()));
+        var request = post(trips() + "/" + trip + "/hold/" + id + "/payment/confirm")
+                .contentType("application/json").content("""
+                        {"orderId":"transport-%s","paymentKey":"holiday-%s","amount":20000}
+                        """.formatted(id, id));
+        exchange(holiday(request, auth, pass, window), 503);
+        jdbc.sql("UPDATE transport.reservation SET payment_check_after=now()-interval '1 second' WHERE id=:id")
+                .param("id", id).update();
+    }
+
+    private void providerShowsPaid(String id) {
+        String order = "transport-" + id;
+        TOSS.stubFor(com.github.tomakehurst.wiremock.client.WireMock.get(urlEqualTo("/v1/payments/orders/" + order))
+                .willReturn(okJson(payment(order, "holiday-" + id, "DONE", 20000))));
+    }
+
+    private void deliverWebhook(String id) throws Exception {
+        exchange(post("/transport/payments/webhook").contentType("application/json").content("""
+                {"eventType":"PAYMENT_STATUS_CHANGED","data":{"orderId":"transport-%s","status":"DONE"}}
+                """.formatted(id)), 200);
+    }
+
+    private List<String> endings(String pass) throws Exception {
+        String admissionId = SignedJWT.parse(pass).getJWTClaimsSet().getJWTID();
+        return jdbc.sql("""
+                SELECT envelope::text FROM transport.outbox WHERE envelope->>'type'='holiday.admission.ended'
+                    AND envelope #>> '{payload,admissionId}'=:admission
+                """).param("admission", admissionId).query(String.class).list();
+    }
+
+    @Test
     void cumulativeLimitIncludesConcurrentHoldsOnDifferentTrips() throws Exception {
         installHolidayFixture();
         long second = insertTrip(day.plusDays(1));
@@ -565,6 +685,8 @@ class TransportBookingTest extends PostgresIntegrationTest {
                 """).param("trip", trip).update();
         String auth = token();
         String pass = admission(11, clock.instant().plusSeconds(600));
+        long second = insertTrip(day.plusDays(1));
+        String unusedHold = holidayHoldId(second, auth, pass, "pay");
         var hold = put(trips() + "/" + trip + "/hold").contentType("application/json")
                 .content("""
                         {"seats":[{"coach":1,"seatId":"1A"},{"coach":2,"seatId":"1A"}]}
@@ -592,11 +714,17 @@ class TransportBookingTest extends PostgresIntegrationTest {
                     auth, pass, "pay"), 200);
             assertThat(response.path("status").asString()).isEqualTo("CONFIRMED");
         }
+        var detail = exchange(get("/transport/reservations/{id}", id).header("Authorization", auth), 200);
+        assertThat(detail.path("cartItemId").isNull()).isTrue();
+        assertThat(detail.path("status").asString()).isEqualTo("CONFIRMED");
+        exchange(get("/transport/reservations/{id}", id).header("Authorization", token()), 404);
         TOSS.verify(1, postRequestedFor(urlEqualTo("/v1/payments/confirm")));
         assertThat(statuses()).containsExactlyInAnyOrder("sold", "sold", "available");
-        var endings = jdbc.sql("""
-                SELECT envelope::text FROM transport.outbox WHERE aggregate_id=:id AND envelope->>'type'='holiday.admission.ended'
-                """).param("id", id).query(String.class).list();
+        var endings = endings(pass);
+        assertThat(jdbc.sql("SELECT status FROM transport.reservation WHERE id=:id")
+                .param("id", unusedHold).query(String.class).single()).isEqualTo("EXPIRED");
+        assertThat(jdbc.sql("SELECT status FROM transport.seat_inventory WHERE trip_id=:trip")
+                .param("trip", second).query(String.class).list()).containsOnly("available");
         assertThat(endings).hasSize(1);
         var payload = json.readTree(endings.getFirst()).path("payload");
         assertThat(payload.path("eventId").asString()).isEqualTo(holidayEvent);

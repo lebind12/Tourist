@@ -417,6 +417,8 @@ components:
         cartItemId:
           type: string
           format: uuid
+          nullable: true
+          description: Null for a holiday reservation made with an admission.
         status:
           type: string
           enum:

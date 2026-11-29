@@ -2356,8 +2356,11 @@ export interface components {
         };
         TransportBooking: {
             id: string;
-            /** Format: uuid */
-            cartItemId: string;
+            /**
+             * Format: uuid
+             * @description Null for a holiday reservation made with an admission.
+             */
+            cartItemId: string | null;
             /** @enum {string} */
             status: "SEAT_SELECTION" | "PAYMENT_PENDING" | "CONFIRMING" | "CONFIRMED" | "EXPIRED" | "CANCELLED";
             selection: components["schemas"]["TransportSelection"];

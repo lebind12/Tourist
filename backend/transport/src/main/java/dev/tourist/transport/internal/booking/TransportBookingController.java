@@ -132,7 +132,7 @@ class TransportBookingController {
     }
 
     private Reservation reservation(UUID account, String id) {
-        return bookings.find(account, id).filter(row -> row.cartItemId() != null).orElseThrow(() -> new Rejected("RESERVATION_NOT_FOUND"));
+        return bookings.find(account, id).orElseThrow(() -> new Rejected("RESERVATION_NOT_FOUND"));
     }
 
     private static boolean hasText(JsonNode node, int limit) {

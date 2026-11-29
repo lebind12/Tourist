@@ -128,10 +128,12 @@ class ReservationMigrationTest {
             }
 
             var config = new SchemaMigrationConfig();
-            assertThatThrownBy(() -> config.schemaMigrations(url, migrator, password, false).afterPropertiesSet())
+            assertThatThrownBy(() -> config.schemaMigrations(url, migrator, password, false, false).afterPropertiesSet())
                     .isInstanceOf(FlywayValidateException.class).hasMessageContaining("6");
-            config.schemaMigrations(url, migrator, password, true).afterPropertiesSet();
-            config.schemaMigrations(url, migrator, password, false).afterPropertiesSet();
+            assertThatThrownBy(() -> config.schemaMigrations(url, migrator, password, true, false).afterPropertiesSet())
+                    .isInstanceOf(FlywayValidateException.class).hasMessageContaining("not applied to database: 4");
+            config.schemaMigrations(url, migrator, password, false, true).afterPropertiesSet();
+            config.schemaMigrations(url, migrator, password, false, false).afterPropertiesSet();
 
             try (var connection = DriverManager.getConnection(url, "booking_app", "test-booking");
                  var sql = connection.createStatement()) {

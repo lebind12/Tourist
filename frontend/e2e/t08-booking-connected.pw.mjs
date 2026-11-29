@@ -72,11 +72,35 @@ test("live seats preserve the old hold across refresh and paid seats return queu
     return hold;
   }
 
+  const monitor = async () => {
+    const response = await context.request.get("/api/admin/queue", { headers: { Authorization: `Bearer ${adminToken}` } });
+    assert.equal(response.status(), 200);
+    return response.json();
+  };
+
+  async function waitForSlots(expected) {
+    const deadline = Date.now() + 12000;
+    let snapshot = await monitor();
+    while (snapshot.remainingSeats !== expected && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      snapshot = await monitor();
+    }
+    assert.equal(snapshot.remainingSeats, expected);
+    return snapshot;
+  }
+
   const initial = await enter(true);
   const oldHold = await holdSeat();
   await capture(page, "task6-held-before-refresh");
   await page.reload();
+  let beforeTakeover;
+  await page.route(`**${eventPath}/trips`, async (route) => {
+    beforeTakeover = await monitor();
+    await route.continue();
+  }, { times: 1 });
   const renewed = await enter(false);
+  assert.equal(beforeTakeover?.remainingSeats, 0);
+  const afterTakeover = await waitForSlots(1);
   assert.notEqual(initial.ticket.id, renewed.ticket.id);
   assert.equal(subject(initial.headers.authorization), subject(renewed.headers.authorization));
   assert.notEqual(initial.headers["x-holiday-window"], renewed.headers["x-holiday-window"]);
@@ -90,12 +114,6 @@ test("live seats preserve the old hold across refresh and paid seats return queu
   assert.notEqual(oldHold.id, newHold.id);
   await capture(page, "task6-held-after-refresh");
 
-  const monitor = async () => {
-    const response = await context.request.get("/api/admin/queue", { headers: { Authorization: `Bearer ${adminToken}` } });
-    assert.equal(response.status(), 200);
-    return response.json();
-  };
-  const before = await monitor();
   const root = `${eventPath}/trips/${newHold.tripId}/hold/${newHold.id}/payment`;
   const headers = accessHeaders(renewed.headers);
   const prepare = await context.request.post(root, { headers });
@@ -114,15 +132,10 @@ test("live seats preserve the old hold across refresh and paid seats return queu
   const statuses = new Map((await inventory.json()).states.map((seat) => [seat.seatNumber, seat.status]));
   assert.equal(statuses.get(oldHold.seats[0].seatId), "held");
   assert.equal(statuses.get(newHold.seats[0].seatId), "sold");
-  const deadline = Date.now() + 12000;
-  let latest = await monitor();
-  while (latest.remainingSeats <= before.remainingSeats && Date.now() < deadline) {
-    await new Promise((resolve) => setTimeout(resolve, 250));
-    latest = await monitor();
-  }
-  assert.equal(latest.remainingSeats, before.remainingSeats + 1);
-  assert.equal(latest.expiredAdmissions, before.expiredAdmissions);
-  console.log(JSON.stringify({ oldHold, confirmed: newHold.id, queueSlots: [before.remainingSeats, latest.remainingSeats] }));
+  const afterPayment = await waitForSlots(2);
+  assert.equal(afterPayment.expiredAdmissions, beforeTakeover.expiredAdmissions);
+  console.log(JSON.stringify({ oldHold, confirmed: newHold.id, queueSlots:
+    [beforeTakeover.remainingSeats, afterTakeover.remainingSeats, afterPayment.remainingSeats] }));
 });
 
 function accessHeaders(headers) {

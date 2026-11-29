@@ -244,9 +244,10 @@ class TransportPayments {
                 """).param("now", utc(now)).param("id", id).update();
         events.changed(id, now, false);
         if (row.admissionId() != null) {
-            var binding = admissions.find(row.admissionId());
-            admissions.end(binding.id(), now);
-            events.admissionEnded(row, binding, now);
+            admissions.end(admissions.find(row.admissionId()), now);
+            for (var hold : store.pendingHolidayHolds(row.admissionId())) {
+                bookings.expire(hold, now, false);
+            }
         }
     }
 

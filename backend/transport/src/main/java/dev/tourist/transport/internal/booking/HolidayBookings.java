@@ -177,7 +177,7 @@ class HolidayBookings {
                 SELECT coalesce(sum(r.passengers),0) FROM transport.reservation r
                 JOIN transport.holiday_admission a ON a.id=r.admission_id
                 WHERE a.event_id=:event AND a.account_id=:account AND r.id<>:replacing
-                  AND (r.status IN ('CONFIRMING','CONFIRMED','CANCELLED')
+                  AND (r.status IN ('CONFIRMING','CONFIRMED')
                        OR (r.status='PAYMENT_PENDING' AND r.hold_expires_at>:now))
                 """).param("event", request.event()).param("account", request.account()).param("replacing", replacing)
                 .param("now", utc(now)).query(Integer.class).single();

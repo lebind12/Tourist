@@ -20,11 +20,14 @@ class HolidayAdmissions {
     private final JdbcClient jdbc;
     private final Clock clock;
     private final ObjectProvider<AdmissionPassVerifier> verifier;
+    private final TransportReservationEvents events;
 
-    HolidayAdmissions(JdbcClient jdbc, Clock clock, ObjectProvider<AdmissionPassVerifier> verifier) {
+    HolidayAdmissions(JdbcClient jdbc, Clock clock, ObjectProvider<AdmissionPassVerifier> verifier,
+            TransportReservationEvents events) {
         this.jdbc = jdbc;
         this.clock = clock;
         this.verifier = verifier;
+        this.events = events;
     }
 
     record Request(VerifiedAdmission pass, UUID account, String window) {
@@ -82,7 +85,7 @@ class HolidayAdmissions {
             requireOwner(Objects.requireNonNull(find(request.id())), request);
             throw new Rejected("OTHER_WINDOW");
         }
-        if (current != null && current.endedAt() == null) end(current.id(), now);
+        if (current != null && current.endedAt() == null) end(current, now);
         jdbc.sql("""
                 UPDATE transport.holiday_account SET admission_id=:id WHERE event_id=:event AND account_id=:account
                 """).param("id", request.id()).param("event", request.event()).param("account", request.account()).update();
@@ -124,9 +127,10 @@ class HolidayAdmissions {
         }
     }
 
-    void end(String id, Instant now) {
-        jdbc.sql("UPDATE transport.holiday_admission SET ended_at=:now WHERE id=:id AND ended_at IS NULL")
-                .param("id", id).param("now", utc(now)).update();
+    void end(Binding admission, Instant now) {
+        int ended = jdbc.sql("UPDATE transport.holiday_admission SET ended_at=:now WHERE id=:id AND ended_at IS NULL")
+                .param("id", admission.id()).param("now", utc(now)).update();
+        if (ended == 1) events.admissionEnded(admission, now);
     }
 
     private static void requireOwner(Binding binding, Request request) {

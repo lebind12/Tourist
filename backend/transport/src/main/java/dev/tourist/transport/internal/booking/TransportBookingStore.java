@@ -66,6 +66,13 @@ class TransportBookingStore {
                 """).param("id", admission).query(Boolean.class).single();
     }
 
+    List<Stored> pendingHolidayHolds(String admission) {
+        return jdbc.sql(ROW + """
+                WHERE admission_id=:admission AND status='PAYMENT_PENDING'
+                ORDER BY r.id FOR UPDATE OF r
+                """).param("admission", admission).query(this::read).list();
+    }
+
     void insert(String id, UUID account, UUID item, Selection requested, Offer offer, Instant now) {
         insert(id, account, item, null, requested, offer, now);
     }
