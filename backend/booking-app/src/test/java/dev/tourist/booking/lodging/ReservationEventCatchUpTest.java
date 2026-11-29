@@ -51,7 +51,8 @@ class ReservationEventCatchUpTest extends PostgresIntegrationTest {
     static void broker(DynamicPropertyRegistry properties) throws Exception {
         KAFKA.start();
         try (var admin = Admin.create(Map.of("bootstrap.servers", KAFKA.getBootstrapServers()))) {
-            admin.createTopics(List.of(new NewTopic(ReservationEventChannel.LODGING_TOPIC, 3, (short) 1)))
+            admin.createTopics(List.of(new NewTopic(ReservationEventChannel.LODGING_TOPIC, 3, (short) 1),
+                            new NewTopic(ReservationEventChannel.TRANSPORT_TOPIC, 3, (short) 1)))
                     .all().get(20, TimeUnit.SECONDS);
         }
         properties.add("TOURIST_KAFKA_BOOTSTRAP_SERVERS", KAFKA::getBootstrapServers);

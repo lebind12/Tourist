@@ -6,12 +6,9 @@ import dev.tourist.shared.api.auth.CurrentMember;
 import dev.tourist.transport.api.TransportBookings;
 import dev.tourist.transport.api.TransportQueries;
 import java.time.Instant;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.stream.Stream;
-import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -42,33 +39,23 @@ class CartReservationController {
     @GetMapping("/reservations")
     ResponseEntity<?> list(@CurrentMember UUID account, @RequestParam(name = "period", required = false) String period) {
         if (!"UPCOMING".equals(period) && !"PAST".equals(period)) return problem(HttpStatus.BAD_REQUEST, "INVALID_PERIOD");
-        boolean past = "PAST".equals(period);
-        Comparator<Summary> order = Comparator.comparing(Summary::startsAt).thenComparing(Summary::id);
-        var views = Stream.<Summary>concat(this.views.list(account, past).stream(),
-                transport.list(account, past).stream().map(CartReservationController::view));
-        return ResponseEntity.ok(Map.of("items", views.sorted(past ? order.reversed() : order).toList()));
+        return ResponseEntity.ok(Map.of("items", views.list(account, "PAST".equals(period))));
     }
 
     @GetMapping("/reservations/{reservationId}")
     Summary detail(@CurrentMember UUID account, @PathVariable("reservationId") String id) {
-        if (id.startsWith("T-")) return transport.find(account, id)
-                .filter(booking -> booking.status() != TransportBookings.Status.SEAT_SELECTION
-                        && booking.status() != TransportBookings.Status.PAYMENT_PENDING
-                        && (booking.status() != TransportBookings.Status.EXPIRED || booking.holdExpiresAt() != null))
-                .map(CartReservationController::view)
-                .orElseThrow(() -> new TransportBookings.Rejected("RESERVATION_NOT_FOUND"));
-        return views.find(account, id)
+        return views.find(account, id, kind(id))
                 .orElseThrow(() -> new LodgingReservations.Rejected(LodgingReservations.Reason.RESERVATION_NOT_FOUND));
     }
 
     @GetMapping("/reservations/{reservationId}/cancellation-quote")
     Object quote(@CurrentMember UUID account, @PathVariable("reservationId") String id) {
-        return id.startsWith("T-") ? transport.quote(account, id) : lodging.quote(account, id);
+        return kind(id).equals("TRANSPORT") ? transport.quote(account, id) : lodging.quote(account, id);
     }
 
     @PostMapping("/reservations/{reservationId}/cancellation")
     Cancellation cancel(@CurrentMember UUID account, @PathVariable("reservationId") String id) {
-        if (id.startsWith("T-")) {
+        if (kind(id).equals("TRANSPORT")) {
             var cancelled = transport.cancel(account, id);
             return new Cancellation(view(cancelled.reservation()), cancelled.quote());
         }
@@ -126,18 +113,16 @@ class CartReservationController {
     private static TransportView view(TransportBookings.Reservation reservation) {
         String status = reservation.status() == TransportBookings.Status.CONFIRMING
                 ? "PAYMENT_CHECKING" : reservation.status().name();
-        String seats = reservation.seats().stream().map(seat -> reservation.mode() == TransportQueries.Mode.BUS
-                ? seat.seatNumber() : seat.carNumber() + "호차 " + seat.seatNumber()).collect(Collectors.joining(", "));
-        String detail = seats.isEmpty() ? reservation.detail() : reservation.detail() + " · " + seats;
-        return new TransportView(reservation.id(), "TRANSPORT", status, reservation.title(), detail,
+        return new TransportView(reservation.id(), "TRANSPORT", status, reservation.title(), reservation.displayDetail(),
                 reservation.selection().passengers() + "명", reservation.startsAt(), reservation.endsAt(),
                 reservation.paidAt(), reservation.amount(), reservation.routeId(), reservation.selection());
     }
 
-    interface Summary {
-        String id();
-        Instant startsAt();
+    private static String kind(String id) {
+        return id.startsWith("T-") ? "TRANSPORT" : "LODGING";
     }
+
+    sealed interface Summary permits View, TransportView {}
 
     record View(String id, String kind, String status, String title, String detail, String party, Instant startsAt,
                 Instant endsAt, Instant paidAt, long amount, List<Double> point, Selection selection) implements Summary {}

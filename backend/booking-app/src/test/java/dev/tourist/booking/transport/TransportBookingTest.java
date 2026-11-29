@@ -5,6 +5,23 @@ import com.atlassian.oai.validator.model.Request;
 import com.atlassian.oai.validator.model.SimpleResponse;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import dev.tourist.booking.PostgresIntegrationTest;
+import dev.tourist.shared.api.events.EventEnvelope;
+import dev.tourist.shared.api.events.EventJson;
+import dev.tourist.shared.api.events.ReservationEventChannel;
+import java.time.Duration;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
+import org.apache.kafka.clients.admin.Admin;
+import org.apache.kafka.clients.admin.NewTopic;
+import org.apache.kafka.clients.producer.KafkaProducer;
+import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.common.serialization.StringSerializer;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.context.SmartLifecycle;
+import org.springframework.test.context.ActiveProfiles;
+import org.testcontainers.kafka.KafkaContainer;
+import static org.awaitility.Awaitility.await;
+
 import java.nio.file.Path;
 import java.sql.DriverManager;
 import java.time.Clock;
@@ -42,12 +59,26 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 @SpringBootTest(properties = {"tourist.transport.expiry-sweep-ms=3600000", "tourist.transport.payment-sweep-ms=3600000",
         "spring.datasource.hikari.minimum-idle=0"})
+@ActiveProfiles("reservation-events")
 class TransportBookingTest extends PostgresIntegrationTest {
     private static final WireMockServer TOSS = new WireMockServer(options().dynamicPort());
     private static final OpenApiInteractionValidator TRANSPORT = contract("transport-booking.yaml");
     private static final OpenApiInteractionValidator LOOKUP = contract("transport.yaml");
     private static final OpenApiInteractionValidator CART = contract("cart.yaml");
+    private static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka:4.1.2");
     static { TOSS.start(); }
+
+    @Autowired @Qualifier("reservationEventListener") SmartLifecycle consumer;
+
+    @DynamicPropertySource
+    static void eventBroker(DynamicPropertyRegistry registry) throws Exception {
+        KAFKA.start();
+        try (var admin = Admin.create(Map.of("bootstrap.servers", KAFKA.getBootstrapServers()))) {
+            admin.createTopics(List.of(new NewTopic(ReservationEventChannel.LODGING_TOPIC, 3, (short) 1),
+                    new NewTopic(ReservationEventChannel.TRANSPORT_TOPIC, 3, (short) 1))).all().get(20, TimeUnit.SECONDS);
+        }
+        registry.add("TOURIST_KAFKA_BOOTSTRAP_SERVERS", KAFKA::getBootstrapServers);
+    }
 
     @DynamicPropertySource
     static void provider(DynamicPropertyRegistry registry) {
@@ -58,6 +89,7 @@ class TransportBookingTest extends PostgresIntegrationTest {
     @AfterAll
     static void stopProvider() {
         TOSS.stop();
+        KAFKA.stop();
     }
 
     @Autowired WebApplicationContext context;
@@ -115,6 +147,8 @@ class TransportBookingTest extends PostgresIntegrationTest {
         assertThat(statuses()).containsExactly("available", "available");
         exchange(hold(auth, reservation, "1Z"), 409);
         assertThat(statuses()).containsExactly("available", "available");
+        assertThat(jdbc.sql("SELECT count(*) FROM transport.outbox WHERE aggregate_id=:id")
+                .param("id", reservation).query(Long.class).single()).isZero();
         var held = exchange(hold(auth, reservation, "1B"), 200);
         assertThat(held.path("status").asString()).isEqualTo("PAYMENT_PENDING");
         assertThat(statuses()).containsExactly("held", "held");
@@ -145,6 +179,13 @@ class TransportBookingTest extends PostgresIntegrationTest {
             assertThat(exchange(get("/transport/reservations/{id}", id).header("Authorization", auth), 200)
                     .path("status").asString()).isEqualTo("EXPIRED");
             assertThat(statuses()).containsExactly("available", "available");
+            await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
+                assertThat(exchange(get("/cart/reservations").param("period", "PAST")
+                        .header("Authorization", auth), 200).path("items").path(0).path("status").asString())
+                        .isEqualTo("EXPIRED");
+                assertThat(exchange(get("/cart/notifications").header("Authorization", auth), 200)
+                        .path("items").path(0).path("title").asString()).isEqualTo("좌석 예약 시간이 지났어요");
+            });
         }
     }
 
@@ -165,10 +206,12 @@ class TransportBookingTest extends PostgresIntegrationTest {
         exchange(confirm(auth, order, 20000, "paid"), 200);
         TOSS.verify(1, postRequestedFor(urlEqualTo("/v1/payments/confirm")));
         assertThat(statuses()).containsExactly("sold", "sold");
-        var confirmed = exchange(get("/cart/reservations").param("period", "UPCOMING").header("Authorization", auth), 200)
-                .path("items").get(0);
-        assertThat(confirmed.path("kind").asString()).isEqualTo("TRANSPORT");
-        assertThat(confirmed.path("detail").asString()).contains("1호차 1A", "1호차 1B");
+        await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
+            var confirmed = exchange(get("/cart/reservations").param("period", "UPCOMING").header("Authorization", auth), 200)
+                    .path("items").path(0);
+            assertThat(confirmed.path("kind").asString()).isEqualTo("TRANSPORT");
+            assertThat(confirmed.path("detail").asString()).contains("1호차 1A", "1호차 1B");
+        });
         String cancellation = "/cart/reservations/" + id;
         assertThat(exchange(get(cancellation + "/cancellation-quote").header("Authorization", auth), 200)
                 .path("feeRate").asInt()).isZero();
@@ -187,6 +230,121 @@ class TransportBookingTest extends PostgresIntegrationTest {
         assertThat(exchange(post(cancellation + "/cancellation").header("Authorization", auth), 200)
                 .path("quote").path("refundAmount").asLong()).isEqualTo(17000);
         assertThat(statuses()).containsExactly("available", "available");
+    }
+
+    @Test
+    void restartedConsumerProjectsTransportPaymentAndCancellationOnce() throws Exception {
+        String owner = token();
+        String other = token();
+        String item = add(owner);
+        String id = start(owner, item);
+        String path = "/cart/reservations/" + id;
+
+        consumer.stop();
+        try {
+            exchange(hold(owner, id, "1B"), 200);
+            String order = exchange(post("/transport/reservations/{id}/payment", id)
+                    .header("Authorization", owner), 200).path("orderId").asString();
+            TOSS.stubFor(com.github.tomakehurst.wiremock.client.WireMock.post(urlEqualTo("/v1/payments/confirm"))
+                    .willReturn(serverError()));
+            exchange(confirm(owner, order, 20000, "catch-up"), 503);
+            assertThat(exchange(get("/cart/reservations").param("period", "UPCOMING")
+                    .header("Authorization", owner), 200).path("items").size()).isZero();
+
+            var checking = jdbc.sql("""
+                    SELECT envelope::text FROM transport.outbox WHERE aggregate_id=:id ORDER BY sequence DESC LIMIT 1
+                    """).param("id", id).query(String.class).single();
+            var transportEvent = EventJson.read(checking);
+            var lodgingSnapshot = json.createObjectNode().put("title", "충돌 시험 숙소")
+                    .put("startsAt", transportEvent.payload().path("startsAt").asString())
+                    .put("endsAt", transportEvent.payload().path("endsAt").asString())
+                    .put("amount", 1000).put("status", "EXPIRED").put("snapshot", true).put("revision", 1);
+            var collision = new EventEnvelope(UUID.randomUUID(), "lodging.reservation.expired", id,
+                    transportEvent.accountId(), clock.instant(), 1, lodgingSnapshot);
+            publish(ReservationEventChannel.LODGING_TOPIC, List.of(collision));
+
+            consumer.start();
+            await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
+                assertThat(exchange(get(path).header("Authorization", owner), 200)
+                        .path("status").asString()).isEqualTo("PAYMENT_CHECKING");
+                assertThat(jdbc.sql("SELECT kind FROM member.reservation_view WHERE reservation_id=:id")
+                        .param("id", id).query(String.class).list()).containsExactlyInAnyOrder("LODGING", "TRANSPORT");
+                assertThat(jdbc.sql("SELECT active_reservation_id FROM member.cart_item WHERE id=:item")
+                        .param("item", UUID.fromString(item)).query(String.class).single()).isEqualTo(id);
+            });
+
+            consumer.stop();
+            TOSS.stubFor(com.github.tomakehurst.wiremock.client.WireMock.get(urlEqualTo("/v1/payments/orders/" + order))
+                    .willReturn(okJson(payment(order, "catch-up", "DONE", 20000))));
+            exchange(post("/transport/payments/webhook").contentType("application/json").content(
+                    json.writeValueAsString(Map.of("eventType", "PAYMENT_STATUS_CHANGED", "data", Map.of("orderId", order)))), 200);
+            assertThat(statuses()).containsExactly("sold", "sold");
+            assertThat(exchange(get(path).header("Authorization", owner), 200).path("status").asString())
+                    .isEqualTo("PAYMENT_CHECKING");
+            assertThat(exchange(post("/cart/items/{id}/start", item).header("Authorization", owner), 404)
+                    .path("code").asString()).isEqualTo("ITEM_NOT_FOUND");
+
+            TOSS.stubFor(com.github.tomakehurst.wiremock.client.WireMock.post(urlEqualTo("/v1/payments/catch-up/cancel"))
+                    .withRequestBody(matchingJsonPath("$.cancelAmount", equalTo("20000")))
+                    .willReturn(okJson(payment(order, "catch-up", "CANCELED", 0))));
+            exchange(post(path + "/cancellation").header("Authorization", other), 404);
+            assertThat(exchange(post(path + "/cancellation").header("Authorization", owner), 200)
+                    .path("quote").path("refundAmount").asLong()).isEqualTo(20000);
+            assertThat(statuses()).containsExactly("available", "available");
+            TOSS.verify(1, postRequestedFor(urlEqualTo("/v1/payments/catch-up/cancel")));
+
+            await().atMost(Duration.ofSeconds(20)).untilAsserted(() ->
+                    assertThat(jdbc.sql("SELECT count(*) FROM transport.outbox WHERE aggregate_id=:id AND sent_at IS NOT NULL")
+                            .param("id", id).query(Long.class).single()).isEqualTo(4));
+            consumer.start();
+            await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
+                assertThat(exchange(get(path).header("Authorization", owner), 200).path("status").asString())
+                        .isEqualTo("CANCELLED");
+                assertThat(exchange(get("/cart/notifications").header("Authorization", owner), 200)
+                        .path("items").findValues("kind").stream().map(JsonNode::asString).toList())
+                        .containsExactlyInAnyOrder("PAYMENT", "CANCELLED");
+                assertThat(exchange(get("/cart/items").header("Authorization", owner), 200).path("items").size()).isZero();
+            });
+
+            var events = jdbc.sql("SELECT envelope::text FROM transport.outbox WHERE aggregate_id=:id ORDER BY sequence")
+                    .param("id", id).query(String.class).list().stream().map(EventJson::read).toList();
+            assertThat(events.stream().map(EventEnvelope::type).toList()).containsExactly(
+                    "transport.reservation.held", "transport.reservation.confirming",
+                    "transport.reservation.confirmed", "transport.reservation.cancelled");
+            var confirmed = events.get(2);
+            var stale = new EventEnvelope(UUID.randomUUID(), confirmed.type(), id, confirmed.accountId(),
+                    clock.instant().plusSeconds(5), 1, confirmed.payload());
+            var wrongAccount = json.createObjectNode();
+            confirmed.payload().properties().forEach(field -> wrongAccount.set(field.getKey(), field.getValue()));
+            wrongAccount.put("revision", 50);
+            var marker = new EventEnvelope(UUID.randomUUID(), confirmed.type(), id, UUID.randomUUID(),
+                    clock.instant(), 1, wrongAccount);
+            publish(ReservationEventChannel.TRANSPORT_TOPIC, List.of(events.getLast(), stale, marker));
+            await().atMost(Duration.ofSeconds(20)).untilAsserted(() ->
+                    assertThat(jdbc.sql("SELECT count(*) FROM member.processed_event WHERE event_id IN (:ids)")
+                            .param("ids", List.of(stale.eventId(), marker.eventId())).query(Long.class).single()).isEqualTo(2));
+            assertThat(exchange(get(path).header("Authorization", owner), 200).path("status").asString())
+                    .isEqualTo("CANCELLED");
+            assertThat(exchange(get("/cart/reservations").param("period", "PAST")
+                    .header("Authorization", owner), 200).path("items").path(0).path("id").asString()).isEqualTo(id);
+            exchange(get(path).header("Authorization", other), 404);
+            assertThat(exchange(get("/cart/notifications").header("Authorization", owner), 200)
+                    .path("unreadCount").asInt()).isEqualTo(2);
+            assertThat(exchange(get("/cart/notifications").header("Authorization", other), 200)
+                    .path("unreadCount").asInt()).isZero();
+        } finally {
+            consumer.start();
+        }
+    }
+
+    private static void publish(String topic, List<EventEnvelope> events) throws Exception {
+        try (var producer = new KafkaProducer<>(Map.of("bootstrap.servers", KAFKA.getBootstrapServers()),
+                new StringSerializer(), new StringSerializer())) {
+            for (var event : events) {
+                producer.send(new ProducerRecord<>(topic, event.aggregateId(), EventJson.write(event)))
+                        .get(10, TimeUnit.SECONDS);
+            }
+        }
     }
 
     @Test

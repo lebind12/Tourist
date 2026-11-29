@@ -1,7 +1,10 @@
 package dev.tourist.member.internal.cart;
 
 import dev.tourist.lodging.api.LodgingBookings.Selection;
+import dev.tourist.member.internal.cart.CartReservationController.Summary;
+import dev.tourist.member.internal.cart.CartReservationController.TransportView;
 import dev.tourist.member.internal.cart.CartReservationController.View;
+import dev.tourist.transport.api.TransportQueries;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Clock;
@@ -21,7 +24,7 @@ import tools.jackson.databind.json.JsonMapper;
 class CartReservationViews {
     private static final String VISIBLE = """
             SELECT * FROM member.reservation_view WHERE account_id = :account
-                AND kind = 'LODGING' AND status <> 'PAYMENT_PENDING' AND display -> 'selection' IS NOT NULL
+                AND kind IN ('LODGING', 'TRANSPORT') AND status <> 'PAYMENT_PENDING' AND display -> 'selection' IS NOT NULL
             """;
     private final JdbcClient jdbc;
     private final JsonMapper json;
@@ -33,29 +36,43 @@ class CartReservationViews {
         this.clock = clock;
     }
 
-    List<View> list(UUID account, boolean past) {
+    List<Summary> list(UUID account, boolean past) {
         String sort = past ? "starts_at DESC, reservation_id DESC" : "starts_at, reservation_id";
-        return jdbc.sql(VISIBLE + " AND (status = 'CANCELLED' OR starts_at <= :now) = :past ORDER BY " + sort)
+        return jdbc.sql(VISIBLE + """
+                 AND (status = 'CANCELLED' OR (kind = 'TRANSPORT' AND status = 'EXPIRED') OR starts_at <= :now)
+                 = :past ORDER BY
+                """ + " " + sort)
                 .param("account", account).param("now", clock.instant().atOffset(ZoneOffset.UTC))
                 .param("past", past).query(this::view).list();
     }
 
-    Optional<View> find(UUID account, String id) {
-        return jdbc.sql(VISIBLE + " AND reservation_id = :id")
-                .param("account", account).param("id", id).query(this::view).optional();
+    Optional<Summary> find(UUID account, String id, String kind) {
+        return jdbc.sql(VISIBLE + " AND reservation_id = :id AND kind = :kind")
+                .param("account", account).param("id", id).param("kind", kind).query(this::view).optional();
     }
 
-    private View view(ResultSet rows, int row) throws SQLException {
+    private Summary view(ResultSet rows, int row) throws SQLException {
         var display = json.readTree(rows.getString("display"));
         var point = display.path("point");
+        String kind = rows.getString("kind");
+        String id = rows.getString("reservation_id");
         String status = rows.getString("status");
-        String paidAt = display.path("paidAt").asString(null);
-        return new View(rows.getString("reservation_id"), rows.getString("kind"),
-                status.equals("CONFIRMING") ? "PAYMENT_CHECKING" : status, rows.getString("title"),
-                display.path("detail").asString(""), display.path("party").asString(""),
-                time(rows, "starts_at"), time(rows, "ends_at"),
-                paidAt == null ? null : OffsetDateTime.parse(paidAt).toInstant(), rows.getLong("amount"),
-                List.of(point.path(0).asDouble(), point.path(1).asDouble()), Selection.parse(display.path("selection")));
+        if (status.equals("CONFIRMING")) status = "PAYMENT_CHECKING";
+        String title = rows.getString("title");
+        String detail = display.path("detail").asString("");
+        String party = display.path("party").asString("");
+        var starts = time(rows, "starts_at");
+        var ends = time(rows, "ends_at");
+        String paid = display.path("paidAt").asString(null);
+        var paidAt = paid == null ? null : OffsetDateTime.parse(paid).toInstant();
+        long amount = rows.getLong("amount");
+        var selection = display.path("selection");
+        if (kind.equals("TRANSPORT")) {
+            return new TransportView(id, kind, status, title, detail, party, starts, ends, paidAt, amount,
+                    display.path("routeId").asString(), json.treeToValue(selection, TransportQueries.Selection.class));
+        }
+        return new View(id, kind, status, title, detail, party, starts, ends, paidAt, amount,
+                List.of(point.path(0).asDouble(), point.path(1).asDouble()), Selection.parse(selection));
     }
 
     Map<String, ?> notifications(UUID account) {

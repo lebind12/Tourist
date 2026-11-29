@@ -20,9 +20,6 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import org.springframework.scheduling.annotation.Async;
-import org.springframework.transaction.event.TransactionalEventListener;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -117,20 +114,6 @@ class CartService {
         }
         cart.link(account, id, hold.id());
         return new Started(hold.id(), hold.holdExpiresAt());
-    }
-
-    @Async
-    @TransactionalEventListener
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void releaseTransport(TransportBookings.Released release) {
-        cart.unlink(release.reservationId());
-    }
-
-    @Async
-    @TransactionalEventListener
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void payTransport(TransportBookings.Confirmed payment) {
-        cart.finish(payment.reservationId());
     }
 
     LodgingQueries.Alternatives alternatives(Selection selection) {

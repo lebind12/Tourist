@@ -3,6 +3,7 @@ package dev.tourist.transport.api;
 import dev.tourist.transport.api.TransportQueries.Selection;
 import dev.tourist.transport.api.TransportQueries.Mode;
 import java.time.Instant;
+import java.util.stream.Collectors;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -11,7 +12,6 @@ public interface TransportBookings {
     Reservation start(UUID account, UUID cartItem, Selection selection);
     void abandonSelection(UUID account, String id);
     Optional<Reservation> find(UUID account, String id);
-    List<Reservation> list(UUID account, boolean past);
     Quote quote(UUID account, String id);
     Cancelled cancel(UUID account, String id);
 
@@ -20,14 +20,19 @@ public interface TransportBookings {
     record Reservation(String id, UUID cartItemId, Status status, Selection selection, Mode mode,
                        String title, String detail, String routeId,
                        long amount, Instant startsAt, Instant endsAt, Instant holdExpiresAt, Instant paidAt,
-                       List<Seat> seats) {}
+                       List<Seat> seats) {
+        public String displayDetail() {
+            if (seats.isEmpty()) return detail;
+            return detail + " · " + seats.stream()
+                    .map(seat -> mode == Mode.BUS ? seat.seatNumber() : seat.carNumber() + "호차 " + seat.seatNumber())
+                    .collect(Collectors.joining(", "));
+        }
+    }
     record Rule(String when, String terms) {}
     record Policy(String article, List<Rule> rules) {}
     record Quote(String reservationId, long originalAmount, int feeRate, long feeAmount, long refundAmount,
                  Policy policy) {}
     record Cancelled(Reservation reservation, Quote quote) {}
-    record Confirmed(String reservationId) {}
-    record Released(String reservationId) {}
 
     final class Rejected extends RuntimeException {
         private final String reservationId;
