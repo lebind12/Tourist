@@ -59,8 +59,8 @@ bash deploy/local/t09-traffic-check.sh
    ```
 
 2. 다른 셸의 저장소 루트에서 queue-app에 사용한 `TOURIST_QUEUE_CROWD_TOKEN`을
-   설정한다. 생성기용 `CROWD_ADMIN_TOKEN`과 `CROWD_PUBLIC_TOKEN`은 서로 다른 값으로
-   설정한다. 다음 명령으로 생성기를 실행한다.
+   설정한다. `CROWD_ADMIN_TOKEN`, `CROWD_PUBLIC_TOKEN`, `TOURIST_QUEUE_CROWD_TOKEN`의
+   세 값은 모두 서로 달라야 한다. 다음 명령으로 생성기를 실행한다.
 
    ```sh
    export CROWD_QUEUE_INTERNAL_URL=http://127.0.0.1:18081/internal/queue
