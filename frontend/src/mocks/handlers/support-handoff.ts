@@ -2,11 +2,14 @@ import policy from "../../../../support/src/tourist_support/handoff_policy.json"
 
 const shortRequest = new RegExp(`^${policy.target}\\s*${policy.shortRequest}$`);
 const request = new RegExp(`${policy.targetBoundary}${policy.target}\\s*(?:${policy.requestEndings.join("|")})$`);
-const speechBoundary = `${policy.sentenceEnd}|${policy.currentTurnBoundary}`;
+const sentenceEnd = `[${policy.sentencePunctuation}]`;
+const speechBoundary = `${sentenceEnd}|${policy.currentTurnBoundary}`;
 const clauses = new RegExp(`${speechBoundary}|${policy.clauseSeparator}`);
 const delimitedQuote = policy.quotedSpeech;
-const quoteBoundary = `${policy.sentenceEnd}|${policy.unmarkedQuoteBoundary}`;
-const introducedQuote = `${policy.quoteIntro}\\s*(?:${delimitedQuote}|[\\s\\S]*?(?=${quoteBoundary}|$))`;
+const quoteBoundary = `${sentenceEnd}|${policy.unmarkedQuoteBoundary}`;
+const attributedQuote = `[^${policy.sentencePunctuation}]+(?=${sentenceEnd}+\\s*${policy.pastQuoteReference})`;
+const unmarkedQuote = `${attributedQuote}|[\\s\\S]*?(?=${quoteBoundary}|$)`;
+const introducedQuote = `${policy.quoteIntro}\\s*(?:${delimitedQuote}|${unmarkedQuote})`;
 const quoted = new RegExp(`${introducedQuote}|${delimitedQuote}`, "g");
 const quoteTail = new RegExp(policy.quoteTail);
 const contact = new RegExp(`${policy.target}.{0,25}${policy.contactMention}`, "u");
