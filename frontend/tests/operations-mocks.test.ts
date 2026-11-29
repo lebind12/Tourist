@@ -178,6 +178,46 @@ it("limits an account to one window, checks stock and holds at most four seats u
   await call("holiday", trips, "get", 410, { token, headers, url: tripsUrl, code: "ADMISSION_EXPIRED" });
 });
 
+it("supersedes only the named previous window and preserves holds until their original deadline", async () => {
+  const old = await join();
+  const other = await join();
+  const fresh = await join();
+  advance(6000);
+  const [oldAdmission, otherAdmission, newAdmission] = await Promise.all(
+    [old, other, fresh].map((row) => getAdmission(row.id)),
+  );
+  const member = await trial();
+  const otherMember = await trial();
+  const oldHeaders = entryHeaders(oldAdmission.token, "old-window");
+  const otherHeaders = { ...entryHeaders(otherAdmission.token, "other-window"), "X-Holiday-Abandoned-Window": "old-window" };
+  const newHeaders = entryHeaders(newAdmission.token, "new-window");
+  const tripsUrl = current + "/trips";
+  const train = tripsUrl + "/ktx-101";
+  const hold = trip + "/hold";
+  const seats = trip + "/seats";
+  const holdSeat = (token: string, headers: Record<string, string>, seatId: string) =>
+    call("holiday", hold, "put", 200, { token, headers, url: train + "/hold", body: { seats: [{ coach: 1, seatId }] } });
+  await holdSeat(member, oldHeaders, "1A");
+  await call("holiday", trips, "get", 200, { token: otherMember, headers: otherHeaders, url: tripsUrl });
+  await holdSeat(otherMember, otherHeaders, "1B");
+  await call("holiday", trips, "get", 409, {
+    token: member, headers: { ...newHeaders, "X-Holiday-Abandoned-Window": "other-window" }, url: tripsUrl, code: "OTHER_WINDOW",
+  });
+  await call("holiday", trips, "get", 200, {
+    token: member, headers: { ...newHeaders, "X-Holiday-Abandoned-Window": "old-window" }, url: tripsUrl,
+  });
+  await call("holiday", hold, "delete", 410, {
+    token: member, headers: oldHeaders, url: train + "/hold", code: "ADMISSION_EXPIRED",
+  });
+  await call("holiday", hold, "delete", 204, { token: member, headers: newHeaders, url: train + "/hold" });
+  const map = () => call<S["HolidaySeatMap"]>("holiday", seats, "get", 200, {
+    token: otherMember, headers: otherHeaders, url: train + "/seats",
+  });
+  expect((await map()).coaches[0].seats.slice(0, 2).map((seat) => seat.status)).toEqual(["HELD", "HELD_BY_YOU"]);
+  advance(300_000);
+  expect((await map()).coaches[0].seats[0].status).toBe("AVAILABLE");
+});
+
 it("runs conversation #1042 from member message through citation, reaction, handoff, reply and resolution", async () => {
   const token = await trial();
   const other = await trial();

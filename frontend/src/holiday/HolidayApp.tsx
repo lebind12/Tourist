@@ -19,15 +19,14 @@ type Entry = { ticketId: string; admission: Admission; windowId: string };
 type Screen = { kind: "event" } | { kind: "queue"; ticket: Ticket; rejoined: boolean } | ({ kind: "admitted" } & Entry)
   | ({ kind: "booking"; member: Member } & Entry) | { kind: "exception"; failure: Failure };
 type EventResource = { kind: "loading" } | { kind: "error" } | { kind: "ready"; event: HolidayEvent };
-const pathPart = /^\/holiday\/([^/]+)/.exec(window.location.pathname)?.[1];
-const eventId = pathPart ?? "seollal";
-const waitingKey = "tourist-queue-" + eventId;
 
 function Brand() {
   return <a href="/" className="holiday-brand" aria-label="Tourist 서비스 메인으로"><span><LightIcon name="waves" size={20} /></span><strong>Tourist</strong><small>데모 서비스</small></a>;
 }
 
 export function HolidayApp() {
+  const eventId = /^\/holiday\/([^/]+)/.exec(window.location.pathname)?.[1] ?? "seollal";
+  const waitingKey = "tourist-queue-" + eventId;
   const [resource, setResource] = useState<EventResource>({ kind: "loading" });
   const [version, setVersion] = useState(0);
   const [screen, setScreen] = useState<Screen>({ kind: "event" });
@@ -51,7 +50,7 @@ export function HolidayApp() {
     }
     void load();
     return () => { controller.abort(); window.clearTimeout(retry); };
-  }, [version]);
+  }, [eventId, version]);
 
   const ticketId = screen.kind === "queue" ? screen.ticket.id : screen.kind === "admitted" || screen.kind === "booking" ? screen.ticketId : null;
   useEffect(() => {
@@ -70,7 +69,7 @@ export function HolidayApp() {
   const admit = useCallback((ticket: Ticket, admission: Admission) => {
     sessionStorage.removeItem(waitingKey);
     setScreen({ kind: "admitted", ticketId: ticket.id, admission, windowId: crypto.randomUUID() });
-  }, []);
+  }, [waitingKey]);
   const signIn = useCallback((member: Member) => {
     setScreen((current) => current.kind === "admitted" ? { ...current, kind: "booking", member } : current);
   }, []);

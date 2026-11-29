@@ -17,6 +17,19 @@ export default function Booking({ eventId, admission, windowId, maxSeats, demoMo
   const [previewMode, setPreviewMode] = useState(demoMode);
   const [revision, setRevision] = useState(0);
   const endsAt = Date.parse(admission.expiresAt);
+  const abandonedKey = "tourist-holiday-abandoned-window-" + eventId;
+
+  useEffect(() => {
+    function leave() {
+      if (sessionStorage.getItem(abandonedKey) === null) sessionStorage.setItem(abandonedKey, windowId);
+    }
+    window.addEventListener("pagehide", leave);
+    window.addEventListener("popstate", leave, true);
+    return () => {
+      window.removeEventListener("pagehide", leave);
+      window.removeEventListener("popstate", leave, true);
+    };
+  }, [abandonedKey, windowId]);
 
   useEffect(() => {
     function expire() { if (Date.now() >= endsAt) fail("expired"); }
@@ -31,11 +44,17 @@ export default function Booking({ eventId, admission, windowId, maxSeats, demoMo
     setResource({ kind: "loading" });
     async function load() {
       try {
+        const abandonedWindow = sessionStorage.getItem(abandonedKey);
+        const header = bookingHeaders({ eventId, admission, windowId });
         const { data, error } = await bookingApi.GET("/holiday/events/{eventId}/trips", {
-          params: { path: { eventId }, header: bookingHeaders({ eventId, admission, windowId }) }, signal: controller.signal,
+          params: { path: { eventId }, header: abandonedWindow ? { ...header, "X-Holiday-Abandoned-Window": abandonedWindow } : header },
+          signal: controller.signal,
         });
         if (controller.signal.aborted) return;
         if (returnToEntry(error?.code, fail, requireSignIn)) return;
+        if (data && abandonedWindow && sessionStorage.getItem(abandonedKey) === abandonedWindow) {
+          sessionStorage.removeItem(abandonedKey);
+        }
         if (error?.code === "SOLD_OUT" || (data?.items.length && data.items.every((trip) => trip.remaining === 0))) fail("sold-out");
         else {
           const preview = previewMode && data?.items.find((trip) => trip.mode === previewMode && trip.remaining > 0);
@@ -46,7 +65,7 @@ export default function Booking({ eventId, admission, windowId, maxSeats, demoMo
     }
     void load();
     return () => controller.abort();
-  }, [admission, eventId, fail, previewMode, requireSignIn, revision, selected, windowId]);
+  }, [abandonedKey, admission, eventId, fail, previewMode, requireSignIn, revision, selected, windowId]);
 
   if (selected) return <Suspense fallback={<p className="holiday-card holiday-notice" role="status">좌석 배치도를 불러오는 중이에요.</p>}>
     <SeatSelection access={{ eventId, admission, windowId }} trip={selected} maxSeats={maxSeats} back={() => { setPreviewMode(undefined); setSelected(undefined); }} fail={fail} requireSignIn={requireSignIn} />

@@ -154,6 +154,33 @@ VITE_USE_MOCK=false VITE_QUEUE_LOCAL_ADMIN=true npm run dev -- --host 127.0.0.1 
    개발 관제 토큰의 권한은 관제 조회까지다. 행사 변경은 위의 DB 운영 절차를 따르고,
    좌석 선택 이후 흐름은 Task 6 교통 연동 뒤에 확인한다.
 
+### 새로고침과 이전 좌석 확인
+
+연결 모드에서는 입장 후 로그인하고 현재 주소를 새로고침한다. 행사 안내에서 다시 줄을
+서면 새 번호표가 발급된다. 차례가 되면 기존 로그인으로 “로그인했어요”까지 진행한다.
+같은 브라우저에서 좌석 화면과 홀드를 확인하려면 별도로 목업 모드를 실행한다.
+
+```sh
+cd frontend
+VITE_USE_MOCK=true node --input-type=module -e '
+  import { createServer } from "vite";
+  const server = await createServer({
+    cacheDir: "node_modules/.vite-holiday-mock",
+    server: { host: "127.0.0.1", port: 5219, strictPort: true },
+  });
+  await server.listen();
+  server.printUrls();
+'
+```
+
+1. [명절 행사](http://127.0.0.1:5219/holiday/seollal)에서 줄을 서고, 입장 후 로그인한다.
+2. KTX 101의 1호차 1A를 선택해 홀드 시간을 확인하고 현재 페이지를 새로고침한다.
+3. 행사 안내에서 “줄 서기”를 눌러 새 번호표를 받는다. 입장 후 기존 로그인으로 운행편을
+   선택한다. 새 시도에서 다른 빈 좌석을 홀드할 수 있다. 이전 1A의 홀드는 원래 시간이
+   끝나면 풀린다.
+4. 서비스 앱으로 이동한 뒤 브라우저에서 뒤로 가거나, 이전 좌석 주소를 다시 열어도
+   행사 안내에서 시작하는지 확인한다.
+
 ### 연결 모드 자동 확인
 
 프런트엔드 설치에 더해 저장소 루트에서 `npm ci`와 `npx playwright install chromium`을 실행한다.

@@ -23,7 +23,7 @@ type QueueTicket = {
   id: string; sequence: number; eventId: string; eligibleAt: number; joinedAt: number; initialSimulated: number;
   admission?: Admission;
 };
-type Admission = Entry & { serviceDate: string; queueAt: number; memberId?: string; windowId?: string; seatSelectionAt?: number };
+type Admission = Entry & { serviceDate: string; queueAt: number; memberId?: string; windowId?: string; seatSelectionAt?: number; abandonedAt?: number };
 type StoredHold = { admissionToken: string; departureAt: string; hold: Hold };
 
 function initial() {
@@ -41,6 +41,7 @@ export const holidayStore = sharedMockState("holiday", 3, initial);
 export const resetHolidayMock = holidayStore.reset;
 export type HolidayState = ReturnType<typeof initial>;
 const iso = (time: number) => new Date(time).toISOString();
+const admissionEndsAt = (admission: Admission) => admission.abandonedAt ?? Date.parse(admission.expiresAt);
 
 function routes(): Event["routes"] {
   const unique = new Map<string, Event["routes"][number]>();
@@ -138,7 +139,7 @@ function scheduleQueue(tickets: readonly QueueTicket[], eventId: string) {
     const firstFree = Math.min(...releaseTimes);
     const slot = releaseTimes.indexOf(firstFree);
     const starts = ticket.admission?.queueAt ?? Math.max(ticket.eligibleAt, firstFree, previousAt + queuePollMs);
-    releaseTimes[slot] = ticket.admission ? Date.parse(ticket.admission.expiresAt) : starts + pendingMs;
+    releaseTimes[slot] = ticket.admission ? admissionEndsAt(ticket.admission) : starts + pendingMs;
     schedule.set(ticket.id, starts);
     previousAt = starts;
   }
@@ -146,7 +147,7 @@ function scheduleQueue(tickets: readonly QueueTicket[], eventId: string) {
 }
 
 function phase(ticket: QueueTicket, slotAt: number, now: number) {
-  if (ticket.admission) return Date.parse(ticket.admission.expiresAt) > now ? "ADMITTED" : "EXPIRED";
+  if (ticket.admission) return admissionEndsAt(ticket.admission) > now ? "ADMITTED" : "EXPIRED";
   if (now < slotAt) return "WAITING";
   return now < slotAt + pendingMs ? "ADMITTABLE" : "EXPIRED";
 }
@@ -183,15 +184,21 @@ export function issueAdmission(state: Readonly<HolidayState>, ticket: QueueTicke
   return { token, expiresAt };
 }
 
-export function claimAdmission(state: HolidayState, eventId: string, token: string | null, windowId: string | null, memberId: string) {
+export function claimAdmission(state: HolidayState, eventId: string, token: string | null, windowId: string | null,
+  memberId: string, abandonedWindow?: string | null) {
   const now = Date.now();
-  const candidates = state.tickets.filter((ticket) => ticket.eventId === eventId
-    && ticket.admission && Date.parse(ticket.admission.expiresAt) > now);
-  const admission = candidates.find((ticket) => ticket.admission?.token === token)?.admission;
+  const candidates = state.tickets.flatMap((ticket) =>
+    ticket.eventId === eventId && ticket.admission && admissionEndsAt(ticket.admission) > now ? [ticket.admission] : []);
+  const admission = candidates.find((entry) => entry.token === token);
   if (!admission || !windowId) return "ADMISSION_EXPIRED" as const;
-  if ((admission.windowId && admission.windowId !== windowId) || (admission.memberId && admission.memberId !== memberId)
-    || candidates.some((ticket) => ticket.admission?.memberId === memberId && ticket.admission.token !== token)) {
+  if ((admission.windowId && admission.windowId !== windowId) || (admission.memberId && admission.memberId !== memberId)) {
     return "OTHER_WINDOW" as const;
+  }
+  const previous = candidates.find((entry) => entry.memberId === memberId && entry.token !== token);
+  if (previous) {
+    if (!abandonedWindow || previous.windowId !== abandonedWindow || windowId === abandonedWindow
+      || admission.queueAt <= previous.queueAt) return "OTHER_WINDOW" as const;
+    previous.abandonedAt = now;
   }
   admission.windowId = windowId;
   admission.memberId = memberId;
@@ -329,7 +336,7 @@ export function queueMonitor(state: Readonly<HolidayState>): Schemas["AdminQueue
   samples("EXPIRED", recentExpiry, 5);
 
   const liveHolds = new Set(state.holds.filter(({ hold }) => Date.parse(hold.expiresAt) > now).map(({ admissionToken }) => admissionToken));
-  const expiredAt = (row: QueueTicket) => row.admission ? Date.parse(row.admission.expiresAt) : schedule.get(row.id)! + pendingMs;
+  const expiredAt = (row: QueueTicket) => row.admission ? admissionEndsAt(row.admission) : schedule.get(row.id)! + pendingMs;
   let actualIssued = 0;
   for (const ticket of state.tickets) {
     const slotAt = schedule.get(ticket.id)!;

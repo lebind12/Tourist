@@ -527,7 +527,7 @@ export interface paths {
         };
         /**
          * List exclusive trips after signing in with an admission
-         * @description First use binds the admission to the member and window. An account can use one admission per event.
+         * @description First use binds the admission to the member and window. An account can use one admission per event. A newly queued admission may replace the departed window of the same member. Its prior holds keep their original expiry.
          */
         get: operations["listHolidayTrips"];
         put?: never;
@@ -4451,6 +4451,8 @@ export interface operations {
             header: {
                 "X-Holiday-Admission": string;
                 "X-Holiday-Window": string;
+                /** @description Identifier of the previous window from the same member's abandoned attempt. Requires a fresh admission for this event. */
+                "X-Holiday-Abandoned-Window"?: string;
             };
             path: {
                 eventId: string;
