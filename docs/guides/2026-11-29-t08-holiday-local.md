@@ -1,0 +1,60 @@
+---
+title: 명절 특별 예매 직접 사용
+date: 2026-11-29
+type: guide
+area: [holiday, admin]
+status: draft
+related: [docs/plans/2026-11-29-t08-holiday-queue.md]
+---
+
+# 명절 특별 예매 직접 사용
+
+사용자 확인용 서버는 [명절 예매](http://127.0.0.1:5328/holiday/t08-task7-approval)와 [관리자 관제](http://127.0.0.1:5328/admin/queue)에서 열린다. 같은 브라우저의 탭 두 개에서 열면 관제에 표시되는 내 점을 확인할 수 있다. 관리자 공개 계정은 `admin-demo` / `tourist-demo`다. 좌석 확인에는 명절 예매 화면의 체험 계정을 쓸 수 있다.
+
+## 확인 순서
+
+1. [오픈 예정 행사](http://127.0.0.1:5328/holiday/t08-task7-opening)에서는 오픈까지 남은 시간 동안 **줄 서기**가 비활성화된다. 오픈 시각이 지나면 버튼을 누를 수 있다. 이미 열린 행사의 오픈 전 화면을 다시 확인하려면 로컬 DB에서 새 행사와 미래 오픈 시간을 준비한다.
+2. 명절 예매 탭에서 줄을 서면 대기 순번이 줄어든다. 대기 중 새로고침하고 다시 줄을 서면 새 번호표를 받는다. 앞에 다른 대기자가 있는 경우 새 번호표는 그 뒤에 발급된다.
+3. 입장 후 로그인하고 운행편과 좌석을 고른다. **결제하기**를 누르면 서버가 주문을 만든 뒤 토스 결제창을 연다. 토스 테스트 결제를 마치면 명절 예매 완료 화면에서 **내 예약 보기**를 열 수 있다.
+4. 첫 창에서 운행편 목록이나 좌석 선택 화면을 유지한 상태로 같은 브라우저의 두 번째 창에서 다시 줄을 선다. 두 번째 창으로 입장해도 같은 계정이면 다른 창을 사용 중이라는 안내가 나온다. 새로고침으로 넘겨받는 경우에는 이전 창의 홀드가 원래 시각까지 유지된다.
+5. 입장 뒤 10분간 사용하지 않으면 만료 화면과 **다시 줄 서기** 버튼이 나타난다. 대기열 관제에서는 대기·입장 표식, 입장 정원 수치와 별도로 좌석 선택·홀드·결제 집계를 확인한다.
+6. 일반 교통의 같은 행사 운행편은 일반 예매에서 거절된다. 명절에서는 가족 좌석을 포함해 한 회원이 홀드하거나 결제한 표를 합쳐 4매까지 보유할 수 있다. **내 예약**에서 확정한 표를 취소하면 그 수만큼 다시 확보할 수 있다.
+
+대기열은 Redis, 좌석과 예약은 PostgreSQL을 쓴다. 결제가 확정되면 교통 예약 이벤트로 내 예약이 갱신되고, 입장 종료 이벤트를 받은 대기열 서버가 해당 입장권의 자리를 반환한다. 관제의 좌석 예매 집계는 대기열 서버가 행사 설정을 다시 읽을 때 갱신된다. 공개 관리자 계정은 행사 목록과 상세를 볼 수 있으며, 운영자 계정은 행사 삭제를 할 수 있다. 행사 등록과 수정은 시드 관리로 수행한다.
+
+## 로컬에서 다시 실행
+
+[README 로컬 실행](../../README.md#로컬-실행)을 따라 예약 앱의 PostgreSQL과 대기열 앱의 Redis, 두 앱이 공유하는 Kafka를 시작한다. 예약 앱과 대기열 앱은 `reservation-events` 프로필을 사용한다. 예약 앱의 `TOURIST_HOLIDAY_ADMISSION_JWKS_URL`은 대기열 앱의 `/holiday/.well-known/jwks.json`, 대기열 앱의 `TOURIST_QUEUE_ADMIN_JWKS_URL`은 예약 앱의 `/member/.well-known/jwks.json`을 가리킨다. `TOURIST_QUEUE_TRANSPORT_BASE_URL`에는 예약 앱 주소를 지정한다.
+
+표본 편성이 필요하면 개발용 데이터베이스에 [명절 예매 시드](../../deploy/local/holiday-booking-fixture.sql)를 적용한다. 이 시드는 용량 2, 좌석 4개가 있는 `t08-paid-local` 행사를 만든다. 관제용 `TOURIST_QUEUE_MONITOR_EVENT_ID`도 같은 행사 ID로 지정한다. 토스 테스트 클라이언트 키는 Vite의 `VITE_TOSS_CLIENT_KEY`에, 테스트 시크릿 키는 예약 앱의 `TOSS_SECRET_KEY`에 넣는다. 로컬 HTTP로 확인할 경우 예약 앱의 `TOURIST_AUTH_COOKIE_SECURE=false`가 필요하다.
+
+```sh
+cd frontend
+npm ci
+VITE_USE_MOCK=false \
+VITE_API_PROXY_TARGET=http://127.0.0.1:8080 \
+VITE_QUEUE_PROXY_TARGET=http://127.0.0.1:8081 \
+npm run dev -- --host 127.0.0.1 --port 5328 --strictPort
+```
+
+## 개발 및 배포 경로
+
+개발 환경은 아래 Vite 대상에서 `/api`를 뺀 경로를 호출한다. 배포 시 Vercel은 `/api/:path*`를 게이트웨이로 보낸다. 게이트웨이 규칙이 예약 앱과 대기열 앱을 구분한다.
+
+| 브라우저 경로 | Vite 및 게이트웨이 대상 | 배포 진입점 |
+| --- | --- | --- |
+| `/holiday/{eventId}`, `/holiday/{eventId}/payment-return` | 명절 앱 HTML | `/holiday.html` |
+| `/admin/queue`, `/admin/events` | 관리자 앱 HTML | `/admin.html` |
+| `/api/holiday/events/{eventId}/queue-tickets/**`, `/api/admin/queue` | 대기열 앱 | `/api/:path*` |
+| `/api/holiday/events/**`의 행사·운행편·좌석·결제, `/api/admin/events/**`, `/api/admin/auth/login` | 예약 앱 | `/api/:path*` |
+| `/api/member/**`, `/api/cart/reservations/**`, `/api/transport/reservations/**` | 예약 앱 | `/api/:path*` |
+
+[개발 프록시](../../frontend/vite.config.ts), [Vercel rewrites](../../frontend/vercel.mjs), [게이트웨이](../../deploy/k8s/gateway.yaml)에 해당 규칙이 있어 이번 연결에서 배포 경로 파일을 수정할 필요가 없다.
+
+## 자동 검증
+
+`frontend/e2e/t08-booking-connected.pw.mjs`는 토스 승인 대역만 루프백에서 실행한다. Vite는 실제 예약·대기열 서버에 연결한다. 전용 실행에서 예약 앱의 `tourist.lodging.toss.base-url`을 대역 포트로 지정하고 `TOURIST_E2E_HOLIDAY_EVENT`, `TOURIST_QUEUE_LOCAL_ADMIN_TOKEN`, `VITE_API_PROXY_TARGET`, `VITE_QUEUE_PROXY_TARGET`을 설정한다. 좌석이 4개씩 있는 운행편 2개를 준비한 뒤 `TOURIST_E2E_HOLIDAY_EXTENDED=true`를 켜면 두 번째 창, 4매 한도, 취소 및 재구매 시나리오도 실행한다.
+
+```sh
+node --test frontend/e2e/t08-booking-connected.pw.mjs
+```
