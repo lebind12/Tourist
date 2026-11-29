@@ -121,6 +121,10 @@ const { httpGet, timeoutSeconds } = supportContainer.readinessProbe ?? {};
 assert.equal(httpGet?.path, '/ready', 'Support readiness probe must use HTTP GET /ready');
 assert.equal(httpGet.scheme ?? 'HTTP', 'HTTP', 'Support readiness probe must use HTTP');
 assert.equal(timeoutSeconds, 3, 'Support readiness probe timeout must be three seconds');
+const probePort = typeof httpGet.port === 'string'
+  ? supportContainer.ports?.find(({ name }) => name === httpGet.port)?.containerPort
+  : httpGet.port;
+assert.equal(probePort, 8000, 'Support readiness probe must resolve to port 8000');
 const readiness = spawnSync(process.env.TOURIST_SUPPORT_PYTHON || 'python3', [
   '-EB', fileURLToPath(new URL('check-support-readiness.py', import.meta.url)),
   supportRoot, support.SUPPORT_DB_POOL_MAX.value,

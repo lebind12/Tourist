@@ -39,9 +39,15 @@ function replace(source, before, after) {
 
 check('unchanged', manifest, support);
 for (const [name, mutate, expectedError] of [
+  ['numeric-probe-port', (c) => { c.readinessProbe.httpGet.port = 8000; }],
   ['wrong-probe-path', (c) => { c.readinessProbe.httpGet.path = '/health'; }, /HTTP GET \/ready/],
   ['wrong-probe-scheme', (c) => { c.readinessProbe.httpGet.scheme = 'HTTPS'; }, /must use HTTP/],
   ['wrong-probe-timeout', (c) => { c.readinessProbe.timeoutSeconds = 2; }, /three seconds/],
+  ['wrong-numeric-probe-port', (c) => { c.readinessProbe.httpGet.port = 8001; }, /must resolve to port 8000/],
+  ['unknown-probe-port-name', (c) => { c.readinessProbe.httpGet.port = 'missing'; }, /must resolve to port 8000/],
+  ['quoted-numeric-probe-port', (c) => { c.readinessProbe.httpGet.port = '8000'; }, /must resolve to port 8000/],
+  ['misdirected-named-probe-port', (c) => { c.ports.find(({ name }) => name === 'http').containerPort = 8001; },
+    /must resolve to port 8000/],
   ['wrong-request-pool', (c) => { c.env.find(({ name }) => name === 'SUPPORT_DB_POOL_MAX').value = '5'; },
     /four DB connections/],
 ]) {
