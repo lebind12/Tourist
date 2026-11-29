@@ -8,14 +8,15 @@
 
 ## 배포 URL
 
-운영 검증 후 실제 URL을 기입한다.
+서비스·명절 예매·관리 화면은 같은 출처의 `/api`로 요청한다. Vercel이 `/api`를 제거하고 Azure Gateway에 전달한다.
 
 | 화면 또는 API | 운영 URL |
 |---|---|
-| 서비스 홈 | 검증 후 기입 |
-| 명절 예매 | 검증 후 기입 |
-| 관리자 | 검증 후 기입 |
-| 공개 API Gateway | 검증 후 기입 |
+| 서비스 홈 | [Tourist](https://tourist-ochre.vercel.app/) |
+| 명절 예매 | [명절 예매](https://tourist-ochre.vercel.app/holiday) |
+| 관리자 | [관리자 로그인](https://tourist-ochre.vercel.app/admin) |
+| 공개 API Gateway | `https://tourist-lebind12.koreacentral.cloudapp.azure.com` · [상태 확인](https://tourist-lebind12.koreacentral.cloudapp.azure.com/system/ping) |
+| 공개 API 문서 | [배포 버전의 한국어 API 안내](https://github.com/lebind12/Tourist/blob/440753a1541f3f8175a2049b44bdf44591e97ce6/docs/api.md) |
 
 ## 저장소 구조
 
