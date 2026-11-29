@@ -126,14 +126,17 @@ SELECT count(*) FROM transport.timetable WHERE depart_time = arrive_time;
 아래는 WireMock의 관리 API와 소비자 제어가 켜진 별도 시연용 DB에서 실행한다. 제어 API는 루프백에 띄운다. 루트와 `frontend`에서 각각 `npm ci`를 실행하고 루트에서 `npx playwright install chromium`으로 브라우저를 준비한다.
 
 ```sh
-TOURIST_CONNECTED_URL=http://127.0.0.1:5267 \
-TOURIST_CONNECTED_MANAGEMENT_URL=http://127.0.0.1:18168 \
-TOURIST_CONNECTED_PROVIDER_URL=http://127.0.0.1:18367 \
-TOURIST_E2E_CAPTURES=/tmp/t06-t07-captures \
+TOURIST_CONNECTED_URL=http://127.0.0.1:5268 \
+TOURIST_CONNECTED_MANAGEMENT_URL=http://127.0.0.1:18170 \
+TOURIST_CONNECTED_PROVIDER_URL=http://127.0.0.1:18368 \
+TOURIST_CONNECTED_POSTGRES_CONTAINER=tourist-t06-t07-approval-postgres-1 \
+TOURIST_E2E_CAPTURES=/tmp/t06-t07-final-captures \
 node --test frontend/e2e/transport-connected.pw.mjs
 ```
 
-이 주소를 사용할 때는 WireMock 3.13.2를 `--port 18367 --bind-address 127.0.0.1`로 시작한다. 예약 앱에는 위 프로필과 `--server.port=18167 --management.server.port=18168 --tourist.lodging.toss.base-url=http://127.0.0.1:18367 --tourist.lodging.toss.secret-key=wiremock-transport`를 전달한다. 프런트는 `cd frontend && VITE_USE_MOCK=false VITE_API_PROXY_TARGET=http://127.0.0.1:18167 npm run dev -- --host 127.0.0.1 --port 5267`로 시작한다.
+`TOURIST_CONNECTED_POSTGRES_CONTAINER`를 지정하면 시험 데이터의 홀드 시각을 앞당겨 만료 알림과 다시 찾기를 검사한다. 별도 시연용 DB에만 지정한다. 직접 확인할 때는 결제하지 않고 홀드가 끝날 때까지 기다린다.
+
+이 주소를 사용할 때는 WireMock 3.13.2를 `--port 18368 --bind-address 127.0.0.1`로 시작한다. 예약 앱에는 위 프로필과 `--server.port=18169 --management.server.port=18170 --tourist.lodging.toss.base-url=http://127.0.0.1:18368 --tourist.lodging.toss.secret-key=wiremock-transport`를 전달한다. 프런트는 `cd frontend && VITE_USE_MOCK=false VITE_API_PROXY_TARGET=http://127.0.0.1:18169 npm run dev -- --host 127.0.0.1 --port 5268`로 시작한다.
 
 ## T08 접점
 

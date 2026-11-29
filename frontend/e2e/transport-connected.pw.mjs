@@ -132,7 +132,9 @@ test("projects a real transport booking and catches up with the cancellation aft
     }
     await waitForMember(page, accessToken, reservation, (body) => body.status === "CONFIRMED");
     await waitForMember(page, accessToken, "notifications", notices("PAYMENT"));
-    await page.getByRole("button", { name: "다시 시도", exact: true }).click();
+    const refreshed = responseFor(page, "GET", "/api/cart/" + reservation, 200);
+    await page.clock.fastForward(60_000);
+    await refreshed;
     await page.getByRole("heading", { name: item.title, exact: true }).waitFor();
     await capture(page, "transport-confirmed");
 
@@ -148,11 +150,24 @@ test("projects a real transport booking and catches up with the cancellation aft
       const cancelled = responseFor(page, "POST", "/api/cart/" + reservation + "/cancellation", 200);
       await page.getByRole("dialog", { name: "예약을 취소할까요?" })
         .getByRole("button", { name: "예약 취소 확정" }).click();
-      assert.equal((await (await cancelled).json()).reservation.status, "CANCELLED");
+      const outcome = await (await cancelled).json();
+      assert.equal(outcome.reservation.status, "CANCELLED");
+      const receipt = page.getByRole("dialog", { name: "예약 취소 완료" });
+      await receipt.waitFor();
+      assert.equal(await receipt.getByRole("link", { name: "홈으로" }).getAttribute("href"), "/");
+      assert.equal(await receipt.getByRole("link", { name: "장바구니" }).getAttribute("href"), "/cart");
+      await capture(page, "transport-cancellation-receipt");
+      await receipt.getByRole("link", { name: "교통편 다시 검색하기" }).click();
+      await page.waitForURL((url) => url.pathname === "/" && url.searchParams.get("routeId") === item.routeId);
+      const panel = page.getByRole("complementary", { name: /가는 교통편/ });
+      await panel.waitFor();
+      assert.equal(await panel.getByLabel("출발 날짜").inputValue(), outcome.reservation.selection.date);
+      await capture(page, "transport-cancellation-search");
+
       const memberDetail = await page.request.get("/api/cart/" + reservation,
         { headers: { Authorization: "Bearer " + accessToken } });
       assert.equal((await memberDetail.json()).status, "CONFIRMED");
-      await page.reload();
+      await page.goto("/" + reservation);
       await page.getByRole("button", { name: "예약 취소", exact: true }).waitFor();
       await capture(page, "transport-consumer-stopped");
     } finally {
