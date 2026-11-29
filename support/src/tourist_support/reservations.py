@@ -38,16 +38,26 @@ _target_mention = re.compile(r"(?<![A-Za-z0-9_])R-[0-9]", re.IGNORECASE)
 _exclusion_signal = re.compile(_policy["reservationExclusionSignal"], re.IGNORECASE | re.ASCII)
 _exclusion_reset = re.compile(_policy["reservationExclusionReset"])
 _previous_reservation = re.compile(_policy["reservationPreviousReference"])
-_reservation_object = rf"(?:{RESERVATION_ID.pattern}(?:\s*예약(?:\s*번호)?)?|{_previous_reservation.pattern})"
-_exclusion_objects = re.compile(
-    rf"{_reservation_object}(?:{_policy['reservationExclusionListSeparator']}{_reservation_object})*", re.IGNORECASE
+_exclusion_reference = re.compile(
+    rf"{RESERVATION_ID.pattern}{_policy['reservationExclusionNumberSuffix']}|{_previous_reservation.pattern}",
+    re.IGNORECASE,
 )
+_list_joiner = _policy["reservationExclusionListJoiner"]
+_list_label = _policy["reservationExclusionListLabel"]
+_exclusion_list_gap = re.compile(rf"(?:도)?(?:\s+|\s*{_list_joiner}(?:\s*{_list_joiner})*\s*){_list_label}")
+_exclusion_object_tail = _policy["reservationExclusionQuantity"] + _policy["reservationExclusionModifiers"]
+_exclusion_command = _exclusion_object_tail + _policy["reservationExclusionInstruction"]
 _exclusion_instruction = re.compile(
-    rf"{_policy['reservationExclusionModifiers']}{_policy['reservationExclusionInstruction']}"
-    rf"\s*(?={_policy['reservationExclusionBoundary']}|$)"
+    rf"{_exclusion_command}\s*(?={_policy['reservationExclusionBoundary']}|$)"
 )
 _mixed_exclusion = re.compile(
-    rf"{_policy['reservationExclusionModifiers']}{_policy['reservationExclusionStem']}", re.IGNORECASE
+    rf"{_exclusion_object_tail}{_policy['reservationExclusionStem']}", re.IGNORECASE
+)
+_exclusion_list_lead = re.compile(
+    rf"{_policy['reservationExclusionListHeader']}{_exclusion_command}{_policy['reservationExclusionListLead']}{_list_label}$"
+)
+_exclusion_list_end = re.compile(
+    rf"{_exclusion_object_tail}{_policy['lookupTargetSuffix']}\s*(?=[{_policy['sentencePunctuation']}\r\n]|$)"
 )
 _reservation_reference = re.compile(_policy["reservationReference"])
 _handoff_exclusion = re.compile(
@@ -176,6 +186,17 @@ def starts_with_lookup_request(question: str) -> bool:
     return False
 
 
+def _exclusion_lists(speech: str) -> list[tuple[int, int]]:
+    groups: list[tuple[int, int]] = []
+    for reference in _exclusion_reference.finditer(speech):
+        start, end = reference.span()
+        if groups and _exclusion_list_gap.fullmatch(speech, groups[-1][1], start):
+            groups[-1] = groups[-1][0], end
+        else:
+            groups.append((start, end))
+    return groups
+
+
 def lookup_intent(question: str) -> LookupIntent | LookupTargetRequired | None:
     normalized = normalize_lookup_references(question)
     signal = _has_exclusion_signal(normalized)
@@ -185,8 +206,10 @@ def lookup_intent(question: str) -> LookupIntent | LookupTargetRequired | None:
     speech = _lookup_speech(normalized, quoted_text="\0")
     predicate = _mixed_exclusion if intent else _exclusion_instruction
     objects = [
-        match[0] for match in _exclusion_objects.finditer(speech)
-        if predicate.match(speech, match.end())
+        speech[start:end] for start, end in _exclusion_lists(speech)
+        if predicate.match(speech, end) or (
+            not intent and _exclusion_list_end.match(speech, end) and _exclusion_list_lead.search(speech, 0, start)
+        )
     ]
     if not intent and not objects:
         return None

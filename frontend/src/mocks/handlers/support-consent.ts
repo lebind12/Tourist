@@ -17,16 +17,25 @@ const targetDeclaration = new RegExp(`^${policy.lookupTargetPrefix}(${reservatio
 const exclusionSignal = new RegExp(policy.reservationExclusionSignal, "i");
 const exclusionReset = new RegExp(`^${policy.reservationExclusionReset}$`);
 const previousReservation = new RegExp(policy.reservationPreviousReference);
-const reservationObject = `(?:${reservationId.source}(?:\\s*예약(?:\\s*번호)?)?|${previousReservation.source})`;
-const exclusionObjects = new RegExp(
-  `${reservationObject}(?:${policy.reservationExclusionListSeparator}${reservationObject})*`, "gi",
+const exclusionReference = new RegExp(
+  `${reservationId.source}${policy.reservationExclusionNumberSuffix}|${previousReservation.source}`, "gi",
 );
+const listJoiner = policy.reservationExclusionListJoiner;
+const listLabel = policy.reservationExclusionListLabel;
+const exclusionListGap = new RegExp(`^(?:도)?(?:\\s+|\\s*${listJoiner}(?:\\s*${listJoiner})*\\s*)${listLabel}$`);
+const exclusionObjectTail = policy.reservationExclusionQuantity + policy.reservationExclusionModifiers;
+const exclusionCommand = exclusionObjectTail + policy.reservationExclusionInstruction;
 const exclusionInstruction = new RegExp(
-  `^${policy.reservationExclusionModifiers}${policy.reservationExclusionInstruction}`
-  + `\\s*(?=${policy.reservationExclusionBoundary}|$)`,
+  `^${exclusionCommand}\\s*(?=${policy.reservationExclusionBoundary}|$)`,
 );
 const mixedExclusion = new RegExp(
-  `^${policy.reservationExclusionModifiers}${policy.reservationExclusionStem}`, "i",
+  `^${exclusionObjectTail}${policy.reservationExclusionStem}`, "i",
+);
+const exclusionListLead = new RegExp(
+  `${policy.reservationExclusionListHeader}${exclusionCommand}${policy.reservationExclusionListLead}${listLabel}$`,
+);
+const exclusionListEnd = new RegExp(
+  `^${exclusionObjectTail}${policy.lookupTargetSuffix}\\s*(?=[${policy.sentencePunctuation}\\r\\n]|$)`,
 );
 const reservationReferences = new RegExp(policy.reservationReference, "g");
 const reservationReference = new RegExp(policy.reservationReference);
@@ -136,6 +145,21 @@ export type LookupDecision =
   | { kind: "ready"; reservationId?: string; confirmation: boolean }
   | { kind: "target_required"; confirmation: boolean; exclusion?: ReservationExclusion };
 
+function exclusionLists(speech: string): { start: number; end: number }[] {
+  const groups: { start: number; end: number }[] = [];
+  for (const match of speech.matchAll(exclusionReference)) {
+    const start = match.index;
+    const end = start + match[0].length;
+    const previous = groups.at(-1);
+    if (previous && exclusionListGap.test(speech.slice(previous.end, start))) {
+      previous.end = end;
+    } else {
+      groups.push({ start, end });
+    }
+  }
+  return groups;
+}
+
 export function lookupIntent(text: string): LookupDecision | null {
   const normalized = normalizeLookupReferences(text);
   const signal = hasExclusionSignal(normalized);
@@ -143,9 +167,11 @@ export function lookupIntent(text: string): LookupDecision | null {
   if (!signal) return intent;
   const speech = lookupSpeech(normalized, "\0");
   const predicate = intent ? mixedExclusion : exclusionInstruction;
-  const objects = [...speech.matchAll(exclusionObjects)]
-    .filter((match) => predicate.test(speech.slice(match.index + match[0].length)))
-    .map((match) => match[0]);
+  const objects = exclusionLists(speech).filter(({ start, end }) => {
+    const tail = speech.slice(end);
+    return predicate.test(tail)
+      || (!intent && exclusionListEnd.test(tail) && exclusionListLead.test(speech.slice(0, start)));
+  }).map(({ start, end }) => speech.slice(start, end));
   if (!intent && !objects.length) return null;
   const namedIds = mentionedReservationIds(intent ? normalized : objects.join(" "));
   const referencesPrevious = objects.some((object) => previousReservation.test(object));

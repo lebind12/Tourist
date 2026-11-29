@@ -310,5 +310,164 @@
       {"text":"제 예약 R-2285를 조회해 주세요.","consent":"R-2285"},
       {"approve":3,"card":"R-2285"}
     ]
+  },
+  {
+    "id": "rr8-comma-and",
+    "steps": [
+      {"text":"R-2285, 그리고 R-2294는 제외해 주세요.","reply":"clarify","excluded":["R-2285","R-2294"]},
+      {"text":"다른 제 예약을 조회해 주세요.","reply":"clarify"},
+      {"text":"제 예약 R-2285를 조회해 주세요.","reply":"denied"},
+      {"text":"제 예약 R-2294를 조회해 주세요.","reply":"denied"}
+    ]
+  },
+  {
+    "id": "rr8-list-two",
+    "steps": [
+      {"text":"R-2285와 R-2294 두 예약은 빼 주세요.","reply":"clarify","excluded":["R-2285","R-2294"]},
+      {"text":"다른 제 예약을 조회해 주세요.","reply":"clarify"},
+      {"text":"제 예약 R-2285를 조회해 주세요.","reply":"denied"},
+      {"text":"제 예약 R-2294를 조회해 주세요.","reply":"denied"}
+    ]
+  },
+  {
+    "id": "rr8-number-suffix",
+    "steps": [
+      {"text":"R-2285번 예약은 빼 주세요.","reply":"clarify","excluded":["R-2285"]},
+      {"text":"다른 제 예약을 조회해 주세요.","reply":"clarify"},
+      {"text":"제 예약 R-2285를 조회해 주세요.","reply":"denied"}
+    ]
+  },
+  {
+    "id": "rr8-list-addendum",
+    "steps": [
+      {"text":"다음 예약은 빼 주세요. R-2285와 R-2294입니다.","reply":"clarify","excluded":["R-2285","R-2294"]},
+      {"text":"다른 제 예약을 조회해 주세요.","reply":"clarify"},
+      {"text":"제 예약 R-2285를 조회해 주세요.","reply":"denied"},
+      {"text":"제 예약 R-2294를 조회해 주세요.","reply":"denied"}
+    ]
+  },
+  {
+    "id": "rr8-quoted-list",
+    "steps": [
+      {"text":"“R-2285”, 그리고 “R-2294”는 제외해 주세요.","reply":"clarify","excluded":["R-2285","R-2294"]},
+      {"text":"다른 제 예약을 조회해 주세요.","reply":"clarify"},
+      {"text":"제 예약 R-2285를 조회해 주세요.","reply":"denied"},
+      {"text":"제 예약 R-2294를 조회해 주세요.","reply":"denied"}
+    ]
+  },
+  {
+    "id": "rr8-single-named-object",
+    "steps": [
+      {"text":"R-2285 예약은 빼 주세요.","reply":"clarify","excluded":["R-2285"]},
+      {"text":"다른 제 예약을 조회해 주세요.","reply":"clarify"},
+      {"text":"제 예약 R-2285를 조회해 주세요.","reply":"denied"},
+      {"text":"R-2294","consent":"R-2294"},
+      {"approve":3,"card":"R-2294"},
+      {"approve":3}
+    ]
+  },
+  {
+    "id": "rr8-reversed",
+    "steps": [
+      {"text":"R-2294, 그리고 R-2285는 제외해 주세요.","reply":"clarify","excluded":["R-2285","R-2294"]},
+      {"text":"다른 제 예약을 조회해 주세요.","reply":"clarify"},
+      {"text":"제 예약 R-2285를 조회해 주세요.","reply":"denied"},
+      {"text":"제 예약 R-2294를 조회해 주세요.","reply":"denied"}
+    ]
+  },
+  {
+    "id": "rr8-listed-labels",
+    "steps": [
+      {"text":"예약번호 R-2294도, 그리고 예약번호 R-2285도 빼 주세요.","reply":"clarify","excluded":["R-2285","R-2294"]},
+      {"text":"다른 제 예약을 조회해 주세요.","reply":"clarify"},
+      {"text":"제 예약 R-2285를 조회해 주세요.","reply":"denied"},
+      {"text":"제 예약 R-2294를 조회해 주세요.","reply":"denied"}
+    ]
+  },
+  {
+    "id": "rr8-ordinal-list",
+    "steps": [
+      {"text":"R-2294번 예약과 R-2285번 예약 두 건은 제외해 주세요.","reply":"clarify","excluded":["R-2285","R-2294"]},
+      {"text":"다른 제 예약을 조회해 주세요.","reply":"clarify"},
+      {"text":"제 예약 R-2285를 조회해 주세요.","reply":"denied"},
+      {"text":"제 예약 R-2294를 조회해 주세요.","reply":"denied"}
+    ]
+  },
+  {
+    "id": "rr8-addendum-lines",
+    "steps": [
+      {"text":"아래 예약은 제외해 주세요.\n‘R-2294’, 그리고\n‘R-2285’입니다.","reply":"clarify","excluded":["R-2285","R-2294"]},
+      {"text":"다른 제 예약을 조회해 주세요.","reply":"clarify"},
+      {"text":"제 예약 R-2285를 조회해 주세요.","reply":"denied"},
+      {"text":"제 예약 R-2294를 조회해 주세요.","reply":"denied"}
+    ]
+  },
+  {
+    "id": "rr8-comma-and-multiple",
+    "steps": [
+      {"text":"R-2294, R-222 및 R-2285는 모두 빼 주세요.","reply":"clarify","excluded":["R-222","R-2285","R-2294"]},
+      {"text":"다른 제 예약을 조회해 주세요.","reply":"clarify"},
+      {"text":"제 예약 R-222를 조회해 주세요.","reply":"denied"},
+      {"text":"제 예약 R-2285를 조회해 주세요.","reply":"denied"},
+      {"text":"제 예약 R-2294를 조회해 주세요.","reply":"denied"}
+    ]
+  },
+  {
+    "id": "rr8-ref-and-named",
+    "steps": [
+      {"text":"제 예약 R-2285를 조회해 주세요.","consent":"R-2285"},
+      {"text":"그 예약, 그리고 R-2294는 제외해 주세요.","reply":"clarify","excluded":["R-2285","R-2294"]},
+      {"approve":0},
+      {"text":"제 예약 R-2285를 조회해 주세요.","reply":"denied"},
+      {"text":"제 예약 R-2294를 조회해 주세요.","reply":"denied"},
+      {"text":"다른 제 예약을 조회해 주세요.","reply":"clarify"}
+    ]
+  },
+  {
+    "id": "rr8-fee-and-unrelated-list",
+    "steps": [
+      {"text":"R-2285와 R-2294 두 예약의 수수료를 빼 주세요.","reply":"general"},
+      {"text":"제 예약 R-2285를 조회해 주세요.","consent":"R-2285"},
+      {"approve":1,"card":"R-2285"},
+      {"text":"R-2285는 수수료 면제 대상인가요? R-2294는 빼 주세요.","reply":"clarify","excluded":["R-2294"]},
+      {"text":"제 예약 R-2294를 조회해 주세요.","reply":"denied"},
+      {"text":"제 예약 R-2285를 조회해 주세요.","consent":"R-2285"},
+      {"approve":5,"card":"R-2285"}
+    ]
+  },
+  {
+    "id": "rr8-following-lines",
+    "steps": [
+      {"text":"아래 예약번호는 빼 주세요.\nR-2285\nR-2294\n수수료가 궁금해요.","reply":"clarify","excluded":["R-2285","R-2294"]},
+      {"text":"제 예약 R-2285를 조회해 주세요.","reply":"denied"},
+      {"text":"제 예약 R-2294를 조회해 주세요.","reply":"denied"}
+    ]
+  },
+  {
+    "id": "rr8-quoted-list-inquiry",
+    "steps": [
+      {"text":"“다음 예약은 빼 주세요. R-2285와 R-2294입니다.”는 취소 수수료 안내 예시인가요?","reply":"general"},
+      {"text":"제 예약 R-2285를 조회해 주세요.","consent":"R-2285"},
+      {"approve":1,"card":"R-2285"},
+      {"text":"제 예약 R-2294를 조회해 주세요.","consent":"R-2294"},
+      {"approve":3,"card":"R-2294"}
+    ]
+  },
+  {
+    "id": "rr8-mixed-reset-and-consent",
+    "steps": [
+      {"text":"R-2285, 그리고 R-2294는 빼고 R-2294를 조회해 주세요.","reply":"clarify","excluded":["R-2285","R-2294"]},
+      {"text":"다른 제 예약을 조회해 주세요.","reply":"clarify"},
+      {"text":"제 예약 R-2285를 조회해 주세요.","reply":"denied"},
+      {"text":"제 예약 R-2294를 조회해 주세요.","reply":"denied"},
+      {"text":"R-2294 제외 취소해 주세요.","reply":"reset","excluded":["R-2285"]},
+      {"text":"제 예약 R-2294를 조회해 주세요.","consent":"R-2294"},
+      {"approve":5,"card":"R-2294"},
+      {"approve":5},
+      {"text":"제 예약 R-2285를 조회해 주세요.","reply":"denied"},
+      {"text":"제외 취소","reply":"reset","excluded":[]},
+      {"text":"제 예약 R-2285를 조회해 주세요.","consent":"R-2285"},
+      {"approve":10,"card":"R-2285"}
+    ]
   }
 ]
