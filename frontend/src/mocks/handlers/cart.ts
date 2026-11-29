@@ -80,6 +80,11 @@ export const cartHandlers = [
       && (reservation.status === "CONFIRMING" || reservation.status === "PAYMENT_PENDING"))) {
       return problem(409, "BOOKING_IN_PROGRESS");
     }
+    if (Object.values(state.transportCheckouts ?? {}).some(({ booking }) => booking.cartItemId === id
+      && (booking.status === "CONFIRMING" || (booking.status === "PAYMENT_PENDING"
+        && Date.parse(booking.holdExpiresAt ?? "") > Date.now())))) {
+      return problem(409, "BOOKING_IN_PROGRESS");
+    }
     if (!draft) return problem(400, "INVALID_ITEM");
     if (!uniqueItem(state, draft, id)) return problem(409, "DUPLICATE_ITEM");
     const item = newItem(draft, id);

@@ -208,6 +208,12 @@ paths:
           schema:
             type: string
             minLength: 1
+        - name: date
+          in: query
+          description: Service date for timetable-based demo IDs. Live trip IDs already identify a service date.
+          schema:
+            type: string
+            format: date
       responses:
         "200":
           description: Vehicle layout and current states for seats with inventory.

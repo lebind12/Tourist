@@ -5,7 +5,7 @@ import { cartHandlers, resetCartMock } from "../src/mocks/handlers/cart";
 import { lodgingHandlers, resetLodgingMock } from "../src/mocks/handlers/lodging";
 import { memberAuthHandlers, resetMemberAuthMock } from "../src/mocks/handlers/member-auth";
 import { transportHandlers } from "../src/mocks/handlers/transport";
-import { call, expectContractCoverage, trial } from "./t02-contract";
+import { call, expectContractCoverage, origin, trial } from "./t02-contract";
 
 type Schemas = components["schemas"];
 const server = setupServer(...memberAuthHandlers, ...lodgingHandlers, ...transportHandlers, ...cartHandlers);
@@ -312,4 +312,51 @@ it("returns alternatives for a sold-out room and releases an expired hold", asyn
       data: { orderId: "lodging-R-20551", paymentKey: "demo-success", status: "DONE" },
     },
   });
+});
+
+it("holds a pair atomically across members and releases it on expiry", async () => {
+  const selection = { ...ride, tripId: "ktx-107" };
+  const members = await Promise.all([trial(), trial()]);
+  const ids = await Promise.all(members.map(async (token) => {
+    const item = await call<Schemas["CartItem"]>("cart", cart, "post", 201, {
+      token, body: { kind: "TRANSPORT", selection },
+    });
+    return (await call<Schemas["CartStartReady"]>("cart", start, "post", 200, {
+      token, url: `${cart}/${item.id}/start`,
+    })).reservationId;
+  }));
+  const first = { carNumber: 1, seatNumber: "1A" };
+  const others = [{ carNumber: 1, seatNumber: "1B" }, { carNumber: 1, seatNumber: "1C" }];
+  const hold = (index: number) => fetch(origin + "/api/transport/reservations/" + ids[index] + "/seats", {
+    method: "PUT", headers: { Authorization: "Bearer " + members[index], "Content-Type": "application/json" },
+    body: JSON.stringify({ seats: [first, others[index]] }),
+  });
+  const results = await Promise.all([hold(0), hold(1)]);
+  expect(results.map(({ status }) => status).sort()).toEqual([200, 409]);
+  const winner = results.findIndex(({ status }) => status === 200);
+  const loser = 1 - winner;
+  expect(await results[loser].json()).toMatchObject({ code: "SOLD_OUT" });
+
+  const states = async (travelDate: string) => (await call<Schemas["TransportSeatMap"]>(
+    "transport", "/transport/trips/{tripId}/seats", "get", 200,
+    { url: `/transport/trips/${selection.tripId}/seats?date=${travelDate}` },
+  )).states;
+  expect(await states(selection.date)).toEqual(expect.arrayContaining([
+    { ...first, status: "held" }, { ...others[winner], status: "held" }, { ...others[loser], status: "available" },
+  ]));
+  expect(await states("2027-01-30")).toContainEqual({ ...first, status: "available" });
+
+  vi.setSystemTime(date + 301_000);
+  expect((await hold(winner)).status).toBe(410);
+  expect(await states(selection.date)).toContainEqual({ ...first, status: "available" });
+  const retry = await hold(loser);
+  expect(retry.status).toBe(200);
+  const { amount } = await retry.json();
+  const payment = await fetch(origin + "/api/transport/payments/confirm", {
+    method: "POST", headers: { Authorization: "Bearer " + members[loser], "Content-Type": "application/json" },
+    body: JSON.stringify({ orderId: "transport-" + ids[loser], amount,
+      paymentKey: "demo-success" }),
+  });
+  expect(payment.status).toBe(200);
+  expect(await states(selection.date)).toContainEqual({ ...first, status: "sold" });
 });

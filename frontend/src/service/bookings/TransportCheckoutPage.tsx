@@ -46,10 +46,10 @@ function SeatPicker({ booking, busy, onHold }: {
 }) {
   const [selected, setSelected] = useState<Seat[]>([]);
   const [carNumber, setCarNumber] = useState<number>();
-  const { tripId, grade, passengers } = booking.selection;
+  const { tripId, date, grade, passengers } = booking.selection;
   const load = useCallback(async (signal: AbortSignal) => requestData(await transportApi.GET("/transport/trips/{tripId}/seats", {
-    params: { path: { tripId } }, signal,
-  }), "좌석 배치도를 불러오지 못했어요."), [tripId]);
+    params: { path: { tripId }, query: { date } }, signal,
+  }), "좌석 배치도를 불러오지 못했어요."), [tripId, date]);
   const { result, retry } = useBookingData(load);
   if (result.state === "loading") return <p role="status">좌석 배치도를 불러오고 있어요.</p>;
   if (result.state === "error") return <><p role="alert">{result.message}</p><Button onClick={retry}>다시 시도</Button></>;
@@ -71,6 +71,7 @@ function SeatPicker({ booking, busy, onHold }: {
         if (picks.some((item) => key(item) === key(next))) setSelected(picks.filter((item) => key(item) !== key(next)));
         else if (picks.length < passengers) setSelected([...picks, next]);
       }} />
+    <p>다른 사람이 먼저 확정한 좌석은 다시 선택해야 해요.</p>
     <p role="status">{picks.length} / {passengers}석 선택</p>
     <div className="checkout-actions"><Button disabled={busy || picks.length !== passengers} onClick={() => onHold(picks)}>
       좌석 확정하고 결제하기
@@ -92,10 +93,14 @@ export default function TransportCheckoutPage({ id }: { id: string }) {
   const [error, setError] = useState("");
   const [holidayOnly, setHolidayOnly] = useState(false);
   const [revision, setRevision] = useState(0);
-  const [alternatives, setAlternatives] = useState<Schemas["TransportAlternative"][]>([]);
+  const [alternatives, setAlternatives] = useState<Schemas["TransportAlternative"][]>();
+  const [paymentFailed, setPaymentFailed] = useState(false);
+  const [alternativesUnavailable, setAlternativesUnavailable] = useState(false);
   const scope = useRef<AbortController>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const stage = booking?.status;
+  const selection = booking?.selection;
+  const findAlternatives = stage === "EXPIRED" || (stage === "PAYMENT_PENDING" && paymentFailed);
 
   const confirm = async (body: Confirmation, signal: AbortSignal) => {
     try {
@@ -108,6 +113,7 @@ export default function TransportCheckoutPage({ id }: { id: string }) {
       if (signal.aborted) throw failure;
       const current = await read(id, signal);
       if (current.status !== "PAYMENT_PENDING") return current;
+      if (!signal.aborted) setPaymentFailed(true);
       throw failure;
     }
   };
@@ -119,6 +125,7 @@ export default function TransportCheckoutPage({ id }: { id: string }) {
     try {
       if (current.status !== "PAYMENT_PENDING") return current;
       if (!callback || query.get("payment") === "failed") {
+        setPaymentFailed(true);
         setError("결제 인증을 완료하지 못했어요. 다시 결제해 주세요.");
         return current;
       }
@@ -164,6 +171,21 @@ export default function TransportCheckoutPage({ id }: { id: string }) {
     return () => { abort.abort(); clearTimeout(timer); };
   }, [id, stage, expiry]);
 
+  useEffect(() => {
+    if (!findAlternatives || !selection) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    void transportApi.POST("/transport/alternatives", { body: selection, signal }).then((response) => {
+      if (signal.aborted) return;
+      const data = requestData(response, "대안을 불러오지 못했어요.");
+      setAlternatives(data.items);
+      setAlternativesUnavailable(false);
+    }).catch(() => {
+      if (!signal.aborted) setAlternativesUnavailable(true);
+    });
+    return () => controller.abort();
+  }, [findAlternatives, selection]);
+
   function act(operation: (signal: AbortSignal) => Promise<void>) {
     const controller = scope.current;
     if (!controller || busy) return;
@@ -201,7 +223,7 @@ export default function TransportCheckoutPage({ id }: { id: string }) {
       }
       if (result.error?.code === "HOLIDAY_ONLY") setHolidayOnly(true);
       if (result.error?.code === "HOLD_EXPIRED") { setBooking(await read(id, signal)); return; }
-      setAlternatives([]);
+      setAlternatives(undefined);
       setBooking(requestData(result, "좌석을 확보하지 못했어요."));
     });
   }
@@ -214,7 +236,10 @@ export default function TransportCheckoutPage({ id }: { id: string }) {
       if (result.error?.code === "HOLD_EXPIRED") { setBooking(await read(id, signal)); return; }
       const order = requestData(result, "결제를 준비하지 못했어요.");
       if (order.demo) setPayment(order);
-      else await openTossPayment(id, order, checkoutPath(id));
+      else await openTossPayment(id, order, checkoutPath(id)).catch((failure: unknown) => {
+        if (!signal.aborted) setPaymentFailed(true);
+        throw failure;
+      });
     });
   }
 
@@ -226,14 +251,26 @@ export default function TransportCheckoutPage({ id }: { id: string }) {
     }, signal)));
   }
 
-  function replace(alternative: Schemas["TransportAlternative"]) {
+  function restart(alternative?: Schemas["TransportAlternative"]) {
     const itemId = booking?.cartItemId;
     if (!itemId) return;
     act(async (signal) => {
-      requestData(await bookingApi.PUT("/cart/items/{itemId}", {
-        params: { path: { itemId } }, body: { kind: "TRANSPORT", selection: alternative.selection }, signal,
-      }), "대안으로 바꾸지 못했어요.");
-      if (!signal.aborted) void navigate("/cart");
+      if (alternative) {
+        requestData(await bookingApi.PUT("/cart/items/{itemId}", {
+          params: { path: { itemId } }, body: { kind: "TRANSPORT", selection: alternative.selection }, signal,
+        }), "대안으로 바꾸지 못했어요.");
+      }
+      const result = await bookingApi.POST("/cart/items/{itemId}/start", { params: { path: { itemId } }, signal });
+      if (signal.aborted) return;
+      if (result.error?.code === "HOLIDAY_ONLY") setHolidayOnly(true);
+      if (result.error?.code === "SOLD_OUT") {
+        setAlternatives(result.error.alternatives?.items.filter(
+          (option): option is Schemas["TransportAlternative"] => "tripId" in option.selection,
+        ) ?? []);
+        setError("이 운행편은 매진됐어요. 다른 운행편을 골라 주세요.");
+        return;
+      }
+      void navigate(checkoutPath(requestData(result, "예약을 다시 시작하지 못했어요.").reservationId));
     });
   }
 
@@ -248,15 +285,6 @@ export default function TransportCheckoutPage({ id }: { id: string }) {
         {booking.status === "SEAT_SELECTION" && <>
           <p>{booking.title} · {booking.detail} · {dateLabel(booking.startsAt)} {clockLabel(booking.startsAt)}</p>
           <SeatPicker key={revision} booking={booking} busy={busy} onHold={hold} />
-          {alternatives.length > 0 && <section className="transport-alternatives">
-            <h2>다른 운행편</h2>
-            <ul>{alternatives.map((option) => <li key={option.step}>
-              <div><strong>{option.title}</strong>
-                <p>{dateLabel(option.selection.date)} {option.detail} · {won(option.totalPrice)}</p>
-              </div>
-              <Button variant="secondary" disabled={busy} onClick={() => replace(option)}>이 운행편으로 바꾸기</Button>
-            </li>)}</ul>
-          </section>}
         </>}
         {booking.status === "PAYMENT_PENDING" && <>
           {expiry && <HoldClock until={Date.parse(expiry)} seats />}
@@ -265,7 +293,24 @@ export default function TransportCheckoutPage({ id }: { id: string }) {
         {booking.status === "CONFIRMING" && <p role="status">결제가 확인되면 여기에 결과를 표시해요.</p>}
         {booking.status === "CONFIRMED" && <><p>결제를 확인하고 승차권을 확정했어요. 예약 번호 {id}</p>
           <Link className="ui-button" data-variant="secondary" to={reservationPath(id)}>내 예약 보기</Link></>}
-        {booking.status === "EXPIRED" && <><p>결제 시간이 지나 좌석이 풀렸어요.</p><Link to="/cart">좌석 다시 선택하기</Link></>}
+        {booking.status === "EXPIRED" && <>
+          <p>결제 시간이 지나 좌석이 풀렸어요.</p>
+          <Button disabled={busy} onClick={() => restart()}>좌석 다시 선택하기</Button>
+        </>}
+        {(findAlternatives || (stage === "SEAT_SELECTION" && alternatives)) && <section className="transport-alternatives">
+          <h2>다른 운행편</h2>
+          {stage === "PAYMENT_PENDING" && <p>지금 좌석에서 결제를 다시 시도할 수 있어요. 홀드가 끝나면 다른 운행편으로 바꿀 수 있어요.</p>}
+          {alternativesUnavailable && <p>지금은 대안을 불러오지 못했어요.</p>}
+          {!alternativesUnavailable && !alternatives && <p role="status">다른 운행편을 찾고 있어요.</p>}
+          {alternatives?.length === 0 && <p>다른 운행편이 없어요. 검색에서 날짜를 바꿔 보세요.</p>}
+          {alternatives && alternatives.length > 0 && <ul>{alternatives.map((option) => <li key={option.step}>
+            <div><strong>{option.step === "OTHER_DATE" ? "다른 날짜 · " : ""}{option.title}</strong>
+              <p>{dateLabel(option.selection.date)} {option.detail} · {won(option.totalPrice)}</p>
+            </div>
+            {stage !== "PAYMENT_PENDING" && <Button variant="secondary" disabled={busy}
+              onClick={() => restart(option)}>이 운행편으로 바꾸기</Button>}
+          </li>)}</ul>}
+        </section>}
       </section>
       {booking.status !== "SEAT_SELECTION" && <aside className="checkout-summary">
         <h2>예약 요약</h2><strong>{booking.title}</strong>

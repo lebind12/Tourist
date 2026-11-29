@@ -7640,7 +7640,7 @@ export interface operations {
                      *       "orderId": "transport-T-e882910f-4a40-4bfe-aaee-86c21797be47",
                      *       "amount": 108800,
                      *       "orderName": "KTX 서울 → 부산",
-                     *       "customerKey": "cb45d737-b46a-4396-9c9c-20e9398a82df"
+                     *       "customerKey": "demo-customer"
                      *     }
                      */
                     "application/json": components["schemas"]["LodgingPayment"];
@@ -8183,7 +8183,10 @@ export interface operations {
     };
     getTransportSeatMap: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Service date for timetable-based demo IDs. Live trip IDs already identify a service date. */
+                date?: string;
+            };
             header?: never;
             path: {
                 tripId: string;

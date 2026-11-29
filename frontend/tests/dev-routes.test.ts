@@ -1,14 +1,19 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { createServer, type ViteDevServer } from "vite";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
 let server: ViteDevServer | undefined;
 let origin: string;
+let cacheDir: string | undefined;
 
 beforeAll(async () => {
+  cacheDir = await mkdtemp(resolve(tmpdir(), "tourist-dev-routes-"));
   server = await createServer({
     root: resolve(import.meta.dirname, ".."),
-    server: { host: "127.0.0.1", port: 0, hmr: false },
+    cacheDir,
+    server: { host: "127.0.0.1", port: 0, strictPort: false, hmr: false },
     optimizeDeps: { noDiscovery: true, include: [] },
   });
   await server.listen();
@@ -21,6 +26,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await server?.close();
+  if (cacheDir) await rm(cacheDir, { recursive: true, force: true });
 });
 
 it.each([

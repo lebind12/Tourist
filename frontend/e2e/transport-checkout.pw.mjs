@@ -57,3 +57,52 @@ test("books two seats across cars, restores the hold, and resolves payment into 
   await page.getByRole("link", { name: "내 예약 보기" }).click();
   await page.getByRole("heading", { name: /KTX 서울역.*부산역/ }).waitFor();
 });
+
+test("shows other dates after a declined payment and switches trips after expiry", async (t) => {
+  const page = await checkout(t);
+  await hold(page);
+  await page.getByRole("button", { name: "토스 결제창 열기" }).click();
+  const dialog = page.getByRole("dialog", { name: "테스트 결제" });
+  await dialog.getByLabel("결제 결과").selectOption("declined");
+  await dialog.getByRole("button", { name: "결제 요청" }).click();
+  await page.getByRole("alert").getByText(/결제가 거절됐어요/).waitFor();
+  const otherDate = page.getByRole("listitem").filter({ hasText: "다른 날짜" });
+  await otherDate.waitFor();
+  assert.equal(await otherDate.getByRole("button", { name: "이 운행편으로 바꾸기" }).count(), 0);
+  await page.clock.fastForward(301_000);
+  await page.getByRole("heading", { name: "홀드 만료" }).waitFor();
+  await page.reload();
+  await page.getByRole("heading", { name: "홀드 만료" }).waitFor();
+  await otherDate.getByRole("button", { name: "이 운행편으로 바꾸기" }).click();
+  await page.getByRole("heading", { name: "좌석 선택" }).waitFor();
+  assert.match(page.url(), /\/checkout$/);
+});
+
+test("refreshes occupied seats when another mock member gets the same pair first", async (t) => {
+  const page = await checkout(t);
+  const first = page.getByRole("button", { name: /1호차 1A 창가 선택 가능/ });
+  const second = page.getByRole("button", { name: /1호차 1B .*선택 가능/ });
+  await first.click();
+  await second.click();
+  const competitor = await page.evaluate(async () => {
+    const trial = await fetch("/api/member/auth/trial", { method: "POST", credentials: "omit" });
+    const { accessToken } = await trial.json();
+    const headers = { Authorization: "Bearer " + accessToken, "Content-Type": "application/json" };
+    const item = await fetch("/api/cart/items", { method: "POST", headers, body: JSON.stringify({
+      kind: "TRANSPORT", selection: { tripId: "ktx-107", date: "2027-01-29", grade: "STANDARD", passengers: 2 },
+    }) });
+    const { id } = await item.json();
+    const start = await fetch(`/api/cart/items/${id}/start`, { method: "POST", headers });
+    const { reservationId } = await start.json();
+    return (await fetch(`/api/transport/reservations/${reservationId}/seats`, {
+      method: "PUT", headers, body: JSON.stringify({
+        seats: [{ carNumber: 1, seatNumber: "1A" }, { carNumber: 1, seatNumber: "1B" }],
+      }),
+    })).status;
+  });
+  assert.equal(competitor, 200);
+  await page.getByRole("button", { name: "좌석 확정하고 결제하기" }).click();
+  await page.getByRole("alert").getByText(/다른 사람이 먼저 선택한 좌석이 있어요/).waitFor();
+  await page.getByRole("button", { name: /1호차 1A 창가 다른 사람이 잡음/ }).waitFor();
+  await page.getByRole("heading", { name: "다른 운행편" }).waitFor();
+});

@@ -1,7 +1,7 @@
 import { http, HttpResponse, type HttpResponseResolver } from "msw";
-import { updateMemberCart, type CartState } from "./cart-state";
+import { readMemberCarts, updateMemberCart, type CartState } from "./cart-state";
 import { isHolidayExclusive } from "./holiday-calendar";
-import { isInteger, isString, mockMember, problem, requestObject, type Schemas } from "./mock-http";
+import { isInteger, isString, mockMember, problem, requestObject, today, type Schemas } from "./mock-http";
 import { stopsById, timetable, transportAlternatives, tripOffer } from "./transport-state";
 
 type Booking = Schemas["TransportBooking"];
@@ -29,7 +29,24 @@ export function startTransport(state: CartState, item: Item) {
   return booking;
 }
 
-function seatMap(tripId: string): Schemas["TransportSeatMap"] | undefined {
+function seatClaims(carts: readonly CartState[], tripId: string, date: string) {
+  const claims = new Map<string, "held" | "sold">();
+  const now = Date.now();
+  for (const cart of carts) {
+    for (const { booking, reconcileAt } of Object.values(cart.transportCheckouts ?? {})) {
+      if (booking.selection.tripId !== tripId || booking.selection.date !== date) continue;
+      if (booking.status === "CONFIRMED" || (booking.status === "CONFIRMING" && (reconcileAt ?? Infinity) <= now)) {
+        for (const seat of booking.seats) claims.set(seatKey(seat), "sold");
+      } else if (booking.status === "CONFIRMING" || (booking.status === "PAYMENT_PENDING"
+        && Date.parse(booking.holdExpiresAt ?? "") > now)) {
+        for (const seat of booking.seats) claims.set(seatKey(seat), "held");
+      }
+    }
+  }
+  return claims;
+}
+
+function seatMap(tripId: string, claims: ReturnType<typeof seatClaims>): Schemas["TransportSeatMap"] | undefined {
   const schedule = timetable.find((row) => row.id === tripId);
   if (!schedule) return;
   const rail = stopsById.get(schedule.from)?.mode === "RAIL";
@@ -42,9 +59,10 @@ function seatMap(tripId: string): Schemas["TransportSeatMap"] | undefined {
       }));
       return { number: index + 1, class: seatClass, rows };
     });
-  const states = cars.flatMap((car) => car.rows.flatMap((row) => row.seats.map((seat) => ({
-    carNumber: car.number, seatNumber: seat.number, status: "available" as const,
-  }))));
+  const states: Schemas["TransportSeatMap"]["states"] = cars.flatMap((car) => car.rows.flatMap((row) => row.seats.map((seat) => {
+    const reference = { carNumber: car.number, seatNumber: seat.number };
+    return { ...reference, status: claims.get(seatKey(reference)) ?? ("available" as const) };
+  })));
   return { tripId, layout: { direction: "forward", cars }, states };
 }
 
@@ -70,25 +88,27 @@ function current(state: CartState, id: string) {
   return row;
 }
 
-function memberOnly(run: (state: CartState, id: string, body: Record<string, unknown> | null) => Response): HttpResponseResolver {
+function memberOnly(run: (state: CartState, id: string, body: Record<string, unknown> | null, carts: readonly CartState[]) => Response): HttpResponseResolver {
   return async ({ request, params }) => {
     const member = await mockMember(request);
     if (!member) return problem(401, "INVALID_TOKEN");
     const body = request.body ? await requestObject(request) : null;
-    return updateMemberCart(member.id, (state) => run(state, String(params.id ?? ""), body));
+    return updateMemberCart(member.id, (state, carts) => run(state, String(params.id ?? ""), body, carts));
   };
 }
 
 export const transportCheckoutHandlers = [
-  http.get(prefix + "/trips/:tripId/seats", ({ params }) => {
-    const layout = seatMap(String(params.tripId));
+  http.get(prefix + "/trips/:tripId/seats", ({ params, request }) => {
+    const tripId = String(params.tripId);
+    const date = new URL(request.url).searchParams.get("date") ?? today();
+    const layout = readMemberCarts((carts) => seatMap(tripId, seatClaims(carts, tripId, date)));
     return layout ? HttpResponse.json(layout, { headers: { "Cache-Control": "no-store" } }) : problem(404, "TRIP_NOT_FOUND");
   }),
   http.get(prefix + "/reservations/:id", memberOnly((state, id) => {
     const row = current(state, id);
     return row ? HttpResponse.json(row.booking) : problem(404, "RESERVATION_NOT_FOUND");
   })),
-  http.put(prefix + "/reservations/:id/seats", memberOnly((state, id, body) => {
+  http.put(prefix + "/reservations/:id/seats", memberOnly((state, id, body, carts) => {
     const row = current(state, id);
     if (!row) return problem(404, "RESERVATION_NOT_FOUND");
     const { booking } = row;
@@ -107,9 +127,10 @@ export const transportCheckoutHandlers = [
     }
     if (booking.status === "EXPIRED") return problem(410, "HOLD_EXPIRED");
     if (booking.status !== "SEAT_SELECTION") return problem(409, "BOOKING_ACTIVE");
-    const room = seatMap(tripId);
+    const claims = seatClaims(carts, tripId, date);
+    const room = seatMap(tripId, claims);
     const cars = room?.layout.cars.filter((car) => car.class.toUpperCase() === grade);
-    if (!seats.every((seat) => cars?.some((car) => car.number === seat.carNumber
+    if (!seats.every((seat) => !claims.has(seatKey(seat)) && cars?.some((car) => car.number === seat.carNumber
       && car.rows.some((line) => line.seats.some(({ number }) => number === seat.seatNumber))))) {
       return problem(409, "SOLD_OUT", undefined, { alternatives: transportAlternatives(booking.selection) });
     }
