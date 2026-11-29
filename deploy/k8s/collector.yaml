@@ -65,7 +65,9 @@ spec:
                     name: collector-runtime
               env:
                 - name: PGSSLMODE
-                  value: require
+                  value: verify-full
+                - name: PGSSLROOTCERT
+                  value: /run/ca/supabase/ca.crt
                 - name: OTEL_SERVICE_NAME
                   value: collector
                 - name: OTEL_RESOURCE_ATTRIBUTES
@@ -82,12 +84,18 @@ spec:
                   mountPath: /app/data
                 - name: tmp
                   mountPath: /tmp
+                - name: supabase-ca
+                  mountPath: /run/ca/supabase
+                  readOnly: true
           volumes:
             - name: data
               persistentVolumeClaim:
                 claimName: collector-data
             - name: tmp
               emptyDir: {}
+            - name: supabase-ca
+              configMap:
+                name: supabase-ca
 ---
 apiVersion: batch/v1
 kind: CronJob
@@ -130,7 +138,9 @@ spec:
                     name: collector-runtime
               env:
                 - name: PGSSLMODE
-                  value: require
+                  value: verify-full
+                - name: PGSSLROOTCERT
+                  value: /run/ca/supabase/ca.crt
                 - name: OTEL_SERVICE_NAME
                   value: collector
                 - name: OTEL_RESOURCE_ATTRIBUTES
@@ -145,6 +155,12 @@ spec:
               volumeMounts:
                 - name: tmp
                   mountPath: /tmp
+                - name: supabase-ca
+                  mountPath: /run/ca/supabase
+                  readOnly: true
           volumes:
             - name: tmp
               emptyDir: {}
+            - name: supabase-ca
+              configMap:
+                name: supabase-ca

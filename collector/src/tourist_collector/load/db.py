@@ -16,6 +16,7 @@ class DbSettings:
     port: int
     database: str
     passwords: dict[str, str] = field(repr=False)
+    role_suffix: str = ""
 
     @classmethod
     def load(cls) -> "DbSettings":
@@ -31,6 +32,7 @@ class DbSettings:
             values.get("TOURIST_PG_HOST", "localhost"), int(values.get("TOURIST_PG_PORT", "5432")),
             values.get("TOURIST_PG_DATABASE", "tourist"),
             {schema: values.get(f"{schema.upper()}_APP_PASSWORD", "") for schema in SCHEMAS},
+            role_suffix=values.get("TOURIST_DB_ROLE_SUFFIX", ""),
         )
 
     def connect(self, schema: str) -> psycopg.Connection:
@@ -39,8 +41,11 @@ class DbSettings:
         password = self.passwords.get(schema)
         if not password:
             raise ValueError(f"{schema.upper()}_APP_PASSWORD is required")
+        user = f"{schema}_app"
+        if self.role_suffix:
+            user += f".{self.role_suffix}"
         return psycopg.connect(host=self.host, port=self.port, dbname=self.database,
-                               user=f"{schema}_app", password=password, connect_timeout=10)
+                               user=user, password=password, connect_timeout=10)
 
 
 def upsert(conn: psycopg.Connection, table: str, row: dict, key: tuple[str, ...]) -> None:

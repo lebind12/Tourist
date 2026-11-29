@@ -70,6 +70,9 @@ spec:
             - name: jwt-key
               mountPath: /run/keys/jwt
               readOnly: true
+            - name: supabase-ca
+              mountPath: /run/ca/supabase
+              readOnly: true
           resources:
             requests: {cpu: 200m, memory: 384Mi}
             limits: {memory: 768Mi}
@@ -92,6 +95,9 @@ spec:
             items:
               - key: private.pem
                 path: private.pem
+        - name: supabase-ca
+          configMap:
+            name: supabase-ca
 ---
 apiVersion: v1
 kind: Service
@@ -310,6 +316,9 @@ spec:
             - name: vertex-key
               mountPath: /run/keys/vertex
               readOnly: true
+            - name: supabase-ca
+              mountPath: /run/ca/supabase
+              readOnly: true
       volumes:
         - name: tmp
           emptyDir: {}
@@ -319,6 +328,9 @@ spec:
             items:
               - key: service-account.json
                 path: service-account.json
+        - name: supabase-ca
+          configMap:
+            name: supabase-ca
 ---
 apiVersion: v1
 kind: Service

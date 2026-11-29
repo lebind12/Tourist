@@ -680,7 +680,7 @@ GET /tour/recommendations?kind=quiet → 200, 5곳, 첫 항목 아미산 전망�
 | Task | 내용 | 구현 워커 | 검토 워커 | 상태 | 커밋 | 검토 보고서 | 대화 번호 |
 |---|---|---|---|---|---|---|---|
 | 1 | Azure Terraform | Codex gpt-6.2-sol | Claude Sonnet | 검토 1 반영 | `35af7be`, `7a8ee34`, `be0af56` | 검토 1: With fixes(ctx_a28694fc0f67), 반영 커밋 `be0af56` | 2026-11-29-T001 |
-| 2 | 쿠버네티스 매니페스트 | Codex gpt-6.2-sol | – | 구현 완료, 검토 대기 | `9d1ba10` | – | 2026-11-29-T001 |
-| 3 | 이미지 빌드와 Argo CD | – | – | 대기 | – | – | – |
-| 4 | Vercel·Supabase 설정과 배포 안내 | – | – | 대기 | – | – | – |
+| 2 | 쿠버네티스 매니페스트 | Codex gpt-6.2-sol | 독립 검토 | 검토 2 반영 | `9d1ba10`, `b50fc11`, `28ad381` | 경로·수집·보안·Alloy 기동 수정 | 2026-11-29-T001 |
+| 3 | 이미지 빌드와 Argo CD | Codex gpt-6.2-sol | 독립 검토 | 검토 3 반영 대기 | `b59ab72` | 검토 3: With fixes | 2026-11-29-T001 |
+| 4 | Vercel·Supabase 설정과 배포 안내 | Codex gpt-6.2-sol | – | 구현 완료, 검토 대기 | `docs(t12): 배포 설정과 안내` | – | 2026-11-29-T001 |
 | 5 | 실제 배포 | – | – | 2단계 사용자 확인 대기 | – | – | – |

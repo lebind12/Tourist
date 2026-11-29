@@ -36,6 +36,8 @@ PVC는 클러스터의 기본 StorageClass를 사용한다. 스키마와 초기 
 | `queue-signing` | queue-app. `private.pem` |
 | `support-runtime` | support. DB 연결과 Vertex 프로젝트·리전 설정은 T10 병합 뒤 애플리케이션 계약에 맞춘다. |
 | `support-vertex` | support. `service-account.json` |
-| `collector-runtime` | collector. `DATA_GO_KR_SERVICE_KEY`, `TOURIST_PG_HOST`, `TOURIST_PG_PORT`, `TOURIST_PG_DATABASE`, `MEMBER_APP_PASSWORD`, `LODGING_APP_PASSWORD`, `TRANSPORT_APP_PASSWORD` |
+| `collector-runtime` | collector. `DATA_GO_KR_SERVICE_KEY`, `TOURIST_PG_HOST`, `TOURIST_PG_PORT`, `TOURIST_PG_DATABASE`, `TOURIST_DB_ROLE_SUFFIX`, `MEMBER_APP_PASSWORD`, `LODGING_APP_PASSWORD`, `TRANSPORT_APP_PASSWORD` |
 | `alloy-grafana` | Alloy. `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`에 Grafana 표준 OTLP 설정 한 세트를 넣는다. |
 | `tourist-acme`, `tourist-api-tls` | cert-manager가 관리하는 ACME 계정과 TLS 인증서. |
+
+공개 인증서인 Supabase 루트 CA는 `supabase-ca` ConfigMap의 `ca.crt`로 제공한다. booking-app, support 및 두 collector 작업이 `/run/ca/supabase/ca.crt`에서 읽는다.
