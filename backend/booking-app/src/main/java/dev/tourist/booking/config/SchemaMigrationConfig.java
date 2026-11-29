@@ -24,7 +24,7 @@ class SchemaMigrationConfig {
                         .schemas(schema)
                         .locations("classpath:db/migration/" + schema)
                         .createSchemas(false)
-                        .outOfOrder(schema.equals("member") && memberOutOfOrder)
+                        .outOfOrder(schema.equals("transport") || (schema.equals("member") && memberOutOfOrder))
                         .load()
                         .migrate();
             }

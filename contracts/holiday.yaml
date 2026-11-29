@@ -608,8 +608,127 @@ paths:
                 title: Gone
                 status: 410
                 code: ADMISSION_EXPIRED
+  /holiday/events/{eventId}/trips/{tripId}/hold/{holdId}/payment:
+    post:
+      operationId: prepareHolidayPayment
+      summary: Prepare payment for an active holiday seat hold
+      security:
+        - TouristMemberBearer: []
+      parameters:
+        - $ref: "#/components/parameters/HolidayEventId"
+        - $ref: "#/components/parameters/HolidayTripId"
+        - $ref: "#/components/parameters/HolidayHoldId"
+        - $ref: "#/components/parameters/HolidayAdmissionHeader"
+        - $ref: "#/components/parameters/HolidayWindowHeader"
+      responses:
+        "200":
+          description: Prepare payment for an active holiday seat hold.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HolidayPaymentOrder"
+              example:
+                orderId: transport-T-845a5b27-e7ad-42a0-93ae-03dca985204f
+                amount: 59800
+                orderName: KTX 서울 → 부산
+                customerKey: demo-customer
+        "401":
+          $ref: "#/components/responses/HolidayPaymentProblem"
+        "404":
+          $ref: "#/components/responses/HolidayPaymentProblem"
+        "409":
+          $ref: "#/components/responses/HolidayPaymentProblem"
+        "410":
+          $ref: "#/components/responses/HolidayPaymentProblem"
+  /holiday/events/{eventId}/trips/{tripId}/hold/{holdId}/payment/confirm:
+    post:
+      operationId: confirmHolidayPayment
+      summary: Confirm the payment with the provider
+      security:
+        - TouristMemberBearer: []
+      parameters:
+        - $ref: "#/components/parameters/HolidayEventId"
+        - $ref: "#/components/parameters/HolidayTripId"
+        - $ref: "#/components/parameters/HolidayHoldId"
+        - $ref: "#/components/parameters/HolidayAdmissionHeader"
+        - $ref: "#/components/parameters/HolidayWindowHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HolidayPaymentApproval"
+      responses:
+        "200":
+          description: Confirm the payment with the provider.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HolidayPaymentResult"
+              example:
+                id: T-845a5b27-e7ad-42a0-93ae-03dca985204f
+                status: CONFIRMED
+        "400":
+          $ref: "#/components/responses/HolidayPaymentProblem"
+        "401":
+          $ref: "#/components/responses/HolidayPaymentProblem"
+        "404":
+          $ref: "#/components/responses/HolidayPaymentProblem"
+        "409":
+          $ref: "#/components/responses/HolidayPaymentProblem"
+        "410":
+          $ref: "#/components/responses/HolidayPaymentProblem"
+        "503":
+          $ref: "#/components/responses/HolidayPaymentProblem"
 components:
+  parameters:
+    HolidayEventId:
+      name: eventId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 1
+    HolidayTripId:
+      name: tripId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 1
+    HolidayHoldId:
+      name: holdId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 1
+    HolidayAdmissionHeader:
+      name: X-Holiday-Admission
+      in: header
+      required: true
+      schema:
+        type: string
+        minLength: 1
+    HolidayWindowHeader:
+      name: X-Holiday-Window
+      in: header
+      required: true
+      schema:
+        type: string
+        minLength: 1
   responses:
+    HolidayPaymentProblem:
+      description: The payment could not proceed or still awaits provider confirmation.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/HolidayProblem"
+          example:
+            type: about:blank
+            title: Service Unavailable
+            status: 503
+            code: PAYMENT_UNKNOWN
     QueueCatalogUnavailable:
       description: The queue event catalog or current queue snapshot is unavailable. Retry with the same ticket if one was already issued.
       content:
@@ -830,7 +949,7 @@ components:
         column:
           type: integer
           minimum: 0
-          maximum: 3
+          maximum: 4
         location:
           type: string
           enum:
@@ -861,6 +980,10 @@ components:
             - RAIL_2_2
             - RAIL_2_1
             - BUS_1_2
+            - BUS_2_2
+        fare:
+          type: integer
+          minimum: 0
         remaining:
           type: integer
           minimum: 0
@@ -932,6 +1055,45 @@ components:
         expiresAt:
           type: string
           format: date-time
+    HolidayPaymentOrder:
+      type: object
+      additionalProperties: false
+      required: [orderId, amount, orderName, customerKey]
+      properties:
+        orderId:
+          type: string
+        amount:
+          type: integer
+          minimum: 0
+        orderName:
+          type: string
+        customerKey:
+          type: string
+    HolidayPaymentApproval:
+      type: object
+      additionalProperties: false
+      required: [orderId, paymentKey, amount]
+      properties:
+        orderId:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{6,64}$'
+        paymentKey:
+          type: string
+          minLength: 1
+          maxLength: 200
+        amount:
+          type: integer
+          minimum: 0
+    HolidayPaymentResult:
+      type: object
+      additionalProperties: false
+      required: [id, status]
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+          enum: [CONFIRMED]
     HolidayProblem:
       type: object
       additionalProperties: false
@@ -960,6 +1122,14 @@ components:
             - QUEUE_CATALOG_UNAVAILABLE
             - NOT_YOUR_TURN
             - OTHER_WINDOW
+            - BOOKING_ACTIVE
+            - RESERVATION_NOT_FOUND
+            - HOLD_EXPIRED
+            - INVALID_PAYMENT_REQUEST
+            - AMOUNT_MISMATCH
+            - PAYMENT_NOT_AVAILABLE
+            - PAYMENT_DECLINED
+            - PAYMENT_UNKNOWN
             - ADMISSION_EXPIRED
             - TRIP_NOT_FOUND
             - SOLD_OUT

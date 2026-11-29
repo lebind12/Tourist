@@ -4,6 +4,8 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.text.ParseException;
+import com.nimbusds.jwt.SignedJWT;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
@@ -38,6 +40,7 @@ final class QueueStore {
             """, List.class);
     private static final RedisScript<Long> ADVANCE = load("advance.lua", Long.class);
     private static final RedisScript<List> ADMIT = load("admit.lua", List.class);
+    private static final RedisScript<Long> COMPLETE = load("complete_admission.lua", Long.class);
     private static final RedisScript<Long> JOIN = load("join.lua", Long.class);
     private static final RedisScript<Long> OBSERVE_EVENT = load("observe_event.lua", Long.class);
     private static final RedisScript<List> CATALOG_EVENTS = load("catalog_events.lua", List.class);
@@ -148,6 +151,23 @@ final class QueueStore {
                     }
                     return new Receipt(values.get(1).toString(), Instant.ofEpochMilli(result));
                 });
+    }
+
+    Mono<Long> complete(String eventId, long sequence, String admissionId) {
+        String receipt = "admission_receipt:" + sequence;
+        return redis.opsForValue().get(key(eventId, receipt))
+                .filter(token -> matchesAdmission(token, admissionId))
+                .flatMap(token -> execute(COMPLETE, eventId, List.of("active", receipt, "ticket_ids", "actors"),
+                        List.of(Long.toString(sequence), token)))
+                .defaultIfEmpty(0L);
+    }
+
+    private static boolean matchesAdmission(String token, String admissionId) {
+        try {
+            return admissionId.equals(SignedJWT.parse(token).getJWTClaimsSet().getJWTID());
+        } catch (ParseException invalid) {
+            return false;
+        }
     }
 
     Mono<QueueMonitor.Readings> monitor(QueueSettings.Event event, Instant now) {

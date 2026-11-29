@@ -52,7 +52,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
                 "tourist.queue.events[5].id=rewound",
                 "tourist.queue.events[5].opens-at=2020-01-01T00:00:00Z",
                 "tourist.queue.events[5].capacity=5",
-                "tourist.queue.events[5].max-per-second=2"
+                "tourist.queue.events[5].max-per-second=2",
+                "tourist.queue.events[6].id=paid-queue",
+                "tourist.queue.events[6].opens-at=2020-01-01T00:00:00Z",
+                "tourist.queue.events[6].capacity=1",
+                "tourist.queue.events[6].max-per-second=1"
         })
 abstract class QueueRedisTest {
 

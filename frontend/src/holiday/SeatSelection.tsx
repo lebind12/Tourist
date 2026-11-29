@@ -121,7 +121,7 @@ export default function SeatSelection({ access, trip, maxSeats, back, fail, requ
     <div className="holiday-seat-grid">
       <section className="holiday-card holiday-seat-card">
         <header><h2>{bus ? "버스 좌석 배치도" : "호차 및 좌석 배치도"}</h2>{coach && <span className="holiday-tag">{
-          coach.layout === "BUS_1_2" ? `${coach.seats.length}인승 우등` : coach.layout === "RAIL_2_1" ? "특실 2-1" : "KTX"
+          coach.layout === "BUS_1_2" ? `${coach.seats.length}인승 우등` : coach.layout === "BUS_2_2" ? "일반 버스" : coach.layout === "RAIL_2_1" ? "특실 2-1" : "일반실"
         }</span>}</header>
         {resource.kind === "loading" && <p role="status">좌석 배치도를 불러오는 중이에요.</p>}
         {resource.kind === "error" && <div className="holiday-error" role="alert">좌석 배치도를 불러오지 못했어요. <Button variant="secondary" onClick={() => setRevision((value) => value + 1)}>다시 시도</Button></div>}
@@ -136,7 +136,7 @@ export default function SeatSelection({ access, trip, maxSeats, back, fail, requ
         <header><h2>선택한 좌석</h2><span className="holiday-tag" aria-live="polite">{seats.length} / {maxSeats}매</span></header>
         {seats.length ? <ul>{seats.map((seat) => <li key={`${seat.coach}/${seat.seatId}`} className="holiday-tag"><Check size={12} aria-hidden />{bus ? `${seat.seatId}번` : `${seat.coach}호차 ${seat.seatId}`}</li>)}</ul>
           : <p>배치도에서 좌석을 선택해 주세요.</p>}
-        <dl><dt>예상 결제 금액</dt><dd>{number.format(trip.fare * seats.length)}원</dd></dl>
+        <dl><dt>예상 결제 금액</dt><dd>{number.format(seats.reduce((sum, seat) => sum + (coaches.find((row) => row.number === seat.coach)?.fare ?? trip.fare), 0))}원</dd></dl>
         {error && <p className="holiday-warning" role="alert"><AlertTriangle size={16} aria-hidden />{error}</p>}
         <Button disabled={!hold || busy} onClick={pay}>결제하기 <ArrowRight size={16} aria-hidden /></Button>
       </section>

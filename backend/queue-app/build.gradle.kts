@@ -13,6 +13,8 @@ dependencies {
 
     testImplementation(libs.spring.boot.test)
     testImplementation(libs.testcontainers.core)
+    testImplementation(libs.testcontainers.kafka)
+    testImplementation(libs.kafka.clients)
     testImplementation(libs.swagger.validator.core)
     testImplementation(libs.blockhound)
     testRuntimeOnly(libs.junit.platform.launcher)

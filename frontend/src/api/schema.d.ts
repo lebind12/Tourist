@@ -576,6 +576,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/holiday/events/{eventId}/trips/{tripId}/hold/{holdId}/payment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Prepare payment for an active holiday seat hold */
+        post: operations["prepareHolidayPayment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/holiday/events/{eventId}/trips/{tripId}/hold/{holdId}/payment/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm the payment with the provider */
+        post: operations["confirmHolidayPayment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/lodging/properties": {
         parameters: {
             query?: never;
@@ -1839,7 +1873,8 @@ export interface components {
         HolidayCoach: {
             number: number;
             /** @enum {string} */
-            layout: "RAIL_2_2" | "RAIL_2_1" | "BUS_1_2";
+            layout: "RAIL_2_2" | "RAIL_2_1" | "BUS_1_2" | "BUS_2_2";
+            fare?: number;
             remaining: number;
             seats: components["schemas"]["HolidaySeat"][];
         };
@@ -1861,12 +1896,28 @@ export interface components {
             /** Format: date-time */
             expiresAt: string;
         };
+        HolidayPaymentOrder: {
+            orderId: string;
+            amount: number;
+            orderName: string;
+            customerKey: string;
+        };
+        HolidayPaymentApproval: {
+            orderId: string;
+            paymentKey: string;
+            amount: number;
+        };
+        HolidayPaymentResult: {
+            id: string;
+            /** @enum {string} */
+            status: "CONFIRMED";
+        };
         HolidayProblem: {
             type: string;
             title: string;
             status: number;
             /** @enum {string} */
-            code: "INVALID_TOKEN" | "EVENT_NOT_FOUND" | "EVENT_NOT_OPEN" | "QUEUE_TICKET_NOT_FOUND" | "QUEUE_TICKET_EXPIRED" | "QUEUE_CATALOG_UNAVAILABLE" | "NOT_YOUR_TURN" | "OTHER_WINDOW" | "ADMISSION_EXPIRED" | "TRIP_NOT_FOUND" | "SOLD_OUT" | "INVALID_SEATS" | "SEAT_LIMIT_EXCEEDED";
+            code: "INVALID_TOKEN" | "EVENT_NOT_FOUND" | "EVENT_NOT_OPEN" | "QUEUE_TICKET_NOT_FOUND" | "QUEUE_TICKET_EXPIRED" | "QUEUE_CATALOG_UNAVAILABLE" | "NOT_YOUR_TURN" | "OTHER_WINDOW" | "BOOKING_ACTIVE" | "RESERVATION_NOT_FOUND" | "HOLD_EXPIRED" | "INVALID_PAYMENT_REQUEST" | "AMOUNT_MISMATCH" | "PAYMENT_NOT_AVAILABLE" | "PAYMENT_DECLINED" | "PAYMENT_UNKNOWN" | "ADMISSION_EXPIRED" | "TRIP_NOT_FOUND" | "SOLD_OUT" | "INVALID_SEATS" | "SEAT_LIMIT_EXCEEDED";
             detail?: string;
         };
         LodgingPhoto: {
@@ -2474,6 +2525,23 @@ export interface components {
                 "application/problem+json": components["schemas"]["CartProblem"];
             };
         };
+        /** @description The payment could not proceed or still awaits provider confirmation. */
+        HolidayPaymentProblem: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "type": "about:blank",
+                 *       "title": "Service Unavailable",
+                 *       "status": 503,
+                 *       "code": "PAYMENT_UNKNOWN"
+                 *     }
+                 */
+                "application/problem+json": components["schemas"]["HolidayProblem"];
+            };
+        };
         /** @description The queue event catalog or current queue snapshot is unavailable. Retry with the same ticket if one was already issued. */
         QueueCatalogUnavailable: {
             headers: {
@@ -2634,6 +2702,11 @@ export interface components {
         };
     };
     parameters: {
+        HolidayEventId: string;
+        HolidayTripId: string;
+        HolidayHoldId: string;
+        HolidayAdmissionHeader: string;
+        HolidayWindowHeader: string;
         LodgingReservationId: string;
         /** @description The browser sends the refresh cookie when present. */
         MemberRefreshToken: string;
@@ -5672,6 +5745,88 @@ export interface operations {
                     "application/problem+json": components["schemas"]["HolidayProblem"];
                 };
             };
+        };
+    };
+    prepareHolidayPayment: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Holiday-Admission": components["parameters"]["HolidayAdmissionHeader"];
+                "X-Holiday-Window": components["parameters"]["HolidayWindowHeader"];
+            };
+            path: {
+                eventId: components["parameters"]["HolidayEventId"];
+                tripId: components["parameters"]["HolidayTripId"];
+                holdId: components["parameters"]["HolidayHoldId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Prepare payment for an active holiday seat hold. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "orderId": "transport-T-845a5b27-e7ad-42a0-93ae-03dca985204f",
+                     *       "amount": 59800,
+                     *       "orderName": "KTX 서울 → 부산",
+                     *       "customerKey": "demo-customer"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["HolidayPaymentOrder"];
+                };
+            };
+            401: components["responses"]["HolidayPaymentProblem"];
+            404: components["responses"]["HolidayPaymentProblem"];
+            409: components["responses"]["HolidayPaymentProblem"];
+            410: components["responses"]["HolidayPaymentProblem"];
+        };
+    };
+    confirmHolidayPayment: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Holiday-Admission": components["parameters"]["HolidayAdmissionHeader"];
+                "X-Holiday-Window": components["parameters"]["HolidayWindowHeader"];
+            };
+            path: {
+                eventId: components["parameters"]["HolidayEventId"];
+                tripId: components["parameters"]["HolidayTripId"];
+                holdId: components["parameters"]["HolidayHoldId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HolidayPaymentApproval"];
+            };
+        };
+        responses: {
+            /** @description Confirm the payment with the provider. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "T-845a5b27-e7ad-42a0-93ae-03dca985204f",
+                     *       "status": "CONFIRMED"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["HolidayPaymentResult"];
+                };
+            };
+            400: components["responses"]["HolidayPaymentProblem"];
+            401: components["responses"]["HolidayPaymentProblem"];
+            404: components["responses"]["HolidayPaymentProblem"];
+            409: components["responses"]["HolidayPaymentProblem"];
+            410: components["responses"]["HolidayPaymentProblem"];
+            503: components["responses"]["HolidayPaymentProblem"];
         };
     };
     searchLodging: {

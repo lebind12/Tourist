@@ -40,7 +40,7 @@ class TransportBookingStore {
     }
 
     record Stored(Reservation reservation, UUID account, long trip, String paymentKey, Instant confirmingSince,
-                  Instant checkAfter, Instant cancellationQuoteAt) {}
+                  Instant checkAfter, Instant cancellationQuoteAt, String admissionId) {}
 
     Optional<Stored> find(String id, boolean lock) {
         return jdbc.sql(ROW + " WHERE r.id=:id" + (lock ? " FOR UPDATE OF r" : ""))
@@ -54,13 +54,29 @@ class TransportBookingStore {
                 """).param("account", account).param("item", cartItem).query(this::read).optional();
     }
 
+    Optional<Stored> holidayHold(String admission, long trip) {
+        return jdbc.sql(ROW
+                + " WHERE admission_id=:admission AND trip_id=:trip AND status IN ('PAYMENT_PENDING','CONFIRMING') FOR UPDATE OF r")
+                .param("admission", admission).param("trip", trip).query(this::read).optional();
+    }
+
+    boolean holidayPaymentPending(String admission) {
+        return jdbc.sql("""
+                SELECT EXISTS (SELECT 1 FROM transport.reservation WHERE admission_id=:id AND status='CONFIRMING')
+                """).param("id", admission).query(Boolean.class).single();
+    }
+
     void insert(String id, UUID account, UUID item, Selection requested, Offer offer, Instant now) {
+        insert(id, account, item, null, requested, offer, now);
+    }
+
+    void insert(String id, UUID account, UUID item, String admission, Selection requested, Offer offer, Instant now) {
         jdbc.sql("""
-                INSERT INTO transport.reservation(id,account_id,cart_item_id,trip_id,service_date,grade,passengers,mode,
+                INSERT INTO transport.reservation(id,account_id,cart_item_id,admission_id,trip_id,service_date,grade,passengers,mode,
                     title,detail,route_id,starts_at,ends_at,amount,status,created_at)
-                VALUES (:id,:account,:item,:trip,:day,:grade,:passengers,:mode,:title,:detail,:route,
+                VALUES (:id,:account,:item,:admission,:trip,:day,:grade,:passengers,:mode,:title,:detail,:route,
                     :starts,:ends,:amount,'SEAT_SELECTION',:now)
-                """).param("id", id).param("account", account).param("item", item)
+                """).param("id", id).param("account", account).param("item", item).param("admission", admission)
                 .param("trip", Long.parseLong(requested.tripId())).param("day", requested.date())
                 .param("grade", requested.grade().name()).param("passengers", requested.passengers())
                 .param("mode", offer.mode().name())
@@ -70,16 +86,30 @@ class TransportBookingStore {
     }
 
     boolean hold(Stored row, Seat seat) {
+        return hold(row.reservation().id(), row.trip(), row.reservation().selection().grade(), seat);
+    }
+
+    boolean hold(String id, long trip, GradeCode grade, Seat seat) {
         int matched = jdbc.sql("""
                 UPDATE transport.seat_inventory SET status='held'
                 WHERE trip_id=:trip AND car_no=:car AND seat_no=:seat AND class=:grade AND status='available'
-                """).param("trip", row.trip()).param("car", seat.carNumber()).param("seat", seat.seatNumber())
-                .param("grade", row.reservation().selection().grade().name().toLowerCase(Locale.ROOT)).update();
+                """).param("trip", trip).param("car", seat.carNumber()).param("seat", seat.seatNumber())
+                .param("grade", grade.name().toLowerCase(Locale.ROOT)).update();
         if (matched == 0) return false;
         jdbc.sql("INSERT INTO transport.reservation_seat VALUES (:id,:car,:seat)")
-                .param("id", row.reservation().id()).param("car", seat.carNumber()).param("seat", seat.seatNumber())
+                .param("id", id).param("car", seat.carNumber()).param("seat", seat.seatNumber())
                 .update();
         return true;
+    }
+
+    void release(Stored row, Seat seat) {
+        int changed = jdbc.sql("""
+                UPDATE transport.seat_inventory SET status='available'
+                WHERE trip_id=:trip AND car_no=:car AND seat_no=:seat AND status='held'
+                """).param("trip", row.trip()).param("car", seat.carNumber()).param("seat", seat.seatNumber()).update();
+        if (changed != 1) throw new IllegalStateException("Seat inventory and reservation disagree");
+        jdbc.sql("DELETE FROM transport.reservation_seat WHERE reservation_id=:id AND car_no=:car AND seat_no=:seat")
+                .param("id", row.reservation().id()).param("car", seat.carNumber()).param("seat", seat.seatNumber()).update();
     }
 
     void moveSeats(Stored row, String expected, String next) {
@@ -105,10 +135,10 @@ class TransportBookingStore {
                 time(rs, "starts_at"), time(rs, "ends_at"), time(rs, "hold_expires_at"), time(rs, "paid_at"),
                 List.of(json.readValue(rs.getString("seats"), Seat[].class)));
         return new Stored(reservation, rs.getObject("account_id", UUID.class), trip, rs.getString("payment_key"),
-                time(rs, "confirming_since"), time(rs, "payment_check_after"), time(rs, "cancellation_quote_at"));
+                time(rs, "confirming_since"), time(rs, "payment_check_after"), time(rs, "cancellation_quote_at"), rs.getString("admission_id"));
     }
 
-    private static Instant time(ResultSet rs, String column) throws SQLException {
+    static Instant time(ResultSet rs, String column) throws SQLException {
         var value = rs.getObject(column, OffsetDateTime.class);
         return value == null ? null : value.toInstant();
     }

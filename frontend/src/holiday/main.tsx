@@ -12,7 +12,7 @@ if (!root) {
   throw new Error("Missing root element");
 }
 
-await startMocking();
+if (mockEnabled) await startMocking();
 const app = createRoot(root);
 let visit = 0;
 let reloading = false;

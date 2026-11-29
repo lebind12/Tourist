@@ -12,6 +12,8 @@ spring:
       enabled: true
 
 tourist:
+  holiday:
+    admission-jwks-url: ${TOURIST_HOLIDAY_ADMISSION_JWKS_URL:http://localhost:8081/holiday/.well-known/jwks.json}
   auth:
     cookie-secure: ${TOURIST_AUTH_COOKIE_SECURE:true}
     signing:

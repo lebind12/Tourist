@@ -75,6 +75,11 @@ class TransportBookingController {
 
     @PostMapping("/payments/confirm")
     Reservation confirm(@CurrentMember UUID account, @RequestBody JsonNode body) {
+        var approval = paymentRequest(body);
+        return payments.approve(account, approval.orderId(), approval.paymentKey(), approval.amount());
+    }
+
+    static TransportPayments.Approval paymentRequest(JsonNode body) {
         var key = body.path("paymentKey");
         var order = body.path("orderId");
         var amount = body.path("amount");
@@ -83,7 +88,7 @@ class TransportBookingController {
                 || !amount.isIntegralNumber() || !amount.canConvertToLong() || amount.asLong() < 0) {
             throw new Rejected("INVALID_PAYMENT_REQUEST");
         }
-        return payments.approve(account, order.asString(), key.asString(), amount.asLong());
+        return new TransportPayments.Approval(order.asString(), key.asString(), amount.asLong());
     }
 
     @PostMapping("/payments/webhook")
@@ -127,7 +132,7 @@ class TransportBookingController {
     }
 
     private Reservation reservation(UUID account, String id) {
-        return bookings.find(account, id).orElseThrow(() -> new Rejected("RESERVATION_NOT_FOUND"));
+        return bookings.find(account, id).filter(row -> row.cartItemId() != null).orElseThrow(() -> new Rejected("RESERVATION_NOT_FOUND"));
     }
 
     private static boolean hasText(JsonNode node, int limit) {

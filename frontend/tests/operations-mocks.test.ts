@@ -43,6 +43,9 @@ afterAll(async () => {
     "admin /admin/events/{eventId} delete 204", // Owner credentials and event deletion are backend-only.
     // The support server contract test exercises ticket issuance and authorization.
     ...[201, 401, 404, 503].map((status) => `support ${thread}/socket-ticket post ${status}`),
+    // Payment uses the live booking server and the local provider integration test.
+    ...[200, 401, 404, 409, 410].map((status) => `holiday /holiday/events/{eventId}/trips/{tripId}/hold/{holdId}/payment post ${status}`),
+    ...[200, 400, 401, 404, 409, 410, 503].map((status) => `holiday /holiday/events/{eventId}/trips/{tripId}/hold/{holdId}/payment/confirm post ${status}`),
     // QueueCatalogContractTest covers startup before the backend receives its first catalog.
     `holiday ${queue} post 503`,
     `holiday ${ticket} get 503`,

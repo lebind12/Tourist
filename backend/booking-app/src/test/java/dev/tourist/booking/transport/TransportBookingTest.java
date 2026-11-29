@@ -4,12 +4,20 @@ import com.atlassian.oai.validator.OpenApiInteractionValidator;
 import com.atlassian.oai.validator.model.Request;
 import com.atlassian.oai.validator.model.SimpleResponse;
 import com.github.tomakehurst.wiremock.WireMockServer;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.ECDSASigner;
+import com.nimbusds.jose.jwk.Curve;
+import com.nimbusds.jose.jwk.ECKey;
+import com.nimbusds.jose.jwk.JWKSet;
+import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
 import dev.tourist.booking.PostgresIntegrationTest;
 import dev.tourist.shared.api.events.EventEnvelope;
 import dev.tourist.shared.api.events.EventJson;
 import dev.tourist.shared.api.events.ReservationEventChannel;
 import java.nio.file.Path;
-import java.sql.DriverManager;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -17,6 +25,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -35,7 +44,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.SmartLifecycle;
-import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -63,9 +71,19 @@ class TransportBookingTest extends PostgresIntegrationTest {
     private static final WireMockServer TOSS = new WireMockServer(options().dynamicPort());
     private static final OpenApiInteractionValidator TRANSPORT = contract("transport-booking.yaml");
     private static final OpenApiInteractionValidator LOOKUP = contract("transport.yaml");
+    private static final OpenApiInteractionValidator HOLIDAY = contract("holiday.yaml");
     private static final OpenApiInteractionValidator CART = contract("cart.yaml");
     private static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka:4.1.2");
+    private static final ECKey ADMISSION_KEYS = admissionKeys();
     static { TOSS.start(); }
+
+    private static ECKey admissionKeys() {
+        try {
+            return new ECKeyGenerator(Curve.P_256).keyID("holiday-test").generate();
+        } catch (com.nimbusds.jose.JOSEException failure) {
+            throw new IllegalStateException(failure);
+        }
+    }
 
     @Autowired @Qualifier("reservationEventListener") SmartLifecycle consumer;
 
@@ -74,7 +92,8 @@ class TransportBookingTest extends PostgresIntegrationTest {
         KAFKA.start();
         try (var admin = Admin.create(Map.of("bootstrap.servers", KAFKA.getBootstrapServers()))) {
             admin.createTopics(List.of(new NewTopic(ReservationEventChannel.LODGING_TOPIC, 3, (short) 1),
-                    new NewTopic(ReservationEventChannel.TRANSPORT_TOPIC, 3, (short) 1))).all().get(20, TimeUnit.SECONDS);
+                    new NewTopic(ReservationEventChannel.TRANSPORT_TOPIC, 3, (short) 1),
+                    new NewTopic(ReservationEventChannel.HOLIDAY_ADMISSION_TOPIC, 3, (short) 1))).all().get(20, TimeUnit.SECONDS);
         }
         registry.add("TOURIST_KAFKA_BOOTSTRAP_SERVERS", KAFKA::getBootstrapServers);
     }
@@ -82,6 +101,7 @@ class TransportBookingTest extends PostgresIntegrationTest {
     @DynamicPropertySource
     static void provider(DynamicPropertyRegistry registry) {
         registry.add("tourist.lodging.toss.base-url", TOSS::baseUrl);
+        registry.add("tourist.holiday.admission-jwks-url", () -> TOSS.baseUrl() + "/holiday/.well-known/jwks.json");
         registry.add("tourist.lodging.toss.secret-key", () -> "transport-test-provider");
     }
 
@@ -95,15 +115,18 @@ class TransportBookingTest extends PostgresIntegrationTest {
     @Autowired JdbcClient jdbc;
     @Autowired JsonMapper json;
     @Autowired Clock clock;
-    @Autowired Environment env;
     MockMvc mvc;
     long trip;
     long schedule;
+    String holidayEvent;
     LocalDate day;
 
     @BeforeEach
     void seed() {
         TOSS.resetAll();
+        TOSS.stubFor(com.github.tomakehurst.wiremock.client.WireMock.get(urlEqualTo("/holiday/.well-known/jwks.json"))
+                .willReturn(okJson(new JWKSet(ADMISSION_KEYS.toPublicJWK()).toString())));
+        holidayEvent = "transport-test-" + UUID.randomUUID();
         mvc = MockMvcBuilders.webAppContextSetup(context).build();
         day = LocalDate.now(clock.withZone(ZoneId.of("Asia/Seoul"))).plusDays(2);
         var stops = jdbc.sql("""
@@ -119,17 +142,23 @@ class TransportBookingTest extends PostgresIntegrationTest {
                 RETURNING id
                 """).param("from", stops.getFirst()).param("to", stops.getLast()).query(Long.class).single();
         jdbc.sql("""
-                INSERT INTO transport.seat_layout VALUES ('TRANSPORT_BOOKING_TEST','{}') ON CONFLICT DO NOTHING;
+                INSERT INTO transport.seat_layout VALUES ('TRANSPORT_BOOKING_TEST',
+                    '{"cars":[{"number":1,"class":"standard","rows":[{"number":1,"aisle_after":"B",
+                      "seats":[{"number":"1A","column":"A","window":true},{"number":"1B","column":"B","window":false}]}]}]}') ON CONFLICT DO NOTHING;
                 INSERT INTO transport.car VALUES ('TRANSPORT_BOOKING_TEST',1,'standard') ON CONFLICT DO NOTHING
                 """).update();
         trip = insertTrip();
     }
 
     private long insertTrip() {
+        return insertTrip(day);
+    }
+
+    private long insertTrip(LocalDate serviceDate) {
         var id = jdbc.sql("""
                 INSERT INTO transport.trip(timetable_id,service_date,layout_code)
                 VALUES (:schedule,:day,'TRANSPORT_BOOKING_TEST') RETURNING id
-                """).param("schedule", schedule).param("day", day).query(Long.class).single();
+                """).param("schedule", schedule).param("day", serviceDate).query(Long.class).single();
         jdbc.sql("""
                 INSERT INTO transport.seat_inventory(trip_id,car_no,seat_no,class)
                 VALUES (:trip,1,'1A','standard'),(:trip,1,'1B','standard')
@@ -443,45 +472,182 @@ class TransportBookingTest extends PostgresIntegrationTest {
                             Long.toString(rs.getLong(1)), Long.toString(rs.getLong(2)))).single();
             var marked = exchange(get("/transport/trips").param("from", route.getFirst()).param("to", route.getLast())
                     .param("date", day.toString()).param("passengers", "2"), 200);
-            assertThat(marked.path("items").get(0).path("holidayEventId").asString()).isEqualTo("transport-test");
+            assertThat(marked.path("items").get(0).path("holidayEventId").asString()).isEqualTo(holidayEvent);
             var response = exchange(post("/cart/items/{id}/start", item).header("Authorization", auth), 409);
             assertThat(response.path("code").asString()).isEqualTo("HOLIDAY_ONLY");
             assertThat(exchange(hold(auth, booking, "1B"), 409).path("code").asString()).isEqualTo("HOLIDAY_ONLY");
             assertThat(statuses()).containsExactly("available", "available");
         } finally {
-            jdbc.sql("DELETE FROM transport.holiday_event_route WHERE event_id='transport-test'").update();
-            jdbc.sql("DELETE FROM transport.holiday_event WHERE id='transport-test'").update();
+            jdbc.sql("DELETE FROM transport.holiday_event_route WHERE event_id=:event").param("event", holidayEvent).update();
+            jdbc.sql("DELETE FROM transport.holiday_event WHERE id=:event").param("event", holidayEvent).update();
         }
     }
 
-    private void installHolidayFixture() throws Exception {
-        try (var conn = DriverManager.getConnection(env.getRequiredProperty("tourist.migration.url"),
-                env.getRequiredProperty("tourist.migration.username"), env.getRequiredProperty("tourist.migration.password"));
-                var statement = conn.createStatement()) {
-            statement.execute("""
-                    CREATE TABLE IF NOT EXISTS transport.holiday_event (
-                        id text PRIMARY KEY, name text, opens_at timestamptz, travel_from date, travel_to date,
-                        capacity int, max_per_second int, max_seats int, always_open boolean
-                    );
-                    CREATE TABLE IF NOT EXISTS transport.holiday_event_route (
-                        event_id text, mode text, source text, from_source_id text, to_source_id text,
-                        from_name text, to_name text
-                    )
-                    """);
+    @Test
+    void firstUseBindsTheAdmissionToOneMemberAndOneWindow() throws Exception {
+        installHolidayFixture();
+        String first = token();
+        String second = token();
+        String admission = admission(1, clock.instant().plusSeconds(600));
+        var begin = new CountDownLatch(1);
+        try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            var a = workers.submit(() -> { begin.await(); return status(holiday(get(trips()), first, admission, "a")); });
+            var b = workers.submit(() -> { begin.await(); return status(holiday(get(trips()), second, admission, "b")); });
+            begin.countDown();
+            int result = a.get();
+            assertThat(List.of(result, b.get())).containsExactlyInAnyOrder(200, 409);
+            String winner = result == 200 ? first : second;
+            String window = result == 200 ? "a" : "b";
+            var items = exchange(holiday(get(trips()), winner, admission, window), 200).path("items");
+            assertThat(items.get(0).path("id").asString()).isEqualTo(Long.toString(trip));
+            assertThat(items.get(0).path("remaining").asInt()).isEqualTo(2);
+            assertThat(exchange(holiday(get(trips()), winner, admission, "third"), 409).path("code").asString())
+                    .isEqualTo("OTHER_WINDOW");
+            assertThat(exchange(holiday(get(trips()), winner, admission(3, clock.instant().plusSeconds(600)), "third"),
+                    409).path("code").asString()).isEqualTo("OTHER_WINDOW");
+            assertThat(exchange(holiday(get(trips()), winner, admission(4, clock.instant().minusSeconds(5)), "third"),
+                    410).path("code").asString()).isEqualTo("ADMISSION_EXPIRED");
         }
+    }
+
+    @Test
+    void abandonedWindowKeepsItsHoldAndFailedReplacementRollsBack() throws Exception {
+        installHolidayFixture();
+        String owner = token();
+        String old = admission(2, clock.instant().plusSeconds(600));
+        String next = admission(3, clock.instant().plusSeconds(600));
+        var hold = exchange(holiday(holidayHold(trip, "1A"), owner, old, "old"), 200);
+        assertThat(exchange(holiday(holidayHold(trip, "1B", "9Z"), owner, old, "old"), 400)
+                .path("code").asString()).isEqualTo("INVALID_SEATS");
+        assertThat(statuses()).containsExactly("held", "available");
+        var replacement = exchange(holiday(holidayHold(trip, "1B"), owner, old, "old"), 200);
+        assertThat(replacement.path("id")).isEqualTo(hold.path("id"));
+        assertThat(replacement.path("expiresAt")).isEqualTo(hold.path("expiresAt"));
+        String challenger = token();
+        var other = admission(4, clock.instant().plusSeconds(600));
+        exchange(holiday(holidayHold(trip, "1A"), challenger, other, "other"), 200);
+        assertThat(exchange(holiday(holidayHold(trip, "1A"), owner, old, "old"), 409).path("code").asString())
+                .isEqualTo("SOLD_OUT");
+        assertThat(statuses()).containsExactly("held", "held");
+        exchange(holiday(get(trips()), owner, next, "next").header("X-Holiday-Abandoned-Window", "old"), 200);
+        assertThat(exchange(holiday(get(trips() + "/" + trip + "/seats"), owner, old, "old"), 410)
+                .path("code").asString()).isEqualTo("ADMISSION_EXPIRED");
+        var seats = exchange(holiday(get(trips() + "/" + trip + "/seats"), owner, next, "next"), 200)
+                .path("coaches").get(0).path("seats");
+        assertThat(seats.get(1).path("status").asString()).isEqualTo("HELD");
+        assertThat(jdbc.sql("SELECT hold_expires_at FROM transport.reservation WHERE id=:id")
+                .param("id", hold.path("id").asString()).query(OffsetDateTime.class).single().toInstant())
+                .isEqualTo(Instant.parse(hold.path("expiresAt").asString()));
+    }
+
+    @Test
+    void cumulativeLimitIncludesConcurrentHoldsOnDifferentTrips() throws Exception {
+        installHolidayFixture();
+        long second = insertTrip(day.plusDays(1));
+        long third = insertTrip(day.plusDays(2));
+        String owner = token();
+        var pass = admission(7, clock.instant().plusSeconds(600));
+        exchange(holiday(holidayHold(trip, "1A", "1B"), owner, pass, "limit"), 200);
+        var begin = new CountDownLatch(1);
+        try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            var a = workers.submit(() -> { begin.await(); return status(holiday(holidayHold(second, "1A", "1B"), owner, pass, "limit")); });
+            var b = workers.submit(() -> { begin.await(); return status(holiday(holidayHold(third, "1A", "1B"), owner, pass, "limit")); });
+            begin.countDown();
+            assertThat(List.of(a.get(), b.get())).containsExactlyInAnyOrder(200, 409);
+        }
+    }
+
+    @Test
+    void holidayPaymentUsesTheServerAmountAndEmitsOneAdmissionEnd() throws Exception {
+        installHolidayFixture();
+        jdbc.sql("""
+                INSERT INTO transport.seat_inventory(trip_id,car_no,seat_no,class) VALUES (:trip,2,'1A','first')
+                """).param("trip", trip).update();
+        String auth = token();
+        String pass = admission(11, clock.instant().plusSeconds(600));
+        var hold = put(trips() + "/" + trip + "/hold").contentType("application/json")
+                .content("""
+                        {"seats":[{"coach":1,"seatId":"1A"},{"coach":2,"seatId":"1A"}]}
+                        """);
+        String id = exchange(holiday(hold, auth, pass, "pay"), 200).path("id").asString();
+        String base = trips() + "/" + trip + "/hold/" + id + "/payment";
+        String order = "transport-" + id;
+        exchange(post("/transport/reservations/{id}/payment", id).header("Authorization", auth), 409);
+        String paymentKey = "holiday-paid-" + id;
+        exchange(confirm(auth, order, 23000, paymentKey), 409);
+        var prepared = exchange(holiday(post(base), auth, pass, "pay"), 200);
+        assertThat(prepared.path("orderId").asString()).isEqualTo(order);
+        assertThat(prepared.path("amount").asLong()).isEqualTo(23000);
+        TOSS.stubFor(com.github.tomakehurst.wiremock.client.WireMock.post(urlEqualTo("/v1/payments/confirm"))
+                .willReturn(okJson(json.createObjectNode().put("orderId", order).put("paymentKey", paymentKey)
+                        .put("status", "DONE").put("totalAmount", 23000).put("balanceAmount", 23000).toString())));
+        var mismatched = json.createObjectNode().put("paymentKey", paymentKey).put("orderId", order).put("amount", 20000);
+        exchange(holiday(post(base + "/confirm").contentType("application/json").content(mismatched.toString()),
+                auth, pass, "pay"), 400);
+        String body = """
+                {"paymentKey":"%s","orderId":"%s","amount":23000}
+                """.formatted(paymentKey, order);
+        for (int attempt = 0; attempt < 2; attempt++) {
+            var response = exchange(holiday(post(base + "/confirm").contentType("application/json").content(body),
+                    auth, pass, "pay"), 200);
+            assertThat(response.path("status").asString()).isEqualTo("CONFIRMED");
+        }
+        TOSS.verify(1, postRequestedFor(urlEqualTo("/v1/payments/confirm")));
+        assertThat(statuses()).containsExactlyInAnyOrder("sold", "sold", "available");
+        var endings = jdbc.sql("""
+                SELECT envelope::text FROM transport.outbox WHERE aggregate_id=:id AND envelope->>'type'='holiday.admission.ended'
+                """).param("id", id).query(String.class).list();
+        assertThat(endings).hasSize(1);
+        var payload = json.readTree(endings.getFirst()).path("payload");
+        assertThat(payload.path("eventId").asString()).isEqualTo(holidayEvent);
+        assertThat(payload.path("sequence").asLong()).isEqualTo(11);
+        assertThat(payload.path("admissionId").asString()).isEqualTo(SignedJWT.parse(pass).getJWTClaimsSet().getJWTID());
+        assertThat(exchange(holiday(get(trips()), auth, pass, "pay"), 410).path("code").asString())
+                .isEqualTo("ADMISSION_EXPIRED");
+    }
+
+    private String trips() {
+        return "/holiday/events/" + holidayEvent + "/trips";
+    }
+
+    private static MockHttpServletRequestBuilder holiday(MockHttpServletRequestBuilder request, String auth,
+            String admission, String window) {
+        return request.header("Authorization", auth).header("X-Holiday-Admission", admission)
+                .header("X-Holiday-Window", window);
+    }
+
+    private MockHttpServletRequestBuilder holidayHold(long tripId, String... seats) {
+        var draft = json.createObjectNode();
+        var selection = draft.putArray("seats");
+        for (String seat : seats) selection.addObject().put("coach", 1).put("seatId", seat);
+        return put(trips() + "/" + tripId + "/hold").contentType("application/json")
+                .content(draft.toString());
+    }
+
+    private String admission(long sequence, Instant expires) throws Exception {
+        String id = UUID.randomUUID().toString();
+        var claims = new JWTClaimsSet.Builder().issuer("tourist-queue").audience("transport")
+                .subject(id).jwtID(id).issueTime(Date.from(expires.minusSeconds(600))).expirationTime(Date.from(expires))
+                .claim("eventId", holidayEvent).claim("sequence", sequence).build();
+        var token = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.ES256).keyID("holiday-test").build(), claims);
+        token.sign(new ECDSASigner(ADMISSION_KEYS));
+        return token.serialize();
+    }
+
+    private void installHolidayFixture() {
         jdbc.sql("""
                 INSERT INTO transport.holiday_event(id,name,opens_at,travel_from,travel_to,
                     capacity,max_per_second,max_seats,always_open)
-                VALUES ('transport-test','시험 행사',:opens,:day,:day,100,10,4,false)
+                VALUES (:event,'시험 행사',:opens,:day,:last,100,10,4,false)
                 """).param("opens", OffsetDateTime.ofInstant(clock.instant().minusSeconds(60), ZoneOffset.UTC))
-                .param("day", day).update();
+                .param("day", day).param("last", day.plusDays(2)).param("event", holidayEvent).update();
         jdbc.sql("""
                 INSERT INTO transport.holiday_event_route(event_id,mode,source,from_source_id,to_source_id,
                     from_name,to_name)
-                SELECT 'transport-test','RAIL',f.source,f.source_id,d.source_id,f.name,d.name
+                SELECT :event,'RAIL',f.source,f.source_id,d.source_id,f.name,d.name
                 FROM transport.timetable t JOIN transport.station f ON f.id=t.from_station_id
                 JOIN transport.station d ON d.id=t.to_station_id WHERE t.id=:id
-                """).param("id", schedule).update();
+                """).param("id", schedule).param("event", holidayEvent).update();
     }
 
     private java.util.List<String> statuses() {
@@ -534,7 +700,7 @@ class TransportBookingTest extends PostgresIntegrationTest {
         var inbound = exchange.getRequest();
         String path = inbound.getRequestURI();
         var validator = path.startsWith("/transport/trips") ? LOOKUP
-                : path.startsWith("/transport/") ? TRANSPORT : path.startsWith("/cart/") ? CART : null;
+                : path.startsWith("/transport/") ? TRANSPORT : path.startsWith("/cart/") ? CART : path.startsWith("/holiday/") ? HOLIDAY : null;
         if (validator != null) {
             var body = SimpleResponse.Builder.status(expected).withContentType(response.getContentType())
                     .withBody(response.getContentAsByteArray()).build();

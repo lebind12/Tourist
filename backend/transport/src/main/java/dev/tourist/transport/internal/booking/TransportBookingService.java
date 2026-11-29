@@ -88,6 +88,7 @@ class TransportBookingService implements TransportBookings {
             var row = owned(account, id, true);
             var booking = row.reservation();
             Instant now = clock.instant();
+            if (row.admissionId() != null) throw new Rejected("HOLIDAY_ONLY");
             requireOrdinary(row.trip(), now);
             if (!booking.startsAt().isAfter(now)) throw new Rejected("HOLD_EXPIRED");
             if (booking.status() == Status.PAYMENT_PENDING && booking.holdExpiresAt().isAfter(now)

@@ -28,25 +28,41 @@ class TransportPayments {
     private final Clock clock;
     private final TransportReservationEvents events;
     private final TransactionTemplate tx;
+    private final HolidayAdmissions admissions;
+    private final HolidayTrips holidayTrips;
 
     TransportPayments(TransportBookingService bookings, TransportBookingStore store, TossGateway toss, JdbcClient jdbc,
-            Clock clock, TransportReservationEvents events, PlatformTransactionManager transactions) {
+            Clock clock, TransportReservationEvents events, HolidayAdmissions admissions, HolidayTrips holidayTrips,
+            PlatformTransactionManager transactions) {
         this.bookings = bookings;
         this.store = store;
         this.toss = toss;
         this.jdbc = jdbc;
         this.clock = clock;
         this.events = events;
+        this.admissions = admissions;
+        this.holidayTrips = holidayTrips;
         this.tx = new TransactionTemplate(transactions);
     }
 
     record Prepared(String orderId, long amount, String orderName, String customerKey) {}
+    record Approval(String orderId, String paymentKey, long amount) {}
+    record HolidayPayment(HolidayAdmissions.Request access, long tripId) {}
+
     private record Claim(Stored row, boolean send) {}
 
     Prepared prepare(UUID account, String id) {
+        return prepare(account, id, null);
+    }
+
+    Prepared prepare(HolidayPayment holiday, String id) {
+        return prepare(holiday.access().account(), id, holiday);
+    }
+
+    private Prepared prepare(UUID account, String id, HolidayPayment holiday) {
         return tx.execute(status -> {
-            var row = bookings.owned(account, id, true);
-            requirePayable(row, clock.instant());
+            var row = paymentRow(account, id, holiday);
+            requirePayable(row, holiday, clock.instant());
             var label = row.reservation().title();
             label = label.substring(0, label.offsetByCodePoints(0, Math.min(100, label.codePointCount(0, label.length()))));
             String customer = jdbc.sql("""
@@ -59,11 +75,21 @@ class TransportPayments {
 
     Reservation approve(UUID account, String order, String key, long amount) {
         String id = reservationId(order).orElseThrow(() -> new Rejected("RESERVATION_NOT_FOUND"));
-        Claim claim = tx.execute(status -> claim(account, id, key, amount));
+        return approve(account, id, new Approval(order, key, amount), null);
+    }
+
+    Reservation approve(HolidayPayment holiday, String id, Approval approval) {
+        if (!order(id).equals(approval.orderId())) throw new Rejected("RESERVATION_NOT_FOUND");
+        return approve(holiday.access().account(), id, approval, holiday);
+    }
+
+    private Reservation approve(UUID account, String id, Approval approval, HolidayPayment holiday) {
+        String key = approval.paymentKey();
+        Claim claim = tx.execute(status -> claim(account, id, key, approval.amount(), holiday));
         if (!claim.send()) return claim.row().reservation();
 
         String attempt = UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8)).toString();
-        var result = toss.approve(key, order, amount, "approve-" + id + "-" + attempt, 0, false);
+        var result = toss.approve(key, approval.orderId(), approval.amount(), "approve-" + id + "-" + attempt, 0, false);
         var updated = tx.execute(status -> finishApproval(id, key, result));
         if (updated.status() == Status.CONFIRMED) return updated;
         if (updated.status() == Status.EXPIRED) throw new Rejected("HOLD_EXPIRED");
@@ -71,15 +97,16 @@ class TransportPayments {
         throw new Rejected("PAYMENT_UNKNOWN", id);
     }
 
-    private Claim claim(UUID account, String id, String key, long amount) {
-        var row = bookings.owned(account, id, true);
+    private Claim claim(UUID account, String id, String key, long amount, HolidayPayment holiday) {
+        var row = paymentRow(account, id, holiday);
         var booking = row.reservation();
         if (booking.amount() != amount) throw new Rejected("AMOUNT_MISMATCH");
         if (booking.status() == Status.CONFIRMED && key.equals(row.paymentKey())) return new Claim(row, false);
         if (booking.status() == Status.CONFIRMING && key.equals(row.paymentKey())) throw new Rejected("PAYMENT_UNKNOWN", id);
         Instant now = clock.instant();
-        requirePayable(row, now);
+        requirePayable(row, holiday, now);
         if (!toss.configured()) throw new Rejected("PAYMENT_NOT_AVAILABLE");
+        if (holiday != null && store.holidayPaymentPending(row.admissionId())) throw new Rejected("BOOKING_ACTIVE");
         jdbc.sql("""
                 UPDATE transport.reservation SET status='CONFIRMING',payment_key=:key,confirming_since=:now,
                     payment_check_after=:after WHERE id=:id
@@ -90,7 +117,7 @@ class TransportPayments {
     }
 
     private Reservation finishApproval(String id, String key, TossGateway.Result result) {
-        var row = store.find(id, true).orElseThrow();
+        var row = lockForApprovalResult(store.find(id, false).orElseThrow());
         if (!key.equals(row.paymentKey())) throw new Rejected("PAYMENT_NOT_AVAILABLE");
         if (row.reservation().status() != Status.CONFIRMING) return row.reservation();
         Instant now = clock.instant();
@@ -148,7 +175,7 @@ class TransportPayments {
 
     private void resolve(Stored attempt, TossGateway.Result result, String source, Instant at) {
         String id = attempt.reservation().id();
-        var row = store.find(id, true).orElseThrow();
+        var row = lockForApprovalResult(attempt);
         if (row.reservation().status() != Status.CONFIRMING || !attempt.paymentKey().equals(row.paymentKey())) return;
         Instant now = clock.instant();
         String observed = switch (result) {
@@ -172,12 +199,40 @@ class TransportPayments {
                 .param("resolution", resolution).param("at", utc(at)).update();
     }
 
-    private void requirePayable(Stored row, Instant now) {
+    private Stored paymentRow(UUID account, String id, HolidayPayment holiday) {
+        if (holiday != null) admissions.lock(holiday.access().event(), account);
+        var row = bookings.owned(account, id, true);
+        if (holiday == null) {
+            if (row.admissionId() != null) throw new Rejected("HOLIDAY_ONLY");
+        } else {
+            if (row.trip() != holiday.tripId() || !holiday.access().id().equals(row.admissionId())) {
+                throw new Rejected("RESERVATION_NOT_FOUND");
+            }
+            admissions.requireBinding(holiday.access());
+        }
+        return row;
+    }
+
+    private Stored lockForApprovalResult(Stored attempt) {
+        if (attempt.admissionId() != null) {
+            var binding = admissions.find(attempt.admissionId());
+            admissions.lock(binding.event(), binding.account());
+        }
+        return store.find(attempt.reservation().id(), true).orElseThrow();
+    }
+
+    private void requirePayable(Stored row, HolidayPayment holiday, Instant now) {
         var booking = row.reservation();
         if (booking.status() == Status.EXPIRED || booking.status() == Status.PAYMENT_PENDING
                 && !booking.holdExpiresAt().isAfter(now)) throw new Rejected("HOLD_EXPIRED");
         if (booking.status() != Status.PAYMENT_PENDING) throw new Rejected("PAYMENT_NOT_AVAILABLE");
-        bookings.requireOrdinary(row.trip(), now);
+        if (holiday == null) {
+            bookings.requireOrdinary(row.trip(), now);
+        } else {
+            admissions.requireActive(holiday.access(), now);
+            holidayTrips.openEvent(holiday.access().event(), now);
+            holidayTrips.get(holiday.access().event(), row.trip(), now);
+        }
     }
 
     private void confirm(Stored row, Instant now) {
@@ -188,6 +243,11 @@ class TransportPayments {
                     payment_check_after=NULL WHERE id=:id
                 """).param("now", utc(now)).param("id", id).update();
         events.changed(id, now, false);
+        if (row.admissionId() != null) {
+            var binding = admissions.find(row.admissionId());
+            admissions.end(binding.id(), now);
+            events.admissionEnded(row, binding, now);
+        }
     }
 
     private void nextCheck(String id, Instant when) {

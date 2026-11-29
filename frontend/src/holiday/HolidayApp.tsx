@@ -12,7 +12,7 @@ const EntryLogin = lazy(() => import("./EntryLogin"));
 const QueueScreen = lazy(() => import("./QueueScreen"));
 const ExceptionPage = lazy(() => import("./ExceptionPage"));
 const mockMode = import.meta.env.DEV && import.meta.env.MODE !== "production" && import.meta.env.VITE_USE_MOCK === "true";
-const Booking = mockMode ? lazy(() => import("./Booking")) : null;
+const Booking = (mockMode || import.meta.env.VITE_HOLIDAY_BOOKING === "true") ? lazy(() => import("./Booking")) : null;
 const DemoPanel = mockMode ? lazy(() => import("./DemoPanel")) : null;
 
 type Entry = { ticketId: string; admission: Admission; windowId: string };
