@@ -164,6 +164,26 @@ kubectl wait --timeout=5m -n argocd deployment/argocd-server --for=condition=Ava
 
 Argo CD는 클러스터 내부에서 접근한다. [Supabase 초기화](#6-supabase-도쿄와-초기-마이그레이션), Secret·CA, `site.env`, 태그 PR 병합이 끝난 뒤 `kubectl apply --server-side -f deploy/argocd/tourist.yaml`을 실행한다. Application은 `main`의 `deploy/k8s`를 자동 동기화한다. Kafka, Redis, Alloy, 프록시 2개와 `tourist-api` 인증서, booking·queue 준비 상태를 확인한다. 상담은 마이그레이션과 규정 적재 뒤 활성화한다. `kubectl -n tourist get kafkatopic`에서 예약·입장 토픽 3개가 모두 Ready인지 확인한다. 세 토픽은 로컬 Kafka 4.1.2와 같은 파티션 3개, 복제 1개, 시간 보존 7일로 설정했다. 운영에서는 각 파티션에 512 MiB 크기 상한도 적용한다. 디스크 사용량을 점검하고 T13 발행량에 맞춰 용량 또는 보존을 함께 검토한다. [Argo CD 설치 안내](https://argo-cd.readthedocs.io/en/stable/getting_started/)
 
+### 통합 이미지와 kind 리허설
+
+1. T09 `d2ed7cf`의 PVC 기동 수정과 HTTP `/ready`를 포함한 통합 소스의 전체 SHA를 `RELEASE_SHA`에 넣는다. GitHub Actions가 발행한 다섯 이미지의 태그가 모두 그 SHA인지 확인한다. 시험할 Linux AMD64 crowd 이미지를 레지스트리의 해당 태그에서 받아 다이제스트를 기록한다.
+2. OCI revision 라벨을 대조하고 그 이미지를 setgid 볼륨에서 실행한다. 스모크 시험은 배포 태그 PR을 병합하기 전에 끝낸다.
+
+```bash
+(
+  set -euo pipefail
+  crowd_image="ghcr.io/lebind12/tourist-crowd:${RELEASE_SHA:?}"
+  image_revision=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$crowd_image")
+  [[ "$image_revision" == "$RELEASE_SHA" ]]
+  deploy/k8s/test-crowd-volume.sh "$crowd_image"
+)
+```
+
+기존 로컬 후보는 같은 권한으로 기동함을 입증했다. 배포할 통합 이미지의 다이제스트·SHA에 대한 시험 결과는 별도로 기록한다.
+
+3. kind 실행 파일, 노드 이미지, Cilium 또는 Calico 매니페스트와 컨테이너 이미지를 준비한다. 기본 CNI를 끈 별도 kind 클러스터에 정책 엔진을 설치한다. 같은 SHA의 앱 이미지와 Envoy Gateway·Strimzi·Kafka·Redis·테스트 PostgreSQL 이미지를 로컬로 로드한다. 운영 자격 증명 대신 로컬 DB, 시험용 JWT·queue PEM·Secret을 쓴다. 노드에 서비스·데이터 풀 레이블을 주고 PVC를 지원하는 StorageClass를 확인한다. Azure 공개 IP와 ACME 설정은 로컬 Gateway 설정으로 교체한다.
+4. crowd·queue·booking·support가 모두 준비 상태가 되는지, Envoy가 붙인 실제 레이블로 각 허용 경로를 통과하는지, 무관한 Pod와 외부 요청의 차단 경로가 막히는지 확인한다. queue PEM, KafkaTopic 3개의 Ready, 관제·트래픽 JWT의 유효/오류 응답, crowd PVC 재기동, 상담 준비 프로브의 DB 장애와 복구를 기록한다. kind 리허설은 현재 실행 파일과 정책 엔진 이미지가 없는 환경에서 보류됐다.
+
 ## 5. Vercel 프로젝트
 
 Root Directory는 `frontend`, Framework는 Vite, 빌드는 `npm run build`, 출력은 `dist`로 지정한다. T06 목업 코드가 저장소 루트의 `collector/sample/route_shapes.geojson`을 가져오므로 Root Directory 밖의 파일을 빌드에 포함하는 Vercel 설정을 켠다.
@@ -233,25 +253,14 @@ Flyway 연결은 새 booking Pod의 시작 중 런타임 풀과 겹칠 수 있�
 아래 Job은 T10의 `support/README.md` 배포 계약을 사용한다.
 
 1. `support-migrator`에 `SUPPORT_MIGRATION_DATABASE_URL`을 넣는다. URL의 역할은 `tourist_migrator.<project-ref>`다. `support-runtime`의 `SUPPORT_DATABASE_URL`은 `support_app.<project-ref>`로 접속한다. Python URL에 `sslmode=verify-full&sslrootcert=/run/ca/supabase/ca.crt`를 쓰고 예약 문자(예: 암호 속 `@`)는 URL 인코딩한다.
-2. 승인된 support 이미지의 전체 SHA를 `SUPPORT_IMAGE_SHA`로 설정한다. 첫 배포에는 GitOps가 가리킬 SHA를, 업그레이드에는 태그 PR의 새 SHA를 사용한다. 아래 명령은 마이그레이션이 성공한 다음에 규정을 적재한다.
+2. 승인된 support 이미지의 전체 SHA를 `SUPPORT_IMAGE_SHA`에 넣는다. 첫 배포에는 GitOps가 가리킬 SHA를, 업그레이드에는 태그 PR의 새 SHA를 쓴다. `SUPPORT_JOB_LOG_DIR`은 Git 밖의 접근 제한 디렉터리다. 대상 클러스터 컨텍스트를 확인한 뒤 저장소 루트에서 실행한다. 한 번에 한 릴리스만 진행한다.
 
 ```bash
-(
-  set -euo pipefail
-  if [[ ! "${SUPPORT_IMAGE_SHA:-}" =~ ^[0-9a-f]{40}$ ]]; then
-    printf '%s\n' 'Set SUPPORT_IMAGE_SHA to the approved full commit SHA.' >&2
-    exit 1
-  fi
-  for job in support-migrate support-regulations; do
-    kubectl set image --local -f "deploy/k8s/jobs/$job.yaml" \
-      "support=ghcr.io/lebind12/tourist-support:$SUPPORT_IMAGE_SHA" -o yaml |
-      kubectl create -f -
-    kubectl -n tourist wait --for=condition=complete "job/$job" --timeout=10m
-  done
-)
+python3 deploy/k8s/run-support-jobs.py "${SUPPORT_IMAGE_SHA:?}" "${SUPPORT_JOB_LOG_DIR:?}"
 ```
 
-3. 각각의 Job 상태와 로그를 보고 모두 완료됐는지 확인한다. 규정 적재 로그의 활성 버전과 조항 수를 확인한다. 재시도 시 실패 이유를 해결하고 해당 Job의 로그를 보관한 뒤 그 Job만 지우고 다시 만든다. 초기 스키마의 소유권과 런타임 권한을 관리자 연결에서 확인한다.
+3. Job 이름에는 단계, 전체 SHA, 시도 번호가 들어간다. 같은 SHA에서 이미지가 일치하는 완료 단계는 건너뛴다. 규정 적재는 해당 SHA의 마이그레이션이 완료돼야 시작한다. 진행 중인 Job에는 이어서 대기한다.
+4. 실패가 보고되면 저장된 로그로 원인을 확인한 뒤 같은 명령을 실행한다. 실패한 단계만 다음 시도 번호로 만든다. 기존 Job과 로그는 보관한다. 로그 조회가 실패하면 접근을 복구한 뒤 재실행한다. 규정 적재 성공 로그에서 활성 버전과 조항 수를 확인하고, 관리자 연결에서 초기 스키마의 소유권과 런타임 권한을 확인한다.
 
 ```sql
 SELECT nspowner::regrole AS owner,
@@ -260,7 +269,7 @@ SELECT nspowner::regrole AS owner,
 FROM pg_namespace WHERE nspname = 'support';
 ```
 
-소유자는 `tourist_migrator`, 결과는 각각 참과 거짓이어야 한다. 이후 릴리스에서 스키마나 규정이 바뀌면 태그 PR을 병합하기 전에 새 SHA 이미지로 해당 Job을 다시 실행한다. 위 조건을 확인한 뒤 `deploy/k8s/apps.yaml`에서 상담 Deployment의 `replicas`를 1로 바꿔 동기화한다. `/health`는 생존 상태를 보고하고, `/ready`는 전용 DB 연결에서 2초 안에 테이블 접근을 확인한다. Kubernetes 프로브는 3초에 종료한다. 준비 상태가 된 뒤 상담 대화 생성과 정책 질의로 Vertex 연결을 확인한다.
+소유자는 `tourist_migrator`, 결과는 각각 참과 거짓이어야 한다. 이후 릴리스에서 스키마나 규정이 바뀌면 태그 PR을 병합하기 전에 새 SHA 이미지로 해당 Job을 다시 실행한다. 위 조건을 확인한 뒤 `deploy/k8s/apps.yaml`에서 상담 Deployment의 `replicas`를 1로 바꿔 동기화한다. `/health`는 생존 상태를 보고하고, `/ready`의 DB 확인 목표는 2초다. T10 `32bc4a8`에서 DB 응답을 멈춘 두 시험은 취소·정리까지 약 4초 뒤 HTTP 503을 반환했고 DB 복구 뒤 200을 반환했다. Kubernetes는 현재 3초에 대기를 끝내므로 503을 수신하기 전에 준비 실패로 처리할 수 있다. T10 시간 제한을 수정한 통합 이미지에서는 같은 DB 무응답 시험의 시작부터 503까지가 3초 미만인지, 요청 풀 포화 상태에서 200이 유지되는지, DB 복구 뒤 200으로 돌아오는지 확인한다. 준비 상태가 된 뒤 상담 대화 생성과 정책 질의로 Vertex 연결을 확인한다.
 
 ## 7. 수집기 활성화
 
@@ -310,22 +319,36 @@ DB 역할·비밀번호·확장 생성은 백업과 분리한다. 복원 리허�
 3. `kubectl -n argocd delete application tourist --cascade=orphan --ignore-not-found --wait=true`로 자동 동기화를 멈춘다. collector CronJob을 중지하고 실행 중인 Job을 마친다. crowd 실행을 중지한 뒤 Deployment를 0으로 줄인다. PVC에 쓰기를 마치면 수집기 활성화 절차의 임시 Pod로 `normalized/`와 `state/`를 반출한다. crowd의 실행 기록, 필요한 Redis 대기열·Kafka 상태와 ACME 계정 Secret도 같은 보호 수준으로 별도 보관한다.
 4. 현재 Kubernetes 컨텍스트와 Azure 구독을 확인한다. 자동 동기화가 중지된 것을 확인하고 Gateway를 삭제한다. 이후 Envoy LoadBalancer Service가 사라지고 Azure에서 공개 IP의 연결이 비워질 때까지 기다린다.
 
-```sh
-kubectl -n tourist delete gateway tourist --ignore-not-found --wait=true
-kubectl get service -A \
-  -l 'gateway.envoyproxy.io/owning-gateway-name=tourist,gateway.envoyproxy.io/owning-gateway-namespace=tourist'
-az network public-ip show --resource-group "$AZURE_RESOURCE_GROUP" \
-  --name "$INGRESS_IP_NAME" --query ipConfiguration.id --output tsv
+```bash
+(
+  set -euo pipefail
+  terraform -chdir=infra/azure init -backend-config=state.tfbackend
+  AZURE_RESOURCE_GROUP=$(terraform -chdir=infra/azure output -raw resource_group_name)
+  INGRESS_IP_NAME=$(terraform -chdir=infra/azure output -raw ingress_ip_name)
+  : "${AZURE_RESOURCE_GROUP:?}" "${INGRESS_IP_NAME:?}"
+  kubectl -n tourist delete gateway tourist --ignore-not-found --wait=true
+  envoy_services=$(kubectl get service -A \
+    -l 'gateway.envoyproxy.io/owning-gateway-name=tourist,gateway.envoyproxy.io/owning-gateway-namespace=tourist' -o name)
+  if [[ -n "$envoy_services" ]]; then
+    printf 'Envoy Services still exist:\n%s\n' "$envoy_services" >&2
+    exit 1
+  fi
+  attachment=$(az network public-ip show --resource-group "$AZURE_RESOURCE_GROUP" \
+    --name "$INGRESS_IP_NAME" --query ipConfiguration.id --output tsv)
+  if [[ -n "$attachment" ]]; then
+    printf 'The public IP still has an attachment: %s\n' "$attachment" >&2
+    exit 1
+  fi
+  terraform -chdir=infra/azure plan -destroy -var-file=account.tfvars -out="${TOURIST_WORK_DIR:?}/destroy.tfplan"
+  terraform -chdir=infra/azure show "$TOURIST_WORK_DIR/destroy.tfplan"
+)
 ```
 
-Envoy의 LoadBalancer Service 행과 공개 IP의 연결 ID가 모두 없어야 한다. 남아 있으면 Gateway 컨트롤러의 정리 상태를 확인하고 두 조회를 반복한다.
-5. Terraform 상태의 대상 구독·그룹과 별도 예산 상태를 확인한다. T16에서 승인한 파괴 계획을 적용한다. Terraform은 AKS를 지운 뒤 공개 IP를 지운다.
+조회가 실패하면 파괴 계획 전에 명령이 종료된다. Envoy Service나 연결 ID가 남으면 컨트롤러의 정리 상태를 확인하고 같은 블록을 다시 실행한다.
+5. 위 블록이 성공한 뒤 대상 구독·그룹과 별도 예산 상태를 확인한다. T16에서 승인한 파괴 계획을 적용한다. Terraform은 AKS를 지운 뒤 공개 IP를 지운다.
 
 ```sh
-terraform -chdir=infra/azure init -backend-config=state.tfbackend
-terraform -chdir=infra/azure plan -destroy -var-file=account.tfvars -out="$TOURIST_WORK_DIR/destroy.tfplan"
-terraform -chdir=infra/azure show "$TOURIST_WORK_DIR/destroy.tfplan"
-terraform -chdir=infra/azure apply "$TOURIST_WORK_DIR/destroy.tfplan"
+terraform -chdir=infra/azure apply "${TOURIST_WORK_DIR:?}/destroy.tfplan"
 ```
 
 원격 상태 Storage, 별도 예산 상태, Supabase, GHCR 이미지, Grafana는 유지한다. 재생성은 같은 작업 디렉터리에서 같은 상태 키와 `name_prefix`를 사용한다.

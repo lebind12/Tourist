@@ -15,6 +15,8 @@ TOURIST_CROWD_SMOKE_IMAGE=tourist-crowd:local \
 
 기동 시험은 로컬 Docker의 이미지에서 Kubernetes와 같은 UID·GID·fsGroup과 setgid 상태 볼륨을 재현한다. 이미지 태그는 기본적으로 렌더된 crowd 이미지를 쓰며, 시험 중에는 이미지를 내려받지 않는다. Docker나 이미지가 없는 환경에서는 `TOURIST_SKIP_CROWD_SMOKE=1`로 스키마와 설정 검사를 실행할 수 있다.
 
+현장 명령의 순서와 재시도는 `python3 deploy/k8s/test-deploy-runbook.py`로 검사한다. 실제 `kubectl set image --local`과 로컬 명령 대역을 쓰므로 클러스터에 접속하지 않는다.
+
 ## 배포 단위
 
 | 단위 | 설명 |
