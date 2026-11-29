@@ -1,0 +1,118 @@
+---
+title: 명절 대기열 트래픽 생성기 로컬 실행
+date: 2026-11-29
+type: guide
+area: [service, holiday, load]
+status: active
+related: [docs/plans/2026-11-29-t09-traffic.md, contracts/admin.yaml]
+---
+
+# 명절 대기열 트래픽 생성기 로컬 실행
+
+T09 1단계의 로컬 관리 API에서 가상 대기자를 만들고, 명절 대기열과 관제 API에서
+결과를 확인한다. 이 단계의 확인은 HTTP 요청으로 진행한다. 관리 화면 연결과
+가상 구매는 2단계에서 진행한다.
+
+이 안내의 실행 기준은 T08 `adaf81b`를 병합한 T09 브랜치다. T08 `521d5cb`에는
+번호표 식별자와 Redis 입장 인자가 추가된다. 해당 수정본과 함께 실행하려면 생성기의
+묶음 대기 신청·입장 인자와 관제 시험의 가상 번호표 준비를 새 형식에 맞춰야 한다.
+
+## 새 로컬 환경에서 통합 확인
+
+macOS 또는 Linux에서 실행 중인 Docker 엔진, JDK 21, uv와 Python 3.12, Bash,
+OpenSSL을 준비한다.
+다음 명령을 저장소 루트에서 실행한다.
+
+```sh
+bash deploy/local/t09-traffic-check.sh
+```
+
+스크립트는 임시 Redis 컨테이너와 실제 queue-app JAR, 생성기 프로세스를 시작한다.
+세 서비스는 `127.0.0.1`에만 연결되며 포트는 터미널의 `Loopback ports` 줄에서
+확인한다. 별도 booking-app 없이 재현하도록 `seollal` 행사를 로컬 테스트 설정으로
+열고, 초당 2명에게 입장 차례를 준다.
+
+| 순서 | 요청하는 서비스와 경로 | 확인할 값 |
+| --- | --- | --- |
+| 1 | queue-app `POST /holiday/events/seollal/queue-tickets`와 `GET /holiday/events/seollal/queue-tickets/{ticketId}` | 새 번호표는 HTTP 201이다. 프리셋 시작 전 순번은 0 또는 1이고 관제의 누적 가상 유입은 0명이다. |
+| 2 | 생성기 `POST /admin/traffic/runs`에 `{"preset":"BUSY"}` 전송 | HTTP 201이다. 목표 800명, 초당 최대 45명, 최대 남은 시간 600초를 반환한다. |
+| 3 | queue-app `GET /admin/queue` | 관제의 `waiting.simulated`가 780명 이상이 될 때까지 확인한다. 입장권 발급 누계도 증가한다. |
+| 4 | queue-app에서 새 번호표를 발급받고 순번 조회와 관제 조회를 반복 | 순번은 700 이상에서 시작해 입장 처리 뒤 작아진다. 관제에서 실제 대기 인원과 해당 번호표의 `ACTUAL` 표시가 보인다. |
+| 5 | 생성기 `DELETE /admin/traffic/runs/{runId}`, queue-app `GET /admin/queue` | `STOPPED`, 남은 시간 0초다. 중지 직후와 2초 뒤의 `totals.simulatedArrivals`가 같다. |
+| 6 | 생성기 `GET /admin/traffic/runs/current`와 공개 계정으로 재시작 요청 | `cooldownUntil`은 종료 300초 뒤이며 대기 중 시작 요청은 HTTP 429다. |
+| 7 | 관리자로 생성기 `POST /admin/traffic/runs`에 1초 `CUSTOM` 요청 후 현재 상태 조회 | 새 실행을 시작할 수 있고, 1초 설정 후 `FINISHED`와 남은 시간 0초를 확인한다. |
+
+확인 결과가 JSON으로 출력된다. 스크립트가 끝나거나 중단되면 해당 실행에서 띄운
+두 프로세스와 Redis 컨테이너를 정리한다. 로그와 마지막 실행 상태는 출력된 임시 폴더에
+남는다. 이미 대기열에 들어간 가상 사용자는 중지 뒤에도 기존 입장·만료 규칙에 따라
+처리된다.
+
+## 기존 로컬 대기열에 연결
+
+1. [대기열 서버 실행 안내](../backend/queue-app/README.md)에 따라 로컬 Redis,
+   booking-app, 서명 키를 준비한다. queue-app 환경에 `TOURIST_QUEUE_CROWD_TOKEN`과
+   관제용 `TOURIST_QUEUE_LOCAL_ADMIN_TOKEN`을 설정한다. 다음 명령으로 queue-app을 실행한다.
+
+   ```sh
+   cd backend
+   ./gradlew :queue-app:bootRun --args='--server.address=127.0.0.1 --server.port=18081 --spring.profiles.active=local'
+   ```
+
+2. 다른 셸의 저장소 루트에서 queue-app에 사용한 `TOURIST_QUEUE_CROWD_TOKEN`을
+   설정한다. 생성기용 `CROWD_ADMIN_TOKEN`과 `CROWD_PUBLIC_TOKEN`은 서로 다른 값으로
+   설정한다. 다음 명령으로 생성기를 실행한다.
+
+   ```sh
+   export CROWD_QUEUE_INTERNAL_URL=http://127.0.0.1:18081/internal/queue
+   uv run --locked --project crowd python -m tourist_crowd --port 18082
+   ```
+
+3. 요청용 셸에 `CROWD_PUBLIC_TOKEN`과 `TOURIST_QUEUE_LOCAL_ADMIN_TOKEN`을 설정한다.
+   아래 명령으로 혼잡 프리셋을 시작한다. 응답의 `id`를 `RUN_ID`에, 생성한 방문자
+   번호표의 `id`를 `TICKET_ID`에 넣는다.
+
+   ```sh
+   QUEUE_URL=http://127.0.0.1:18081
+   CROWD_URL=http://127.0.0.1:18082
+   curl --noproxy '*' -sS -X POST "$CROWD_URL/admin/traffic/runs" \
+     -H "Authorization: Bearer $CROWD_PUBLIC_TOKEN" \
+     -H 'Content-Type: application/json' -d '{"preset":"BUSY"}'
+   curl --noproxy '*' -sS "$QUEUE_URL/admin/queue" \
+     -H "Authorization: Bearer $TOURIST_QUEUE_LOCAL_ADMIN_TOKEN"
+   curl --noproxy '*' -sS -X POST "$QUEUE_URL/holiday/events/seollal/queue-tickets"
+   curl --noproxy '*' -sS "$QUEUE_URL/holiday/events/seollal/queue-tickets/$TICKET_ID"
+   curl --noproxy '*' -sS -X DELETE "$CROWD_URL/admin/traffic/runs/$RUN_ID" \
+     -H "Authorization: Bearer $CROWD_PUBLIC_TOKEN"
+   curl --noproxy '*' -sS "$QUEUE_URL/admin/queue" \
+     -H "Authorization: Bearer $TOURIST_QUEUE_LOCAL_ADMIN_TOKEN"
+   sleep 2
+   curl --noproxy '*' -sS "$QUEUE_URL/admin/queue" \
+     -H "Authorization: Bearer $TOURIST_QUEUE_LOCAL_ADMIN_TOKEN"
+   curl --noproxy '*' -sS "$CROWD_URL/admin/traffic/runs/current" \
+     -H "Authorization: Bearer $CROWD_PUBLIC_TOKEN"
+   ```
+
+   가상 대기 인원과 새 방문자 순번을 관제와 번호표 조회에서 비교한다. 중지하고
+   `GET /admin/queue`를 두 번 호출해 누적 가상 유입이 더 늘지 않는지 확인한다.
+   확인을 마치면 실행한 queue-app과 생성기 셸에서 `Ctrl+C`로 종료한다.
+
+## 1단계에서 허용하는 실행 설정
+
+- `NORMAL`은 목표 300명에 초당 최대 15명, `BUSY`는 800명에 초당 최대 45명이다.
+  `OPENING`은 최대 1,500명까지 부족분을 한 묶음으로 넣는다. 0명 수락은 다음 주기에
+  다시 신청하고 양수를 수락하면 추가 투입을 끝낸다.
+- 관리자 `CUSTOM` 설정은 최대 600초, 한 번에 목표 1,500명, 초당 45명이다.
+  `CROWD_MAX_WAITING`을 더 낮게 설정하면 해당 상한보다 큰 프리셋과 세부 설정의
+  시작 요청에 HTTP 400을 반환한다. `purchase: true`와 속도 상한을 넘는 요청도
+  HTTP 400이며 응답의 `detail`에서 이유를 읽을 수 있다.
+- 생성기는 기본적으로 시작한 디렉터리의 `.tourist-crowd/run.json`에 마지막 실행을
+  저장한다. 다른 위치는 `CROWD_STATE_FILE`로 지정한다. 같은 파일을 사용해 다시
+  시작하면 마지막 실행과 공개 계정의 대기 시간을 복원한다. 이전 실행이 중단됐다면
+  종료 시각을 기록하고 가상 사용자 생성은 재개하지 않는다. 같은 상태 파일을 쓰는
+  프로세스가 이미 실행 중이면 새 프로세스는 서버를 열기 전에 종료한다.
+- 생성기의 내부 경로는 로컬 프로필과 루프백 연결에서 별도 토큰과 bot 헤더를 받을 때
+  동작한다. 생성기는 `GET /internal/queue/state`, `POST /internal/queue/arrivals`,
+  `POST /internal/queue/admissions`를 호출한다. 외부 프록시에는 이 경로를 연결하지
+  않는다.
+
+실행 관리 API의 응답 계약은 [관리 OpenAPI](../contracts/admin.yaml)에서 확인한다.
