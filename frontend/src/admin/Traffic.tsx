@@ -2,16 +2,16 @@ import { Activity, ArrowRight, ArrowUpRight, Clock3, Gauge, LockKeyhole, Play, S
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { Countdown } from "../common/ui/indicators";
-import { AdminRequestError, clock, int, readAdmin, type AdminApi, type AdminSchemas, useAdminData } from "./data";
+import { AdminRequestError, clock, int, readAdmin, trafficPresetLabels, type AdminApi, type AdminSchemas, useAdminData } from "./data";
 import { CardTitle, LoadNotice, PageTitle, Tag } from "./parts";
 
 type Preset = AdminSchemas["AdminTrafficPresetDraft"]["preset"];
 type Draft = AdminSchemas["AdminTrafficDraft"];
 type Command = { kind: "start"; draft: Draft } | { kind: "stop"; runId: string };
 const presets = [
-  { id: "NORMAL", title: "보통", description: "평소보다 조금 긴 대기열", target: 300, arrival: "초당 15명씩 유입", Icon: Users },
-  { id: "BUSY", title: "혼잡", description: "명절 예매가 붐비는 시간대", target: 800, arrival: "초당 45명씩 유입", Icon: Activity },
-  { id: "OPENING", title: "오픈 직후", description: "예매가 열리자마자 한꺼번에 몰리는 상황", target: 1500, arrival: "시작과 동시에 1,500명 유입", Icon: Zap },
+  { id: "NORMAL", title: trafficPresetLabels.NORMAL, description: "평소보다 조금 긴 대기열", target: 300, arrival: "초당 최대 15명 유입", Icon: Users },
+  { id: "BUSY", title: trafficPresetLabels.BUSY, description: "명절 예매가 붐비는 시간대", target: 800, arrival: "초당 최대 45명 유입", Icon: Activity },
+  { id: "OPENING", title: trafficPresetLabels.OPENING, description: "예매가 열리자마자 한꺼번에 몰리는 상황", target: 1500, arrival: "시작과 동시에 1,500명 유입", Icon: Zap },
 ] satisfies { id: Preset; title: string; description: string; target: number; arrival: string; Icon: typeof Users }[];
 
 export function Traffic({ api, role, connected = false, showHolidayLink = !connected }: {
@@ -31,7 +31,8 @@ export function Traffic({ api, role, connected = false, showHolidayLink = !conne
   const custom = connected && role === "OWNER";
   const runPreset = presets.find((row) => row.id === run?.preset);
   const chosen = selection?.runId === run?.id ? selection?.preset : undefined;
-  const preset = chosen ?? runPreset?.id ?? "NORMAL";
+  const demoDefault = import.meta.env.VITE_HOLIDAY_TRAFFIC_DEMO === "true";
+  const preset = chosen ?? (demoDefault ? "BUSY" : runPreset?.id ?? "NORMAL");
   const displayedPreset = active ? run.preset : preset;
   const snapshot = JSON.stringify([run?.id, run?.status, run?.endReason, cooldown]);
   const freshSnapshot = resource.kind === "ready" && !resource.stale ? snapshot : undefined;

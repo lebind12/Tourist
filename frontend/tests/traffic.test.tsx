@@ -7,7 +7,7 @@ import { Traffic } from "../src/admin/Traffic";
 import { QueueMonitor } from "../src/admin/QueueMonitor";
 import type { paths } from "../src/api/schema";
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.unstubAllEnvs(); });
 
 const run = {
   id: "demo-run", preset: "BUSY", status: "RUNNING", targetWaiting: 800, arrivalsPerSecond: 45,
@@ -39,13 +39,31 @@ it("lets an owner submit bounded custom settings without a purchase option", asy
 });
 
 it("keeps custom settings disabled for a demo account and shows a conflict message", async () => {
-  showTraffic("DEMO", "TRAFFIC_ALREADY_RUNNING", 409);
+  const post = showTraffic("DEMO", "TRAFFIC_ALREADY_RUNNING", 409);
   const controls = screen.getByRole("group", { name: "세부 설정" });
   expect(controls.hasAttribute("disabled")).toBe(true);
   const start = await screen.findByRole("button", { name: /^실행$/ });
   await waitFor(() => expect(start.matches(":disabled")).toBe(false));
   fireEvent.click(start);
+  expect(post).toHaveBeenCalledWith("/admin/traffic/runs", expect.objectContaining({ body: { preset: "NORMAL" } }));
   expect((await screen.findByRole("alert")).textContent).toContain("이미 실행 중인 트래픽이 있어요");
+});
+
+it("starts the local holiday demonstration with BUSY even after a NORMAL run", async () => {
+  vi.stubEnv("VITE_HOLIDAY_TRAFFIC_DEMO", "true");
+  const previous = { ...run, preset: "NORMAL", status: "STOPPED", endReason: "MANUAL", remainingSeconds: 0 };
+  const api = createClient<paths>({
+    baseUrl: "http://127.0.0.1/api",
+    fetch: async (request) => request.method === "GET"
+      ? Response.json({ run: previous, cooldownUntil: null })
+      : Response.json(run, { status: 201 }),
+  });
+  const post = vi.spyOn(api, "POST");
+  render(<MemoryRouter><Traffic api={api} role="DEMO" connected /></MemoryRouter>);
+  await screen.findByText("중지됨");
+  expect(screen.getByRole("radio", { name: /혼잡/, checked: true })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: /^실행$/ }));
+  expect(post).toHaveBeenCalledWith("/admin/traffic/runs", expect.objectContaining({ body: { preset: "BUSY" } }));
 });
 
 it("refreshes after manual stop, retains the last preset, and shows the public cooldown", async () => {
@@ -143,8 +161,10 @@ it.each([false, true])("checks traffic state only when the monitor enables it (%
   const api = createClient<paths>({ baseUrl: "http://127.0.0.1/api", fetch });
   render(<QueueMonitor api={api} connected showTraffic={showTraffic} />);
   expect(await screen.findByText("정보를 불러오지 못했어요.")).toBeTruthy();
-  if (showTraffic) expect(await screen.findByRole("timer", { name: "트래픽 남은 시간" })).toBeTruthy();
-  else expect(screen.queryByRole("timer")).toBeNull();
+  if (showTraffic) {
+    expect(await screen.findByText("혼잡 프리셋 실행 중")).toBeTruthy();
+    expect(screen.getByRole("timer", { name: "트래픽 남은 시간" })).toBeTruthy();
+  } else expect(screen.queryByRole("timer")).toBeNull();
   const paths = fetch.mock.calls.map(([request]) => new URL(request.url).pathname);
   expect(paths).toEqual(showTraffic ? ["/api/admin/queue", "/api/admin/traffic/runs/current"] : ["/api/admin/queue"]);
 });

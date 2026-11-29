@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Countdown } from "../common/ui/indicators";
 import { observeQueuePresence } from "../common/holiday-queue-presence";
 import { Chart } from "./Chart";
-import { clock, int, readAdmin, type AdminApi, type AdminSchemas, useAdminData } from "./data";
+import { clock, int, readAdmin, trafficPresetLabels, type AdminApi, type AdminSchemas, useAdminData } from "./data";
 import { CardTitle, LoadNotice, PageTitle, Tag } from "./parts";
 
 type Monitor = AdminSchemas["AdminQueueMonitor"];
@@ -38,7 +38,7 @@ export function QueueMonitor({ api, connected, showTraffic }: { api: AdminApi; c
   const traffic = useAdminData(loadTraffic, showTraffic ? 2000 : undefined).resource;
   const run = traffic.kind === "ready" && !traffic.stale ? traffic.data?.run : undefined;
   return <>
-    <PageTitle title="대기열 관제" summary={connected ? "대기열과 좌석 예매 현황" : "2027 설 특별 예매의 대기열과 좌석 흐름"}>{run?.status === "RUNNING" && <span className="ops-traffic-clock"><Tag tone="mint">{run.preset === "CUSTOM" ? "트래픽 세부 설정 실행 중" : "트래픽 프리셋 실행 중"}</Tag>
+    <PageTitle title="대기열 관제" summary={connected ? "대기열과 좌석 예매 현황" : "2027 설 특별 예매의 대기열과 좌석 흐름"}>{run?.status === "RUNNING" && <span className="ops-traffic-clock"><Tag tone="mint">{run.preset === "CUSTOM" ? "트래픽 세부 설정 실행 중" : `${trafficPresetLabels[run.preset]} 프리셋 실행 중`}</Tag>
       <Clock3 size={13} aria-hidden /><Countdown endsAt={Date.parse(run.endsAt)} label="트래픽 남은 시간" /></span>}</PageTitle>
     {resource.kind !== "ready" ? <LoadNotice kind={resource.kind} refresh={refresh} /> : <>
       {resource.stale && <LoadNotice kind="failed" refresh={refresh} />}

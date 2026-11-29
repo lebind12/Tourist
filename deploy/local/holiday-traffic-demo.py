@@ -260,10 +260,10 @@ def main():
     parser.add_argument("--queue-profiles", default="local,reservation-events")
     parser.add_argument("--event", default="t08-task7-approval")
     parser.add_argument("--capacity", type=int, default=20_000)
-    parser.add_argument("--rate", type=int, default=30)
+    parser.add_argument("--rate", type=int, default=36)
     args = parser.parse_args()
     if min(args.capacity, args.rate) <= 0 or args.rate >= 45:
-        parser.error("Use a positive capacity and a release rate below the BUSY arrival rate of 45/s")
+        parser.error("Use a positive capacity and a release limit below the BUSY batch limit of 45")
     if not all((args.dist / html).is_file() for html in ("index.html", "admin.html", "holiday.html")):
         parser.error("Build the frontend before starting")
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))

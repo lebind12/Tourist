@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "playwright";
 
 const [adminOrigin, passengerOrigin, captureDir] = process.argv.slice(2);
@@ -10,19 +11,81 @@ assert.ok(adminOrigin && passengerOrigin && captureDir,
 const event = "t08-task7-approval";
 const eventPath = `/api/holiday/events/${event}`;
 const traffic = "/api/admin/traffic/runs";
+const tickets = eventPath + "/queue-tickets";
 const responseAt = (page, method, predicate) => page.waitForResponse((response) =>
   response.request().method() === method && predicate(new URL(response.url()).pathname));
 const screenshot = (page, name) => page.screenshot({ path: join(captureDir, name) });
 await mkdir(captureDir, { recursive: true });
 const browser = await chromium.launch();
+const timers = new AbortController();
 let stopOwnedRun;
+
+async function checkPassenger(openAfter, waitUntil, elapsed, monitor) {
+  await waitUntil(openAfter);
+  const openedAt = elapsed();
+  const context = await browser.newContext({ viewport: { width: 1360, height: 900 } });
+  try {
+    const page = await context.newPage();
+    await page.goto(passengerOrigin + `/holiday/${event}`);
+    const positions = [];
+    page.on("response", async (response) => {
+      const path = new URL(response.url()).pathname;
+      if (response.ok() && response.request().method() === "GET" && path.startsWith(tickets + "/")) {
+        const value = await response.json();
+        positions.push(value.position);
+      }
+    });
+    const admitted = responseAt(page, "POST", (path) => path.endsWith("/admission"));
+    void admitted.catch(() => {});
+    const joinedAt = elapsed();
+    const [joined, first] = await Promise.all([
+      responseAt(page, "POST", (path) => path === tickets),
+      responseAt(page, "GET", (path) => path.startsWith(tickets + "/")),
+      page.getByRole("button", { name: "줄 서기" }).click(),
+    ]);
+    assert.equal(joined.status(), 201);
+    assert.equal(first.status(), 200);
+    const initial = (await first.json()).position;
+    assert.ok(initial > 1, `passenger opening at ${openAfter}s must have people ahead`);
+    const fingerprint = createHash("sha256").update((await joined.json()).id).digest("hex");
+    const shared = await monitor();
+    assert.ok(shared.waiting.actual >= 1);
+    assert.ok(shared.waiting.simulated > 0);
+    assert.ok(shared.flows.some((flow) => flow.id === fingerprint && flow.actor === "ACTUAL"));
+    await screenshot(page, `passenger-waiting-${openAfter}s.png`);
+
+    assert.equal((await admitted).status(), 200);
+    const waitSeconds = elapsed() - joinedAt;
+    assert.ok(waitSeconds <= 30, `passenger waited ${waitSeconds.toFixed(1)}s`);
+    assert.ok(positions.some((position) => position > 0 && position < initial) && positions.includes(0),
+      `passenger must see an intermediate smaller position and 0: ${positions.join(", ")}`);
+    const [trips] = await Promise.all([
+      responseAt(page, "GET", (path) => path === eventPath + "/trips"),
+      page.getByRole("button", { name: /체험 계정으로 바로 시작/ }).click(),
+    ]);
+    assert.equal(trips.status(), 200);
+    const count = (await trips.json()).items.length;
+    assert.ok(count > 0);
+    const [seats] = await Promise.all([
+      responseAt(page, "GET", (path) => path.startsWith(eventPath + "/trips/") && path.endsWith("/seats")),
+      page.getByRole("button", { name: /좌석 보기/ }).first().click(),
+    ]);
+    assert.equal(seats.status(), 200);
+    await page.getByRole("heading", { name: "좌석 선택" }).waitFor();
+    await screenshot(page, `real-seats-${openAfter}s.png`);
+    console.log(JSON.stringify({
+      passengerOpenedAt: +openedAt.toFixed(2), waitSeconds: +waitSeconds.toFixed(2), initial, positions,
+      monitored: shared.waiting, sameActualFlow: true, trips: count,
+      http: { join: 201, position: 200, monitor: 200, admit: 200, trips: 200, seats: 200 },
+    }));
+  } finally {
+    await context.close();
+  }
+}
+
 try {
   const context = await browser.newContext({ viewport: { width: 1360, height: 900 } });
   const admin = await context.newPage();
-  const passenger = await context.newPage();
-  await passenger.goto(passengerOrigin + `/holiday/${event}`);
-  const joinButton = passenger.getByRole("button", { name: "줄 서기" });
-  await joinButton.waitFor();
   await admin.goto(adminOrigin + "/admin/traffic");
   const [login, current] = await Promise.all([
     responseAt(admin, "POST", (path) => path === "/api/admin/auth/login"),
@@ -37,7 +100,9 @@ try {
     assert.equal(result.status(), 200);
     return result.json();
   };
-  await admin.locator("label").filter({ has: admin.getByText("혼잡", { exact: true }) }).click();
+  assert.equal((await monitor()).waiting.simulated, 0);
+  const busy = admin.getByRole("radio", { name: /혼잡/ });
+  assert.ok(await busy.isChecked(), "the demo build should select BUSY before the user presses Start");
   const [start] = await Promise.all([
     responseAt(admin, "POST", (path) => path === traffic),
     admin.getByRole("button", { name: "실행", exact: true }).click(),
@@ -53,60 +118,27 @@ try {
     }
   };
   assert.equal(run.preset, "BUSY");
+  const started = performance.now();
+  const elapsed = () => (performance.now() - started) / 1000;
+  const waitUntil = (seconds) => delay(Math.max(0, (seconds - elapsed()) * 1000), undefined, { signal: timers.signal });
+  console.log(JSON.stringify({ event, preset: run.preset, batchLimit: run.arrivalsPerSecond, target: run.targetWaiting }));
   await admin.getByRole("link", { name: "대기열 관제로 바로 가기" }).click();
-  const deadline = Date.now() + 40_000;
-  let busy = await monitor();
-  while (busy.waiting.simulated < 180 && Date.now() < deadline) {
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    busy = await monitor();
-  }
-  assert.ok(busy.waiting.simulated >= 180, "crowd reached the monitored event before passenger joined");
 
-  const positions = [];
-  const positionsPath = `${eventPath}/queue-tickets/`;
-  passenger.on("response", async (response) => {
-    const path = new URL(response.url()).pathname;
-    if (response.ok() && response.request().method() === "GET" && path.startsWith(positionsPath)) {
-      const value = await response.json();
-      positions.push(value.position);
+  await admin.getByText("혼잡 프리셋 실행 중", { exact: true }).waitFor();
+
+  const timeline = async () => {
+    for (const second of [15, 30, 45, 60, 75, 90, 120]) {
+      await waitUntil(second);
+      const report = await monitor();
+      const waiting = report.waiting.simulated;
+      console.log(JSON.stringify({ sampleSeconds: +elapsed().toFixed(2), waiting,
+        arrivals: report.totals.simulatedArrivals, issued: report.totals.admissionsIssued,
+        lastFullSecondIssued: report.admissionsPerSecond }));
+      assert.ok(waiting > 0 && waiting <= run.targetWaiting, `invalid simulated waiting count at ${second}s`);
+      if (second === 30 || second === 60) await screenshot(admin, `shared-monitor-${second}s.png`);
     }
-  });
-  const admitted = responseAt(passenger, "POST", (path) => path.endsWith("/admission"));
-  void admitted.catch(() => {});
-  const [joined, first] = await Promise.all([
-    responseAt(passenger, "POST", (path) => path === positionsPath.slice(0, -1)),
-    responseAt(passenger, "GET", (path) => path.startsWith(positionsPath)),
-    joinButton.click(),
-  ]);
-  assert.equal(joined.status(), 201);
-  assert.equal(first.status(), 200);
-  const initial = (await first.json()).position;
-  assert.ok(initial > 1, "passenger starts behind existing visitors");
-  const fingerprint = createHash("sha256").update((await joined.json()).id).digest("hex");
-  const shared = await monitor();
-  assert.ok(shared.waiting.actual >= 1);
-  assert.ok(shared.waiting.simulated > 0);
-  assert.ok(shared.flows.some((flow) => flow.id === fingerprint && flow.actor === "ACTUAL"));
-  await screenshot(passenger, "passenger-waiting.png");
-  await screenshot(admin, "shared-monitor.png");
-
-  const admit = await admitted;
-  assert.equal(admit.status(), 200);
-  assert.ok(positions.some((position) => position < initial), "passenger position decreases");
-  const [trips] = await Promise.all([
-    responseAt(passenger, "GET", (path) => path === eventPath + "/trips"),
-    passenger.getByRole("button", { name: /체험 계정으로 바로 시작/ }).click(),
-  ]);
-  assert.equal(trips.status(), 200);
-  const count = (await trips.json()).items.length;
-  assert.ok(count > 0);
-  const [seats] = await Promise.all([
-    responseAt(passenger, "GET", (path) => path.startsWith(eventPath + "/trips/") && path.endsWith("/seats")),
-    passenger.getByRole("button", { name: /좌석 보기/ }).first().click(),
-  ]);
-  assert.equal(seats.status(), 200);
-  await passenger.getByRole("heading", { name: "좌석 선택" }).waitFor();
-  await screenshot(passenger, "real-seats.png");
+  };
+  await Promise.all([timeline(), checkPassenger(30, waitUntil, elapsed, monitor), checkPassenger(65, waitUntil, elapsed, monitor)]);
 
   await admin.getByRole("link", { name: "트래픽 생성", exact: true }).click();
   const [stop] = await Promise.all([
@@ -116,12 +148,9 @@ try {
   assert.equal(stop.status(), 200);
   stopOwnedRun = undefined;
   assert.equal((await stop.json()).endReason, "MANUAL");
-  console.log(JSON.stringify({
-    event, simulatedBeforeJoin: busy.waiting.simulated, position: initial, laterPositions: positions,
-    monitored: shared.waiting, sameActualFlow: true, trips: count,
-    http: { login: 200, start: 201, join: 201, position: 200, monitor: 200, admit: 200, trips: 200, seats: 200, stop: 200 },
-  }, null, 2));
+  console.log(JSON.stringify({ stop: 200, endReason: "MANUAL" }));
 } finally {
+  timers.abort();
   try {
     await stopOwnedRun?.();
   } catch (failure) {
