@@ -5,6 +5,7 @@ import { adminHandlers, resetAdminMock } from "../src/mocks/handlers/admin";
 import { holidayHandlers, resetHolidayMock } from "../src/mocks/handlers/holiday";
 import { memberAuthHandlers, resetMemberAuthMock } from "../src/mocks/handlers/member-auth";
 import { supportHandlers, resetSupportMock } from "../src/mocks/handlers/support";
+import { supportStore } from "../src/mocks/handlers/support-state";
 import { transportHandlers } from "../src/mocks/handlers/transport";
 import { call, expectContractCoverage, trial } from "./t02-contract";
 import handoffCases from "./fixtures/support-handoff-cases.json";
@@ -298,19 +299,23 @@ it.each(lookupTargets)("keeps the explicitly selected lookup target $id through 
   const updated = await call<S["SupportConversation"]>("support", thread, "get", 200, { token, url });
   expect(updated.status).toBe("BOT");
   expect(updated.handoff).toBeUndefined();
+  const storedPending = () => supportStore.read((state) => state.records[chat.id].pending);
   if (target === null) {
     expect(pending.consent).toBeUndefined();
+    expect(storedPending()).toBeUndefined();
     expect(pending.items.at(-1)?.text).toContain("예약번호를 하나만 알려 주세요");
     return;
   }
 
   const surfaceId = pending.consent?.[0].createSurface?.surfaceId;
   expect(surfaceId).toBeDefined();
+  expect(storedPending()).toMatchObject({ surfaceId, reservationId: target });
   const approve = { token, url: url + "/consent-actions", body: { version: "1.0", action: {
     surfaceId, name: "lookup.approve", sourceComponentId: "approve", context: {}, timestamp: new Date().toISOString(),
   } } };
   const approved = await call<S["SupportMessages"]>("support", thread + "/consent-actions", "post", 200, approve);
   expect(approved.consent).toBeUndefined();
+  expect(storedPending()).toBeUndefined();
   const stored = await call<S["SupportMessages"]>("support", thread + "/messages", "get", 200, {
     token, url: url + "/messages",
   });

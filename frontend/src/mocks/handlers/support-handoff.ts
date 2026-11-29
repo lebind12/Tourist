@@ -1,5 +1,5 @@
 import policy from "../../../../support/src/tourist_support/handoff_policy.json";
-import { lookupIntent } from "./support-consent";
+import { lookupIntent, lookupTargetDeclaration } from "./support-consent";
 
 const shortRequest = new RegExp(`^${policy.target}\\s*${policy.shortRequest}$`);
 const politeEnding = policy.politeRequestEnding;
@@ -18,8 +18,10 @@ const followingSeparator = `[\\s${clausePunctuation}]+`;
 const followingHandoff = `(?:${policy.currentQuoteTime})?${handoffCommand}(?=${clauseEnd})`;
 const connectiveEnd = `(?=[ \\t]*(?:${sentenceEnd}|[\\r\\n]|$)|${followingSeparator}(?:${followingHandoff}|${currentConfirmation}))`;
 const pastConnective = `${pastQuoteLabel}\\s*${policy.pastQuoteNominalConnective}`;
+const followingClause = `[^${policy.sentencePunctuation}${clausePunctuation}\\r\\n]+`;
 const afterPastConnective = new RegExp(
-  `(${pastConnective})${followingSeparator}(?=([^${policy.sentencePunctuation}${clausePunctuation}\\r\\n]+))`,
+  `(${pastConnective})${followingSeparator}`
+    + `(?=(${followingClause})(?:(?:${quoteBoundaryMark}|[\\r\\n])+\\s*(${followingClause}))?)`,
   "g",
 );
 const pastQuoteAttribution = `${pastQuoteLabel}(?:\\s*(?:${policy.pastQuoteNominalStatement}${attributionEnd}`
@@ -58,8 +60,12 @@ const bookingCancellation = new RegExp(`^${policy.bookingObject}\\s*${policy.boo
 
 export const handoffClarification = policy.clarification;
 
-function separateLookup(match: string, past: string, following: string): string {
-  return lookupIntent(following) ? `${past}. ` : match;
+function separateLookup(match: string, past: string, following: string, nextClause?: string): string {
+  if (lookupIntent(following) ||
+    (nextClause && lookupTargetDeclaration(following) && lookupIntent(`${following}. ${nextClause}`))) {
+    return `${past}. `;
+  }
+  return match;
 }
 
 function scopeRequest(match: string, requestText: string, offset: number, text: string): string {

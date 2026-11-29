@@ -3,7 +3,7 @@ import re
 from pathlib import Path
 from typing import Literal
 
-from .reservations import lookup_intent
+from .reservations import lookup_intent, lookup_target_declaration
 
 _policy = json.loads(Path(__file__).with_name("handoff_policy.json").read_text(encoding="utf-8"))
 _target = _policy["target"]
@@ -25,8 +25,10 @@ _following_separator = rf"[\s{_clause_punctuation}]+"
 _following_handoff = rf"(?:{_policy['currentQuoteTime']})?{_handoff_command}(?={_clause_end})"
 _connective_end = rf"(?=[ \t]*(?:{_sentence_end}|[\r\n]|$)|{_following_separator}(?:{_following_handoff}|{_current_confirmation}))"
 _past_connective = rf"{_past_quote_label}\s*{_policy['pastQuoteNominalConnective']}"
+_following_clause = rf"[^{_sentence_punctuation}{_clause_punctuation}\r\n]+"
 _after_past_connective = re.compile(
-    rf"({_past_connective}){_following_separator}(?=([^{_sentence_punctuation}{_clause_punctuation}\r\n]+))"
+    rf"({_past_connective}){_following_separator}"
+    rf"(?=({_following_clause})(?:(?:{_quote_boundary_mark}|[\r\n])+\s*({_following_clause}))?)"
 )
 _past_quote_attribution = (
     rf"{_past_quote_label}(?:\s*(?:{_policy['pastQuoteNominalStatement']}{_attribution_end}"
@@ -66,7 +68,10 @@ HANDOFF_CLARIFICATION = _policy["clarification"]
 
 
 def _separate_lookup(match: re.Match[str]) -> str:
-    if lookup_intent(match[2]):
+    following, next_clause = match[2], match[3]
+    if lookup_intent(following) or (
+        next_clause and lookup_target_declaration(following) and lookup_intent(f"{following}. {next_clause}")
+    ):
         return f"{match[1]}. "
     return match[0]
 

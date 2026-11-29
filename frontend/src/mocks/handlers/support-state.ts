@@ -1,7 +1,7 @@
 import { cartState } from "./cart-state";
 import type { Schemas } from "./mock-http";
 import { sharedMockState } from "./shared-mock-state";
-import { lookupIntent, mockConsent, type PendingLookup } from "./support-consent";
+import { lookupIntent, lookupTargetClarification, mockConsent, type PendingLookup } from "./support-consent";
 import { handoffClarification, handoffIntent } from "./support-handoff";
 
 type Conversation = Schemas["SupportConversation"];
@@ -137,6 +137,10 @@ export function recordMemberMessage(record: SupportRecord, member: Member, text:
   append(record, "MEMBER", member.displayName, lookup ? "숙소 예약 조회 요청" : text.replace(/R-\d+/gi, "[예약번호]"));
   const bot = "Tourist 챗봇";
   if (lookup) {
+    if (lookup.kind === "target_required") {
+      append(record, "BOT", bot, lookupTargetClarification);
+      return;
+    }
     if (/친구|가족|타인|다른\s*사람|남의|다른\s*계정/.test(text)) {
       append(record, "BOT", bot, "본인 예약만 조회할 수 있어요.");
       return;

@@ -10,6 +10,7 @@
   {"id":"separate-declaration-after-correction","text":"어제 이렇게 썼어요: 예약 확인, 지금은 상담원 연결해 주세요. 그건 어제 요청이었는데, 오늘은 제 예약번호는 R-2294입니다. 제 예약을 조회해 주세요.","target":"R-2294","found":true},
   {"id":"current-target-beats-earlier-failure","text":"제 예약 R-111 조회가 안 됐어요. 제 예약 ‘R-2294’를 확인해 주시겠어요?","target":"R-2294","found":true},
   {"id":"current-declaration-beats-quoted-old-request","text":"어제는 「제 예약 R-111을 조회해 주세요.」라고 요청했어요. 제 예약번호는 R-2294입니다. 내 예약 조회","target":"R-2294","found":true},
+  {"id":"verified-own-reservation-followed-by-status-request","text":"직원이 제 예약 R-2294를 확인했대요. 제 예약 상태 확인해 주세요.","target":"R-2294","found":true},
   {"id":"failure-only-number-needs-clarification","text":"어제 R-111 조회가 안 됐어요. 오늘은 제 예약을 조회해 주세요.","target":null,"found":false},
   {"id":"quoted-old-number-needs-clarification","text":"어제는 「제 예약 R-111을 조회해 주세요.」라고 요청했어요. 오늘은 제 예약을 조회해 주세요.","target":null,"found":false},
   {"id":"two-possible-targets-need-clarification","text":"제 예약 R-222와 R-2294 중 하나를 조회해 주세요.","target":null,"found":false},

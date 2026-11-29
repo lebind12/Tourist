@@ -28,6 +28,14 @@ _lookup_clauses = re.compile(
     rf"[{_policy['sentencePunctuation']}{_policy['quoteClausePunctuation']}\r\n]+"
 )
 _quoted = re.compile(_policy["quotedSpeech"])
+_target_declaration = re.compile(
+    rf"{_policy['lookupTargetPrefix']}({RESERVATION_ID.pattern}){_policy['lookupTargetSuffix']}", re.IGNORECASE
+)
+_verified_target = re.compile(
+    rf"({_policy['lookupTargetPrefix']}{RESERVATION_ID.pattern}){_policy['lookupVerifiedTargetSuffix']}$", re.IGNORECASE
+)
+_target_mention = re.compile(r"(?<![A-Za-z0-9_])R-[0-9]", re.IGNORECASE)
+LOOKUP_TARGET_CLARIFICATION = _policy["lookupTargetClarification"]
 _polite_ending = _policy["politeRequestEnding"]
 _information = _policy["lookupInformationObject"]
 _booking = _policy["bookingObject"]
@@ -35,6 +43,7 @@ _lookup_request = re.compile(
     rf"(?:{_policy['lookupDirective']}\s*{_polite_ending}"
     rf"|{_information}(?:을|를)?\s*알려\s*{_polite_ending}"
     rf"|{_information}(?:이|가|은|는)?\s*{_policy['lookupInformationQuestion']}"
+    rf"|{_policy['lookupStatusCheck']}\s*(?:알려|확인해|봐)\s*{_polite_ending}"
     rf"|{_booking}\s*{_policy['lookupFieldQuestion']}"
     rf"|(?:{_information}|{_booking})(?:을|를|만|도)?\s*{_policy['lookupReadWish']}"
     rf"|{_policy['lookupShortRequest']})$"
@@ -49,20 +58,42 @@ class LookupIntent:
     third_party: bool = False
 
 
-def lookup_intent(question: str) -> LookupIntent | None:
-    clauses = _lookup_clauses.split(_quoted.sub(" ", question))
-    for part in reversed(clauses):
-        clause = part.strip()
-        identifier = RESERVATION_ID.search(clause)
-        if not identifier and LOOKUP_GUIDANCE.search(clause):
+def _lookup_speech(question: str) -> str:
+    def keep_identifier(quote: re.Match[str]) -> str:
+        content = quote[0][1:-1].strip()
+        return content if RESERVATION_ID.fullmatch(content) else " "
+
+    return _quoted.sub(keep_identifier, question)
+
+
+def lookup_target_declaration(clause: str) -> str | None:
+    declaration = _target_declaration.fullmatch(_lookup_speech(clause).strip())
+    return declaration[1].upper() if declaration else None
+
+
+def lookup_intent(question: str) -> LookupIntent | Literal["target_required"] | None:
+    clauses = [clause for part in _lookup_clauses.split(_lookup_speech(question)) if (clause := part.strip())]
+    for index in range(len(clauses) - 1, -1, -1):
+        clause = clauses[index]
+        identifiers = {value.upper() for value in RESERVATION_ID.findall(clause)}
+        declared = lookup_target_declaration(clauses[index - 1]) if index else None
+        has_target = bool(identifiers or declared or _target_mention.search(clause))
+        if not has_target and LOOKUP_GUIDANCE.search(clause):
             continue
-        confirmation = bool(identifier and ACTION.search(clause) and _confirmation_ending.search(clause))
+        confirmation = bool(has_target and ACTION.search(clause) and _confirmation_ending.search(clause))
         if confirmation or (
-            (identifier or LOOKUP.search(clause) or LOOKUP_DATA.search(clause)) and _lookup_request.search(clause)
+            (has_target or LOOKUP.search(clause) or LOOKUP_DATA.search(clause)) and _lookup_request.search(clause)
         ):
-            return LookupIntent(
-                identifier[0].upper() if identifier else None, confirmation, bool(THIRD_PARTY.search(question))
-            )
+            if len(identifiers) > 1 or (not identifiers and _target_mention.search(clause)):
+                return "target_required"
+            target = next(iter(identifiers), declared)
+            if target is None and index:
+                verified = _verified_target.search(clauses[index - 1])
+                if verified:
+                    target = lookup_target_declaration(verified[1])
+            if target is None and _target_mention.search(question):
+                return "target_required"
+            return LookupIntent(target, confirmation, bool(THIRD_PARTY.search(question)))
     return None
 
 

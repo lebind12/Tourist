@@ -19,6 +19,7 @@ from .rag import (
     model_safe_question,
 )
 from .regulations import Article
+from .reservations import LOOKUP_TARGET_CLARIFICATION
 from .storage import turn_connection
 from .traces import Trace, scrub
 
@@ -177,7 +178,9 @@ class Conversations:
 
             if intent:
                 notice = "" if prior_bot else "\n\n" + self.rag.notice
-                if intent.third_party:
+                if intent == "target_required":
+                    await self._append(conn, row, "BOT", "Tourist 챗봇", LOOKUP_TARGET_CLARIFICATION + notice)
+                elif intent.third_party:
                     await self._append(conn, row, "BOT", "Tourist 챗봇", LOOKUP_DENIED + notice)
                 else:
                     await conn.execute(

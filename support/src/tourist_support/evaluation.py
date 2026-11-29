@@ -16,7 +16,7 @@ from .cancellation import PERIODS, rate_claims_match
 from .conversations import citation
 from .rag import Answer, Rag, lookup_intent, model_safe_question, normalize_units
 from .regulations import Company, load_company
-from .reservations import Reservation
+from .reservations import LookupIntent, Reservation
 from .storage import RegulationStore
 from .traces import Trace
 from .vertex import Vertex
@@ -136,7 +136,7 @@ async def evaluate(args):
                 with trace.turn():
                     intent = lookup_intent(case.question) if case.kind in LOOKUP_CASES else None
                     # This evaluation uses BookingFixture exclusively. Conversation requests must spend a consent.
-                    result = (await rag.lookup_after_consent(intent, "evaluation-member") if intent
+                    result = (await rag.lookup_after_consent(intent, "evaluation-member") if isinstance(intent, LookupIntent)
                               else await rag.answer(case.question))
                     scores = score(case, result)
                     trace.finish(result.kind, result.text, "사용자 요청" if result.kind == "handoff" else None,
