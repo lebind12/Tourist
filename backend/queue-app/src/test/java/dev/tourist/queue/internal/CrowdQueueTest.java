@@ -35,6 +35,8 @@ class CrowdQueueTest extends QueueRedisTest {
     @Test
     void internalBatchRequiresBotHeaderAndItsOwnBearerToken() throws Exception {
         assertEquals(401, request(GET, INTERNAL + "/state").statusCode());
+        assertEquals(401, request(GET, "/internal/%71ueue/state").statusCode());
+        assertEquals(401, request(GET, "/internal/queue;probe=1/state").statusCode());
         assertEquals(401, request(GET, INTERNAL + "/state",
                 Map.of("Authorization", "Bearer crowd-test-token")).statusCode());
         assertEquals(401, request(GET, INTERNAL + "/state", Map.of(
