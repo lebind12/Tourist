@@ -88,7 +88,7 @@
 .support-waiting { display: flex; align-items: center; justify-content: center; gap: 4px; margin-top: 7px !important; color: var(--color-muted); }
 .support-compose { flex: none; padding: 6px 8px 8px; border-top: 1px solid #dee8da; background: var(--color-surface); }
 .support-compose form { display: grid; grid-template-columns: minmax(0,1fr) 34px; gap: 5px; }
-.support-compose input { width: 100%; min-height: 34px; padding: 4px 6px; border: 1px solid #cfdcca; border-radius: 7px; background: #f3f7ee; font-size: 12px; }
+.support-compose textarea { width: 100%; min-height: 34px; padding: 4px 6px; border: 1px solid #cfdcca; border-radius: 7px; background: #f3f7ee; font-family: inherit; font-size: 12px; resize: none; }
 .support-compose form button { display: grid; place-items: center; min-height: 34px; border: 0; border-radius: 7px; color: #fffdf7; background: var(--color-accent); cursor: pointer; }
 .support-compose form button:disabled { opacity: .5; cursor: default; }
 .support-quick { display: flex; flex-wrap: wrap; margin-bottom: 2px; }

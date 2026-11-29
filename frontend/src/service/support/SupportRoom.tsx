@@ -199,7 +199,15 @@ export function SupportRoom({ initial, memberId, onBack, onConversation }: {
         {quickReplies.map(({ label, text: value }) => <button type="button" key={label} disabled={busy} onClick={() => send(value)}>{label}</button>)}
       </div>}
       <form onSubmit={submit}>
-        <input value={text} maxLength={2000} aria-label="상담 메시지" placeholder="메시지를 입력해 주세요" onChange={(event) => setText(event.target.value)} />
+        <textarea
+          rows={1} value={text} maxLength={2000} aria-label="상담 메시지" placeholder="메시지를 입력해 주세요"
+          onChange={(event) => setText(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            if (!busy) event.currentTarget.form?.requestSubmit();
+          }}
+        />
         <button type="submit" aria-label="보내기" disabled={busy || !text.trim()}><Send size={17} aria-hidden /></button>
       </form>
     </div>}

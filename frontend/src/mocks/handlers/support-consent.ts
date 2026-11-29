@@ -22,7 +22,11 @@ const exclusionReference = new RegExp(
 );
 const listJoiner = policy.reservationExclusionListJoiner;
 const listLabel = policy.reservationExclusionListLabel;
+const listMarker = policy.reservationExclusionListMarker;
 const exclusionListGap = new RegExp(`^(?:도)?(?:\\s+|\\s*${listJoiner}(?:\\s*${listJoiner})*\\s*)${listLabel}$`);
+const listItemPrefix = new RegExp(`^\\s*(${listMarker})?${policy.lookupTargetPrefix}$`);
+const listItemContinuation = new RegExp(`^(?:도)?(?:\\s*${listJoiner})*\\s*$`);
+const listItemEnd = new RegExp(`^${policy.lookupTargetSuffix}\\s*[.!。！]?\\s*$`);
 const exclusionObjectTail = policy.reservationExclusionQuantity + policy.reservationExclusionModifiers;
 const exclusionCommand = exclusionObjectTail + policy.reservationExclusionInstruction;
 const exclusionInstruction = new RegExp(
@@ -32,7 +36,8 @@ const mixedExclusion = new RegExp(
   `^${exclusionObjectTail}${policy.reservationExclusionStem}`, "i",
 );
 const exclusionListLead = new RegExp(
-  `${policy.reservationExclusionListHeader}${exclusionCommand}${policy.reservationExclusionListLead}${listLabel}$`,
+  `${policy.reservationExclusionListHeader}${exclusionCommand}`
+  + `${policy.reservationExclusionListLead}(?:${listMarker})?${listLabel}$`,
 );
 const exclusionListEnd = new RegExp(
   `^${exclusionObjectTail}${policy.lookupTargetSuffix}\\s*(?=[${policy.sentencePunctuation}\\r\\n]|$)`,
@@ -145,19 +150,41 @@ export type LookupDecision =
   | { kind: "ready"; reservationId?: string; confirmation: boolean }
   | { kind: "target_required"; confirmation: boolean; exclusion?: ReservationExclusion };
 
-function exclusionLists(speech: string): { start: number; end: number }[] {
+function exclusionLists(speech: string, predicate: RegExp): { start: number; end: number }[] {
   const groups: { start: number; end: number }[] = [];
   for (const match of speech.matchAll(exclusionReference)) {
     const start = match.index;
     const end = start + match[0].length;
     const previous = groups.at(-1);
-    if (previous && exclusionListGap.test(speech.slice(previous.end, start))) {
+    const gap = previous ? speech.slice(previous.end, start) : "";
+    if (previous && !gap.includes("\n") && exclusionListGap.test(gap)) {
       previous.end = end;
     } else {
       groups.push({ start, end });
     }
   }
-  return groups;
+
+  const lists: typeof groups = [];
+  let nextItemStart: number | undefined;
+  for (const { start, end } of groups) {
+    const lineStart = speech.lastIndexOf("\n", start - 1) + 1;
+    const newline = speech.indexOf("\n", end);
+    const lineEnd = newline === -1 ? speech.length : newline;
+    const prefix = listItemPrefix.exec(speech.slice(lineStart, start));
+    const tail = speech.slice(end, lineEnd);
+    const complete = listItemEnd.test(tail);
+    const continuation = prefix && (listItemContinuation.test(tail) || (prefix[1] && complete));
+    const previous = lists.at(-1);
+    if (previous && nextItemStart === lineStart && prefix && (
+      continuation || complete || predicate.test(speech.slice(end))
+    )) {
+      previous.end = end;
+    } else {
+      lists.push({ start, end });
+    }
+    nextItemStart = continuation ? lineEnd + 1 : undefined;
+  }
+  return lists;
 }
 
 export function lookupIntent(text: string): LookupDecision | null {
@@ -165,9 +192,9 @@ export function lookupIntent(text: string): LookupDecision | null {
   const signal = hasExclusionSignal(normalized);
   const intent = lookupRequestIntent(normalized, !signal);
   if (!signal) return intent;
-  const speech = lookupSpeech(normalized, "\0");
+  const speech = lookupSpeech(normalized, "\0").replace(/\r\n?/g, "\n");
   const predicate = intent ? mixedExclusion : exclusionInstruction;
-  const objects = exclusionLists(speech).filter(({ start, end }) => {
+  const objects = exclusionLists(speech, predicate).filter(({ start, end }) => {
     const tail = speech.slice(end);
     return predicate.test(tail)
       || (!intent && exclusionListEnd.test(tail) && exclusionListLead.test(speech.slice(0, start)));

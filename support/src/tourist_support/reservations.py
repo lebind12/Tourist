@@ -44,7 +44,11 @@ _exclusion_reference = re.compile(
 )
 _list_joiner = _policy["reservationExclusionListJoiner"]
 _list_label = _policy["reservationExclusionListLabel"]
+_list_marker = _policy["reservationExclusionListMarker"]
 _exclusion_list_gap = re.compile(rf"(?:도)?(?:\s+|\s*{_list_joiner}(?:\s*{_list_joiner})*\s*){_list_label}")
+_list_item_prefix = re.compile(rf"\s*({_list_marker})?{_policy['lookupTargetPrefix']}")
+_list_item_continuation = re.compile(rf"(?:도)?(?:\s*{_list_joiner})*\s*")
+_list_item_end = re.compile(rf"{_policy['lookupTargetSuffix']}\s*[.!。！]?\s*")
 _exclusion_object_tail = _policy["reservationExclusionQuantity"] + _policy["reservationExclusionModifiers"]
 _exclusion_command = _exclusion_object_tail + _policy["reservationExclusionInstruction"]
 _exclusion_instruction = re.compile(
@@ -54,7 +58,8 @@ _mixed_exclusion = re.compile(
     rf"{_exclusion_object_tail}{_policy['reservationExclusionStem']}", re.IGNORECASE
 )
 _exclusion_list_lead = re.compile(
-    rf"{_policy['reservationExclusionListHeader']}{_exclusion_command}{_policy['reservationExclusionListLead']}{_list_label}$"
+    rf"{_policy['reservationExclusionListHeader']}{_exclusion_command}"
+    rf"{_policy['reservationExclusionListLead']}(?:{_list_marker})?{_list_label}$"
 )
 _exclusion_list_end = re.compile(
     rf"{_exclusion_object_tail}{_policy['lookupTargetSuffix']}\s*(?=[{_policy['sentencePunctuation']}\r\n]|$)"
@@ -186,15 +191,36 @@ def starts_with_lookup_request(question: str) -> bool:
     return False
 
 
-def _exclusion_lists(speech: str) -> list[tuple[int, int]]:
+def _exclusion_lists(speech: str, predicate: re.Pattern[str]) -> list[tuple[int, int]]:
     groups: list[tuple[int, int]] = []
     for reference in _exclusion_reference.finditer(speech):
         start, end = reference.span()
-        if groups and _exclusion_list_gap.fullmatch(speech, groups[-1][1], start):
+        gap = speech[groups[-1][1]:start] if groups else ""
+        if groups and "\n" not in gap and _exclusion_list_gap.fullmatch(gap):
             groups[-1] = groups[-1][0], end
         else:
             groups.append((start, end))
-    return groups
+
+    lists: list[tuple[int, int]] = []
+    next_item_start: int | None = None
+    for start, end in groups:
+        line_start = speech.rfind("\n", 0, start) + 1
+        line_end = speech.find("\n", end)
+        if line_end == -1:
+            line_end = len(speech)
+        prefix = _list_item_prefix.fullmatch(speech, line_start, start)
+        complete = _list_item_end.fullmatch(speech, end, line_end)
+        continuation = prefix and (
+            _list_item_continuation.fullmatch(speech, end, line_end) or (prefix[1] and complete)
+        )
+        if next_item_start == line_start and prefix and (
+            continuation or complete or predicate.match(speech, end)
+        ):
+            lists[-1] = lists[-1][0], end
+        else:
+            lists.append((start, end))
+        next_item_start = line_end + 1 if continuation else None
+    return lists
 
 
 def lookup_intent(question: str) -> LookupIntent | LookupTargetRequired | None:
@@ -203,10 +229,10 @@ def lookup_intent(question: str) -> LookupIntent | LookupTargetRequired | None:
     intent = _lookup_request_intent(normalized, allow_confirmation=not signal)
     if not signal:
         return intent
-    speech = _lookup_speech(normalized, quoted_text="\0")
+    speech = _lookup_speech(normalized, quoted_text="\0").replace("\r\n", "\n").replace("\r", "\n")
     predicate = _mixed_exclusion if intent else _exclusion_instruction
     objects = [
-        speech[start:end] for start, end in _exclusion_lists(speech)
+        speech[start:end] for start, end in _exclusion_lists(speech, predicate)
         if predicate.match(speech, end) or (
             not intent and _exclusion_list_end.match(speech, end) and _exclusion_list_lead.search(speech, 0, start)
         )

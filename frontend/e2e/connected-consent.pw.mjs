@@ -67,7 +67,7 @@ test("A2UI consent gates the real support route and does not auto-read on reopen
   assert.deepEqual(await counts(), before);
 
   await chat.getByRole("textbox", { name: "상담 메시지" }).fill("제 숙소 예약 R-3401을 취소해 주세요.");
-  await chat.getByRole("button", { name: "보내기" }).click();
+  await chat.getByRole("textbox", { name: "상담 메시지" }).press("Enter");
   await dialog.getByRole("button", { name: "동의하고 조회" }).waitFor();
   assert.deepEqual(await counts(), before);
   await dialog.getByRole("button", { name: "동의하고 조회" }).click();
@@ -148,7 +148,9 @@ test("excluded reservations stay blocked and an allowed number completes the nex
   const details = chat.getByRole("link", { name: "예약 상세 보기" });
   const reads = async () => (await (await context.request.get("/api/consent-fixture/counts")).json()).reads;
   async function send(text) {
-    await chat.getByRole("textbox", { name: "상담 메시지" }).fill(text);
+    const composer = chat.getByRole("textbox", { name: "상담 메시지" });
+    await composer.fill(text);
+    assert.equal(await composer.inputValue(), text);
     const [response] = await Promise.all([
       page.waitForResponse((entry) => entry.request().method() === "POST" && entry.url().endsWith("/messages")),
       chat.getByRole("button", { name: "보내기" }).click(),
@@ -179,7 +181,11 @@ test("excluded reservations stay blocked and an allowed number completes the nex
   assert.equal(fee.consent, undefined);
   assert.ok(fee.items.at(-1).citations.some((citation) => citation.id === "4.2"));
   assert.equal(await reads(), before);
-  await send("“R-3401”, 그리고 “R-222” 두 예약은 빼 주세요.");
+  const composer = chat.getByRole("textbox", { name: "상담 메시지" });
+  await composer.fill("아래 예약은 빼 주세요.");
+  await composer.press("Shift+Enter");
+  assert.equal(await composer.inputValue(), "아래 예약은 빼 주세요.\n");
+  await send("아래 예약은 빼 주세요.\n- R-3401입니다.\n- R-222.\nR-2234의 취소 수수료는 얼마인가요?");
   await chat.getByText(/예약번호를 하나만 알려 주세요/).last().waitFor();
   assert.equal(await dialog.count(), 0);
   assert.equal(await reads(), before);
@@ -190,7 +196,7 @@ test("excluded reservations stay blocked and an allowed number completes the nex
     assert.equal(await details.count(), 0);
     assert.equal(await reads(), before);
   }
-  await capture(page, "t10-quoted-exclusion-list");
+  await capture(page, "t10-exclusion-list-with-fee-question");
   await send("R-222 제외 취소해 주세요.");
   const remaining = await send("제 예약 R-3401을 조회해 주세요.");
   assert.equal(remaining.consent, undefined);
