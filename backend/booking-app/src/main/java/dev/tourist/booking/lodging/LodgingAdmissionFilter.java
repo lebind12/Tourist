@@ -67,6 +67,7 @@ class LodgingAdmissionFilter extends OncePerRequestFilter {
         }
 
         if ("bot".equalsIgnoreCase(request.getHeader("X-Tourist-Actor"))) lane = Lane.BOT;
+        // With one slot, a bot would take the only slot available to human browsing.
         int threshold = lane == Lane.BOT ? threshold(Lane.BROWSE) - 1 : threshold(lane);
         if (!acquire(threshold)) {
             rejected.get(lane).increment();

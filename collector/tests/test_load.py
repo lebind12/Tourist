@@ -2,11 +2,33 @@ import json
 
 import psycopg
 import pytest
+from psycopg import sql
 from typer.testing import CliRunner
 
 from tourist_collector import cli
 from tourist_collector.load.db import DbSettings
 from tourist_collector.normalize.attractions import write_jsonl
+
+
+@pytest.mark.parametrize(("suffix", "username"), (("", "member_app"), ("testproject", "member_app.testproject")))
+def test_connection_selects_the_local_or_pooler_role(postgres_port, monkeypatch, suffix, username):
+    for key, value in {
+        "TOURIST_PG_HOST": "127.0.0.1",
+        "TOURIST_PG_PORT": str(postgres_port),
+        "TOURIST_PG_DATABASE": "tourist",
+        "TOURIST_DB_ROLE_SUFFIX": suffix,
+        "MEMBER_APP_PASSWORD": "test-member",
+    }.items():
+        monkeypatch.setenv(key, value)
+
+    if suffix:
+        with psycopg.connect(host="127.0.0.1", port=postgres_port, dbname="tourist",
+                             user="postgres", password="test-postgres", connect_timeout=5) as admin:
+            admin.execute(sql.SQL("CREATE ROLE {} LOGIN PASSWORD 'test-member'").format(sql.Identifier(username)))
+
+    with DbSettings.load().connect("member") as connection:
+        assert connection.execute("SELECT current_user").fetchone() == (username,)
+
 
 ATTRACTION = {
     "source": "tourapi", "source_id": "126081", "content_type": "12", "name": "해운대해수욕장",

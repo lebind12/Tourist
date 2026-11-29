@@ -7,6 +7,7 @@ type TossPayment = {
     amount: { currency: "KRW"; value: number };
     orderId: string;
     orderName: string;
+    windowTarget: "self";
     successUrl: string;
     failUrl: string;
   }) => Promise<unknown>;
@@ -35,31 +36,28 @@ function loadToss() {
   return sdk;
 }
 
-const orderKey = (id: string) => "tourist-lodging-order:" + id;
-
-export async function openTossPayment(id: string, payment: Schemas["LodgingPayment"], path: string) {
+export async function openTossPayment(payment: Schemas["LodgingPayment"], path: string) {
   const key: unknown = import.meta.env.VITE_TOSS_CLIENT_KEY;
   if (typeof key !== "string" || !key) throw new Error("테스트 결제창 설정을 확인해 주세요.");
   const tossPayments = (await loadToss())(key);
   const success = new URL(path, window.location.origin);
   const failure = new URL(path, window.location.origin);
   failure.searchParams.set("payment", "failed");
-  sessionStorage.setItem(orderKey(id), payment.orderId);
   await tossPayments.payment({ customerKey: payment.customerKey }).requestPayment({
     method: "CARD", amount: { currency: "KRW", value: payment.amount },
-    orderId: payment.orderId, orderName: payment.orderName, successUrl: success.href, failUrl: failure.href,
+    orderId: payment.orderId, orderName: payment.orderName, windowTarget: "self", successUrl: success.href, failUrl: failure.href,
   });
 }
 
-export function returnedPayment(query: URLSearchParams, reservation: Pick<Schemas["LodgingReservation"], "id" | "amount">): Schemas["LodgingPaymentConfirmation"] | undefined {
+export function returnedPayment(
+  query: URLSearchParams,
+  reservation: Pick<Schemas["LodgingReservation"], "id" | "amount">,
+  kind: "lodging" | "transport",
+): Schemas["LodgingPaymentConfirmation"] | undefined {
   const paymentKey = query.get("paymentKey");
   const orderId = query.get("orderId");
   const amount = query.get("amount");
-  if (!paymentKey || !orderId || orderId !== sessionStorage.getItem(orderKey(reservation.id))
+  if (!paymentKey || !orderId || orderId !== kind + "-" + reservation.id
     || amount !== String(reservation.amount)) return;
   return { paymentKey, orderId, amount: reservation.amount };
-}
-
-export function clearReturnedPayment(id: string) {
-  sessionStorage.removeItem(orderKey(id));
 }

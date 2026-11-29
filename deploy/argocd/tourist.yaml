@@ -1,0 +1,47 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: tourist
+  namespace: argocd
+spec:
+  sourceRepos:
+    - https://github.com/lebind12/Tourist.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: tourist
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+    - group: gateway.networking.k8s.io
+      kind: GatewayClass
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: tourist
+  namespace: argocd
+spec:
+  project: tourist
+  source:
+    repoURL: https://github.com/lebind12/Tourist.git
+    targetRevision: main
+    path: deploy/k8s
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: tourist
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
+      - RespectIgnoreDifferences=true
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      name: booking-app
+      jsonPointers: [/spec/replicas]
+    - group: apps
+      kind: Deployment
+      name: queue-app
+      jsonPointers: [/spec/replicas]

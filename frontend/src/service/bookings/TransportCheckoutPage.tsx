@@ -7,7 +7,7 @@ import type { Coach } from "../../holiday/data";
 import { CheckoutSteps } from "./CheckoutSteps";
 import { HoldClock, PaymentWindow, type DemoOutcome } from "./CheckoutPage";
 import { bookingApi, checkoutPath, clockLabel, dateLabel, requestData, requestFailure, reservationPath, transportApi, useBookingData, won } from "./data";
-import { clearReturnedPayment, openTossPayment, returnedPayment } from "./toss-payment";
+import { openTossPayment, returnedPayment } from "./toss-payment";
 import "../../holiday/booking.css";
 
 type Schemas = components["schemas"];
@@ -121,7 +121,7 @@ export default function TransportCheckoutPage({ id }: { id: string }) {
   const restore = useEffectEvent(async (current: Booking, signal: AbortSignal) => {
     const query = new URLSearchParams(window.location.search);
     if (!query.has("paymentKey") && !query.has("payment")) return current;
-    const callback = returnedPayment(query, current);
+    const callback = returnedPayment(query, current, "transport");
     try {
       if (current.status !== "PAYMENT_PENDING") return current;
       if (!callback || query.get("payment") === "failed") {
@@ -136,7 +136,6 @@ export default function TransportCheckoutPage({ id }: { id: string }) {
       return current;
     } finally {
       if (!signal.aborted) {
-        clearReturnedPayment(id);
         void navigate(checkoutPath(id), { replace: true });
       }
     }
@@ -236,7 +235,7 @@ export default function TransportCheckoutPage({ id }: { id: string }) {
       if (result.error?.code === "HOLD_EXPIRED") { setBooking(await read(id, signal)); return; }
       const order = requestData(result, "결제를 준비하지 못했어요.");
       if (order.demo) setPayment(order);
-      else await openTossPayment(id, order, checkoutPath(id)).catch((failure: unknown) => {
+      else await openTossPayment(order, checkoutPath(id)).catch((failure: unknown) => {
         if (!signal.aborted) setPaymentFailed(true);
         throw failure;
       });

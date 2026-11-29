@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
-import { cartKey, pinMode, viewportQuery, coincidentPoints, type MapPin } from "../src/service/map/model";
+import { seoulCalendarDay } from "../src/common/seoul-date";
+import { cartKey, lodgingBounds, pinMode, viewportQuery, coincidentPoints, type MapPin } from "../src/service/map/model";
 
 it("uses the approved zoom boundaries and limits the document-ordered viewport response", () => {
   expect([10.99, 11, 13.49, 13.5].map(pinMode)).toEqual(["tour", "cluster", "cluster", "detail"]);
@@ -23,4 +24,15 @@ it("treats a changed party size as the same booked item, matching the cart contr
   const first = cartKey({ kind: "LODGING", selection });
   expect(first).toBe(cartKey({ kind: "LODGING", selection: { ...selection, guests: 3 } }));
   expect(first).not.toBe(cartKey({ kind: "LODGING", selection: { ...selection, roomId: "basic" } }));
+});
+
+it("keeps the lodging viewport centered within the two-degree contract on each axis", () => {
+  expect(lodgingBounds([125, 34, 133, 35])).toBe("128.000000,34.000000,130.000000,35.000000");
+  expect(lodgingBounds([127, 31, 129, 39])).toBe("127.000000,34.000000,129.000000,36.000000");
+  expect(lodgingBounds([180, 34, 182, 35])).toBeUndefined();
+});
+
+it("changes the review eligibility calendar at midnight in Seoul", () => {
+  expect(seoulCalendarDay(new Date("2026-11-29T14:59:59Z"))).toBe("2026-11-29");
+  expect(seoulCalendarDay(new Date("2026-11-29T15:00:00Z"))).toBe("2026-11-30");
 });

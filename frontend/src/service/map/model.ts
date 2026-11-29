@@ -1,3 +1,4 @@
+import { seoulCalendarDay } from "../../common/seoul-date";
 import type { components } from "../../api/schema";
 import type { CartDraft } from "../bookings/data";
 
@@ -38,6 +39,18 @@ export function viewportQuery([west, south, east, north]: Viewport) {
   return { minLng, minLat, maxLng, maxLat, limit: 100 };
 }
 
+export function lodgingBounds(bounds: Viewport) {
+  const query = viewportQuery(bounds);
+  if (!query || !bounds.every(Number.isFinite)) return;
+  const { minLng, minLat, maxLng, maxLat } = query;
+  const lng = (minLng + maxLng) / 2;
+  const lat = (minLat + maxLat) / 2;
+  const rounded = [Math.max(minLng, lng - 1), Math.max(minLat, lat - 1),
+    Math.min(maxLng, lng + 1), Math.min(maxLat, lat + 1)].map((value) => value.toFixed(6));
+  if (rounded[0] === rounded[2] || rounded[1] === rounded[3]) return;
+  return rounded.join(",");
+}
+
 export const point = ([lng, lat]: number[]): Point => [lng, lat];
 export const tourPoint = ({ lng, lat }: Attraction): Point => [lng, lat];
 
@@ -61,7 +74,6 @@ export function cartKey(draft: CartDraft) {
   return JSON.stringify([draft.kind, tripId, date, grade]);
 }
 
-const seoulDay = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" });
 export function dateOffset(date: string, days: number) {
   const time = new Date(date + "T00:00:00Z");
   time.setUTCDate(time.getUTCDate() + days);
@@ -70,7 +82,7 @@ export function dateOffset(date: string, days: number) {
 export function initialFilters(): StayFilters {
   return { checkIn: "", checkOut: "", guests: 1, sort: "DISTANCE", page: 1 };
 }
-export function defaultVisit() { return dateOffset(seoulDay.format(new Date()), 1); }
+export function defaultVisit() { return dateOffset(seoulCalendarDay(), 1); }
 export function stayDates({ checkIn, checkOut, guests }: StayDates) {
   return { checkIn: checkIn || undefined, checkOut: checkOut || undefined, guests };
 }

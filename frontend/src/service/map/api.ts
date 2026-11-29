@@ -1,4 +1,5 @@
 import { createApiClient } from "../../api/client";
+import type { RunRequest } from "../bookings/booking-retry";
 import { RequestFailure, requestData } from "../bookings/data";
 import { stayDates, viewportQuery, type AttractionDetail, type StayDates, type Stop, type StayFilters, type Viewport } from "./model";
 
@@ -31,19 +32,19 @@ export async function tourPins(bounds: Viewport, signal: AbortSignal) {
     "지도에서 관광지를 불러오지 못했어요.").items;
 }
 
-export async function stayResults(location: { attractionId: string } | { bounds: string }, filters: StayFilters, signal: AbortSignal) {
+export async function stayResults(location: { attractionId: string } | { bounds: string }, filters: StayFilters, signal: AbortSignal, run: RunRequest) {
   const query = { ...filters, ...stayDates(filters), ...location, limit: 20 };
-  return requestData(await api.GET("/lodging/properties", { params: { query }, signal }), "숙소 목록을 불러오지 못했어요.");
+  return requestData(await run(() => api.GET("/lodging/properties", { params: { query }, signal })), "숙소 목록을 불러오지 못했어요.");
 }
 
-export async function stayDetail(lodgingId: string, dates: StayDates, signal: AbortSignal) {
-  return requestData(await api.GET("/lodging/properties/{lodgingId}", {
-    params: { path: { lodgingId }, query: stayDates(dates) }, signal,
-  }), "숙소 정보를 불러오지 못했어요.");
+export async function stayDetail(lodgingId: string, dates: StayDates, signal: AbortSignal, run: RunRequest, attractionId?: string) {
+  return requestData(await run(() => api.GET("/lodging/properties/{lodgingId}", {
+    params: { path: { lodgingId }, query: { ...stayDates(dates), attractionId } }, signal,
+  })), "숙소 정보를 불러오지 못했어요.");
 }
 
-export async function stayReviews(lodgingId: string, signal: AbortSignal) {
-  return requestData(await api.GET("/lodging/properties/{lodgingId}/reviews", { params: { path: { lodgingId } }, signal }),
+export async function stayReviews(lodgingId: string, signal: AbortSignal, run: RunRequest) {
+  return requestData(await run(() => api.GET("/lodging/properties/{lodgingId}/reviews", { params: { path: { lodgingId } }, signal })),
     "리뷰를 불러오지 못했어요.");
 }
 

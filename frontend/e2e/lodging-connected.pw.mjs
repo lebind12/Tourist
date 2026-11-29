@@ -1,0 +1,237 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
+import { test } from "node:test";
+import { chromium } from "playwright";
+import { provideMapTiles } from "./fixtures/map-tiles.mjs";
+import { capture } from "./mock-browser.mjs";
+
+const service = process.env.TOURIST_CONNECTED_URL;
+const connectedTest = { timeout: 120_000, skip: !service && "Set TOURIST_CONNECTED_URL for the WireMock profile" };
+const management = process.env.TOURIST_CONNECTED_MANAGEMENT_URL ?? "http://127.0.0.1:18086";
+const provider = process.env.TOURIST_CONNECTED_PROVIDER_URL ?? "http://127.0.0.1:18087";
+const charges = "/v1/payments/confirm";
+const dateInSeoul = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" });
+const daysFromNow = (days) => dateInSeoul.format(Date.now() + days * 86_400_000);
+
+async function post(url, body, expected) {
+  const response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body) });
+  assert.equal(response.status, expected, url);
+  return response.json();
+}
+
+function faults(body) { return post(management + "/actuator/lodgingfaults", body, 200); }
+function mapping(body) { return post(provider + "/__admin/mappings", body, 201); }
+
+async function browser(t) {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const context = await browser.newContext({ baseURL: service, viewport: { width: 1440, height: 900 },
+    reducedMotion: "reduce", timezoneId: "Asia/Seoul" });
+  const origin = new URL(service).origin;
+  const requests = [];
+  context.on("response", (response) => {
+    const url = new URL(response.url());
+    if (url.origin === origin && url.pathname.startsWith("/api/")) requests.push(response.status() + " " + url.pathname);
+  });
+  await provideMapTiles(context);
+  const page = await context.newPage();
+  context.setDefaultTimeout(20_000);
+  return { context, page, requests };
+}
+
+function responseFor(page, method, path, status) {
+  return page.waitForResponse((response) =>
+    response.request().method() === method && response.status() === status && path(new URL(response.url())));
+}
+
+async function trial(page) {
+  await page.goto("/cart");
+  const signedIn = responseFor(page, "POST", (url) => url.pathname === "/api/member/auth/trial", 201);
+  await page.getByRole("button", { name: /체험 계정으로/ }).click();
+  const session = await (await signedIn).json();
+  await page.getByRole("heading", { name: "장바구니" }).waitFor();
+  assert.match(session.member.id, /^[a-f\d-]{36}$/i);
+  return session;
+}
+
+async function seaMap(page) {
+  const response = await page.request.get("/api/tour/attractions", { params: { q: "해운대" } });
+  assert.ok(response.ok());
+  const { items } = await response.json();
+  const beach = items.find(({ name }) => name.replaceAll(" ", "") === "해운대해수욕장");
+  assert.ok(beach, "부산 표본 관광지 해운대해수욕장이 필요합니다");
+  await page.goto("/?attractionId=" + beach.id);
+  await page.locator(".map-attraction-toggle").filter({ hasText: beach.name }).waitFor();
+  return beach;
+}
+
+async function roomFromMap(page, days, captureStages = false) {
+  const beach = await seaMap(page);
+  await page.getByRole("button", { name: "숙소 목록" }).click();
+  const panel = page.getByRole("complementary", { name: /주변 숙소/ });
+  const card = panel.locator(".map-stay-card").first();
+  await card.waitFor();
+  const detailRequest = responseFor(page, "GET", (url) => /^\/api\/lodging\/properties\/\d+$/.test(url.pathname)
+    && url.searchParams.get("attractionId") === String(beach.id), 200);
+  const [detailResponse] = await Promise.all([detailRequest, card.click()]);
+  const detail = await detailResponse.json();
+  assert.ok(Number.isInteger(detail.distanceMeters));
+  const tabs = page.getByRole("tablist", { name: "숙소 상세" });
+  await tabs.getByRole("tab", { name: "리뷰" }).click();
+  await page.getByText("데모용 생성 리뷰는", { exact: false }).waitFor();
+  await tabs.getByRole("tab", { name: "숙소 정보" }).click();
+  const day = daysFromNow(days);
+  const dates = responseFor(page, "GET", (url) => url.pathname === "/api/lodging/properties/" + detail.id
+    && url.searchParams.get("checkIn") === day, 200);
+  await page.getByRole("button", { name: /박$/ }).filter({ has: page.locator("svg.lucide-calendar-days") }).click();
+  await page.locator(".map-date-fields").getByLabel("체크인", { exact: true }).fill(day);
+  const selected = await (await dates).json();
+  assert.ok(selected.rooms.length > 0);
+  await page.getByRole("button", { name: "날짜 선택 닫기" }).click();
+  const added = responseFor(page, "POST", (url) => url.pathname === "/api/cart/items", 201);
+  await page.getByRole("button", { name: "일정에 담기" }).click();
+  const item = await (await added).json();
+  if (captureStages) await capture(page, "lodging-detail");
+  await page.getByRole("link", { name: "장바구니 1개" }).click();
+  await page.getByRole("article").filter({ hasText: item.title }).waitFor();
+  return item;
+}
+
+async function startAndPrepare(page, item, captureStages = false) {
+  const row = page.getByRole("article").filter({ hasText: item.title });
+  await row.getByRole("button", { name: "예약하기" }).click();
+  const room = page.getByRole("heading", { name: "객실 확정", exact: true });
+  await room.waitFor();
+  assert.equal(await room.evaluate((heading) => document.activeElement === heading), true);
+  await page.reload();
+  await room.waitFor();
+  if (captureStages) await capture(page, "room-confirmation");
+  const orderReady = responseFor(page, "POST", (url) => url.pathname.endsWith("/payment"), 200);
+  await page.getByLabel("투숙자 이름").fill("테스트 손님");
+  await page.getByRole("button", { name: "결제로 계속" }).click();
+  const order = await (await orderReady).json();
+  assert.equal(order.demo, undefined);
+  await page.getByRole("button", { name: "테스트 결제창 열기" }).waitFor();
+  return { order, path: new URL(page.url()).pathname };
+}
+
+function donePayment(order, paymentKey) {
+  return { orderId: order.orderId, paymentKey, status: "DONE", totalAmount: order.amount, balanceAmount: order.amount };
+}
+
+async function approveMapping(payment) {
+  await mapping({ request: { method: "POST", urlPath: charges,
+    bodyPatterns: [{ equalToJson: JSON.stringify({ orderId: payment.orderId, paymentKey: payment.paymentKey, amount: payment.totalAmount }) }] },
+  response: { status: 200, jsonBody: payment, headers: { "Content-Type": "application/json" } } });
+}
+
+function providerReturn(path, payment) {
+  return path + "?" + new URLSearchParams({
+    orderId: payment.orderId, paymentKey: payment.paymentKey, amount: String(payment.totalAmount),
+  });
+}
+
+test("uses real room, cart and reservation APIs through the provider return, reload and refund", connectedTest, async (t) => {
+  const { context, page, requests } = await browser(t);
+  const member = await trial(page);
+  const item = await roomFromMap(page, 10, true).catch((error) => {
+    t.diagnostic([...new Set(requests)].join("\n"));
+    throw error;
+  });
+  await capture(page, "cart");
+  const { order, path } = await startAndPrepare(page, item, true);
+  await capture(page, "payment");
+
+  const returning = await context.newPage();
+  await returning.goto(path + "?payment=failed&code=PAY_PROCESS_CANCELED");
+  await returning.getByRole("alert").filter({ hasText: "결제 인증을 완료하지 못했어요" }).waitFor();
+  await returning.getByRole("button", { name: "테스트 결제창 열기" }).and(returning.locator(":enabled")).waitFor();
+  const payment = donePayment(order, "wiremock-" + randomUUID());
+  await approveMapping(payment);
+  const callback = responseFor(returning, "POST", (url) => url.pathname === "/api/lodging/payments/confirm", 200);
+  await returning.goto(providerReturn(path, payment));
+  const approved = await (await callback).json();
+  assert.equal(approved.status, "CONFIRMED");
+  await returning.getByRole("heading", { name: "예약 완료" }).waitFor();
+  await returning.waitForURL((url) => !url.search);
+  await returning.reload();
+  await returning.getByRole("heading", { name: "예약 완료" }).waitFor();
+  await capture(returning, "booking-complete");
+
+  await returning.getByRole("link", { name: "내 예약 보기" }).click();
+  await returning.getByRole("heading", { name: item.title, exact: true }).waitFor();
+  const quoteReady = responseFor(returning, "GET", (url) => url.pathname.endsWith("/cancellation-quote"), 200);
+  await returning.getByRole("button", { name: "예약 취소", exact: true }).click();
+  const quote = await (await quoteReady).json();
+  assert.ok(quote.refundAmount > 0);
+  const balanceAmount = payment.totalAmount - quote.refundAmount;
+  await mapping({ request: { method: "POST", urlPath: "/v1/payments/" + payment.paymentKey + "/cancel",
+    bodyPatterns: [{ matchesJsonPath: { expression: "$.cancelAmount", equalTo: String(quote.refundAmount) } }] },
+    response: { status: 200, jsonBody: { ...payment, status: balanceAmount ? "PARTIAL_CANCELED" : "CANCELED",
+      balanceAmount }, headers: { "Content-Type": "application/json" } } });
+  const dialog = returning.getByRole("dialog", { name: "예약을 취소할까요?" });
+  await dialog.getByText("예상 환불 금액", { exact: true }).last().waitFor();
+  await capture(returning, "refund-quote");
+  await dialog.getByRole("button", { name: "예약 취소 확정" }).click();
+  await returning.getByRole("status").filter({ hasText: "예약을 취소했어요. 환불 금액은" }).waitFor();
+  await capture(returning, "cancelled");
+  const past = await returning.request.get("/api/cart/reservations", { params: { period: "PAST" },
+    headers: { Authorization: "Bearer " + member.accessToken } });
+  assert.ok(past.ok());
+  assert.equal((await past.json()).items.find(({ id }) => id === approved.id)?.status, "CANCELLED");
+});
+
+test("honors a real Retry-After and recovers a lost approval via lookup on the reloaded checkout", connectedTest, async (t) => {
+  const { context, page } = await browser(t);
+  const member = await trial(page);
+  const item = await roomFromMap(page, 11);
+  const { order, path } = await startAndPrepare(page, item);
+  const payment = donePayment(order, "wiremock-" + randomUUID());
+  await approveMapping(payment);
+  await faults({ approvalDelaySeconds: 5, dropApprovalResponse: true });
+  t.after(() => faults({ approvalDelaySeconds: 0, dropApprovalResponse: false }));
+
+  const map = await context.newPage();
+  await seaMap(map);
+  await map.getByRole("button", { name: "숙소 목록" }).click();
+  await map.getByText(/^숙소 \d+곳$/).waitFor();
+  await page.addInitScript(() => {
+    const send = window.fetch;
+    window.fetch = async (...args) => {
+      const result = await send(...args);
+      if (result.status === 503 && result.url.endsWith("/lodging/payments/confirm")) {
+        return new Response("bad gateway", { status: 502 });
+      }
+      return result;
+    };
+  });
+  const returned = responseFor(page, "POST", (url) => url.pathname === "/api/lodging/payments/confirm", 503);
+  await page.goto(providerReturn(path, payment));
+  const deadline = Date.now() + 5000;
+  while (true) {
+    const entry = await map.request.get("/api" + path.replace("/checkout", "").replace("/reservations", "/lodging/reservations"), {
+      headers: { Authorization: "Bearer " + member.accessToken },
+    });
+    if (entry.status() === 429) break;
+    assert.ok(Date.now() < deadline, "승인 지연이 실제 요청 상한을 점유해야 합니다");
+    await delay(100);
+  }
+  const limited = responseFor(map, "GET", (url) => url.pathname === "/api/lodging/properties"
+    && url.searchParams.get("type") === "HOTEL", 429);
+  const [rejected] = await Promise.all([limited, map.getByRole("button", { name: "호텔", exact: true }).click()]);
+  assert.equal(rejected.headers()["retry-after"], "2");
+  await map.getByRole("timer", { name: "다시 시도까지 남은 시간" }).waitFor();
+  await capture(map, "retry-after");
+  assert.equal((await (await returned).json()).code, "PAYMENT_UNKNOWN");
+  await map.getByText(/^숙소 \d+곳$/).waitFor();
+  await page.getByRole("heading", { name: "결제 확인 중" }).waitFor();
+  await page.reload();
+  await page.getByRole("heading", { name: "결제 확인 중" }).waitFor();
+  await capture(page, "payment-checking");
+
+  await mapping({ request: { method: "GET", urlPath: "/v1/payments/orders/" + order.orderId },
+    response: { status: 200, jsonBody: payment, headers: { "Content-Type": "application/json" } } });
+  await page.getByRole("heading", { name: "예약 완료" }).waitFor({ timeout: 25_000 });
+});

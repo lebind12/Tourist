@@ -1,0 +1,15 @@
+subscription_id = "00000000-0000-0000-0000-000000000000"
+name_prefix     = "tourist-replace-me"
+
+# Verify SKU availability and family quota in Korea Central.
+system_node_vm_size    = "Standard_D4ls_v6"
+service_node_vm_size   = "Standard_B2s_v2"
+service_node_min_count = 2
+service_node_max_count = 4
+data_node_vm_size      = "Standard_B2s_v2"
+
+# Enable only for T13, with your own public SSH key and source CIDR.
+# loadtest = {
+#   ssh_public_key  = "ssh-ed25519 ..."
+#   ssh_source_cidr = "192.0.2.1/32"
+# }

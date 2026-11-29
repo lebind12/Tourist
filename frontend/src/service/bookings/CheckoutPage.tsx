@@ -3,21 +3,20 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import type { components } from "../../api/schema";
 import { Button, Modal } from "../../common/ui";
-import { CapacityNotice, retryAtCapacity, useRequestScope, useSecondsUntil } from "./booking-retry";
+import { CapacityNotice, retryAtCapacity, useRequestScope, useSecondsUntil, wait, type RunRequest } from "./booking-retry";
 import { CheckoutSteps } from "./CheckoutSteps";
 import { bookingApi, checkoutPath, dateLabel, requestData, RequestFailure, reservationPath, useBookingData, won } from "./data";
-import { clearReturnedPayment, openTossPayment, returnedPayment } from "./toss-payment";
+import { openTossPayment, returnedPayment } from "./toss-payment";
 import "./checkout.css";
 
 type LodgingReservation = components["schemas"]["LodgingReservation"];
 type Payment = components["schemas"]["LodgingPayment"];
 type PaymentConfirmation = components["schemas"]["LodgingPaymentConfirmation"];
 type Step = Parameters<typeof CheckoutSteps>[0]["current"];
-type RunRequest = <T extends { response: Response }>(run: () => Promise<T>) => Promise<T>;
 export type DemoOutcome = "success" | "declined" | "unknown";
 
 const fallback = "예약 정보를 불러오지 못했어요. 다시 시도해 주세요.";
-const loadCart = async (signal: AbortSignal) => requestData(await bookingApi.GET("/cart/items", { signal }), "");
+const loadCart = async (signal: AbortSignal, run: RunRequest) => requestData(await run(() => bookingApi.GET("/cart/items", { signal })), "");
 const steps: Record<LodgingReservation["status"], Step> = {
   PAYMENT_PENDING: "객실 확정", CONFIRMING: "결제 확인 중", CONFIRMED: "완료", EXPIRED: "객실 확정", CANCELLED: "완료",
 };
@@ -103,9 +102,12 @@ async function confirmPayment(
     return { data: current, error: undefined };
   });
   if (response.data) return response.data;
-  if (response.error?.code === "PAYMENT_UNKNOWN" || response.error?.code === "HOLD_EXPIRED") {
-    return readReservation(reservation.id, signal, run);
+  if (response.error?.code === "PAYMENT_UNKNOWN" || response.error?.code === "HOLD_EXPIRED" || response.response.status >= 500) {
+    const current = await readReservation(reservation.id, signal, run);
+    if (current.status !== "PAYMENT_PENDING" || response.error?.code === "HOLD_EXPIRED") return current;
+    throw new Error(fallback);
   }
+  if (response.response.status === 429) return requestData(response, fallback);
   throw new RequestFailure(response.response.status, response.error?.code === "PAYMENT_DECLINED"
     ? "결제가 거절됐어요. 다른 결제 수단으로 다시 시도할 수 있어요."
     : "결제를 완료하지 못했어요. 예약 정보와 금액을 다시 확인해 주세요.");
@@ -126,6 +128,7 @@ function Checkout({ id }: { id: string }) {
   const scope = useRequestScope();
   const title = useRef<HTMLHeadingElement>(null);
   const expires = reservation?.status === "PAYMENT_PENDING" ? Date.parse(reservation.holdExpiresAt) : undefined;
+  const status = reservation?.status;
   const pendingPayment = reservation?.status === "PAYMENT_PENDING" && Boolean(reservation.guestName);
   const heading = reservation && (reservation.status === "EXPIRED" ? "홀드 만료"
     : reservation.status === "CANCELLED" ? "예약 취소됨"
@@ -133,11 +136,10 @@ function Checkout({ id }: { id: string }) {
     : pendingPayment ? "결제" : steps[reservation.status]);
   const clearQuery = useEffectEvent(() => {
     callback.current = new URLSearchParams();
-    clearReturnedPayment(id);
     void navigate(checkoutPath(id), { replace: true });
   });
 
-  useEffect(() => { if (heading) title.current?.focus({ preventScroll: true }); }, [heading]);
+  useEffect(() => { if (heading && retryAt === undefined) title.current?.focus({ preventScroll: true }); }, [heading, retryAt]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -158,7 +160,7 @@ function Checkout({ id }: { id: string }) {
         clearQuery();
         return;
       }
-      const returned = returnedPayment(query, current);
+      const returned = returnedPayment(query, current, "lodging");
       if (!returned || query.get("payment") === "failed") {
         setReservation(current);
         setError("결제 인증을 완료하지 못했어요. 결제를 다시 시도해 주세요.");
@@ -170,10 +172,9 @@ function Checkout({ id }: { id: string }) {
         if (!signal.aborted) { setReservation(confirmed); clearQuery(); }
       } catch (failure) {
         if (signal.aborted) return;
-        if (!(failure instanceof RequestFailure)) throw failure;
         setReservation(current);
-        setError(failure.message);
-        clearQuery();
+        setError(failure instanceof RequestFailure ? failure.message : fallback);
+        if (failure instanceof RequestFailure && failure.status < 500 && failure.status !== 429) clearQuery();
       }
     }
     void load().catch((failure: unknown) => {
@@ -183,20 +184,32 @@ function Checkout({ id }: { id: string }) {
   }, [id, revision]);
 
   useEffect(() => {
-    if (!reservation || busy || (reservation.status !== "CONFIRMING" && expires === undefined)) return;
+    if (busy || (status !== "CONFIRMING" && expires === undefined)) return;
     const controller = new AbortController();
     const { signal } = controller;
-    const delay = reservation.status === "CONFIRMING" ? 2_000 : Math.max(1_000, (expires ?? 0) - Date.now());
-    const timer = window.setTimeout(() => {
-      const run: RunRequest = (request) => retryAtCapacity(request, signal, setRetryAt);
-      void readReservation(id, signal, run).then((updated) => {
-        if (!signal.aborted) setReservation(updated);
-      }).catch(() => {
-        if (!signal.aborted) setError(fallback);
-      });
-    }, delay);
-    return () => { controller.abort(); window.clearTimeout(timer); };
-  }, [busy, expires, id, reservation]);
+    const run: RunRequest = (request) => retryAtCapacity(request, signal, setRetryAt);
+    async function poll() {
+      if (expires !== undefined) await wait(Math.max(1_000, expires - Date.now()), signal);
+      let delay = 2_000;
+      while (!signal.aborted) {
+        if (status === "CONFIRMING" || delay > 2_000) await wait(delay, signal);
+        try {
+          const updated = await readReservation(id, signal, run);
+          if (signal.aborted) return;
+          setReservation(updated);
+          setError((message) => message === fallback && status === "CONFIRMING" ? "" : message);
+          if (updated.status !== status || status === "PAYMENT_PENDING" && Date.parse(updated.holdExpiresAt) > Date.now()) return;
+          delay = status === "CONFIRMING" ? 2_000 : 4_000;
+        } catch {
+          if (signal.aborted) return;
+          setError(fallback);
+          delay = Math.min(delay * 2, 10_000);
+        }
+      }
+    }
+    void poll().catch(() => { if (!signal.aborted) setError(fallback); });
+    return () => controller.abort();
+  }, [busy, expires, id, status]);
 
   function act(work: (run: RunRequest, signal: AbortSignal) => Promise<void>) {
     const { signal } = scope.current;
@@ -228,7 +241,7 @@ function Checkout({ id }: { id: string }) {
       setPayment(order);
       if (!openWindow) return;
       if (order.demo) setWindowOpen(true);
-      else await openTossPayment(id, order, checkoutPath(id)).catch(() => {
+      else await openTossPayment(order, checkoutPath(id)).catch(() => {
         throw new RequestFailure(502, "테스트 결제창을 열지 못했어요. 다시 시도해 주세요.");
       });
     });
@@ -262,7 +275,7 @@ function Checkout({ id }: { id: string }) {
               {pendingPayment ? <>
                 <p>예약 내역과 결제 금액을 확인하고 테스트 결제를 진행해 주세요.</p>
                 <div className="checkout-actions">
-                  <Button disabled={busy} onClick={() => prepare(true)}><CreditCard size={16} aria-hidden />테스트 결제창 열기</Button>
+                  <Button disabled={busy || callback.current.has("paymentKey")} onClick={() => prepare(true)}><CreditCard size={16} aria-hidden />테스트 결제창 열기</Button>
                 </div>
               </> : <form className="checkout-guest" onSubmit={(event) => { event.preventDefault(); prepare(); }}>
                 <label>투숙자 이름<input value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" maxLength={80} required /></label>

@@ -1,0 +1,166 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  namespace: tourist
+  name: collector
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  namespace: tourist
+  name: collector-data
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  namespace: tourist
+  name: collector-daily
+spec:
+  schedule: "20 0 * * *"
+  timeZone: Asia/Seoul
+  suspend: true
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 3600
+      template:
+        spec:
+          serviceAccountName: collector
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            fsGroup: 10001
+            fsGroupChangePolicy: OnRootMismatch
+            seccompProfile: {type: RuntimeDefault}
+          nodeSelector:
+            tourist.dev/pool: services
+          containers:
+            - name: collector
+              image: ghcr.io/lebind12/tourist-collector
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: [ALL]}
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  result=0
+                  opentelemetry-instrument tourist-collector daily festival || result=$?
+                  opentelemetry-instrument tourist-collector daily crowd || result=$?
+                  exit "$result"
+              envFrom:
+                - secretRef:
+                    name: collector-runtime
+              env:
+                - name: PGSSLMODE
+                  value: verify-full
+                - name: PGSSLROOTCERT
+                  value: /run/ca/supabase/ca.crt
+                - name: OTEL_SERVICE_NAME
+                  value: collector
+                - name: OTEL_RESOURCE_ATTRIBUTES
+                  value: service.namespace=tourist
+                - name: OTEL_EXPORTER_OTLP_ENDPOINT
+                  value: http://alloy:4318
+                - name: OTEL_EXPORTER_OTLP_PROTOCOL
+                  value: http/protobuf
+              resources:
+                requests: {cpu: 100m, memory: 256Mi}
+                limits: {memory: 768Mi}
+              volumeMounts:
+                - name: data
+                  mountPath: /app/data
+                - name: tmp
+                  mountPath: /tmp
+                - name: supabase-ca
+                  mountPath: /run/ca/supabase
+                  readOnly: true
+          volumes:
+            - name: data
+              persistentVolumeClaim:
+                claimName: collector-data
+            - name: tmp
+              emptyDir: {}
+            - name: supabase-ca
+              configMap:
+                name: supabase-ca
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  namespace: tourist
+  name: collector-roll
+spec:
+  schedule: "25 0 * * *"
+  timeZone: Asia/Seoul
+  suspend: true
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 3600
+      template:
+        spec:
+          serviceAccountName: collector
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            seccompProfile: {type: RuntimeDefault}
+          nodeSelector:
+            tourist.dev/pool: services
+          containers:
+            - name: collector
+              image: ghcr.io/lebind12/tourist-collector
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: [ALL]}
+              args: ["daily", "roll"]
+              envFrom:
+                - secretRef:
+                    name: collector-runtime
+              env:
+                - name: PGSSLMODE
+                  value: verify-full
+                - name: PGSSLROOTCERT
+                  value: /run/ca/supabase/ca.crt
+                - name: OTEL_SERVICE_NAME
+                  value: collector
+                - name: OTEL_RESOURCE_ATTRIBUTES
+                  value: service.namespace=tourist
+                - name: OTEL_EXPORTER_OTLP_ENDPOINT
+                  value: http://alloy:4318
+                - name: OTEL_EXPORTER_OTLP_PROTOCOL
+                  value: http/protobuf
+              resources:
+                requests: {cpu: 100m, memory: 256Mi}
+                limits: {memory: 768Mi}
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+                - name: supabase-ca
+                  mountPath: /run/ca/supabase
+                  readOnly: true
+          volumes:
+            - name: tmp
+              emptyDir: {}
+            - name: supabase-ca
+              configMap:
+                name: supabase-ca

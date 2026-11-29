@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import type { components } from "../../api/schema";
 import { Button, Toast } from "../../common/ui";
-import { CapacityNotice, retryAtCapacity, useRequestScope } from "./booking-retry";
+import { CapacityNotice, retryAtCapacity, useRequestScope, type RunRequest } from "./booking-retry";
 import { BookingMap, type MapMark } from "./BookingMap";
 import { CheckoutSteps } from "./CheckoutSteps";
 import {
@@ -25,7 +25,7 @@ const steps = {
   SAME_PROPERTY: "같은 숙소 · 다른 객실", NEARBY_PROPERTY: "주변 · 비슷한 가격", NEARBY_TIME: "같은 구간 · 다른 출발 시각",
   OTHER_ROUTE: "다른 역·터미널 · 비슷한 시간", OTHER_DATE: "날짜를 바꾸면 예약 가능",
 };
-const loadCart = async (signal: AbortSignal) => requestData(await bookingApi.GET("/cart/items", { signal }), "장바구니를 불러오지 못했어요.");
+const loadCart = async (signal: AbortSignal, run: RunRequest) => requestData(await run(() => bookingApi.GET("/cart/items", { signal })), "장바구니를 불러오지 못했어요.");
 
 function candidatesFor(result: SoldOut): Candidate[] {
   if (result.kind === "LODGING") return result.alternatives.items.map((item) => ({
@@ -124,7 +124,8 @@ export function CartPage() {
 
   if (data.result.state !== "ready") return <section className="booking-page">
     <h1>장바구니</h1>
-    {data.result.state === "loading" ? <p role="status">장바구니를 불러오고 있어요.</p>
+    {data.retryAt !== undefined ? <CapacityNotice retryAt={data.retryAt} compact />
+      : data.result.state === "loading" ? <p role="status">장바구니를 불러오고 있어요.</p>
       : <p role="alert">{data.result.message} <Button variant="secondary" onClick={data.retry}>다시 시도</Button></p>}
   </section>;
 
