@@ -1,3 +1,4 @@
+import json
 import os
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -5,12 +6,23 @@ from typing import Literal
 
 from google import genai
 from google.genai.client import AsyncClient
-from google.genai.types import EmbedContentConfig, HttpOptions
+from google.genai.types import (
+    EmbedContentConfig,
+    FinishReason,
+    GenerateContentConfig,
+    HttpOptions,
+    HttpRetryOptions,
+    ThinkingConfig,
+    ThinkingLevel,
+)
+from pydantic import BaseModel
 
 INDEX_DATABASE_URL_ENV = "PROJECT_RAG_INDEX_DATABASE_URL"
 WEB_DATABASE_URL_ENV = "PROJECT_RAG_WEB_DATABASE_URL"
 EMBEDDING_MODEL = "gemini-embedding-001"
 EMBEDDING_DIMENSIONS = 768
+ANSWER_TOKEN_LIMIT = 800
+SINGLE_ATTEMPT = HttpOptions(retry_options=HttpRetryOptions(attempts=1))
 
 EmbeddingPurpose = Literal["document", "query"]
 Embedder = Callable[[list[str], EmbeddingPurpose], Awaitable[list[list[float]]]]
@@ -69,6 +81,7 @@ class VertexEmbedder:
             ],
             output_dimensionality=EMBEDDING_DIMENSIONS,
             auto_truncate=purpose == "document",
+            http_options=SINGLE_ATTEMPT if purpose == "query" else None,
         )
         vectors = []
         for text in texts:
@@ -82,6 +95,42 @@ class VertexEmbedder:
                 raise ValueError("Vertex AI returned an unexpected embedding shape.")
             vectors.append(values)
         return vectors
+
+
+class GenerationUnavailable(Exception):
+    pass
+
+
+async def generate_json[Output: BaseModel](
+    instructions: str,
+    payload: dict,
+    output: type[Output],
+) -> Output:
+    config = GenerateContentConfig(
+        system_instruction=instructions,
+        max_output_tokens=ANSWER_TOKEN_LIMIT,
+        thinking_config=ThinkingConfig(thinking_level=ThinkingLevel.LOW),
+        response_mime_type="application/json",
+        response_json_schema=output.model_json_schema(),
+        http_options=SINGLE_ATTEMPT,
+    )
+    try:
+        settings = VertexSettings.from_env()
+        async with settings.client(settings.generation_location) as client:
+            response = await client.models.generate_content(
+                model=settings.generation_model,
+                contents=json.dumps(payload, ensure_ascii=False),
+                config=config,
+            )
+        if (
+            not response.candidates
+            or response.candidates[0].finish_reason != FinishReason.STOP
+        ):
+            raise ValueError("Vertex AI did not complete structured generation.")
+        return output.model_validate_json(response.text or "")
+    except Exception as exc:
+        # ADC discovery, transport, and malformed model output use the same public state.
+        raise GenerationUnavailable from exc
 
 
 def vector_literal(values: list[float]) -> str:

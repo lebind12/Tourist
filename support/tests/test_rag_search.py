@@ -1,13 +1,17 @@
 import asyncio
+import os
 import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
+from uuid import uuid4
 
 import asyncpg
 import pytest
 import yaml
 from fastapi.testclient import TestClient
+from redis import Redis
+from redis.exceptions import RedisError
 from test_rag_index import commit, database_url, repo, write
 
 from tourist_support.app import app
@@ -125,6 +129,28 @@ def indexed(repo, database_url, monkeypatch):
     return refresh
 
 
+@pytest.fixture
+def rate_redis(monkeypatch):
+    url = os.getenv("PROJECT_RAG_TEST_REDIS_URL")
+    if not url:
+        pytest.skip("Set PROJECT_RAG_TEST_REDIS_URL for Redis integration tests")
+    monkeypatch.setenv("PROJECT_RAG_REDIS_URL", url)
+    prefix = f"project-rag-test:{uuid4().hex}:"
+    monkeypatch.setattr("tourist_support.rag.limits.RATE_KEY_PREFIX", prefix)
+    try:
+        with Redis.from_url(url, socket_connect_timeout=2, socket_timeout=2) as redis:
+            redis.ping()
+            try:
+                yield redis, prefix
+            finally:
+                keys = list(redis.scan_iter(match=f"{prefix}*"))
+                if keys:
+                    redis.delete(*keys)
+    except (RedisError, OSError, ValueError):
+        pytest.fail("Disposable Redis setup or cleanup failed", pytrace=False)
+
+
+@pytest.mark.usefixtures("rate_redis")
 def test_paraphrase_opens_exact_indexed_citations_with_distinct_hit_ids(indexed):
     with TestClient(app) as client:
         response = client.post("/project/search", json={"query": PARAPHRASE})
@@ -192,6 +218,7 @@ def test_adr_number_in_title_uses_identifier_boundaries(repo, indexed):
     assert query_params(hits[0].url)["path"] == "docs/adr/named-adr.md"
 
 
+@pytest.mark.usefixtures("rate_redis")
 def test_search_limits_results_and_preserves_a_keyword_beyond_vector_candidates(
     repo, indexed
 ):
@@ -210,6 +237,7 @@ def test_search_limits_results_and_preserves_a_keyword_beyond_vector_candidates(
         assert_contract(client.get(hit.url), "get", "/project/source", 200)
 
 
+@pytest.mark.usefixtures("rate_redis")
 def test_retrieval_preserves_full_grounding_text_beyond_the_public_excerpt(
     repo, indexed
 ):
@@ -228,6 +256,7 @@ def test_retrieval_preserves_full_grounding_text_beyond_the_public_excerpt(
         assert public_hit["excerpt"] == hit.excerpt
 
 
+@pytest.mark.usefixtures("rate_redis")
 def test_document_versions_and_removed_sections_follow_public_index(repo, indexed):
     with TestClient(app) as client:
         hits = client.post("/project/search", json={"query": "ADR 0008"}).json()["hits"]
@@ -285,6 +314,7 @@ def test_document_versions_and_removed_sections_follow_public_index(repo, indexe
             assert_contract(excluded, "get", "/project/source", 404)
 
 
+@pytest.mark.usefixtures("rate_redis")
 def test_invalid_inputs_and_unavailable_search_return_contract_problems(
     indexed, monkeypatch
 ):
@@ -305,6 +335,7 @@ def test_invalid_inputs_and_unavailable_search_return_contract_problems(
         assert_contract(response, "get", "/project/source", 503)
 
 
+@pytest.mark.usefixtures("rate_redis")
 def test_search_rejects_an_index_in_a_different_embedding_space(indexed, request):
     async def change_index_model():
         conn = await asyncpg.connect(request.getfixturevalue("database_url"))
