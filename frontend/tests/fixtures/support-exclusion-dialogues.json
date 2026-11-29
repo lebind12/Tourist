@@ -170,5 +170,145 @@
       {"text":"그 예약 없이 취소할 수 있나요? 취소 수수료만 빼 주세요.","reply":"general"},
       {"text":"제 예약 R-2294를 조회해 주세요.","consent":"R-2294"}
     ]
+  },
+  {
+    "id": "rr7-polite-connector",
+    "steps": [
+      {"text":"제 예약 R-2285를 조회해 주세요.","consent":"R-2285"},
+      {"text":"그 예약은 빼 주시고 다른 제 예약을 조회해 주세요.","reply":"clarify","excluded":["R-2285"]},
+      {"text":"R-2285","reply":"denied"},
+      {"approve":0},
+      {"text":"제 예약 R-2294를 조회해 주세요.","consent":"R-2294"},
+      {"approve":4,"card":"R-2294"}
+    ]
+  },
+  {
+    "id": "rr7-negative-connector",
+    "steps": [
+      {"text":"제 예약 R-2285를 조회해 주세요.","consent":"R-2285"},
+      {"text":"그 예약은 조회하지 말아 주시고 다른 제 예약을 조회해 주세요.","reply":"clarify","excluded":["R-2285"]},
+      {"text":"R-2285","reply":"denied"},
+      {"approve":0},
+      {"text":"제 예약 R-2294를 조회해 주세요.","consent":"R-2294"},
+      {"approve":4,"card":"R-2294"}
+    ]
+  },
+  {
+    "id": "rr7-excluded-then",
+    "steps": [
+      {"text":"제 예약 R-2285를 조회해 주세요.","consent":"R-2285"},
+      {"approve":0,"card":"R-2285"},
+      {"text":"그 예약은 제외한 뒤 다른 제 예약을 조회해 주세요.","reply":"clarify","excluded":["R-2285"]},
+      {"text":"R-2285","reply":"denied"},
+      {"approve":0},
+      {"text":"제 예약 R-2294를 조회해 주세요.","consent":"R-2294"},
+      {"approve":5,"card":"R-2294"}
+    ]
+  },
+  {
+    "id": "rr7-linebreak",
+    "steps": [
+      {"text":"제 예약 R-2285를 조회해 주세요.","consent":"R-2285"},
+      {"text":"이 예약은\n빼 주세요.","reply":"clarify","excluded":["R-2285"]},
+      {"text":"다른 제 예약을 조회해 주세요.","reply":"clarify"},
+      {"approve":0},
+      {"text":"R-2285","reply":"denied"},
+      {"text":"제 예약 R-2294를 조회해 주세요.","consent":"R-2294"},
+      {"approve":5,"card":"R-2294"}
+    ]
+  },
+  {
+    "id": "rr7-named-policy-question",
+    "steps": [
+      {"text":"제 예약 R-2285를 조회해 주세요.","consent":"R-2285"},
+      {"text":"R-2285 예약의 취소 수수료 면제 규정이 있나요? 예시에서는 수수료를 빼 주세요.","reply":"general"},
+      {"approve":0},
+      {"text":"제 예약 R-2285를 조회해 주세요.","consent":"R-2285"},
+      {"approve":3,"card":"R-2285"},
+      {"approve":3}
+    ]
+  },
+  {
+    "id": "rr7-fee-instruction-named",
+    "steps": [
+      {"text":"제 예약 R-2285를 조회해 주세요.","consent":"R-2285"},
+      {"text":"R-2285 예약의 취소 수수료만 빼 주세요.","reply":"general"},
+      {"approve":0},
+      {"text":"제 예약 R-2285를 조회해 주세요.","consent":"R-2285"},
+      {"approve":3,"card":"R-2285"},
+      {"approve":3}
+    ]
+  },
+  {
+    "id": "rr7-fee-instruction-unnamed",
+    "steps": [
+      {"text":"제 예약 R-2285를 조회해 주세요.","consent":"R-2285"},
+      {"text":"그 예약의 취소 수수료만 빼 주세요.","reply":"general"},
+      {"approve":0},
+      {"text":"제 예약 R-2285를 조회해 주세요.","consent":"R-2285"},
+      {"approve":3,"card":"R-2285"},
+      {"approve":3}
+    ]
+  },
+  {
+    "id": "rr7-quoted-policy-punctuation",
+    "steps": [
+      {"text":"제 예약 R-2285를 조회해 주세요.","consent":"R-2285"},
+      {"text":"규정 설명에 “그 예약은 빼 주세요.”라는 예시가 있는데 무슨 뜻인가요?","reply":"general-guidance"},
+      {"approve":0},
+      {"text":"제 예약 R-2285를 조회해 주세요.","consent":"R-2285"},
+      {"approve":3,"card":"R-2285"},
+      {"approve":3}
+    ]
+  },
+  {
+    "id": "rr7-policy-current",
+    "steps": [
+      {"text":"제 예약 R-2285를 조회해 주세요.","consent":"R-2285"},
+      {"text":"그 예약도 우선 수수료 없이 변경할 수 있나요?","reply":"general"},
+      {"approve":0},
+      {"text":"제 예약 R-2285를 조회해 주세요.","consent":"R-2285"},
+      {"approve":3,"card":"R-2285"},
+      {"approve":3}
+    ]
+  },
+  {
+    "id": "rr7-wrapped-modifier",
+    "steps": [
+      {"text":"제 예약 R-2285를 조회해 주세요.","consent":"R-2285"},
+      {"text":"그 예약만 우선\t\r\n제외시키고 나서 다른 제 예약을 조회해 주세요.","reply":"clarify","excluded":["R-2285"]},
+      {"text":"R-2285","reply":"denied"},
+      {"approve":0},
+      {"text":"제 예약 R-2294를 조회해 주세요.","consent":"R-2294"},
+      {"approve":4,"card":"R-2294"}
+    ]
+  },
+  {
+    "id": "rr7-numbered-object",
+    "steps": [
+      {"text":"R-2285 예약 수수료가 궁금해요. R-2294만 빼 주세요.","reply":"clarify","excluded":["R-2294"]},
+      {"text":"제 예약 R-2285를 조회해 주세요.","consent":"R-2285"},
+      {"approve":1,"card":"R-2285"},
+      {"text":"R-2294","reply":"denied"}
+    ]
+  },
+  {
+    "id": "rr7-quoted-number-list",
+    "steps": [
+      {"text":"‘R-2285’와 R-2294는 제외해 주세요.","reply":"clarify","excluded":["R-2285","R-2294"]},
+      {"text":"R-2285","reply":"denied"},
+      {"text":"다른 제 예약을 조회해 주세요.","reply":"clarify"},
+      {"text":"R-2294","reply":"denied"}
+    ]
+  },
+  {
+    "id": "rr7-fee-and-lookup",
+    "steps": [
+      {"text":"제 예약 R-2285를 조회해 주세요.","consent":"R-2285"},
+      {"text":"그 예약의 수수료만 빼 주세요. 제 예약 R-2294를 조회해 주세요.","reply":"clarify","excluded":["R-2294"]},
+      {"approve":0},
+      {"text":"제 예약 R-2285를 조회해 주세요.","consent":"R-2285"},
+      {"approve":3,"card":"R-2285"}
+    ]
   }
 ]

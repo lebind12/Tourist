@@ -16,17 +16,17 @@ const targetMentions = new RegExp(targetMention.source, "gi");
 const targetDeclaration = new RegExp(`^${policy.lookupTargetPrefix}(${reservationId.source})${policy.lookupTargetSuffix}$`, "i");
 const exclusionSignal = new RegExp(policy.reservationExclusionSignal, "i");
 const exclusionReset = new RegExp(`^${policy.reservationExclusionReset}$`);
-const previousReservation = new RegExp(policy.reservationPreviousReference, "g");
+const previousReservation = new RegExp(policy.reservationPreviousReference);
+const reservationObject = `(?:${reservationId.source}(?:\\s*예약(?:\\s*번호)?)?|${previousReservation.source})`;
+const exclusionObjects = new RegExp(
+  `${reservationObject}(?:${policy.reservationExclusionListSeparator}${reservationObject})*`, "gi",
+);
 const exclusionInstruction = new RegExp(
-  `${policy.reservationExclusionInstruction}\\s*(?=${policy.reservationExclusionBoundary}|$)`,
+  `^${policy.reservationExclusionModifiers}${policy.reservationExclusionInstruction}`
+  + `\\s*(?=${policy.reservationExclusionBoundary}|$)`,
 );
-const standaloneExclusionAfterReference = new RegExp(
-  `^${policy.reservationExclusionModifiers}${exclusionInstruction.source}`,
-);
-const exclusionAfterReference = new RegExp(
-  `^${policy.reservationExclusionModifiers}`
-  + `(?:${policy.reservationExclusionInstruction}|${policy.reservationExclusionContinuation})`
-  + `(?=\\s|${policy.reservationExclusionBoundary}|$)`,
+const mixedExclusion = new RegExp(
+  `^${policy.reservationExclusionModifiers}${policy.reservationExclusionStem}`, "i",
 );
 const reservationReferences = new RegExp(policy.reservationReference, "g");
 const reservationReference = new RegExp(policy.reservationReference);
@@ -88,9 +88,9 @@ export function reservationNumberReply(text: string): string | undefined {
   return match ? `R-${match[2]}` : undefined;
 }
 
-function lookupSpeech(text: string): string {
+function lookupSpeech(text: string, quotedText = " "): string {
   return text.replace(quoted, (match) => {
-    return targetDeclaration.exec(match.slice(1, -1).trim())?.[1] ?? " ";
+    return targetDeclaration.exec(match.slice(1, -1).trim())?.[1] ?? quotedText;
   });
 }
 
@@ -141,16 +141,17 @@ export function lookupIntent(text: string): LookupDecision | null {
   const signal = hasExclusionSignal(normalized);
   const intent = lookupRequestIntent(normalized, !signal);
   if (!signal) return intent;
-  const speech = normalized.replace(quoted, "\n");
-  const predicate = intent ? exclusionAfterReference : standaloneExclusionAfterReference;
-  const referencesPrevious = [...speech.matchAll(previousReservation)].some((reference) =>
-    predicate.test(speech.slice(reference.index + reference[0].length)),
-  );
-  const namedIds = mentionedReservationIds(normalized);
-  const instruction = referencesPrevious || (namedIds.length > 0 && exclusionInstruction.test(speech));
-  return intent || instruction ? {
+  const speech = lookupSpeech(normalized, "\0");
+  const predicate = intent ? mixedExclusion : exclusionInstruction;
+  const objects = [...speech.matchAll(exclusionObjects)]
+    .filter((match) => predicate.test(speech.slice(match.index + match[0].length)))
+    .map((match) => match[0]);
+  if (!intent && !objects.length) return null;
+  const namedIds = mentionedReservationIds(intent ? normalized : objects.join(" "));
+  const referencesPrevious = objects.some((object) => previousReservation.test(object));
+  return {
     kind: "target_required", confirmation: intent?.confirmation ?? false, exclusion: { namedIds, referencesPrevious },
-  } : null;
+  };
 }
 
 function lookupRequestIntent(text: string, allowConfirmation = true): LookupDecision | null {

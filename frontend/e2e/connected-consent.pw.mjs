@@ -175,6 +175,10 @@ test("excluded reservations stay blocked and an allowed number completes the nex
   assert.equal(await reads(), before);
   await capture(page, "t10-unresolved-exclusion-after-policy");
   await send("제외 취소");
+  const fee = await send("R-3401 예약의 취소 수수료만 빼 주세요.");
+  assert.equal(fee.consent, undefined);
+  assert.ok(fee.items.at(-1).citations.some((citation) => citation.id === "4.2"));
+  assert.equal(await reads(), before);
   await send("제 예약 R-3401과 R-222는 조회 대상에서 제외해 주세요. 다른 제 예약을 조회해 주세요.");
   await chat.getByText(/예약번호를 하나만 알려 주세요/).last().waitFor();
   assert.equal(await dialog.count(), 0);
@@ -220,7 +224,7 @@ test("excluded reservations stay blocked and an allowed number completes the nex
   assert.equal(await reads(), before + 2);
   await capture(page, "t10-clarified-reservation-card");
 
-  const clarification = await send("그 예약도 일단 빼고 다른 제 예약을 조회해 주세요.");
+  const clarification = await send("그 예약은 제외한 뒤 다른 제 예약을 조회해 주세요.");
   assert.equal(clarification.consent, undefined);
   assert.match(clarification.items.at(-1).text, /어떤 예약을 확인할까요/);
   const denials = chat.getByText(/제외하신 예약으로 인식했어요/);

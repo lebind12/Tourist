@@ -38,16 +38,16 @@ _target_mention = re.compile(r"(?<![A-Za-z0-9_])R-[0-9]", re.IGNORECASE)
 _exclusion_signal = re.compile(_policy["reservationExclusionSignal"], re.IGNORECASE | re.ASCII)
 _exclusion_reset = re.compile(_policy["reservationExclusionReset"])
 _previous_reservation = re.compile(_policy["reservationPreviousReference"])
+_reservation_object = rf"(?:{RESERVATION_ID.pattern}(?:\s*예약(?:\s*번호)?)?|{_previous_reservation.pattern})"
+_exclusion_objects = re.compile(
+    rf"{_reservation_object}(?:{_policy['reservationExclusionListSeparator']}{_reservation_object})*", re.IGNORECASE
+)
 _exclusion_instruction = re.compile(
-    rf"{_policy['reservationExclusionInstruction']}\s*(?={_policy['reservationExclusionBoundary']}|$)"
+    rf"{_policy['reservationExclusionModifiers']}{_policy['reservationExclusionInstruction']}"
+    rf"\s*(?={_policy['reservationExclusionBoundary']}|$)"
 )
-_standalone_exclusion_after_reference = re.compile(
-    rf"{_policy['reservationExclusionModifiers']}{_exclusion_instruction.pattern}"
-)
-_exclusion_after_reference = re.compile(
-    rf"{_policy['reservationExclusionModifiers']}"
-    rf"(?:{_policy['reservationExclusionInstruction']}|{_policy['reservationExclusionContinuation']})"
-    rf"(?=\s|{_policy['reservationExclusionBoundary']}|$)"
+_mixed_exclusion = re.compile(
+    rf"{_policy['reservationExclusionModifiers']}{_policy['reservationExclusionStem']}", re.IGNORECASE
 )
 _reservation_reference = re.compile(_policy["reservationReference"])
 _handoff_exclusion = re.compile(
@@ -131,11 +131,11 @@ def reservation_number_reply(text: str) -> str | None:
     return f"R-{match[2]}" if match else None
 
 
-def _lookup_speech(question: str) -> str:
+def _lookup_speech(question: str, *, quoted_text: str = " ") -> str:
     def keep_identifier(quote: re.Match[str]) -> str:
         content = quote[0][1:-1].strip()
         declaration = _target_declaration.fullmatch(content)
-        return declaration[1] if declaration else " "
+        return declaration[1] if declaration else quoted_text
 
     return _quoted.sub(keep_identifier, question)
 
@@ -182,20 +182,20 @@ def lookup_intent(question: str) -> LookupIntent | LookupTargetRequired | None:
     intent = _lookup_request_intent(normalized, allow_confirmation=not signal)
     if not signal:
         return intent
-    speech = _quoted.sub("\n", normalized)
-    exclusion_after_reference = _exclusion_after_reference if intent else _standalone_exclusion_after_reference
-    references_previous = any(
-        exclusion_after_reference.match(speech, reference.end())
-        for reference in _previous_reservation.finditer(speech)
+    speech = _lookup_speech(normalized, quoted_text="\0")
+    predicate = _mixed_exclusion if intent else _exclusion_instruction
+    objects = [
+        match[0] for match in _exclusion_objects.finditer(speech)
+        if predicate.match(speech, match.end())
+    ]
+    if not intent and not objects:
+        return None
+    named_ids = _mentioned_reservation_ids(normalized if intent else " ".join(objects))
+    references_previous = any(_previous_reservation.search(obj) for obj in objects)
+    return LookupTargetRequired(
+        bool(intent and intent.confirmation), bool(THIRD_PARTY.search(question)),
+        ReservationExclusion(named_ids, references_previous),
     )
-    named_ids = _mentioned_reservation_ids(normalized)
-    instruction = references_previous or (named_ids and _exclusion_instruction.search(speech))
-    if intent or instruction:
-        return LookupTargetRequired(
-            bool(intent and intent.confirmation), bool(THIRD_PARTY.search(question)),
-            ReservationExclusion(named_ids, references_previous),
-        )
-    return None
 
 
 def _lookup_request_intent(question: str, *, allow_confirmation: bool = True) -> LookupIntent | LookupTargetRequired | None:

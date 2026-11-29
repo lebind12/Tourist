@@ -304,6 +304,7 @@ it.each(exclusionDialogues)("keeps exclusion scope across dialogue $id", async (
       denied: "제외하신 예약으로 인식했어요",
       reset: "예약 제외를 취소했어요",
       general: "수수료가 없어요",
+      "general-guidance": "예약 조회, 취소·환불, 명절 승차권 변경",
     };
     const surfaces = new Map<number, string>();
     const cards: string[] = [];

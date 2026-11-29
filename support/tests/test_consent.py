@@ -284,6 +284,7 @@ async def check_exclusion_dialogue(client, path, pool, cid, steps, calls):
         "denied": "제외하신 예약으로 인식했어요",
         "reset": "예약 제외를 취소했어요",
         "general": "규정 안내 대역",
+        "general-guidance": "규정 안내 대역",
     }
     surfaces = {}
     cards = []
