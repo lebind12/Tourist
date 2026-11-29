@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
@@ -39,6 +40,8 @@ final class QueueStore {
     private static final RedisScript<List> ADMIT = load("admit.lua", List.class);
     private static final RedisScript<Long> JOIN = load("join.lua", Long.class);
     private static final RedisScript<Long> OBSERVE_EVENT = load("observe_event.lua", Long.class);
+    private static final RedisScript<List> CATALOG_EVENTS = load("catalog_events.lua", List.class);
+    private static final List<String> CATALOG_KEYS = List.of("holiday:{catalog}:version", "holiday:{catalog}:events");
     private static final RedisScript<Long> REMEMBER_PRESENCE = load("remember_presence.lua", Long.class);
     private static final RedisScript<List> MONITOR = load("monitor.lua", List.class);
     private final ReactiveStringRedisTemplate redis;
@@ -54,10 +57,45 @@ final class QueueStore {
     }
 
     Mono<Long> observe(QueueSettings.Event event, Instant observedAt) {
-        long micros = observedAt.getEpochSecond() * 1_000_000 + observedAt.getNano() / 1_000;
-        return execute(OBSERVE_EVENT, event.id(), List.of("lifecycle", "last_seq", "pointer", "pending", "waiting_bot",
-                        "waiting_actual", "actors", "ticket_ids"),
-                List.of(Long.toString(micros), closedFlag(event)));
+        return saveObservation(event.id(), List.of(observation(observedAt), closedFlag(event), "0", "0",
+                Integer.toString(event.capacity()), Integer.toString(event.maxPerSecond()),
+                Long.toString(event.opensAt().toEpochMilli())));
+    }
+
+    Mono<List<String>> deletedEvents(List<QueueSettings.Event> events, Instant observedAt) {
+        var args = new ArrayList<String>(events.size() + 2);
+        args.add(observation(observedAt));
+        args.add("register");
+        events.forEach(event -> args.add(event.id()));
+        return catalogEvents(args).map(result -> {
+            List<?> deleted = result;
+            if (deleted.contains(-1L)) {
+                throw new IllegalStateException("Superseded holiday event catalog");
+            }
+            return deleted.stream().map(Object::toString).toList();
+        });
+    }
+
+    Mono<Void> deleteEvent(String eventId, Instant observedAt, Instant now) {
+        String version = observation(observedAt);
+        return saveObservation(eventId, List.of(version, "1", "1", Long.toString(now.toEpochMilli()),
+                "0", "0", "0"))
+                .then(catalogEvents(List.of(version, "forget", eventId)))
+                .then();
+    }
+
+    private Mono<Long> saveObservation(String eventId, List<String> args) {
+        return execute(OBSERVE_EVENT, eventId, List.of("lifecycle", "last_seq", "pointer", "pending", "waiting_bot",
+                "waiting_actual", "actors", "ticket_ids", "active", "stats", "recent_expired", "lease", "tick",
+                "crowd_tick"), args);
+    }
+
+    private Mono<List> catalogEvents(List<String> args) {
+        return redis.execute(CATALOG_EVENTS, CATALOG_KEYS, args).subscribeOn(Schedulers.boundedElastic()).single();
+    }
+
+    private static String observation(Instant observedAt) {
+        return Long.toString(observedAt.getEpochSecond() * 1_000_000 + observedAt.getNano() / 1_000);
     }
 
     Mono<Long> rememberPresence(String eventId, QueueTicketCodec.Ticket ticket, String fingerprint) {

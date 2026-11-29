@@ -51,6 +51,7 @@ class QueueEventCatalogTest {
             var settings = new QueueSettings("", List.of(), null, "live", "",
                     "http://127.0.0.1:" + server.getAddress().getPort(), true, null);
             var store = mock(QueueStore.class);
+            when(store.deletedEvents(any(), any())).thenReturn(Mono.just(List.of()));
             when(store.observe(any(), any())).thenReturn(Mono.just(1L));
             var catalog = new QueueEventCatalog(settings, clock, store);
             try {
