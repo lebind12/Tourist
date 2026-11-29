@@ -28,12 +28,12 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 | T02 디자인·전체 목업 | [t02-frontend](2026-11-29-t02-frontend.md) | `feat/t02-frontend` | 목업 승인(관리 앱 포함) | 2026-11-28 | 탐색 목업: 명절 앱 (T027), 서비스 앱 (T042) / 본 화면(세 앱, 목업 모드): 2026-11-29 | 각 기능 계획(T04~T10)에서 실제 API 연결 후 |
 | T03 인증 | [t03-auth](2026-11-27-t03-auth.md) | `feat/t03-auth` | 승인(직접 확인 보류) | 2026-11-27 | 2026-11-28 (T007) | 2026-11-29 (T017), 직접 확인 보류 |
 | T04 데이터 적재 | [t04-data](2026-11-29-t04-data.md) | `feat/t04-data` | 승인(직접 확인 보류) | 2026-11-29 | 해당 없음(화면 연결은 T02 Task 5) | 2026-11-29 (T017), 직접 확인 보류 |
-| T05 숙소 예약·결제 | [t05-lodging-booking](2026-11-29-t05-lodging-booking.md) | `feat/t05-lodging-booking` | 직접 사용 승인 대기 | 2026-11-29 | 2026-11-29 | – |
+| T05 숙소 예약·결제 | [t05-lodging-booking](2026-11-29-t05-lodging-booking.md) | `feat/t05-lodging-booking` | 승인 | 2026-11-29 | 2026-11-29 | 2026-11-29 (T107) |
 | T06 교통 일반 예매 | [t06-transport](2026-11-29-t06-transport.md) | `feat/t06-transport` | 1단계 구현 중 | 2026-11-29 | 해당 없음(T02 화면 사용) | – |
 | T07 장바구니·이벤트·알림 | [t07-events-cart](2026-11-29-t07-events-cart.md) | `feat/t07-events` | 대기(T05-B 워커 다음 작업) | – | 해당 없음 | – |
 | T08 명절 대기열·예매 | [t08-holiday-queue](2026-11-29-t08-holiday-queue.md) | `feat/t08-holiday-queue` | 1단계 구현 중 | 2026-11-29 | 해당 없음(T02 화면 사용) | – |
 | T09 트래픽 생성기 | [t09-traffic](2026-11-29-t09-traffic.md) | `feat/t09-traffic` | 1단계 구현 중 | 2026-11-29 | 해당 없음 | – |
-| T10 상담 서버 | [t10-support](2026-11-29-t10-support.md) | `feat/t10-support` | 구현 중 | 2026-11-29 | 해당 없음(T02 화면 사용) | – |
+| T10 상담 서버 | [t10-support](2026-11-29-t10-support.md) | `feat/t10-support` | 승인 | 2026-11-29 | 해당 없음(T02 화면 사용) | 2026-11-29 (T107) |
 | T11 관측 | [t11-observability](2026-11-29-t11-observability.md) | `feat/t11-observability` | 1단계 main 병합(2단계: 기능 병합 뒤 실제 지표·Cloud 업로드) | 2026-11-29 | 해당 없음 | 해당 없음(운영 도구) |
 | T12 인프라·배포 | [t12-infra](2026-11-29-t12-infra.md) | `feat/t12-infra` | 1단계(코드) main 병합, 2단계(실제 배포) 대기 | 2026-11-29 | 해당 없음 | 배포 환경 확인 때 |
 | T13 정식 실험 1차 | 작성 예정 | – | 대기 | – | – | – |
