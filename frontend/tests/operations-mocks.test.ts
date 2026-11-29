@@ -305,7 +305,11 @@ it.each(lookupTargets)("keeps the explicitly selected lookup target $id through 
       token, body: { topic: "별도 상담" },
     });
     expect((await send(scenario.reply, support + "/" + other.id)).consent).toBeUndefined();
+    await call("support", thread + "/messages", "post", 404, {
+      token: await trial(), url: url + "/messages", body: { text: scenario.reply },
+    });
     if ("interrupt" in scenario && scenario.interrupt) await send(scenario.interrupt);
+    if ("expire" in scenario && scenario.expire) advance(5 * 60_000 + 1);
     pending = await send(scenario.reply);
   }
   const updated = await call<S["SupportConversation"]>("support", thread, "get", 200, { token, url });
@@ -315,7 +319,9 @@ it.each(lookupTargets)("keeps the explicitly selected lookup target $id through 
   if (target === null) {
     expect(pending.consent).toBeUndefined();
     expect(storedPending()).toBeUndefined();
-    if (!("interrupt" in scenario)) expect(pending.items.at(-1)?.text).toContain("예약번호를 하나만 알려 주세요");
+    if (!("interrupt" in scenario) && !("expire" in scenario)) {
+      expect(pending.items.at(-1)?.text).toContain("예약번호를 하나만 알려 주세요");
+    }
     return;
   }
 
@@ -334,6 +340,9 @@ it.each(lookupTargets)("keeps the explicitly selected lookup target $id through 
   });
   expect(stored.items.at(-1)).toEqual(approved.items.at(-1));
   expect(stored.items.at(-1)?.reservation?.id).toBe(found ? target : undefined);
+  if ("confirmation" in scenario && scenario.confirmation) {
+    expect(stored.items.at(-1)?.text).toContain("예약 상세 화면에서 취소 확인");
+  }
   if (!found) expect(stored.items.at(-1)?.text).toContain("찾지 못했어요");
   await call("support", thread + "/consent-actions", "post", 409, approve);
   if ("reply" in scenario && scenario.reply) expect((await send(scenario.reply)).consent).toBeUndefined();

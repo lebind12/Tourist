@@ -20,12 +20,20 @@
   {"id":"excluded-target-after-selection","text":"제 예약 R-2294를, R-222는 제외하고 조회해 주세요.","target":"R-2294","found":true},
   {"id":"excluded-target-after-selection-without-comma","text":"제 예약 R-222를 R-2294는 빼고 확인해 주세요.","target":"R-222","found":false},
   {"id":"only-excluded-target-needs-clarification","text":"제 예약 R-2294를 제외하고 조회해 주세요.","target":null,"found":false},
+  {"id":"excluded-target-with-lookup-verb","text":"제 예약 R-2294는 조회하지 말고, 다른 예약을 조회해 주세요.","target":null,"found":false},
+  {"id":"explicit-selection-from-listed-targets","text":"제 예약 R-222와 R-2294 중 R-2294만 조회해 주세요.","target":"R-2294","found":true},
+  {"id":"excluded-comma-list","text":"제 예약 R-2294, R-2285는 제외하고 R-222를 조회해 주세요.","target":"R-222","found":false},
+  {"id":"excluded-target-after-past-correction","text":"어제 이렇게 썼어요: 예약 확인, 지금은 상담원 연결해 주세요. 그건 어제 요청이었는데, 오늘은 제 예약 R-2294는 빼고, 예약 R-222를 조회해 주세요.","target":"R-222","found":false},
   {"id":"several-unexcluded-targets","text":"제 예약 R-222 말고 R-2294와 R-2285 중 하나를 조회해 주세요.","target":null,"found":false},
   {"id":"comma-list-needs-clarification","text":"제 예약 R-222, R-2294 중 하나를 조회해 주세요.","target":null,"found":false},
   {"id":"review-ambiguous-target-two-turns","text":"제 예약 R-2294와 R-222 중 하나를 조회해 주세요.","reply":"R-2294","target":"R-2294","found":true},
   {"id":"reversed-ambiguous-target-two-turns","text":"제 예약 R-222와 R-2294 중 하나를 조회해 주세요.","reply":"‘r-222’","target":"R-222","found":false},
   {"id":"exclusion-clarification-two-turns","text":"제 예약 ‘R-2294’ 말고 다른 예약을 조회해 주세요.","reply":"R-222","target":"R-222","found":false},
   {"id":"excluded-reply-still-needs-clarification","text":"제 예약 R-2294를 빼고 다른 예약을 조회해 주세요.","reply":"R-2294","target":null,"found":false},
+  {"id":"exclusion-in-preceding-sentence","text":"제 예약 R-2294는 조회 대상에서 빼 주세요. 다른 제 예약을 조회해 주세요.","reply":"R-2294","target":null,"found":false},
+  {"id":"short-exclusion-survives-number-clarification","text":"제 예약 R-2294 제외, 다른 제 예약을 조회해 주세요.","reply":"R-2294","target":null,"found":false},
   {"id":"unrelated-next-turn-clears-clarification","text":"제 예약 R-2294와 R-222 중 하나를 조회해 주세요.","interrupt":"취소 수수료를 알려 주세요.","reply":"R-2294","target":null,"found":false},
-  {"id":"withdrawal-clears-clarification","text":"제 예약 R-2294와 R-222 중 하나를 조회해 주세요.","interrupt":"조회하지 말아 주세요.","reply":"R-2294","target":null,"found":false}
+  {"id":"withdrawal-clears-clarification","text":"제 예약 R-2294와 R-222 중 하나를 조회해 주세요.","interrupt":"조회하지 말아 주세요.","reply":"R-2294","target":null,"found":false},
+  {"id":"expired-clarification-cannot-be-resumed","text":"제 예약 R-2294와 R-222 중 하나를 조회해 주세요.","expire":true,"reply":"R-2294","target":null,"found":false},
+  {"id":"clarified-change-preserves-confirmation-intent","text":"제 숙소 예약 R-2294와 R-222 중 하나를 취소해 주세요.","reply":"R-2294","target":"R-2294","found":true,"confirmation":true}
 ]

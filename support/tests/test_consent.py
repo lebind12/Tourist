@@ -282,6 +282,7 @@ LOOKUP_TARGET_CASES = json.loads(
 async def test_explicit_lookup_target_survives_approval(case):
     calls = []
     member = Member(uuid4(), "fixture-owner")
+    other_member = Member(uuid4(), "fixture-other")
 
     def booking(request):
         target = request.url.params.get("reservationId")
@@ -293,7 +294,7 @@ async def test_explicit_lookup_target_survives_approval(case):
         })
 
     async def verify(token):
-        return member if token == member.token else None
+        return {member.token: member, other_member.token: other_member}.get(token)
 
     async def profile(_):
         return "테스트 회원"
@@ -335,21 +336,31 @@ async def test_explicit_lookup_target_survives_approval(case):
                 isolated = await client.post("/support/conversations", json={"topic": "별도 상담"})
                 other_path = f"/support/conversations/{isolated.json()['id']}/messages"
                 assert "consent" not in (await client.post(other_path, json={"text": case["reply"]})).json()
+                foreign = await client.post(path + "/messages", json={"text": case["reply"]},
+                                            headers={"Authorization": "Bearer fixture-other"})
+                assert foreign.status_code == 404
                 if "interrupt" in case:
                     await client.post(path + "/messages", json={"text": case["interrupt"]})
+                if case.get("expire"):
+                    await db.pool.execute(
+                        "UPDATE support.pending_lookup_target SET expires_at=clock_timestamp() WHERE conversation_id=$1",
+                        cid,
+                    )
                 sent = await client.post(path + "/messages", json={"text": case["reply"]})
                 assert sent.status_code == 201 and calls == []
             pending = await db.pool.fetchrow(
-                "SELECT reservation_id, surface_id FROM support.pending_lookup WHERE conversation_id=$1", cid
+                "SELECT reservation_id, surface_id, confirmation FROM support.pending_lookup WHERE conversation_id=$1", cid
             )
             target = case["target"]
             if target is None:
                 assert pending is None and "consent" not in sent.json()
-                if "interrupt" not in case:
+                if "interrupt" not in case and not case.get("expire"):
                     assert "예약번호를 하나만 알려 주세요" in sent.json()["items"][-1]["text"]
                 return
 
             assert pending is not None and pending["reservation_id"] == target
+            if case.get("confirmation"):
+                assert pending["confirmation"]
             assert sent.json()["consent"][0]["createSurface"]["surfaceId"] == str(pending["surface_id"])
             event = {"version": "1.0", "action": {
                 "surfaceId": str(pending["surface_id"]), "sourceComponentId": "approve",
@@ -366,6 +377,8 @@ async def test_explicit_lookup_target_survives_approval(case):
             assert stored["id"] == approved.json()["items"][-1]["id"]
             if case["found"]:
                 assert stored["reservation"]["id"] == target
+                if case.get("confirmation"):
+                    assert "예약 상세 화면에서 취소 확인" in stored["text"]
             else:
                 assert "reservation" not in stored
                 assert "찾지 못했어요" in stored["text"]

@@ -3,7 +3,7 @@ import re
 from pathlib import Path
 from typing import Literal
 
-from .reservations import lookup_intent, lookup_target_declaration
+from .reservations import lookup_intent, lookup_target_context
 
 _policy = json.loads(Path(__file__).with_name("handoff_policy.json").read_text(encoding="utf-8"))
 _target = _policy["target"]
@@ -70,7 +70,7 @@ HANDOFF_CLARIFICATION = _policy["clarification"]
 def _separate_lookup(match: re.Match[str]) -> str:
     following, next_clause = match[2], match[3]
     if lookup_intent(following) or (
-        next_clause and lookup_target_declaration(following) and lookup_intent(f"{following}. {next_clause}")
+        next_clause and lookup_target_context(following) and lookup_intent(f"{following}. {next_clause}")
     ):
         return f"{match[1]}. "
     return match[0]

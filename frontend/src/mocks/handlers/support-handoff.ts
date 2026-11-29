@@ -1,5 +1,5 @@
 import policy from "../../../../support/src/tourist_support/handoff_policy.json";
-import { lookupIntent, lookupTargetDeclaration } from "./support-consent";
+import { lookupIntent, lookupTargetContext } from "./support-consent";
 
 const shortRequest = new RegExp(`^${policy.target}\\s*${policy.shortRequest}$`);
 const politeEnding = policy.politeRequestEnding;
@@ -62,7 +62,7 @@ export const handoffClarification = policy.clarification;
 
 function separateLookup(match: string, past: string, following: string, nextClause?: string): string {
   if (lookupIntent(following) ||
-    (nextClause && lookupTargetDeclaration(following) && lookupIntent(`${following}. ${nextClause}`))) {
+    (nextClause && lookupTargetContext(following) && lookupIntent(`${following}. ${nextClause}`))) {
     return `${past}. `;
   }
   return match;

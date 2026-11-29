@@ -1,7 +1,10 @@
 import { cartState } from "./cart-state";
 import type { Schemas } from "./mock-http";
 import { sharedMockState } from "./shared-mock-state";
-import { lookupIntent, lookupTargetClarification, mockConsent, type PendingLookup } from "./support-consent";
+import {
+  lookupIntent, lookupTargetClarification, mockConsent, reservationNumberReply,
+  type LookupDecision, type PendingLookup, type PendingLookupTarget,
+} from "./support-consent";
 import { handoffClarification, handoffIntent } from "./support-handoff";
 
 type Conversation = Schemas["SupportConversation"];
@@ -10,6 +13,8 @@ type Member = Schemas["MemberProfile"];
 type Reservation = Schemas["CartReservation"];
 export type SupportRecord = {
   ownerId: string | null; conversation: Conversation; messages: Message[]; agentId?: string; pending?: PendingLookup;
+  lookupTarget?: PendingLookupTarget;
+  targetReplyId?: string;
 };
 
 export const rules = {
@@ -112,14 +117,28 @@ export function completeLookup(record: SupportRecord, member: Member, pending: P
     (!pending.reservationId || pending.reservationId === entry.id));
   if (booking?.kind === "LODGING") {
     const summary = { id: booking.id, title: booking.title, kind: booking.kind, status: booking.status };
-    append(record, "BOT", bot, "숙소 예약을 찾았어요.", [rules.lookup], booking.id).reservation = summary;
+    const text = pending.confirmation
+      ? "예약 상세 보기에서 예약 상세 화면을 열고 예약 상세 화면에서 취소 확인을 할 수 있어요."
+      : "숙소 예약을 찾았어요.";
+    append(record, "BOT", bot, text, [rules.lookup], booking.id).reservation = summary;
   } else {
     append(record, "BOT", bot, "본인 예약만 조회할 수 있어요. 표시할 숙소 예약을 찾지 못했어요.", [rules.lookup]);
   }
 }
 
 export function recordMemberMessage(record: SupportRecord, member: Member, text: string) {
+  const number = record.conversation.status === "BOT" ? reservationNumberReply(text) : undefined;
+  const waiting = record.lookupTarget && record.lookupTarget.expiresAt > Date.now() ? record.lookupTarget : undefined;
+  const privateTargetReply = "숙소 예약 조회 대상 지정";
+  if (number) {
+    if (waiting?.excluded.includes(number)) return;
+    const previous = record.messages.filter((message) => message.role === "MEMBER").at(-1);
+    if (!waiting && ((record.pending?.reservationId === number && record.pending.expiresAt > Date.now())
+      || (record.targetReplyId && previous?.id === record.targetReplyId))) return;
+  }
+  delete record.lookupTarget;
   delete record.pending;
+  delete record.targetReplyId;
   const thread = record.conversation;
   if (thread.status !== "BOT") {
     append(record, "MEMBER", member.displayName, text);
@@ -133,21 +152,30 @@ export function recordMemberMessage(record: SupportRecord, member: Member, text:
     return;
   }
 
-  const lookup = lookupIntent(text);
-  append(record, "MEMBER", member.displayName, lookup ? "숙소 예약 조회 요청" : text.replace(/R-\d+/gi, "[예약번호]"));
+  const lookup: LookupDecision | null = number && waiting
+    ? { kind: "ready", reservationId: number, confirmation: waiting.confirmation }
+    : lookupIntent(text);
+  const memberText = number && lookup ? privateTargetReply : lookup ? "숙소 예약 조회 요청" : text.replace(/R-\d+/gi, "[예약번호]");
+  const entry = append(record, "MEMBER", member.displayName, memberText);
+  if (number && lookup) record.targetReplyId = entry.id;
   const bot = "Tourist 챗봇";
   if (lookup) {
-    if (lookup.kind === "target_required") {
-      append(record, "BOT", bot, lookupTargetClarification);
-      return;
-    }
     if (/친구|가족|타인|다른\s*사람|남의|다른\s*계정/.test(text)) {
       append(record, "BOT", bot, "본인 예약만 조회할 수 있어요.");
       return;
     }
+    if (lookup.kind === "target_required") {
+      record.lookupTarget = {
+        excluded: lookup.excluded, confirmation: lookup.confirmation, expiresAt: Date.now() + 5 * 60_000,
+      };
+      append(record, "BOT", bot, lookupTargetClarification);
+      return;
+    }
     record.pending = { surfaceId: crypto.randomUUID(), reservationId: lookup.reservationId,
-      expiresAt: Date.now() + 5 * 60_000 };
+      confirmation: lookup.confirmation, expiresAt: Date.now() + 5 * 60_000 };
     append(record, "BOT", bot, "본인 숙소 예약을 확인하려면 조회에 동의해 주세요.");
+  } else if (number) {
+    append(record, "BOT", bot, "숙소 예약을 조회하려면 조회 요청을 먼저 입력해 주세요.");
   } else if (handoff === "clarify") {
     append(record, "BOT", bot, handoffClarification);
   } else if (/(날짜|다른 날|좌석).*(변경|바꿀|바꾸|옮길)/.test(text)) {

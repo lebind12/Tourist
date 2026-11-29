@@ -1,7 +1,8 @@
 import policy from "../../../../support/src/tourist_support/handoff_policy.json";
 import type { Schemas } from "./mock-http";
 
-export type PendingLookup = { surfaceId: string; reservationId?: string; expiresAt: number };
+export type PendingLookup = { surfaceId: string; reservationId?: string; confirmation?: boolean; expiresAt: number };
+export type PendingLookupTarget = { excluded: string[]; confirmation: boolean; expiresAt: number };
 
 const lookupRequest = /(?:내|제|본인(?:의)?|나의)\s*(?:숙소\s*)?예약|예약(?:을|를)?\s*(?:내역|조회)|예약한\s*숙소/;
 const lookupGuidance = /(?:조회|확인|보는)\s*(?:방법|절차|하는\s*법)|(?:어디서|어떻게).{0,12}(?:조회|확인|봐)|(?:어떻게|뭐라고).{0,12}(?:표시|나와|뜨)/;
@@ -9,11 +10,18 @@ const lookupData = /예약\s*(?:번호|정보)(?:를|가|는|이|은)?\s*(?:알�
 const reservationId = /(?<![A-Za-z0-9_])R-[0-9]{1,32}(?![A-Za-z0-9_])/i;
 const reservationIds = new RegExp(reservationId.source, "gi");
 const targetMention = /(?<![A-Za-z0-9_])R-[0-9]/i;
+const targetMentions = new RegExp(targetMention.source, "gi");
 const targetDeclaration = new RegExp(`^${policy.lookupTargetPrefix}(${reservationId.source})${policy.lookupTargetSuffix}$`, "i");
+const targetExclusion = new RegExp(`^${policy.lookupTargetExclusion}`);
+const targetSelection = new RegExp(`^${policy.lookupTargetSelection}`);
+const targetListJoin = new RegExp(`^${policy.lookupTargetListJoin}$`);
+const targetFragmentEnd = new RegExp(`^${policy.lookupTargetFragmentEnd}`);
+const excludedFragmentEnd = new RegExp(`^${policy.lookupTargetExclusion}\\s*$`);
 const verifiedTarget = new RegExp(`(${policy.lookupTargetPrefix}${reservationId.source})${policy.lookupVerifiedTargetSuffix}$`, "i");
 const changeAction = /(?:취소|변경|바꿔|옮겨).{0,10}(?:해|주세요|줘|싶)|날짜.{0,12}(?:뒤로|앞으로).{0,7}(?:변경|바꿔)/;
-const lookupClauses = new RegExp(`[${policy.sentencePunctuation}${policy.quoteClausePunctuation}\\r\\n]+`);
+const lookupClauses = new RegExp(`([${policy.sentencePunctuation}${policy.quoteClausePunctuation}\\r\\n]+)`);
 const quoted = new RegExp(policy.quotedSpeech, "g");
+const wholeQuote = new RegExp(`^(?:${policy.quotedSpeech})$`);
 const politeEnding = policy.politeRequestEnding;
 const information = policy.lookupInformationObject;
 const booking = policy.bookingObject;
@@ -27,39 +35,105 @@ const lookupRequestAct = new RegExp(
     + `|${policy.lookupShortRequest})$`,
 );
 const confirmationEnding = new RegExp(`(?:${politeEnding}|하고\\s*싶(?:어요|습니다))$`);
+const standaloneExclusion = new RegExp(
+  `^${policy.lookupTargetPrefix}(${reservationId.source})(?:${policy.lookupTargetExclusion}`
+    + `|${policy.lookupTargetExclusionCommand}${politeEnding})$`,
+  "i",
+);
 
 export const lookupTargetClarification = policy.lookupTargetClarification;
 
+export function reservationNumberReply(text: string): string | undefined {
+  const content = text.trim().replace(/[.。！!]+$/, "").trim();
+  const number = wholeQuote.test(content) ? content.slice(1, -1).trim() : content;
+  return reservationId.exec(number)?.[0] === number ? number.toUpperCase() : undefined;
+}
+
 function lookupSpeech(text: string): string {
   return text.replace(quoted, (match) => {
-    const inner = match.slice(1, -1).trim();
-    return reservationId.exec(inner)?.[0] === inner ? inner : " ";
+    return targetDeclaration.exec(match.slice(1, -1).trim())?.[1] ?? " ";
   });
 }
 
-export function lookupTargetDeclaration(clause: string): string | undefined {
+function lookupTargetDeclaration(clause: string): string | undefined {
   return lookupSpeech(clause).trim().match(targetDeclaration)?.[1].toUpperCase();
 }
 
-type LookupDecision = { kind: "ready"; reservationId?: string } | { kind: "target_required" };
+export function lookupTargetContext(clause: string): boolean {
+  const speech = lookupSpeech(clause).trim();
+  return targetDeclaration.test(speech) || standaloneExclusion.test(speech);
+}
+
+function lookupScopes(text: string): string[] {
+  const parts = lookupSpeech(text).split(lookupClauses);
+  const clauses: string[] = [];
+  for (let index = 0; index < parts.length; index += 2) {
+    const part = parts[index].trim();
+    if (!part) continue;
+    const previous = clauses.at(-1);
+    if (previous && /^[,，、]+$/.test(parts[index - 1])) {
+      const last = [...previous.matchAll(reservationIds)].at(-1);
+      if (last) {
+        const suffix = previous.slice(last.index + last[0].length);
+        if (targetFragmentEnd.test(suffix) || excludedFragmentEnd.test(suffix)) {
+          clauses[clauses.length - 1] += ", " + part;
+          continue;
+        }
+      }
+    }
+    clauses.push(part);
+  }
+  return clauses;
+}
+
+function lookupTargets(clause: string, mentions: RegExpMatchArray[]) {
+  const included = new Set<string>();
+  const selected = new Set<string>();
+  const excluded = new Set<string>();
+  let inExcludedList = false;
+  for (let index = mentions.length - 1; index >= 0; index--) {
+    const mention = mentions[index];
+    const following = clause.slice((mention.index ?? 0) + mention[0].length, mentions[index + 1]?.index);
+    const id = mention[0].toUpperCase();
+    if (targetExclusion.test(following.replace(/^[ ,，、]+/, "")) || (inExcludedList && targetListJoin.test(following))) {
+      excluded.add(id);
+      inExcludedList = true;
+    } else {
+      inExcludedList = false;
+      included.add(id);
+      if (targetSelection.test(following)) selected.add(id);
+    }
+  }
+  return { candidates: selected.size ? selected : included, excluded };
+}
+
+export type LookupDecision =
+  | { kind: "ready"; reservationId?: string; confirmation: boolean }
+  | { kind: "target_required"; excluded: string[]; confirmation: boolean };
 
 export function lookupIntent(text: string): LookupDecision | null {
-  const clauses = lookupSpeech(text).split(lookupClauses).map((clause) => clause.trim()).filter(Boolean);
+  const clauses = lookupScopes(text);
   for (let index = clauses.length - 1; index >= 0; index--) {
     const clause = clauses[index];
-    const identifiers = new Set([...clause.matchAll(reservationIds)].map(([id]) => id.toUpperCase()));
+    const mentions = [...clause.matchAll(reservationIds)];
+    const { candidates, excluded } = lookupTargets(clause, mentions);
+    const priorExclusion = index > 0 ? standaloneExclusion.exec(clauses[index - 1]) : null;
+    if (priorExclusion) excluded.add(priorExclusion[1].toUpperCase());
+    const included = [...candidates].filter((id) => !excluded.has(id));
     const declared = index > 0 ? lookupTargetDeclaration(clauses[index - 1]) : undefined;
-    const hasTarget = identifiers.size > 0 || declared !== undefined || targetMention.test(clause);
+    const hasTarget = mentions.length > 0 || declared !== undefined || targetMention.test(clause);
     if (!hasTarget && lookupGuidance.test(clause)) continue;
     const confirmation = hasTarget && changeAction.test(clause) && confirmationEnding.test(clause);
     if (confirmation || ((hasTarget || lookupData.test(clause) || lookupRequest.test(clause)) && lookupRequestAct.test(clause))) {
-      if (identifiers.size > 1 || (identifiers.size === 0 && targetMention.test(clause))) {
-        return { kind: "target_required" };
+      if (included.length > 1 || [...clause.matchAll(targetMentions)].length !== mentions.length) {
+        return { kind: "target_required", excluded: [...excluded], confirmation };
       }
       const verified = index > 0 ? verifiedTarget.exec(clauses[index - 1]) : null;
-      const id = [...identifiers][0] ?? declared ?? (verified ? lookupTargetDeclaration(verified[1]) : undefined);
-      if (!id && targetMention.test(text)) return { kind: "target_required" };
-      return { kind: "ready", reservationId: id };
+      const id = included[0] ?? declared ?? (verified ? lookupTargetDeclaration(verified[1]) : undefined);
+      if (id ? excluded.has(id) : targetMention.test(text)) {
+        return { kind: "target_required", excluded: [...excluded], confirmation };
+      }
+      return { kind: "ready", reservationId: id, confirmation };
     }
   }
   return null;

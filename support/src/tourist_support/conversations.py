@@ -19,12 +19,18 @@ from .rag import (
     model_safe_question,
 )
 from .regulations import Article
-from .reservations import LOOKUP_TARGET_CLARIFICATION
+from .reservations import (
+    LOOKUP_TARGET_CLARIFICATION,
+    LookupTargetRequired,
+    reservation_number_reply,
+)
 from .storage import turn_connection
 from .traces import Trace, scrub
 
 Reaction = Literal["LIKE", "DISLIKE"]
 ConversationStatus = Literal["BOT", "WAITING_AGENT", "ASSIGNED", "RESOLVED"]
+PRIVATE_TARGET_REPLY = "숙소 예약 조회 대상 지정"
+NUMBER_WITHOUT_LOOKUP = "숙소 예약을 조회하려면 조회 요청을 먼저 입력해 주세요."
 
 
 class Answerer(Protocol):
@@ -169,25 +175,58 @@ class Conversations:
                 raise SupportError(409, "CONVERSATION_RESOLVED")
             handoff = handoff_intent(text) if row["status"] == "BOT" else "none"
             intent = lookup_intent(text) if row["status"] == "BOT" and handoff != "request" else None
-            text = PRIVATE_QUESTION if intent else scrub(text)
-            await conn.execute("DELETE FROM support.pending_lookup WHERE conversation_id=$1", cid)
             previous = await self._last(conn, cid, "MEMBER")
             prior_bot = await self._last(conn, cid, "BOT")
+            number = reservation_number_reply(text) if row["status"] == "BOT" else None
+            if number:
+                target = await conn.fetchrow(
+                    """SELECT confirmation, excluded_ids FROM support.pending_lookup_target
+                       WHERE conversation_id=$1 AND expires_at>clock_timestamp()""", cid,
+                )
+                if target:
+                    if number in target["excluded_ids"]:
+                        return await self._history(conn, cid)
+                    intent = LookupIntent(number, target["confirmation"])
+                else:
+                    duplicate = await conn.fetchval(
+                        """SELECT EXISTS(SELECT 1 FROM support.pending_lookup WHERE conversation_id=$1
+                           AND reservation_id=$2 AND expires_at>clock_timestamp())""", cid, number,
+                    )
+                    if duplicate or (previous and previous["answer_kind"] == "lookup_target_reply"):
+                        return await self._history(conn, cid)
+            await conn.execute("DELETE FROM support.pending_lookup_target WHERE conversation_id=$1", cid)
+            await conn.execute("DELETE FROM support.pending_lookup WHERE conversation_id=$1", cid)
+            if number:
+                text = PRIVATE_TARGET_REPLY if intent else "[예약번호]"
+            elif intent:
+                text = PRIVATE_QUESTION
+            else:
+                text = scrub(text)
             request_id = uuid4()
-            row = await self._append(conn, row, "MEMBER", row["customer"], text, mid=request_id)
+            row = await self._append(
+                conn, row, "MEMBER", row["customer"], text, mid=request_id, target_reply=bool(number and intent),
+            )
 
             if intent:
                 notice = "" if prior_bot else "\n\n" + self.rag.notice
-                if intent == "target_required":
-                    await self._append(conn, row, "BOT", "Tourist 챗봇", LOOKUP_TARGET_CLARIFICATION + notice)
-                elif intent.third_party:
+                if intent.third_party:
                     await self._append(conn, row, "BOT", "Tourist 챗봇", LOOKUP_DENIED + notice)
+                elif isinstance(intent, LookupTargetRequired):
+                    await conn.execute(
+                        """INSERT INTO support.pending_lookup_target VALUES ($1,$2,$3,clock_timestamp()+$4::interval)""",
+                        cid, intent.confirmation, sorted(intent.excluded), CONSENT_LIFETIME,
+                    )
+                    await self._append(conn, row, "BOT", "Tourist 챗봇", LOOKUP_TARGET_CLARIFICATION + notice)
                 else:
                     await conn.execute(
                         """INSERT INTO support.pending_lookup VALUES ($1,$2,$3,$4,$5,clock_timestamp()+$6::interval)""",
                         cid, request_id, uuid4(), intent.reservation_id, intent.confirmation, CONSENT_LIFETIME,
                     )
                     await self._append(conn, row, "BOT", "Tourist 챗봇", CONSENT_REQUIRED + notice)
+                return await self._history(conn, cid)
+
+            if number:
+                await self._append(conn, row, "BOT", "Tourist 챗봇", NUMBER_WITHOUT_LOOKUP)
                 return await self._history(conn, cid)
 
             if row["status"] == "BOT":
@@ -333,7 +372,8 @@ class Conversations:
         return [message(row, include_reservation=include_reservation) for row in rows]
 
     async def _append(self, conn: Connection, row: Record, role: str, author: str, text: str,
-                      answer: Answer | None = None, *, mid: UUID | None = None) -> Record:
+                      answer: Answer | None = None, *, mid: UUID | None = None, target_reply: bool = False) -> Record:
+        kind = answer.kind if answer else "lookup_target_reply" if target_reply else None
         created = await conn.fetchrow(
             """INSERT INTO support.message
                  (id, conversation_id, position, role, author, text, citations, reservation, answer_kind)
@@ -341,7 +381,7 @@ class Conversations:
             mid or uuid4(), row["id"], row["message_count"] + 1, role, author, scrub(text),
             json.dumps([citation(article) for article in answer.citations] if answer else []),
             answer.reservation.model_dump_json() if answer and answer.reservation else None,
-            answer.kind if answer else None,
+            kind,
         )
         await conn.execute(
             "UPDATE support.conversation SET message_count=message_count+1,last_message=$2 WHERE id=$1",
@@ -352,6 +392,7 @@ class Conversations:
         return updated
 
     async def _handoff(self, conn: Connection, row: Record, reason: str, summary: str):
+        await conn.execute("DELETE FROM support.pending_lookup_target WHERE conversation_id=$1", row["id"])
         reservation = await conn.fetchval(
             """SELECT reservation FROM support.message WHERE conversation_id=$1 AND reservation IS NOT NULL
                ORDER BY position DESC LIMIT 1""", row["id"],

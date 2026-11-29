@@ -130,3 +130,59 @@ test("A2UI consent gates the real support route and does not auto-read on reopen
   assert.deepEqual(clientBookingReads.map((url) => new URL(url).pathname),
     ["/api/cart/reservations/R-3401", "/api/cart/reservations/R-3401/cancellation-quote"]);
 });
+
+test("an excluded reservation stays excluded and a bare number completes the next turn", {
+  skip: !baseURL, timeout: 60_000,
+}, async (t) => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const context = await browser.newContext({ baseURL, viewport: { width: 1440, height: 900 } });
+  const origin = new URL(baseURL).origin;
+  await context.route(/^https?:/, (route) =>
+    new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  const page = await context.newPage();
+  page.setDefaultTimeout(9_000);
+  const chat = page.getByRole("region", { name: "Tourist 상담" });
+  const dialog = page.getByRole("dialog", { name: "예약 조회 동의" });
+  const approve = dialog.getByRole("button", { name: "동의하고 조회" });
+  const details = chat.getByRole("link", { name: "예약 상세 보기" });
+  const reads = async () => (await (await context.request.get("/api/consent-fixture/counts")).json()).reads;
+  async function send(text) {
+    await chat.getByRole("textbox", { name: "상담 메시지" }).fill(text);
+    await chat.getByRole("button", { name: "보내기" }).click();
+  }
+
+  const before = await reads();
+  await page.goto("/");
+  await page.getByRole("button", { name: "상담 챗봇" }).click();
+  await page.getByRole("button", { name: "문의하기" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /체험 계정으로/ }).click();
+  await send("제 예약 ‘R-3401’ 말고 ‘예약 R-222’를 조회해 주세요.");
+  await approve.waitFor();
+  assert.equal(await reads(), before);
+  await approve.click();
+  await chat.getByText(/표시할 숙소 예약을 찾지 못했어요/).waitFor();
+  await dialog.waitFor({ state: "hidden" });
+  assert.equal(await details.count(), 0);
+  assert.equal(await reads(), before + 1);
+  await capture(page, "t10-excluded-reservation-no-card");
+
+  await send("제 예약 R-3401과 R-222 중 하나를 조회해 주세요.");
+  await chat.getByText(/예약번호를 하나만 알려 주세요/).waitFor();
+  assert.equal(await dialog.count(), 0);
+  assert.equal(await reads(), before + 1);
+  await capture(page, "t10-clarify-reservation-number");
+
+  await page.reload();
+  await page.getByRole("button", { name: "상담 챗봇" }).click();
+  await chat.getByRole("button", { name: "이어서 보기" }).click();
+  await send("R-3401");
+  await approve.waitFor();
+  assert.equal(await reads(), before + 1);
+  await capture(page, "t10-clarified-reservation-consent");
+  await approve.click();
+  await chat.getByText("R-3401 · 숙소", { exact: true }).waitFor();
+  assert.match(await details.getAttribute("href"), /\/reservations\/R-3401$/);
+  assert.equal(await reads(), before + 2);
+  await capture(page, "t10-clarified-reservation-card");
+});

@@ -14,6 +14,7 @@ from .reservations import (
     LOOKUP_TARGET_CLARIFICATION,
     RESERVATION_ID,
     LookupIntent,
+    LookupTargetRequired,
     Reservation,
     ReservationLoginRequired,
     ReservationUnavailable,
@@ -120,7 +121,9 @@ class Rag:
         if handoff == "request":
             return Answer("handoff", HANDOFF)
         intent = lookup_intent(question)
-        if intent == "target_required":
+        if isinstance(intent, LookupTargetRequired):
+            if intent.third_party:
+                return Answer("lookup_denied", LOOKUP_DENIED)
             return Answer("clarify", LOOKUP_TARGET_CLARIFICATION)
         if intent:
             return Answer("lookup_denied", LOOKUP_DENIED) if intent.third_party else Answer("consent_required", CONSENT_REQUIRED)
