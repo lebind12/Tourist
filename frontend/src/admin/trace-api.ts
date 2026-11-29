@@ -4,9 +4,10 @@ import type { components, paths } from "./trace-schema";
 export type Trace = components["schemas"]["SupportTraceDetail"];
 export type Stage = components["schemas"]["SupportTraceStage"];
 export type LabRequest = components["schemas"]["SupportLabRequest"];
-export type TraceEvent = { type: "start" | "done"; traceId: string } | {
-  type: "stage"; traceId: string; stage: Stage;
-};
+export type TraceEvent =
+  | { type: "start"; traceId: string }
+  | { type: "stage"; traceId: string; stage: Stage }
+  | { type: "done"; traceId: string; stages: Stage[] };
 
 export const localLab = import.meta.env.DEV && import.meta.env.VITE_SUPPORT_LOCAL_LAB === "true";
 const base = import.meta.env.VITE_SUPPORT_TRACE_URL || "/api";
@@ -42,9 +43,12 @@ function parseEvent(frame: string): TraceEvent {
   const data = frame.split(/\r?\n/).filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trimStart()).join("\n");
   const value: unknown = JSON.parse(data);
   if (isRecord(value) && typeof value.traceId === "string") {
-    if (value.type === "start" || value.type === "done") return { type: value.type, traceId: value.traceId };
+    if (value.type === "start") return { type: "start", traceId: value.traceId };
     if (value.type === "stage" && isStage(value.stage)) {
       return { type: "stage", traceId: value.traceId, stage: value.stage };
+    }
+    if (value.type === "done" && Array.isArray(value.stages) && value.stages.every(isStage)) {
+      return { type: "done", traceId: value.traceId, stages: value.stages };
     }
   }
   throw new Error("Invalid trace event");

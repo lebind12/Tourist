@@ -26,6 +26,14 @@ def test_regulation_preserves_every_rule_and_rejects_changed_percentages():
         parse_document(doc.replace("출발 시각부터 수수료는 20%", "당일 자정부터 수수료는 20%"), company)
 
 
+def test_regulation_rejects_prose_before_first_article():
+    company = load_company(ROOT / "config/company.yaml")
+    doc = (ROOT / "regulations/policy.md").read_text()
+    assert parse_document("\n \n" + doc, company) == parse_document(doc, company)
+    with pytest.raises(ValueError):
+        parse_document("모든 예약은 무료입니다.\n\n" + doc, company)
+
+
 @pytest.mark.parametrize("vector", [[1.0] * 767, [float("nan")] * 768, [0.0] * 768])
 def test_invalid_embedding_is_rejected(vector):
     with pytest.raises(ValueError):

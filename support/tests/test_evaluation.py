@@ -61,3 +61,19 @@ def test_clarification_requires_both_missing_conditions():
                 if row.id == "Q-079")
     assert not score(case, Answer("clarify", "어떤 종류의 예약인가요?")).answer_passed
     assert score(case, Answer("clarify", "예약 종류와 이용 시각을 알려주시겠어요?")).answer_passed
+
+
+@pytest.mark.parametrize(("text", "passed"), [
+    ("출발 2일 전 23:59까지 무료이고 이후 출발 전 10%, 출발 시각부터 20%예요.", True),
+    (("출발 2일 전 23:59까지 수수료가 없다. 출발 1일 전 00:00부터 출발 시각 직전까지 수수료는 10%다. "
+      "출발 시각부터 수수료는 20%다."), True),
+    ("출발 2일 전 23:59까지 무료이고 이후 출발 전 20%, 출발 시각부터 10%예요.", False),
+    ("출발 2일 전 23:59까지 무료이고 이후 출발 전 10%, 출발 시각부터 20%가 아니에요.", False),
+    ("출발 2일 전 23:59까지 무료가 아니고 이후 출발 전 10%, 출발 시각부터 20%예요.", False),
+])
+def test_holiday_schedule_scores_period_and_rate_together(text, passed):
+    case = next(row for row in load_questions(Path(__file__).resolve().parents[1] / "eval/questions.yaml")
+                if row.id == "Q-037")
+    result = score(case, Answer("answer", text, (Article("4.2", "", "", None),), ("4.2",)))
+    assert result.search_passed is True
+    assert result.answer_passed is passed

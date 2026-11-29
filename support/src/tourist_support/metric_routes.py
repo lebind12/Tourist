@@ -1,3 +1,4 @@
+import hashlib
 import json
 from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
@@ -6,6 +7,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import PlainTextResponse
 
 from .conversations import message
+from .evaluation import DEFAULT_QUESTIONS
 from .trace_routes import access
 
 router = APIRouter()
@@ -27,8 +29,9 @@ async def aggregate(conn, start, end):
            SELECT count(*) AS total,
                   count(*) FILTER (WHERE final.role='BOT' AND final.answer_kind='answer'
                                     AND (c.handoff IS NULL OR (c.handoff->>'at')::timestamptz >= $2)) AS automated,
-                  count(*) FILTER (WHERE (c.handoff->>'at')::timestamptz >= $1
-                                    AND (c.handoff->>'at')::timestamptz < $2) AS handed_off
+                  (SELECT count(*) FROM support.conversation
+                   WHERE (handoff->>'at')::timestamptz >= $1
+                     AND (handoff->>'at')::timestamptz < $2) AS handed_off
            FROM latest final JOIN support.conversation c ON c.id=final.conversation_id""",
         start, end,
     )
@@ -51,7 +54,8 @@ async def aggregate(conn, start, end):
 
 @router.get("/admin/bot-metrics")
 async def get_metrics(request: Request):
-    conversations, _ = await access(request)
+    conversations, full = await access(request)
+    digest = hashlib.sha256(DEFAULT_QUESTIONS.read_bytes()).hexdigest()
     today = datetime.now(SEOUL).date()
     start = datetime.combine(today - timedelta(days=WINDOW_DAYS - 1), time.min, SEOUL)
     end = start + timedelta(days=WINDOW_DAYS)
@@ -62,7 +66,9 @@ async def get_metrics(request: Request):
         summary = await aggregate(conn, start, end)
         evaluation = await conn.fetchrow(
             """SELECT question_count,wrong_count,wrong_questions FROM support.evaluation_run
+               WHERE question_digest = $1
                ORDER BY finished_at DESC, id DESC LIMIT 1""",
+            digest,
         )
         disliked = await conn.fetch(
             """SELECT m.*, COALESCE(previous.text,'') AS question
@@ -82,9 +88,10 @@ async def get_metrics(request: Request):
             next_day = day + timedelta(days=1)
             stats = await aggregate(conn, day, next_day)
             latest = await conn.fetchrow(
-                """SELECT question_count,wrong_count FROM support.evaluation_run WHERE finished_at < $1
+                """SELECT question_count,wrong_count FROM support.evaluation_run
+                   WHERE finished_at < $1 AND question_digest = $2
                    ORDER BY finished_at DESC, id DESC LIMIT 1""",
-                next_day,
+                next_day, digest,
             )
             trend.append({
                 "date": day.date(),
@@ -103,7 +110,10 @@ async def get_metrics(request: Request):
     return {
         "windowDays": WINDOW_DAYS, **summary, "evaluation": report,
         "dislikedAnswers": [
-            {"conversationId": str(row["conversation_id"]), "question": row["question"], "message": message(row)}
+            {"conversationId": str(row["conversation_id"])} | (
+                {"question": row["question"], "message": message(row)} if full
+                else {"question": "비공개 상담 질문", "messageId": str(row["id"])}
+            )
             for row in disliked
         ],
         "trend": trend,

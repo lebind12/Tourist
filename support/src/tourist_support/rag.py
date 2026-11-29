@@ -33,6 +33,13 @@ KOREAN_CLOCK = re.compile(r"(?<!\d)([0-2]?\d)\s*시\s*([0-5]?\d)\s*분")
 DAY_RANGE = re.compile(r"(?<!\d)(\d{1,3})\s*[~–-]\s*(\d{1,3})\s*일")
 FACT_NUMBER = re.compile(r"(?<!\d)\d{1,2}:\d{2}|(?<![\d,])\d[\d,]*\s*(?:일|분|시간|원|회)")
 LINK = re.compile(r"https?://|\]\(|[<>]", re.IGNORECASE)
+CLARIFICATIONS = {
+    "reservation_time": "어떤 예약인지와 이용 시각을 알려주시겠어요?",
+    "lodging_arrival": "어느 숙소에 몇 시에 도착할 예정인가요?",
+    "reservation_change": "어떤 예약에서 무엇을 변경하고 싶으신가요?",
+    "payment_state": "오류 메시지가 표시되나요, 아니면 결제 확인 중으로 표시되나요?",
+    "subject": "어떤 예약이나 항목을 말씀하시는 건가요?",
+}
 
 
 class Model(Protocol):
@@ -59,6 +66,9 @@ class Decision(BaseModel):
     kind: Literal["answer", "clarify", "fallback"]
     text: str = Field(max_length=1200)
     evidence: list[Evidence] = Field(max_length=5)
+    clarification: Literal[
+        "reservation_time", "lodging_arrival", "reservation_change", "payment_state", "subject",
+    ] = "reservation_time"
 
 
 @dataclass(frozen=True)
@@ -144,17 +154,17 @@ class Rag:
 예약 종류가 명확하고 일반 규정을 묻는다면 시간 구간별 조건을 답하세요.
 체크인·입실은 숙소 예약을 뜻합니다. 철도·고속버스는 명절 특별 예매가 명시되지 않으면 일반 교통편 요율로 답하세요.
 예를 들어 설 특별 예매 열차표의 일반 취소 수수료 질문은 출발 시각을 묻지 말고 무료 마감과 각 수수료를 답하세요.
-예약 종류가 불명확하거나 개인 예약의 적용 시점을 알아야만 답할 수 있을 때는 kind를 clarify로 두고 필요한 조건만 물음표로 끝나는 질문 한 문장으로 물으세요.
-예약 종류와 이용 시점이 모두 불명확한 취소 문의라면 두 조건을 한 문장으로 물으세요.
-변경 대상이 불명확하면 예약 종류와 바꾸려는 항목을 같이 물으세요.
-숙소에 저녁에 도착한다는 말만으로 체크인이 늦다고 단정하지 말고 숙소와 도착 시각을 확인하세요.
-결제가 안 된다는 말만으로 승인 여부를 단정하지 말고 오류 표시인지 결제 확인 중인지 물으세요.
+예약 종류나 적용 조건을 확인해야 하면 kind를 clarify로 두고 clarification을 선택하세요.
+취소 조건에는 reservation_time, 숙소와 도착 시각에는 lodging_arrival, 예약과 변경 항목에는 reservation_change,
+결제 오류와 결제 확인 중을 구분할 때는 payment_state, 대상을 모를 때는 subject를 선택하세요.
 예약 취소나 변경을 대신 처리할 수 있는지 물으면 이용자가 확인 화면에서 처리한다고 답하세요.
 answer의 text는 한국어 존댓말로 질문에 필요한 내용만 간결하게 답하세요. 숫자·시각과 조건을 보존하세요.
 수수료율끼리 빼서 차이를 안내할 때는 %포인트 단위를 사용하세요. 환불액을 계산할 때는 적용 요율과 버림 규칙을 인용하세요.
 슬래시나 링크, 조항 번호는 본문에 적지 마세요. 발권·변경·취소를 했다고 말하지 마세요.
 answer의 evidence에는 모든 근거 조항의 번호와 조항에서 베낀 완전한 문장을 넣으세요.
-clarify와 fallback의 evidence는 빈 배열로 두세요. 규정에 없는 수수료, 시각, 서비스는 말하지 마세요.
+명절 취소 규정은 인용 문장이 그대로 표시됩니다. 질문에 적용되는 모든 구간의 문장을 인용하세요.
+clarify는 text를 빈 문자열로 두세요. clarify와 fallback의 evidence는 빈 배열로 두세요.
+규정에 없는 수수료, 시각, 서비스는 말하지 마세요.
 """
                 data = {
                     "question": question, "previous": previous,
@@ -183,22 +193,27 @@ clarify와 fallback의 evidence는 빈 배열로 두세요. 규정에 없는 수
                 detail.update(passed=False, reason="모델 출력 형식 오류")
                 return Answer("fallback", FALLBACK, retrieved=retrieved)
 
+            if decision.kind == "clarify" and not decision.evidence:
+                detail.update(passed=True, reason="조건 확인 질문")
+                return Answer("clarify", CLARIFICATIONS[decision.clarification], retrieved=retrieved)
+
             text = decision.text.strip()
             if not text or LINK.search(text):
                 detail.update(passed=False, reason="빈 답변 또는 허용하지 않는 링크")
                 return Answer("fallback", FALLBACK, retrieved=retrieved)
-            if decision.kind == "clarify" and not decision.evidence and not PERCENT.search(text):
-                detail.update(passed=True, reason="조건 확인 질문")
-                if text.endswith("?"):
-                    clarification = text
-                elif "알려주시면" in text:
-                    clarification = text.split("알려주시면", 1)[0] + "알려주시겠어요?"
-                else:
-                    clarification = "어떤 예약인지와 현재 상황을 조금 더 알려주시겠어요?"
-                return Answer("clarify", clarification, retrieved=retrieved)
             if decision.kind == "answer":
                 citations = grounded_citations(decision, articles, detail, question)
                 if citations:
+                    if any(article.number == "4.2" for article in citations):
+                        text = " ".join(
+                            sentence
+                            for article in citations
+                            for sentence in sentences(article.text)
+                            if any(
+                                evidence.article == article.number and sentence in evidence_sentences(evidence, article)
+                                for evidence in decision.evidence
+                            )
+                        )
                     return Answer("answer", text, citations, retrieved)
             else:
                 detail.update(passed=False, reason="질문에 답할 조항 없음")
@@ -259,6 +274,15 @@ def supported_refund(article: Article, question: str, proof: str) -> set[str]:
     return {f"{amount}원"}
 
 
+def sentences(text: str) -> list[str]:
+    return re.split(r"(?<=[.!?])\s+", " ".join(text.split()))
+
+
+def evidence_sentences(evidence: Evidence, article: Article) -> list[str]:
+    quote = " ".join(evidence.quote.split()).removeprefix(article.title + " ")
+    return sentences(quote)
+
+
 def grounded_citations(
     decision: Decision, articles: list[Article], detail: dict, question: str,
 ) -> tuple[Article, ...]:
@@ -270,14 +294,12 @@ def grounded_citations(
         return ()
     citations = {}
     quotes: dict[str, list[str]] = {}
+    verbatim = any(evidence.article == "4.2" for evidence in decision.evidence)
     for evidence in decision.evidence:
-        article = by_number.get(evidence.article)
-        quote = " ".join(evidence.quote.split())
-        if article is not None:
-            quote = quote.removeprefix(article.title + " ")
-        statements = re.split(r"(?<=[.!?])\s+", quote)
-        source = " ".join(article.text.split()) if article else ""
-        if not article or not quote or any(part not in source for part in statements):
+        article = by_number[evidence.article]
+        statements = evidence_sentences(evidence, article)
+        source = sentences(article.text) if verbatim else " ".join(article.text.split())
+        if any(not part or part not in source for part in statements):
             detail["reason"] = "인용 원문이 조항과 다름"
             return ()
         citations[article.number] = article

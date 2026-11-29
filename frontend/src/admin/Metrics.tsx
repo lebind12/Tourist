@@ -13,6 +13,7 @@ export function Metrics({ api }: { api: AdminApi }) {
   const load = useCallback(async (signal: AbortSignal) => readAdmin(await api.GET("/admin/bot-metrics", { signal })), [api]);
   const { resource, refresh } = useAdminData(load, 2000);
   const data = resource.kind === "ready" ? resource.data : undefined;
+  const disliked = selected?.kind === "disliked" ? selected.item : undefined;
   return <>
     <PageTitle title="챗봇 지표" summary="상담 결과, 사용자 반응, 규정 답변 평가를 확인하세요.">{data && <span className="ops-button ops-static"><CalendarDays size={16} aria-hidden /> 최근 {data.windowDays}일</span>}</PageTitle>
     {resource.kind !== "ready" ? <LoadNotice kind={resource.kind} refresh={refresh} /> : <MetricContent data={resource.data} choose={setSelected} />}
@@ -23,11 +24,13 @@ export function Metrics({ api }: { api: AdminApi }) {
         <dl><dt>기대 답</dt><dd>{item.expected}</dd><dt>챗봇 답</dt><dd>{item.answer}</dd><dt>기준 조항</dt><dd><Citations rows={item.citations} /></dd></dl>
       </details>)}
     </Drawer>}
-    {selected?.kind === "disliked" && <Drawer title="싫어요 받은 답변" close={() => setSelected(undefined)}>
-      <p className="ops-drawer-intro"><Tag tone="coral">싫어요</Tag> 대화 #{selected.item.conversationId}</p>
-      <dl className="ops-answer"><dt>질문</dt><dd>{selected.item.question || "질문 원문이 없어요."}</dd>
-        <dt>챗봇 답변 원문</dt><dd>{selected.item.message.text}</dd><dt>근거 조항</dt><dd><Citations rows={selected.item.message.citations} /></dd></dl>
-      <Link className="ops-text-button" to={`/admin/support-traces?messageId=${encodeURIComponent(selected.item.message.id)}`}>추적 보기</Link>
+    {disliked && <Drawer title="싫어요 받은 답변" close={() => setSelected(undefined)}>
+      <p className="ops-drawer-intro"><Tag tone="coral">싫어요</Tag> 대화 #{disliked.conversationId}</p>
+      {"message" in disliked
+        ? <dl className="ops-answer"><dt>질문</dt><dd>{disliked.question || "질문 원문이 없어요."}</dd>
+          <dt>챗봇 답변 원문</dt><dd>{disliked.message.text}</dd><dt>근거 조항</dt><dd><Citations rows={disliked.message.citations} /></dd></dl>
+        : <p>{disliked.question}</p>}
+      <Link className="ops-text-button" to={`/admin/support-traces?messageId=${encodeURIComponent("message" in disliked ? disliked.message.id : disliked.messageId)}`}>추적 보기</Link>
     </Drawer>}
   </>;
 }
@@ -39,6 +42,7 @@ function Citations({ rows }: { rows: AdminSchemas["SupportCitation"][] }) {
 function MetricContent({ data, choose }: { data: AdminSchemas["AdminBotMetrics"]; choose: (item: Selection) => void }) {
   const { reactions, evaluation, trend } = data;
   const likeRate = reactions.likes + reactions.dislikes > 0 ? 1 - reactions.dislikeRate : 0;
+  const step = 25 * Math.ceil(Math.max(1, ...trend.map((row) => row.handoffRate)));
   return <div className="ops-stack">
     <section className="ops-card ops-stat-strip">
       <div><h2>자동 해결률</h2><strong className="ops-mint">{percent.format(data.autoResolutionRate)}</strong><p>챗봇이 답변을 마친 상담</p></div>
@@ -46,9 +50,11 @@ function MetricContent({ data, choose }: { data: AdminSchemas["AdminBotMetrics"]
     </section>
     <div className="ops-split">
       <section className="ops-card ops-metric"><CardTitle title="평가 세트 오답률" description="기준 답과 비교한 자동 채점"><ArrowUpRight size={16} aria-hidden /></CardTitle>
-        <div><strong className="ops-coral">{percent.format(evaluation.errorRate)}</strong> <span>{int.format(evaluation.questionCount)}문항 중 {int.format(evaluation.wrongCount)}문항 오답</span></div>
-        <meter className="ops-meter" min={0} max={1} value={evaluation.errorRate} aria-label="평가 세트 오답률" />
-        <button className="ops-text-button" onClick={() => choose({ kind: "wrong" })}>틀린 문항 보기 <ChevronRight size={15} aria-hidden /></button>
+        {evaluation.questionCount > 0 ? <>
+          <div><strong className="ops-coral">{percent.format(evaluation.errorRate)}</strong> <span>{int.format(evaluation.questionCount)}문항 중 {int.format(evaluation.wrongCount)}문항 오답</span></div>
+          <meter className="ops-meter" min={0} max={1} value={evaluation.errorRate} aria-label="평가 세트 오답률" />
+          <button className="ops-text-button" onClick={() => choose({ kind: "wrong" })}>틀린 문항 보기 <ChevronRight size={15} aria-hidden /></button>
+        </> : <p className="ops-notice">평가 결과 없음</p>}
       </section>
       <section className="ops-card ops-metric"><CardTitle title="사용자 반응" description="실제 사용자가 남긴 좋아요와 싫어요"><ThumbsUp size={16} aria-hidden /></CardTitle>
         <div className="ops-reaction-stats"><span><ThumbsUp size={15} aria-hidden /> <strong className="ops-mint">{percent.format(likeRate)}</strong> 좋아요</span>
@@ -58,18 +64,23 @@ function MetricContent({ data, choose }: { data: AdminSchemas["AdminBotMetrics"]
       </section>
     </div>
     <section className="ops-card"><CardTitle title="일별 추이" description={`최근 ${data.windowDays}일 지표`} />
-      <Chart title="일별 챗봇 지표" labels={trend.map(({ date }) => dayLabel(date))} ticks={[0, 25, 50, 75, 100]} series={[
+      <Chart title="일별 챗봇 지표" labels={trend.map(({ date }) => dayLabel(date))}
+        ticks={[0, step, 2 * step, 3 * step, 4 * step]} unit="%" series={[
         { label: "자동 해결률", color: "#a7ddca", values: trend.map((row) => row.autoResolutionRate * 100) },
         { label: "인계율", color: "#87c9de", values: trend.map((row) => row.handoffRate * 100) },
         { label: "싫어요 비율", color: "#e49484", values: trend.map((row) => row.dislikeRate * 100) },
         { label: "평가 세트 오답률", color: "#e3bc8f", dashed: true, values: trend.map((row) => row.evaluationErrorRate * 100) },
       ]} />
     </section>
-    <section className="ops-card"><CardTitle title="싫어요 받은 답변" description="최근 반응의 대화 원문과 근거 조항을 확인하세요." />
-      {data.dislikedAnswers.length ? <ul className="ops-dislikes">{data.dislikedAnswers.map((item) => <li key={item.message.id}>
-        <button onClick={() => choose({ kind: "disliked", item })}><ThumbsDown size={15} aria-hidden /><span>#{item.conversationId}</span><strong>{item.question || item.message.text}</strong>
-          <time dateTime={item.message.createdAt}>{clock(item.message.createdAt)}</time><ChevronRight size={17} aria-hidden /></button>
-      </li>)}</ul> : <p className="ops-notice">아직 싫어요 반응이 없어요.</p>}
+    <section className="ops-card"><CardTitle title="싫어요 받은 답변" description="최근 반응과 답변 추적을 확인하세요." />
+      {data.dislikedAnswers.length ? <ul className="ops-dislikes">{data.dislikedAnswers.map((item) => {
+        const message = "message" in item ? item.message : undefined;
+        return <li key={"message" in item ? item.message.id : item.messageId}>
+          <button onClick={() => choose({ kind: "disliked", item })}><ThumbsDown size={15} aria-hidden /><span>#{item.conversationId}</span><strong>{item.question || message?.text}</strong>
+            {message ? <time dateTime={message.createdAt}>{clock(message.createdAt)}</time> : <span />}
+            <ChevronRight size={17} aria-hidden /></button>
+        </li>;
+      })}</ul> : <p className="ops-notice">아직 싫어요 반응이 없어요.</p>}
     </section>
   </div>;
 }

@@ -181,7 +181,7 @@ export function SupportLab({ token }: { token?: string }) {
       await runLab({ question: question.trim(), settings: options }, token, controller.signal, (event) => {
         if (event.type === "start") update((run) => ({ ...run, id: event.traceId }));
         if (event.type === "stage") update((run) => ({ ...run, stages: [...run.stages, event.stage] }));
-        if (event.type === "done") update((run) => ({ ...run, state: "done" }));
+        if (event.type === "done") update((run) => ({ ...run, stages: event.stages, state: "done" }));
       });
     } catch (failure) {
       if (!controller.signal.aborted) {

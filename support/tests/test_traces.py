@@ -12,7 +12,7 @@ from tourist_support.conversations import Conversations
 from tourist_support.rag import Rag
 from tourist_support.regulations import Article, load_company
 from tourist_support.storage import RegulationStore
-from tourist_support.traces import STAGES
+from tourist_support.traces import STAGES, model_observation
 
 
 class Model:
@@ -20,6 +20,7 @@ class Model:
         return [1.0] * 768
 
     async def generate(self, prompt, schema):
+        model_observation(inputTokens=258)
         return json.dumps({
             "kind": "answer", "text": "출발 시각부터 20%예요.",
             "evidence": [{"article": "4.2", "quote": "출발 시각부터 수수료는 20%다."}],
@@ -64,6 +65,9 @@ async def test_lab_stream_and_public_view_enforce_visibility():
             trace_id = events[0]["traceId"]
             detail = f"/admin/support-traces/{trace_id}"
             assert (await client.get(detail, headers=demo)).status_code == 404
+            saved = (await client.get(detail, headers=owner)).json()["stages"]
+            assert events[-1]["stages"] == saved
+            assert next(stage for stage in saved if stage["name"] == "prompt")["summary"]["inputTokens"] == 258
 
             member = Member(uuid4(), "MEMBER")
             row = await service.create(member.id, "김테스트", "기존 상담")

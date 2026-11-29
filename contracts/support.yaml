@@ -155,6 +155,78 @@ paths:
                 title: Not Found
                 status: 404
                 code: CONVERSATION_NOT_FOUND
+  /support/conversations/{conversationId}/socket-ticket:
+    post:
+      operationId: issueSupportSocketTicket
+      summary: Issue a single-use WebSocket ticket
+      description: The conversation owner or assigned administrator can request a fresh ticket for each connection.
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^[0-9]{1,19}$'
+      security:
+        - TouristMemberBearer: []
+      responses:
+        "201":
+          description: Pass the ticket as the second WebSocket subprotocol after tourist.support.v1.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [ticket, expiresIn]
+                properties:
+                  ticket:
+                    type: string
+                    pattern: '^[A-Za-z0-9_-]{43}$'
+                  expiresIn:
+                    type: integer
+                    enum: [30]
+                    description: Ticket lifetime in seconds.
+              example:
+                ticket: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+                expiresIn: 30
+        "401":
+          description: Missing or invalid access token.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/SupportProblem"
+              example:
+                type: about:blank
+                title: Unauthorized
+                status: 401
+                code: INVALID_TOKEN
+        "404":
+          description: Invalid, missing, or inaccessible conversation.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/SupportProblem"
+              example:
+                type: about:blank
+                title: Not Found
+                status: 404
+                code: CONVERSATION_NOT_FOUND
+        "503":
+          description: Support service unavailable.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/SupportProblem"
+              example:
+                type: about:blank
+                title: Service Unavailable
+                status: 503
+                code: SUPPORT_UNAVAILABLE
   /support/conversations/{conversationId}/messages:
     get:
       operationId: listSupportMessages
@@ -635,5 +707,6 @@ components:
             - CONVERSATION_NOT_FOUND
             - CONVERSATION_RESOLVED
             - MESSAGE_NOT_FOUND
+            - SUPPORT_UNAVAILABLE
         detail:
           type: string

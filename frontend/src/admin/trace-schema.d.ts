@@ -285,7 +285,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description SSE data frames containing SupportTraceEvent JSON in order. */
+            /** @description SSE data frames in start, stage, and done order. The done frame includes the final SupportTraceStage array as stages. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -294,7 +294,7 @@ export interface operations {
                     /**
                      * @example data: {"type":"start","traceId":"7d4758c5-89b4-4560-8e35-234c32c1a5d1"}
                      *
-                     *     data: {"type":"done","traceId":"7d4758c5-89b4-4560-8e35-234c32c1a5d1"}
+                     *     data: {"type":"done","traceId":"7d4758c5-89b4-4560-8e35-234c32c1a5d1","stages":[{"name":"prompt","status":"ok","durationMs":1,"summary":{"inputTokens":258}}]}
                      */
                     "text/event-stream": string;
                 };

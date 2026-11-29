@@ -21,6 +21,7 @@ from .traces import Trace
 from .vertex import Vertex
 
 ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_QUESTIONS = ROOT / "eval/questions.yaml"
 
 
 class EvaluationCase(BaseModel):
@@ -68,7 +69,8 @@ def normalized_answer(text: str) -> str:
     text = normalize_units(text).replace("퍼센트", "%")
     text = re.sub(r"""["'‘’“”]""", "", text)
     text = re.sub(
-        r"(?:취소\s*)?(?:수수료|위약금)(?:가|는|이)?\s*(?:발생하지\s*않\w*|부과되지\s*않\w*|없(?:이|어|어요|습\w*|으며|고)|면제)",
+        r"(?:취소\s*)?(?:수수료|위약금)(?:가|는|이)?\s*"
+        r"(?:발생하지\s*않\w*|부과되지\s*않\w*|없(?:이|어|어요|습\w*|으며|고|다(?![가-힣]))|면제)",
         "무료 ", text,
     )
     text = re.sub(r"전액\s*환불", "100% 환불", text)
@@ -170,7 +172,7 @@ async def evaluate(args):
 
 def main():
     parser = argparse.ArgumentParser(description="Evaluate a fixed support question bank using Vertex")
-    parser.add_argument("--questions", type=Path, default=ROOT / "eval/questions.yaml")
+    parser.add_argument("--questions", type=Path, default=DEFAULT_QUESTIONS)
     parser.add_argument("--company", type=Path, default=ROOT / "config/company.yaml")
     parser.add_argument("--output", type=Path)
     parser.add_argument("--concurrency", type=int, default=4, choices=range(1, 9))

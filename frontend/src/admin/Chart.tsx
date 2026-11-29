@@ -1,7 +1,9 @@
 import { useId } from "react";
 
 type Series = { label: string; color: string; values: number[]; dashed?: boolean };
-export function Chart({ title, labels, ticks, series }: { title: string; labels: string[]; ticks: number[]; series: Series[] }) {
+export function Chart({ title, labels, ticks, series, unit = "" }: {
+  title: string; labels: string[]; ticks: number[]; series: Series[]; unit?: string;
+}) {
   const summary = useId();
   const width = 1090;
   const height = 140;
@@ -15,7 +17,7 @@ export function Chart({ title, labels, ticks, series }: { title: string; labels:
     <figcaption>{series.map((entry) => <span key={entry.label}><i style={{ background: entry.color }} />{entry.label}</span>)}</figcaption>
     <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={title} aria-describedby={summary}>
       {ticks.map((tick) => <g key={tick}><line x1={left} y1={y(tick)} x2={width - 32} y2={y(tick)} className="ops-chart-grid" />
-        <text x={left - 10} y={y(tick) + 4} textAnchor="end">{tick}{max === 100 && series.length > 2 ? "%" : ""}</text></g>)}
+        <text x={left - 10} y={y(tick) + 4} textAnchor="end">{tick}{unit}</text></g>)}
       {labels.map((label, index) => <text key={index} x={x(index)} y={132} textAnchor="middle">{label}</text>)}
       {series.map(({ label, color, dashed, values }) => <g key={label}>
         <polyline fill="none" stroke={color} strokeWidth={2.5} strokeDasharray={dashed ? "4 5" : undefined}

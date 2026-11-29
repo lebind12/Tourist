@@ -41,6 +41,8 @@ afterAll(async () => {
   server.close();
   await expectContractCoverage(["holiday", "support", "admin"], [
     "admin /admin/events/{eventId} delete 204", // Owner credentials and event deletion are backend-only.
+    // The support server contract test exercises ticket issuance and authorization.
+    ...[201, 401, 404, 503].map((status) => `support ${thread}/socket-ticket post ${status}`),
   ]);
 });
 

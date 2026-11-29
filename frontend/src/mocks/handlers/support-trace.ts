@@ -40,9 +40,10 @@ export const supportTraceHandlers = [
   http.post(root + "/support-lab/runs", () => {
     if (import.meta.env.VITE_SUPPORT_LOCAL_LAB !== "true") return problem(403, "LAB_ACCESS_REQUIRED");
     const traceId = crypto.randomUUID();
+    const finalStages = stages();
     const events: TraceEvent[] = [
-      { type: "start", traceId }, ...stages().map((stage): TraceEvent => ({ type: "stage", traceId, stage })),
-      { type: "done", traceId },
+      { type: "start", traceId }, ...finalStages.map((stage): TraceEvent => ({ type: "stage", traceId, stage })),
+      { type: "done", traceId, stages: finalStages },
     ];
     const encoder = new TextEncoder();
     return new HttpResponse(new ReadableStream({

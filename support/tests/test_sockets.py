@@ -8,6 +8,7 @@ from uuid import uuid4
 import httpx
 import pytest
 import uvicorn
+from test_conversations import check
 from websockets.asyncio.client import connect
 from websockets.exceptions import InvalidStatus
 
@@ -23,6 +24,16 @@ class Answers:
 
     async def answer(self, text, token, previous):
         return Answer("handoff", "상담원에게 연결할게요.")
+
+
+@pytest.mark.asyncio
+async def test_socket_ticket_contract_when_support_is_unavailable():
+    path = "/support/conversations/{conversationId}/socket-ticket"
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=create_app()), base_url="http://test",
+    ) as client:
+        response = await client.post(path.replace("{conversationId}", "1"))
+        assert check(response, path, "post", 503)["code"] == "SUPPORT_UNAVAILABLE"
 
 
 @pytest.mark.asyncio
@@ -67,11 +78,11 @@ async def test_websocket_ticket_origin_owner_order_reconnect_and_agent(monkeypat
                     async def ticket(token="owner", status=201):
                         headers = {"Authorization": "Bearer " + token} if token else None
                         res = await client.post(path + "/socket-ticket", headers=headers)
-                        assert res.status_code == status
+                        body = check(res, "/support/conversations/{conversationId}/socket-ticket", "post", status)
                         if status == 201:
                             assert res.headers["cache-control"] == "no-store"
-                            assert res.json()["expiresIn"] == 30
-                            return res.json()["ticket"]
+                            assert body["expiresIn"] == 30
+                            return body["ticket"]
 
                     async def denied(url, supplied, provided_origin=origin):
                         with pytest.raises(InvalidStatus):

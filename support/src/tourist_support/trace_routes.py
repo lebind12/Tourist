@@ -118,7 +118,7 @@ async def run_lab(draft: LabRequest, request: Request):
         finally:
             run_options.reset(marker)
         await trace.save(service.pool)
-        queue.put_nowait({"type": "done", "traceId": str(trace.id)})
+        queue.put_nowait({"type": "done", "traceId": str(trace.id), "stages": trace.stages})
 
     async def stream():
         initial = {"type": "start", "traceId": str(trace.id)}

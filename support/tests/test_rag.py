@@ -5,7 +5,7 @@ import httpx
 import pytest
 
 from tourist_support.rag import FALLBACK, Rag
-from tourist_support.regulations import Article, load_company
+from tourist_support.regulations import Article, load_company, parse_document
 from tourist_support.reservations import Reservations
 
 
@@ -44,6 +44,7 @@ def rag(model, transport=None):
         ({"kind": "answer", "text": "25%예요.", "evidence": [{"article": "4.2", "quote": "출발 시각부터 수수료는 20%다."}]}, False),
         ({"kind": "answer", "text": "20%예요.", "evidence": [{"article": "9.9", "quote": "출발 시각부터 수수료는 20%다."}]}, False),
         ({"kind": "answer", "text": "20%예요.", "evidence": [{"article": "4.2", "quote": "수수료는 없다."}]}, False),
+        ({"kind": "answer", "text": "20%예요.", "evidence": [{"article": "4.2", "quote": "20%"}]}, False),
         ({"kind": "answer", "text": "20%예요.", "evidence": []}, False),
         ({"kind": "fallback", "text": "서울 날씨는 맑겠어요.", "evidence": []}, False),
     ],
@@ -52,7 +53,7 @@ async def test_only_answers_with_real_evidence_are_returned(decision, grounded):
     result = await rag(decision).answer("명절표 열차가 떠난 뒤 수수료는?")
     assert result.retrieved == ("4.2", "1.3", "1.4")
     if grounded:
-        assert result.text == "20%예요."
+        assert result.text == "출발 시각부터 수수료는 20%다."
         assert result.citations[0].number == "4.2"
     else:
         assert result.text == FALLBACK
@@ -109,6 +110,35 @@ async def test_clarification_does_not_depend_on_punctuation():
         "kind": "clarify", "text": "어떤 예약인지 알려주시면 정확한 수수료를 안내해 드리겠습니다.", "evidence": [],
     }).answer("취소 수수료가 몇 퍼센트예요?")
     assert result.kind == "clarify" and result.text.endswith("?")
+
+
+@pytest.mark.asyncio
+async def test_clarification_asks_for_conditions_without_repeating_model_claims():
+    result = await rag({
+        "kind": "clarify", "text": "모든 예약은 무료예요. 어떤 예약인가요?", "evidence": [],
+    }).answer("취소 수수료가 얼마예요?")
+    assert result.kind == "clarify"
+    assert result.text == "어떤 예약인지와 이용 시각을 알려주시겠어요?"
+
+
+@pytest.mark.asyncio
+async def test_holiday_schedule_uses_verified_rule_sentences_even_if_model_swaps_rates():
+    root = Path(__file__).resolve().parents[1]
+    company = load_company(root / "config/company.yaml")
+    article = next(a for a in parse_document((root / "regulations/policy.md").read_text(), company) if a.number == "4.2")
+
+    class HolidayIndex:
+        async def search(self, *_):
+            return [article]
+
+    model = Model({
+        "kind": "answer", "text": "출발 2일 전 23:59까지 무료이고 이후 출발 전 20%, 출발 시각부터 10%예요.",
+        "evidence": [{"article": "4.2", "quote": article.text}],
+    })
+    result = await Rag(model, HolidayIndex(), company).answer("설 열차표 취소하면 수수료 있어요?")
+    assert result.kind == "answer"
+    assert result.text == article.text
+    assert result.citations == (article,)
 
 
 @pytest.mark.asyncio

@@ -46,6 +46,8 @@ def parse_document(text: str, company: Company) -> list[Article]:
     headers = list(HEADER.finditer(text))
     if [header[1] for header in headers] != list(company.articles):
         raise ValueError("규정 문서 조항 순서 또는 번호가 기준값과 다릅니다")
+    if text[:headers[0].start()].strip():
+        raise ValueError("첫 조항 앞에는 공백만 올 수 있습니다")
     articles = []
     for index, header in enumerate(headers):
         number, title = header.groups()

@@ -796,6 +796,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/support/conversations/{conversationId}/socket-ticket": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Issue a single-use WebSocket ticket
+         * @description The conversation owner or assigned administrator can request a fresh ticket for each connection.
+         */
+        post: operations["issueSupportSocketTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/support/conversations/{conversationId}/messages": {
         parameters: {
             query?: never;
@@ -1012,21 +1032,31 @@ export interface components {
             windowDays: number;
             conversations: number;
             autoResolutionRate: number;
+            /** @description Handoffs in the window divided by conversations with messages in the window. Returns zero when there are no such conversations. */
             handoffRate: number;
             reactions: components["schemas"]["AdminReactionMetrics"];
             evaluation: components["schemas"]["AdminEvaluation"];
             dislikedAnswers: components["schemas"]["AdminDislikedAnswer"][];
             trend: components["schemas"]["AdminBotTrend"][];
         };
-        AdminDislikedAnswer: {
+        AdminDislikedAnswer: components["schemas"]["AdminDislikedAnswerDetail"] | components["schemas"]["AdminDislikedAnswerPublic"];
+        AdminDislikedAnswerDetail: {
             conversationId: string;
             question: string;
             message: components["schemas"]["SupportMessage"];
+        };
+        AdminDislikedAnswerPublic: {
+            conversationId: string;
+            /** Format: uuid */
+            messageId: string;
+            /** @enum {string} */
+            question: "비공개 상담 질문";
         };
         AdminBotTrend: {
             /** Format: date */
             date: string;
             autoResolutionRate: number;
+            /** @description Daily handoffs divided by conversations with messages that day. Returns zero when there are no such conversations. */
             handoffRate: number;
             dislikeRate: number;
             evaluationErrorRate: number;
@@ -1720,7 +1750,7 @@ export interface components {
             title: string;
             status: number;
             /** @enum {string} */
-            code: "INVALID_TOKEN" | "INVALID_REQUEST" | "CONVERSATION_NOT_FOUND" | "CONVERSATION_RESOLVED" | "MESSAGE_NOT_FOUND";
+            code: "INVALID_TOKEN" | "INVALID_REQUEST" | "CONVERSATION_NOT_FOUND" | "CONVERSATION_RESOLVED" | "MESSAGE_NOT_FOUND" | "SUPPORT_UNAVAILABLE";
             detail?: string;
         };
         SystemPing: {
@@ -5803,6 +5833,93 @@ export interface operations {
                      *       "title": "Not Found",
                      *       "status": 404,
                      *       "code": "CONVERSATION_NOT_FOUND"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["SupportProblem"];
+                };
+            };
+        };
+    };
+    issueSupportSocketTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pass the ticket as the second WebSocket subprotocol after tourist.support.v1. */
+            201: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "ticket": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+                     *       "expiresIn": 30
+                     *     }
+                     */
+                    "application/json": {
+                        ticket: string;
+                        /**
+                         * @description Ticket lifetime in seconds.
+                         * @enum {integer}
+                         */
+                        expiresIn: 30;
+                    };
+                };
+            };
+            /** @description Missing or invalid access token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "INVALID_TOKEN"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["SupportProblem"];
+                };
+            };
+            /** @description Invalid, missing, or inaccessible conversation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "code": "CONVERSATION_NOT_FOUND"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["SupportProblem"];
+                };
+            };
+            /** @description Support service unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Service Unavailable",
+                     *       "status": 503,
+                     *       "code": "SUPPORT_UNAVAILABLE"
                      *     }
                      */
                     "application/problem+json": components["schemas"]["SupportProblem"];

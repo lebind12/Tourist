@@ -976,7 +976,7 @@ components:
         handoffRate:
           type: number
           minimum: 0
-          maximum: 1
+          description: Handoffs in the window divided by conversations with messages in the window. Returns zero when there are no such conversations.
         reactions:
           $ref: "#/components/schemas/AdminReactionMetrics"
         evaluation:
@@ -990,6 +990,10 @@ components:
           items:
             $ref: "#/components/schemas/AdminBotTrend"
     AdminDislikedAnswer:
+      oneOf:
+        - $ref: "#/components/schemas/AdminDislikedAnswerDetail"
+        - $ref: "#/components/schemas/AdminDislikedAnswerPublic"
+    AdminDislikedAnswerDetail:
       type: object
       additionalProperties: false
       required:
@@ -1004,6 +1008,20 @@ components:
           type: string
         message:
           $ref: ./support.yaml#/components/schemas/SupportMessage
+    AdminDislikedAnswerPublic:
+      type: object
+      additionalProperties: false
+      required: [conversationId, messageId, question]
+      properties:
+        conversationId:
+          type: string
+          minLength: 1
+        messageId:
+          type: string
+          format: uuid
+        question:
+          type: string
+          enum: [비공개 상담 질문]
     AdminBotTrend:
       type: object
       additionalProperties: false
@@ -1024,7 +1042,7 @@ components:
         handoffRate:
           type: number
           minimum: 0
-          maximum: 1
+          description: Daily handoffs divided by conversations with messages that day. Returns zero when there are no such conversations.
         dislikeRate:
           type: number
           minimum: 0
