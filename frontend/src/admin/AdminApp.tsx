@@ -45,7 +45,7 @@ const navigation = [
     { path: "/admin/support-lab", label: "질의 실험실", Icon: FlaskConical },
   ] : []),
   { path: "/admin/queue", label: "대기열 관제", Icon: Gauge },
-  { path: "/admin/payments", label: "결제·대사", Icon: CreditCard },
+  { path: "/admin/payments", label: "숙소 결제·대사", Icon: CreditCard },
   { path: "/admin/events", label: "행사 관리", Icon: CalendarDays },
   { path: "/admin/traffic", label: "트래픽 생성", Icon: Activity },
 ];
@@ -102,7 +102,7 @@ function Login({ onLogin, expired }: { onLogin: (session: Session) => void; expi
           <div className="ops-login-path" aria-hidden><i /><i /><i /><i /><i /></div>
           <h3>{localQueue ? "로컬에서 확인할 수 있는 항목" : "공개 계정으로 할 수 있는 일"}</h3>
           {developmentFeatures && !localQueue && !localTraffic && <div><Headphones aria-hidden /><p><strong>상담 처리</strong><small>챗봇이 넘긴 상담을 배정받고 답장하기</small></p></div>}
-          <div><Gauge aria-hidden /><p><strong>운영 현황 조회</strong><small>{localTraffic ? "가상 사용자와 실제 방문자의 대기 상태 보기" : localQueue ? "대기열과 행사 보기" : developmentFeatures ? "대기열, 챗봇 평가, 결제 대사, 행사 보기" : "대기열, 결제 대사, 행사 보기"}</small></p></div>
+          <div><Gauge aria-hidden /><p><strong>운영 현황 조회</strong><small>{localTraffic ? "가상 사용자와 실제 방문자의 대기 상태 보기" : localQueue ? "대기열과 행사 보기" : developmentFeatures ? "대기열, 챗봇 평가, 숙소 결제·대사, 행사 보기" : "대기열, 숙소 결제·대사, 행사 보기"}</small></p></div>
           {!localQueue && <div><Activity aria-hidden /><p><strong>트래픽 프리셋 실행</strong><small>가상 사용자로 붐비는 명절 예매 체험하기</small></p></div>}
         </aside>
       </div>

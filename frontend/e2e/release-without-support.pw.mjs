@@ -39,16 +39,24 @@ test("built release keeps service and management entry points usable without sup
   await page.waitForURL("**/admin/queue");
   const navigation = page.getByRole("navigation", { name: "관리 메뉴" });
   assert.deepEqual(await navigation.getByRole("link").allTextContents(),
-    ["대기열 관제", "결제·대사", "행사 관리", "트래픽 생성"]);
+    ["대기열 관제", "숙소 결제·대사", "행사 관리", "트래픽 생성"]);
   await capture(page, "admin");
 
-  for (const [label, path] of [["결제·대사", "/admin/payments"], ["행사 관리", "/admin/events"],
+  for (const [label, path] of [["숙소 결제·대사", "/admin/payments"], ["행사 관리", "/admin/events"],
     ["트래픽 생성", "/admin/traffic/runs/current"]]) {
     const [response] = await Promise.all([
       page.waitForResponse((reply) => new URL(reply.url()).pathname === `/api${path}`),
       navigation.getByRole("link", { name: label }).click(),
     ]);
     assert.equal(response.status(), 200, path);
+    if (path === "/admin/payments") {
+      const report = await response.json();
+      assert.equal(typeof report.counts.confirmed, "number");
+      await page.getByRole("heading", { name: "숙소 결제·대사", exact: true }).waitFor();
+      await page.getByText("결과를 확인하는 동안 객실 홀드를 유지해요.", { exact: true }).waitFor();
+      await page.getByRole("img", { name: "결제 상태 흐름" }).waitFor();
+      await capture(page, "payments");
+    }
   }
   for (const path of ["/admin/support-traces", "/admin/support-lab", "/admin/bot-metrics"]) {
     await page.goto(new URL(path, origin).href);

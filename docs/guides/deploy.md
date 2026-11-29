@@ -246,7 +246,7 @@ T08의 좌석·결제 화면은 프로덕션 빌드에 포함된다.
 
 토스 콘솔에는 `https://<api_host>/lodging/payments/webhook`와 `https://<api_host>/transport/payments/webhook`를 등록한다. 서버 테스트 시크릿 키는 `booking-payment`에 둔다.
 
-첫 배포나 Git 자동 배포는 API와 TLS가 준비된 뒤 사용자 승인으로 연결한다. Vercel의 `/api/system/ping`에 200이 오는지 확인하고, 명절·관리 진입점과 `X-Robots-Tag: noindex`, 로그인 재발급 쿠키를 점검한다. 브라우저에서 관리 홈과 기존 상담 관리 주소가 대기열 관제로 열리는지 확인한다. 결제·대사 화면에서 숙소의 결제 상태와 대사 기록을 읽고 명절 예매는 대기열 관제에서 확인한다. `/api/support/conversations`와 `/api/project/search`는 Gateway에서 404를 반환해야 한다. [Vercel 프로그램 설정](https://vercel.com/docs/project-configuration/vercel-ts) · [ADR 0012](../adr/0012-frontend-apps.md)
+첫 배포나 Git 자동 배포는 API와 TLS가 준비된 뒤 사용자 승인으로 연결한다. Vercel의 `/api/system/ping`에 200이 오는지 확인하고, 명절·관리 진입점과 `X-Robots-Tag: noindex`, 로그인 재발급 쿠키를 점검한다. 브라우저에서 관리 홈과 기존 상담 관리 주소가 대기열 관제로 열리는지 확인한다. **숙소 결제·대사** 화면에서 결제 상태와 대사 기록을 읽고 명절 예매는 대기열 관제에서 확인한다. `/api/support/conversations`와 `/api/project/search`는 Gateway에서 404를 반환해야 한다. [Vercel 프로그램 설정](https://vercel.com/docs/project-configuration/vercel-ts) · [ADR 0012](../adr/0012-frontend-apps.md)
 
 ## 6. Supabase 도쿄와 초기 마이그레이션
 

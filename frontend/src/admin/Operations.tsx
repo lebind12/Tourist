@@ -15,7 +15,7 @@ function Table({ columns, rows }: { columns: string[]; rows: { id: string; cells
 export function Payments({ api }: { api: AdminApi }) {
   const load = useCallback(async (signal: AbortSignal) => readAdmin(await api.GET("/admin/payments", { signal })), [api]);
   const { resource, refresh } = useAdminData(load, 2000);
-  return <><PageTitle title="결제·대사" summary="결제 결과가 확인되면 예약을 확정하거나 좌석 홀드를 해제해요.">
+  return <><PageTitle title="숙소 결제·대사" summary="숙소 결제 결과에 따라 예약을 확정하거나 객실 홀드를 해제해요.">
     <span className="ops-button ops-static"><RotateCcw size={15} aria-hidden /> 대사 배치 결과</span></PageTitle>
     {resource.kind !== "ready" ? <LoadNotice kind={resource.kind} refresh={refresh} /> : <div className="ops-stack">
       {resource.stale && <LoadNotice kind="failed" refresh={refresh} />}
@@ -27,7 +27,7 @@ export function Payments({ api }: { api: AdminApi }) {
 function PaymentContent({ data }: { data: AdminSchemas["AdminPayments"] }) {
   const { counts, unknown, reconciliations, compensations } = data;
   return <>
-    <section className="ops-card"><CardTitle title="결제 상태 흐름" description="결과를 확인하는 동안 좌석 홀드를 유지해요."><Tag tone="blue">결과 불명 → 대사 배치 → 확정</Tag></CardTitle>
+    <section className="ops-card"><CardTitle title="결제 상태 흐름" description="결과를 확인하는 동안 객실 홀드를 유지해요."><Tag tone="blue">결과 불명 → 대사 배치 → 확정</Tag></CardTitle>
       <PaymentFlow counts={counts} />
     </section>
     <div className="ops-split">
@@ -40,7 +40,7 @@ function PaymentContent({ data }: { data: AdminSchemas["AdminPayments"] }) {
     </div>
     <section className="ops-card"><CardTitle title="보상 처리 내역" description="대사 결과에 따라 적용한 후속 조치" />
       <Table columns={["예약 번호", "처리 시각", "대사 결과", "후속 조치", "처리 금액"]} rows={compensations.map((row) => ({ id: row.reservationId + row.at, cells: [
-        row.reservationId, clock(row.at), row.reason, row.action === "HOLD_RELEASED" ? "예약 만료 · 좌석 홀드 해제" : "환불", won(row.amount),
+        row.reservationId, clock(row.at), row.reason, row.action === "HOLD_RELEASED" ? "예약 만료 · 객실 홀드 해제" : "환불", won(row.amount),
       ] }))} />
     </section>
   </>;

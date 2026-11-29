@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseAllDocuments, parse } from 'yaml';
+import { matchesGatewayPath } from './gateway-path.mjs';
 
 const resources = parseAllDocuments(readFileSync(0, 'utf8')).map((doc) => doc.toJSON());
 const get = (kind, name) => resources.find((object) => object.kind === kind && object.metadata.name === name);
@@ -17,10 +18,7 @@ for (const path of [
   const expected = /\/queue-tickets(?:\/|$)|\/jwks\.json$|^\/admin\/queue$/.test(concretePath)
     ? 'queue-app'
     : 'booking-app';
-  const selected = routes.filter(({ type, value }) => {
-    if (type === 'RegularExpression') return new RegExp(value).test(concretePath);
-    return concretePath === value || (type === 'PathPrefix' && concretePath.startsWith(value + '/'));
-  });
+  const selected = routes.filter((route) => matchesGatewayPath(route, concretePath));
   assert.deepEqual(selected.map(({ backend }) => backend), [expected], concretePath);
 }
 

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parse, parseAllDocuments } from 'yaml';
+import { matchesGatewayPath } from './gateway-path.mjs';
 
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
 const applications = ['booking-app', 'collector', 'crowd', 'queue-app'];
@@ -37,10 +38,8 @@ for (const contract of contracts) {
       : /\/queue-tickets(?:\/|$)|^\/admin\/queue$/.test(concrete) ? ['queue-app']
       : ['booking-app'];
     for (const method of Object.keys(item).filter((key) => operations.has(key))) {
-      const selected = routes.filter(({ method: matchMethod, path: { type, value } }) =>
-        (!matchMethod || matchMethod === method.toUpperCase()) &&
-        (type === 'RegularExpression' ? new RegExp(value).test(concrete)
-          : concrete === value || (type === 'PathPrefix' && concrete.startsWith(value + '/'))));
+      const selected = routes.filter(({ method: matchMethod, path }) =>
+        (!matchMethod || matchMethod === method.toUpperCase()) && matchesGatewayPath(path, concrete));
       assert.deepEqual(selected.map(({ backend }) => backend), expected, `${method.toUpperCase()} ${path}`);
     }
   }

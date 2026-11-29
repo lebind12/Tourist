@@ -115,7 +115,7 @@ test("an agent assigns, replies and resolves conversation 1042 across service an
   await page.getByRole("dialog", { name: "싫어요 받은 답변" }).getByText(/규정 4.5/).waitFor();
   await page.getByRole("button", { name: "닫기" }).click();
 
-  await page.getByRole("link", { name: "결제·대사" }).click();
+  await page.getByRole("link", { name: "숙소 결제·대사" }).click();
   await page.getByRole("img", { name: "결제 상태 흐름" }).waitFor();
   await page.getByText("토스 응답 지연", { exact: true }).waitFor();
   await capture(page, "c-payments");
