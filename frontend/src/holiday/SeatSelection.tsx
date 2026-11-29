@@ -1,6 +1,7 @@
 import { ScreenTitle } from "./ScreenTitle";
 import { AlertTriangle, ArrowLeft, ArrowRight, Check, Clock3 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { authSession } from "../common/auth/session";
 import { Button } from "../common/ui/controls";
 import { Countdown } from "../common/ui/indicators";
 import { Modal } from "../common/ui/overlays";
@@ -111,21 +112,27 @@ export default function SeatSelection({ access, trip, maxSeats, back, fail, requ
     if (!hold || busy) return;
     if (Date.now() >= Date.parse(hold.expiresAt)) { expireHold(); return; }
     if (mockEnabled) { setCheckout(true); return; }
+    const member = authSession.getMember();
+    if (!member) { requireSignIn(); return; }
     const controller = new AbortController();
     writing.current = controller;
     setBusy(true);
     setError("");
+    let saved = false;
     try {
       const { data, error: problem } = await bookingApi.POST("/holiday/events/{eventId}/trips/{tripId}/hold/{holdId}/payment", {
         params: { ...params, path: { ...params.path, holdId: hold.id } }, signal: controller.signal,
       });
       if (controller.signal.aborted || returnToEntry(problem?.code, fail, requireSignIn)) return;
       if (problem?.code === "HOLD_EXPIRED") { expireHold(); return; }
-      if (!data) throw new Error("결제를 준비하지 못했어요.");
-      saveCheckout({ eventId, tripId, holdId: hold.id, windowId, admission: admission.token, amount: data.amount });
+      if (!data || data.orderId !== `transport-${hold.id}` || authSession.getMember()?.id !== member.id) {
+        throw new Error("결제를 준비하지 못했어요.");
+      }
+      saveCheckout({ eventId, tripId, holdId: hold.id, windowId, admission: admission.token, amount: data.amount, memberId: member.id });
+      saved = true;
       await openTossPayment(data, `/holiday/${encodeURIComponent(eventId)}/payment-return`);
     } catch {
-      clearCheckout();
+      if (saved) clearCheckout(eventId, hold.id);
       if (!controller.signal.aborted) setError("결제창을 열지 못했어요. 좌석과 연결 상태를 확인해 주세요.");
     } finally {
       writing.current = null;
