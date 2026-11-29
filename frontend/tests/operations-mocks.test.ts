@@ -298,6 +298,26 @@ it.each(lookupTargets)("keeps the explicitly selected lookup target $id through 
     token, url: path + "/messages", body: { text },
   });
   let pending = await send(text);
+  const exclusions = () => supportStore.read((state) => [...(state.records[chat.id].lookupTarget?.excluded ?? [])].sort());
+  if ("excluded" in scenario && scenario.excluded) {
+    const expected = [...scenario.excluded].sort();
+    expect(exclusions()).toEqual(expected);
+    if (!pending.consent) {
+      for (const excluded of scenario.excluded) {
+        const rejected = await send(excluded);
+        expect(rejected.consent).toBeUndefined();
+        expect(rejected.items.at(-1)?.text).toContain("예약번호를 하나만 알려 주세요");
+        expect(rejected.items.every((item) => !item.reservation)).toBe(true);
+        expect(supportStore.read((state) => state.records[chat.id].pending)).toBeUndefined();
+        expect(exclusions()).toEqual(expected);
+      }
+    }
+    if ("restart" in scenario && scenario.restart) {
+      await send("조회하지 말아 주세요.");
+      expect(exclusions()).toEqual([]);
+      pending = await send(scenario.restart);
+    }
+  }
   if ("reply" in scenario && scenario.reply) {
     expect(pending.consent).toBeUndefined();
     expect(pending.items.at(-1)?.text).toContain("예약번호를 하나만 알려 주세요");
@@ -335,6 +355,9 @@ it.each(lookupTargets)("keeps the explicitly selected lookup target $id through 
   expect(updated.status).toBe("BOT");
   expect(updated.handoff).toBeUndefined();
   const storedPending = () => supportStore.read((state) => state.records[chat.id].pending);
+  if ("excluded" in scenario && scenario.excluded) {
+    expect(exclusions()).toEqual("restart" in scenario ? [] : [...scenario.excluded].sort());
+  }
   if (target === null) {
     expect(pending.consent).toBeUndefined();
     expect(storedPending()).toBeUndefined();
@@ -365,6 +388,7 @@ it.each(lookupTargets)("keeps the explicitly selected lookup target $id through 
   if (!found) expect(stored.items.at(-1)?.text).toContain("찾지 못했어요");
   await approveSurface(surfaceId, 409);
   if ("reply" in scenario && scenario.reply) expect((await send(scenario.reply)).consent).toBeUndefined();
+  if ("excluded" in scenario) expect(exclusions()).toEqual([]);
 });
 
 it("opens one pending A2UI lookup and rejects its replay in the member mock", async () => {

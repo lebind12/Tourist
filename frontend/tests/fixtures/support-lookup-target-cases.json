@@ -41,5 +41,13 @@
   {"id":"correction-replaces-clarified-consent","text":"제 예약 R-2294와 R-222 중 하나를 조회해 주세요.","reply":"R-2294","correction":"R-222","target":"R-222","found":false},
   {"id":"correction-to-existing-reservation","text":"제 예약 R-222와 R-2294 중 하나를 조회해 주세요.","reply":"R-222","correction":"‘r-2294’","target":"R-2294","found":true},
   {"id":"correction-of-explicit-consent","text":"제 예약 R-2294를 조회해 주세요.","initial":"R-2294","correction":"R-222","target":"R-222","found":false},
-  {"id":"correction-cannot-select-excluded-number","text":"제 예약 R-2294는 조회 대상에서 제외해 주세요. 제 예약 R-222를 조회해 주세요.","initial":"R-222","correction":"R-2294","target":null,"found":false}
+  {"id":"correction-cannot-select-excluded-number","text":"제 예약 R-2294는 조회 대상에서 제외해 주세요. 제 예약 R-222를 조회해 주세요.","initial":"R-222","correction":"R-2294","target":null,"found":false},
+  {"id":"review-joint-exclusions-before-lookup","text":"제 예약 R-2294와 R-222는 조회 대상에서 제외해 주세요. 다른 제 예약을 조회해 주세요.","excluded":["R-2294","R-222"],"reply":"R-2285","target":"R-2285","found":true},
+  {"id":"review-consecutive-exclusions-before-lookup","text":"제 예약 R-2294는 조회 대상에서 제외해 주세요. 제 예약 R-222는 조회 대상에서 제외해 주세요. 다른 제 예약을 조회해 주세요.","excluded":["R-2294","R-222"],"reply":"R-2285","target":"R-2285","found":true},
+  {"id":"joint-reversed-with-three-numbers-and-duplicate","text":"제 예약 R-222, R-2285와 R-111 및 ‘r-222’는 조회 대상에서 제외해 주세요. 다른 제 예약을 조회해 주세요.","excluded":["R-222","R-2285","R-111"],"reply":"R-2294","target":"R-2294","found":true},
+  {"id":"reversed-individual-exclusions-with-duplicate","text":"제 예약 R-222는 빼 주세요. R-111은 빼 주세요. R-2285는 확인 대상에서 제외해 주세요. R-222도 빼 주세요. 다른 제 예약을 조회해 주세요.","excluded":["R-222","R-111","R-2285"],"reply":"R-2294","target":"R-2294","found":true},
+  {"id":"mixed-previous-and-inline-exclusions","text":"제 예약 R-222와 R-111은 조회 대상에서 제외해 주세요. 제 예약 R-2285는 빼고 R-2294만 조회해 주세요.","excluded":["R-222","R-111","R-2285"],"target":"R-2294","found":true},
+  {"id":"excluded-numbers-stay-blocked-on-correction","text":"제 예약 R-2285와 R-111을 제외해 주세요. R-2294나 R-222 중 다른 제 예약을 조회해 주세요.","excluded":["R-2285","R-111"],"reply":"R-2294","correction":"R-2285","target":null,"found":false},
+  {"id":"withdrawal-clears-all-excluded-numbers","text":"제 예약 R-222와 R-2294는 제외해 주세요. 다른 제 예약을 조회해 주세요.","excluded":["R-222","R-2294"],"restart":"제 예약 R-2294를 조회해 주세요.","target":"R-2294","found":true},
+  {"id":"unrelated-clause-ends-exclusion-scope","text":"제 예약 R-222와 R-2294는 제외해 주세요. 환불 수수료도 궁금해요. 제 예약 R-2294를 조회해 주세요.","excluded":[],"target":"R-2294","found":true}
 ]
