@@ -48,6 +48,8 @@ paths:
                 title: Unauthorized
                 status: 401
                 code: INVALID_TOKEN
+        "429":
+          $ref: "#/components/responses/CartBookingBusy"
     post:
       operationId: addCartItem
       summary: Add an item without holding inventory
@@ -243,8 +245,7 @@ paths:
     post:
       operationId: startCartBooking
       summary: Start booking exactly one cart item
-      description: The mock returns a success notice or alternatives. The booking and payment lifecycle starts here
-        in T05. Items whose start time has passed return 409 ITEM_IN_PAST.
+      description: Holds a lodging room. Returns 409 for sold-out rooms, past items, or unavailable transport booking.
       parameters:
         - name: itemId
           in: path
@@ -255,11 +256,13 @@ paths:
         - name: demo
           in: query
           required: false
-          description: One-request failure control. The server processes this parameter only when its demo flag is enabled and it advertises demoCanFailNext. Other servers ignore it.
+          description: One-request failure control. The server processes this parameter only when its demo flag is enabled and it advertises the corresponding demo control. Other servers ignore it.
           schema:
             type: string
             enum:
               - fail-next
+              - short-hold
+              - busy-once
       security:
         - TouristMemberBearer: []
       responses:
@@ -268,26 +271,10 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/CartStartResult"
+                $ref: "#/components/schemas/CartStartReady"
               example:
-                outcome: SOLD_OUT
-                kind: LODGING
-                message: 방금 마감됐어요
-                alternatives:
-                  items:
-                    - step: SAME_PROPERTY
-                      selection:
-                        lodgingId: coast
-                        roomId: view
-                        checkIn: 2027-01-29
-                        checkOut: 2027-01-31
-                        guests: 2
-                      title: 해운대 물결호텔 (가상)
-                      detail: 오션뷰 더블
-                      totalPrice: 232000
-                      point:
-                        - 129.15865
-                        - 35.1614
+                reservationId: R-20551
+                holdExpiresAt: "2027-01-26T03:10:00Z"
         "401":
           description: Unauthorized
           content:
@@ -320,7 +307,24 @@ paths:
                 type: about:blank
                 title: Conflict
                 status: 409
-                code: ITEM_IN_PAST
+                code: SOLD_OUT
+                alternatives:
+                  items:
+                    - step: SAME_PROPERTY
+                      selection:
+                        lodgingId: coast
+                        roomId: view
+                        checkIn: 2027-01-29
+                        checkOut: 2027-01-31
+                        guests: 2
+                      title: 해운대 물결호텔 (가상)
+                      detail: 오션뷰 더블
+                      totalPrice: 232000
+                      point:
+                        - 129.15865
+                        - 35.1614
+        "429":
+          $ref: "#/components/responses/CartBookingBusy"
   /cart/reservations:
     get:
       operationId: listCartReservations
@@ -383,6 +387,8 @@ paths:
                 title: Unauthorized
                 status: 401
                 code: INVALID_TOKEN
+        "429":
+          $ref: "#/components/responses/CartBookingBusy"
   /cart/reservations/{reservationId}:
     get:
       operationId: getCartReservation
@@ -442,6 +448,8 @@ paths:
                 title: Not Found
                 status: 404
                 code: RESERVATION_NOT_FOUND
+        "429":
+          $ref: "#/components/responses/CartBookingBusy"
   /cart/reservations/{reservationId}/cancellation-quote:
     get:
       operationId: quoteCartCancellation
@@ -506,6 +514,8 @@ paths:
                 title: Conflict
                 status: 409
                 code: NOT_CANCELLABLE
+        "429":
+          $ref: "#/components/responses/CartBookingBusy"
   /cart/reservations/{reservationId}/cancellation:
     post:
       operationId: cancelCartReservation
@@ -588,6 +598,19 @@ paths:
                 title: Conflict
                 status: 409
                 code: NOT_CANCELLABLE
+        "429":
+          $ref: "#/components/responses/CartBookingBusy"
+        "502":
+          description: The refund could not be confirmed by the payment provider.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CartProblem"
+              example:
+                type: about:blank
+                title: Bad Gateway
+                status: 502
+                code: REFUND_FAILED
   /cart/notifications:
     get:
       operationId: listCartNotifications
@@ -681,6 +704,26 @@ paths:
                 status: 401
                 code: INVALID_TOKEN
 components:
+  responses:
+    CartBookingBusy:
+      description: The reservation service is at capacity.
+      headers:
+        Retry-After:
+          description: Seconds to wait before retrying.
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+          example: 5
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/CartProblem"
+          example:
+            type: about:blank
+            title: Too Many Requests
+            status: 429
+            code: TOO_MANY_REQUESTS
   securitySchemes:
     TouristMemberBearer:
       type: http
@@ -821,70 +864,22 @@ components:
         demoCanFailNext:
           type: boolean
           description: Shows the optional one-shot failure control when this server supports it.
+        demoCheckout:
+          type: boolean
+          description: Shows simulated hold expiry and capacity scenarios.
     CartStartReady:
       type: object
       additionalProperties: false
-      required:
-        - outcome
-        - itemId
-        - message
+      required: [reservationId, holdExpiresAt]
       properties:
-        outcome:
-          type: string
-          enum:
-            - READY
-        itemId:
+        reservationId:
           type: string
           minLength: 1
-        message:
+          description: Lodging reservation created by this start request.
+        holdExpiresAt:
           type: string
-    CartLodgingSoldOut:
-      type: object
-      additionalProperties: false
-      required:
-        - outcome
-        - kind
-        - message
-        - alternatives
-      properties:
-        outcome:
-          type: string
-          enum:
-            - SOLD_OUT
-        kind:
-          type: string
-          enum:
-            - LODGING
-        message:
-          type: string
-        alternatives:
-          $ref: ./lodging.yaml#/components/schemas/LodgingAlternatives
-    CartTransportSoldOut:
-      type: object
-      additionalProperties: false
-      required:
-        - outcome
-        - kind
-        - message
-        - alternatives
-      properties:
-        outcome:
-          type: string
-          enum:
-            - SOLD_OUT
-        kind:
-          type: string
-          enum:
-            - TRANSPORT
-        message:
-          type: string
-        alternatives:
-          $ref: ./transport.yaml#/components/schemas/TransportAlternatives
-    CartStartResult:
-      oneOf:
-        - $ref: "#/components/schemas/CartStartReady"
-        - $ref: "#/components/schemas/CartLodgingSoldOut"
-        - $ref: "#/components/schemas/CartTransportSoldOut"
+          format: date-time
+          description: When the lodging hold expires while payment is pending.
     CartLodgingReservation:
       type: object
       additionalProperties: false
@@ -1126,6 +1121,11 @@ components:
     CartProblem:
       type: object
       additionalProperties: false
+      example:
+        type: about:blank
+        title: Conflict
+        status: 409
+        code: TRANSPORT_NOT_READY
       required:
         - type
         - title
@@ -1151,6 +1151,14 @@ components:
             - INVALID_PERIOD
             - RESERVATION_NOT_FOUND
             - NOT_CANCELLABLE
+            - REFUND_FAILED
             - NOTIFICATION_NOT_FOUND
+            - TRANSPORT_NOT_READY
+            - SOLD_OUT
+            - TOO_MANY_REQUESTS
         detail:
           type: string
+        alternatives:
+          anyOf:
+            - $ref: ./lodging.yaml#/components/schemas/LodgingAlternatives
+            - $ref: ./transport.yaml#/components/schemas/TransportAlternatives

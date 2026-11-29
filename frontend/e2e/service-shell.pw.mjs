@@ -33,10 +33,10 @@ test("landing defers search for trial login, hides the holiday card and restores
   const cookie = (await context.cookies()).find(({ name }) => name === "tourist_hide_holiday");
   assert.ok(cookie && cookie.expires - Date.now() / 1000 > 259_190);
   await page.getByRole("button", { name: "체험 계정" }).click();
-  await page.getByRole("link", { name: "정식 회원으로 전환" }).click();
+  assert.equal(await page.getByRole("link", { name: "정식 회원으로 전환" }).count(), 0);
+  await page.goto("/signup");
   await page.getByRole("heading", { name: "약관에 동의해 주세요" }).waitFor();
-  await page.getByText("체험 계정 기록은 아직 옮겨지지 않아요(데모).").waitFor();
-  await capture(page, "signup-trial-notice");
+  assert.equal(await page.getByText(/체험 계정 기록은 아직 옮겨지지 않아요/).count(), 0);
 });
 
 test("signup requires both consents, presents a conflict and counts down to the landing", async (t) => {

@@ -12,6 +12,11 @@ public interface TourQueries {
 
     Optional<Detail> detail(long id);
 
+    Optional<Location> location(long id);
+
+    record Location(double lng, double lat) {
+    }
+
     Pins inBounds(Bounds bounds, int limit);
 
     Recommendations recommendations(RecommendationKind kind, int limit);

@@ -8,11 +8,20 @@ type Item = Schemas["CartItem"];
 type Reservation = Schemas["CartReservation"];
 type Notification = Schemas["CartNotification"];
 
-type CartState = {
+export type MockCheckout = {
+  reservation: Schemas["LodgingReservation"];
+  cartItemId?: string;
+  reconcileAt?: number;
+};
+
+export type CartState = {
   items: Record<string, Item>;
   reservations: Record<string, Reservation>;
   notifications: Record<string, Notification>;
   confirmedAlternatives: string[];
+  checkouts?: Record<string, MockCheckout>;
+  busyStarts?: string[];
+  paymentCustomerKey?: string;
 };
 
 const store = sharedMockState("cart", 1, () => ({ members: {} as Record<string, CartState> }));
@@ -181,15 +190,20 @@ function feeRate(reservation: Reservation) {
 
 export function cancellationQuote(reservation: Reservation): Schemas["CartCancellationQuote"] {
   const rate = feeRate(reservation);
-  const feeAmount = Math.round(reservation.amount * rate / 100);
+  const refundAmount = reservation.kind === "LODGING"
+    ? Math.floor(reservation.amount * (100 - rate) / 100_000) * 1_000
+    : reservation.amount - Math.round(reservation.amount * rate / 100);
+  const feeAmount = reservation.amount - refundAmount;
   return { reservationId: reservation.id, originalAmount: reservation.amount, feeRate: rate, feeAmount,
-    refundAmount: reservation.amount - feeAmount, policy: policies[reservation.kind] };
+    refundAmount, policy: policies[reservation.kind] };
 }
 
 export function cancelReservation(state: CartState, original: Reservation): Schemas["CartCancellation"] {
   const quote = cancellationQuote(original);
   const reservation = { ...original, status: "CANCELLED" } as const;
   state.reservations[reservation.id] = reservation;
+  const checkout = state.checkouts?.[reservation.id];
+  if (checkout) checkout.reservation.status = "CANCELLED";
   const id = crypto.randomUUID();
   state.notifications[id] = {
     id, kind: "CANCELLED", title: "예약이 취소됐어요", body: "환불 금액은 ₩" + won.format(quote.refundAmount) + "이에요.",

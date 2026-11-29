@@ -1,6 +1,6 @@
-import { ArrowLeft, ChevronDown, LogOut, ShoppingBag, TicketCheck, UserRound, UserRoundPlus } from "lucide-react";
+import { ArrowLeft, ChevronDown, LogOut, ShoppingBag, TicketCheck, UserRound } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Link, useLocation } from "react-router";
+import { Link } from "react-router";
 import { authSession } from "../../common/auth/session";
 import { useMember } from "../session";
 import { Notifications } from "./Notifications";
@@ -8,7 +8,6 @@ import { ServiceBrand } from "./ServiceBrand";
 
 export function ServiceHeader({ staticFrame, revision, onLogin }: { staticFrame: boolean; revision: number; onLogin: () => void }) {
   const member = useMember();
-  const location = useLocation();
   const [expanded, setExpanded] = useState(false);
   const [error, setError] = useState("");
   const host = useRef<HTMLDivElement>(null);
@@ -42,8 +41,6 @@ export function ServiceHeader({ staticFrame, revision, onLogin }: { staticFrame:
           {member && expanded && <nav className="service-popover account-popover" aria-label="계정 메뉴">
             <Link to="/cart" onClick={() => setExpanded(false)}><ShoppingBag size={16} aria-hidden /> 장바구니</Link>
             <Link to="/reservations" onClick={() => setExpanded(false)}><TicketCheck size={16} aria-hidden /> 내 예약</Link>
-            {member.kind === "trial" && <Link to="/signup" state={{ returnTo: location.pathname, upgrading: true }} onClick={() => setExpanded(false)}>
-              <UserRoundPlus size={16} aria-hidden /> 정식 회원으로 전환</Link>}
             <button type="button" onClick={() => void logout()}><LogOut size={16} aria-hidden /> 로그아웃</button>
             {error && <span role="alert">{error}</span>}
           </nav>}

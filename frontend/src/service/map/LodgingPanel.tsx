@@ -149,7 +149,8 @@ function StayDetails({ id, filters, cart }: { id: string; filters: StayFilters; 
       {detail && <div className="map-stay-detail">
         <PhotoSlider photos={detail.photos.map(({ url, alt }) => ({ src: url, alt }))} label="유형 예시 사진" />
         <h2>{detail.name}</h2>
-        <p className="map-distance"><MapPin size={14} aria-hidden /> {labels[detail.type]} · 직선 {detail.distanceMeters.toLocaleString("ko-KR")}m</p>
+        <p className="map-distance"><MapPin size={14} aria-hidden /> {labels[detail.type]}
+          {detail.distanceMeters !== undefined && <> · 직선 {detail.distanceMeters.toLocaleString("ko-KR")}m</>}</p>
         <Tabs label="숙소 상세" tabs={[
           { id: "info", label: "숙소 정보", content: <section>
             <h3>숙소 소개</h3><p>{detail.description}</p>
