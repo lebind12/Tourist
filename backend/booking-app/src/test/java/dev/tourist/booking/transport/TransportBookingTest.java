@@ -225,6 +225,21 @@ class TransportBookingTest extends PostgresIntegrationTest {
     }
 
     @Test
+    void replacementDiscardsAnUnheldSelectionButProtectsAnActiveHold() throws Exception {
+        String auth = token();
+        String item = add(auth);
+        String original = start(auth, item);
+        exchange(replace(auth, item), 200);
+        assertThat(exchange(get("/transport/reservations/{id}", original).header("Authorization", auth), 200)
+                .path("status").asString()).isEqualTo("EXPIRED");
+        String next = start(auth, item);
+        assertThat(next).isNotEqualTo(original);
+        exchange(hold(auth, next, "1B"), 200);
+        assertThat(exchange(replace(auth, item), 409).path("code").asString()).isEqualTo("BOOKING_IN_PROGRESS");
+        assertThat(statuses()).containsExactly("held", "held");
+    }
+
+    @Test
     void rejectsAnOpenHolidayRouteAtCartStartAndBeforeHolding() throws Exception {
         String auth = token();
         String item = add(auth);
@@ -293,12 +308,20 @@ class TransportBookingTest extends PostgresIntegrationTest {
     }
 
     private String add(String auth) throws Exception {
-        String draft = """
+        var item = exchange(post("/cart/items").header("Authorization", auth)
+                .contentType("application/json").content(draft()), 201);
+        return item.path("id").asString();
+    }
+
+    private MockHttpServletRequestBuilder replace(String auth, String item) {
+        return put("/cart/items/{id}", item).header("Authorization", auth)
+                .contentType("application/json").content(draft());
+    }
+
+    private String draft() {
+        return """
                 {"kind":"TRANSPORT","selection":{"tripId":"%d","date":"%s","grade":"STANDARD","passengers":2}}
                 """.formatted(trip, day);
-        var item = exchange(post("/cart/items").header("Authorization", auth)
-                .contentType("application/json").content(draft), 201);
-        return item.path("id").asString();
     }
 
     private String start(String auth, String item) throws Exception {

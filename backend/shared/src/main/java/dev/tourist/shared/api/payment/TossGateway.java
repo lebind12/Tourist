@@ -1,6 +1,5 @@
 package dev.tourist.shared.api.payment;
 
-import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -9,8 +8,11 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.springframework.web.util.UriComponentsBuilder;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -52,32 +54,50 @@ public final class TossGateway {
                 return new Unavailable();
             }
         }
-        var result = send(uri("v1", "payments", "confirm"), Map.of("paymentKey", key, "orderId", order, "amount", amount), idempotency);
+        var result = send(request(uri("v1", "payments", "confirm"), timeout,
+                Map.of("paymentKey", key, "orderId", order, "amount", amount), idempotency));
         return drop ? new Unavailable() : result;
     }
 
     public Result lookup(String order) {
-        return send(uri("v1", "payments", "orders", order), null, null);
+        return lookup(order, timeout);
     }
 
-    public Result cancel(String key, long amount, String idempotency, String reason) {
-        return send(uri("v1", "payments", key, "cancel"), Map.of("cancelReason", reason,
-                "cancelAmount", amount), idempotency);
+    public Result lookup(String order, Duration budget) {
+        if (!configured() || budget.isZero() || budget.isNegative()) return new Unavailable();
+        var limit = budget.compareTo(timeout) < 0 ? budget : timeout;
+        return send(request(uri("v1", "payments", "orders", order), limit, null, null));
     }
+
+    public Optional<HttpRequest> prepareCancellation(String key, long amount, String idempotency, String reason) {
+        if (!configured() || key == null || key.isBlank()) return Optional.empty();
+        try {
+            return Optional.of(request(uri("v1", "payments", key, "cancel"), timeout,
+                    Map.of("cancelReason", reason, "cancelAmount", amount), idempotency));
+        } catch (IllegalArgumentException | JacksonException invalid) {
+            return Optional.empty();
+        }
+    }
+
+    public Result cancel(HttpRequest request) { return send(request); }
 
     private URI uri(String... segments) {
         return UriComponentsBuilder.fromUri(origin).pathSegment(segments).build().encode().toUri();
     }
 
-    private Result send(URI uri, Map<String, ?> payload, String idempotency) {
-        if (!configured()) return new Unavailable();
-        var request = HttpRequest.newBuilder(uri).header("Authorization", authorization).timeout(timeout);
+    private HttpRequest request(URI uri, Duration limit, Map<String, ?> payload, String idempotency) {
+        var request = HttpRequest.newBuilder(uri).header("Authorization", authorization).timeout(limit);
+        if (payload != null) {
+            request.header("Content-Type", "application/json").header("Idempotency-Key", idempotency)
+                    .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(payload)));
+        }
+        return request.build();
+    }
+
+    private Result send(HttpRequest request) {
+        var pending = client.sendAsync(request, HttpResponse.BodyHandlers.ofString());
         try {
-            if (payload != null) {
-                request.header("Content-Type", "application/json").header("Idempotency-Key", idempotency)
-                        .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(payload)));
-            }
-            var response = client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+            var response = pending.get(request.timeout().orElseThrow().toNanos(), TimeUnit.NANOSECONDS);
             int status = response.statusCode();
             if (status >= 500 || status < 200) return new Unavailable();
             var body = json.readTree(response.body());
@@ -90,8 +110,10 @@ public final class TossGateway {
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             return new Unavailable();
-        } catch (IOException | JacksonException unavailable) {
+        } catch (ExecutionException | TimeoutException | JacksonException unavailable) {
             return new Unavailable();
+        } finally {
+            if (!pending.isDone()) pending.cancel(true);
         }
     }
 

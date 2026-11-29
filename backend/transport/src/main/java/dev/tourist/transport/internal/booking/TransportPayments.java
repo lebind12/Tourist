@@ -8,6 +8,7 @@ import dev.tourist.transport.api.TransportBookings.Status;
 import dev.tourist.transport.internal.booking.TransportBookingStore.Stored;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -112,20 +113,25 @@ class TransportPayments {
     }
 
     void webhook(String order) {
-        reservationId(order).ifPresent(id -> reconcile(id, "WEBHOOK"));
+        reservationId(order).ifPresent(id -> reconcile(id, "WEBHOOK", Duration.ofSeconds(10)));
     }
 
-    @Scheduled(fixedDelayString = "${tourist.transport.payment-sweep-ms:60000}")
+    @Scheduled(fixedDelayString = "${tourist.transport.payment-sweep-ms:60000}", scheduler = "transportPaymentScheduler")
     public void reconcileDue() {
         if (!toss.configured()) return;
         var due = jdbc.sql("""
                 SELECT id FROM transport.reservation WHERE status='CONFIRMING' AND payment_check_after<=:now
                 ORDER BY payment_check_after,id LIMIT 100
                 """).param("now", utc(clock.instant())).query(String.class).list();
-        for (String id : due) reconcile(id, "BATCH");
+        long deadline = System.nanoTime() + Duration.ofSeconds(30).toNanos();
+        for (String id : due) {
+            long remaining = deadline - System.nanoTime();
+            if (remaining <= 0) break;
+            reconcile(id, "BATCH", Duration.ofNanos(remaining));
+        }
     }
 
-    private void reconcile(String id, String source) {
+    private void reconcile(String id, String source, Duration budget) {
         if (!toss.configured()) return;
         Instant at = clock.instant();
         var lease = tx.execute(status -> {
@@ -135,7 +141,7 @@ class TransportPayments {
             return row;
         });
         lease.ifPresent(attempt -> {
-            var response = toss.lookup(order(id));
+            var response = toss.lookup(order(id), budget);
             tx.executeWithoutResult(status -> resolve(attempt, response, source, at));
         });
     }

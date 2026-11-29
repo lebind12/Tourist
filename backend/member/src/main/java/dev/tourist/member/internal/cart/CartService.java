@@ -15,6 +15,7 @@ import dev.tourist.transport.api.TransportQueries;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
@@ -27,6 +28,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 
 @Service
 class CartService {
+    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
     private final CartStore cart;
     private final LodgingBookings lodging;
     private final TripCartOffers transport;
@@ -62,7 +64,25 @@ class CartService {
 
     @Transactional
     View replace(UUID account, UUID id, Draft draft) {
-        cart.lock(account, id).orElseThrow(() -> new Rejected("ITEM_NOT_FOUND"));
+        var item = cart.lock(account, id).orElseThrow(() -> new Rejected("ITEM_NOT_FOUND"));
+        if (item.draft().from().isBefore(LocalDate.now(clock.withZone(SEOUL)))
+                || describe(item).map(View::past).orElse(false)) throw new Rejected("ITEM_IN_PAST");
+        // Keep the active checkout attached to the original dates and guest count.
+        if (item.activeReservation() != null && item.draft().kind() == Kind.TRANSPORT) {
+            try {
+                transportBookings.abandonSelection(account, item.activeReservation());
+            } catch (TransportBookings.Rejected rejected) {
+                throw new Rejected(rejected.getMessage());
+            }
+        } else if (item.activeReservation() != null) {
+            var status = lodging.status(account, item.activeReservation()).orElse(null);
+            if (status == LodgingBookings.Status.PAYMENT_PENDING || status == LodgingBookings.Status.CONFIRMING) {
+                throw new Rejected("BOOKING_IN_PROGRESS");
+            }
+            if (status == LodgingBookings.Status.CONFIRMED || status == LodgingBookings.Status.CANCELLED) {
+                throw new Rejected("ITEM_NOT_FOUND");
+            }
+        }
         var view = describe(new Item(id, draft, 0, null, null)).orElseThrow(() -> new Rejected("INVALID_ITEM"));
         cart.replace(account, id, draft, view.currentPrice(), key(view));
         return withAddedPrice(view);

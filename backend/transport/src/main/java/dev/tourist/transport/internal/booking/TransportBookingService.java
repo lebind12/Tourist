@@ -6,6 +6,7 @@ import dev.tourist.transport.api.TransportQueries.Selection;
 import dev.tourist.transport.api.TripCartOffers;
 import dev.tourist.transport.internal.booking.TransportBookingStore.Stored;
 import java.time.Clock;
+import java.net.http.HttpRequest;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.Comparator;
@@ -113,6 +114,19 @@ class TransportBookingService implements TransportBookings {
     }
 
     @Override
+    public void abandonSelection(UUID account, String id) {
+        tx.executeWithoutResult(status -> store.find(id, true).filter(row -> row.account().equals(account)).ifPresent(row -> {
+            if (expireIfDue(row, clock.instant())) return;
+            switch (row.reservation().status()) {
+                case SEAT_SELECTION -> expire(row);
+                case PAYMENT_PENDING, CONFIRMING -> throw new Rejected("BOOKING_IN_PROGRESS");
+                case CONFIRMED, CANCELLED -> throw new Rejected("ITEM_NOT_FOUND");
+                case EXPIRED -> { }
+            }
+        }));
+    }
+
+    @Override
     public List<Reservation> list(UUID account, boolean past) {
         return store.list(account, past, clock.instant());
     }
@@ -158,19 +172,24 @@ class TransportBookingService implements TransportBookings {
 
     @Override
     public Cancelled cancel(UUID account, String id) {
-        tx.executeWithoutResult(status -> {
+        var attempt = tx.execute(status -> {
             var row = confirmed(account, id, true);
+            var quote = refund(row);
+            if (quote.refundAmount() == 0) return new RefundAttempt(quote, null);
+            var request = toss.prepareCancellation(row.paymentKey(), quote.refundAmount(),
+                    "cancel-" + id, "고객의 교통 예약 취소").orElseThrow(() -> new Rejected("REFUND_FAILED"));
             if (row.cancellationQuoteAt() == null) {
                 jdbc.sql("UPDATE transport.reservation SET cancellation_quote_at=:time WHERE id=:id")
                         .param("time", utc(clock.instant())).param("id", id).update();
             }
+            return new RefundAttempt(quote, request);
         });
         return tx.execute(status -> {
             var row = confirmed(account, id, true);
-            var quote = refund(row);
-            if (quote.refundAmount() > 0) {
+            var quote = attempt.quote();
+            if (attempt.request() != null) {
                 String order = TransportPayments.order(id);
-                var result = toss.cancel(row.paymentKey(), quote.refundAmount(), "cancel-" + id, "고객의 교통 예약 취소");
+                var result = toss.cancel(attempt.request());
                 if (!refunded(result, row, order, quote) && !refunded(toss.lookup(order), row, order, quote)) {
                     throw new Rejected("REFUND_FAILED");
                 }
@@ -183,6 +202,8 @@ class TransportBookingService implements TransportBookings {
             return new Cancelled(store.find(id, false).orElseThrow().reservation(), quote);
         });
     }
+
+    private record RefundAttempt(Quote quote, HttpRequest request) {}
 
     private static boolean refunded(TossGateway.Result result, Stored row, String order, Quote quote) {
         return result instanceof TossGateway.Payment payment

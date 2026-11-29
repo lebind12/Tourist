@@ -9,6 +9,7 @@ import java.util.UUID;
 
 public interface TransportBookings {
     Reservation start(UUID account, UUID cartItem, Selection selection);
+    void abandonSelection(UUID account, String id);
     Optional<Reservation> find(UUID account, String id);
     List<Reservation> list(UUID account, boolean past);
     Quote quote(UUID account, String id);
