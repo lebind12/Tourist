@@ -71,23 +71,31 @@ export function ordinaryTrip(row: Timetable, date: string): Trip {
 type Route = Schemas["TransportRoute"];
 type SampleShape = {
   geometry: Route["geometry"];
-  properties: { from_station: string; to_station: string; approximate: boolean };
+  properties: { kind: "rail" | "bus"; from_station: string; to_station: string; approximate: boolean };
 };
 const { features } = JSON.parse(routeShapes) as { features: SampleShape[] };
 const sourceStopIds = new Map([
   ["NAT010000", "seoul"], ["NAT014445", "busan"], ["NAEK010", "express"], ["NAEK700", "nopo"],
 ]);
-const routes = new Map(features.flatMap(({ properties, geometry }) => {
+const routes = new Map<string, Route>();
+const reverseRailRoutes = new Map<string, Route>();
+for (const { properties, geometry } of features) {
   const from = sourceStopIds.get(properties.from_station);
   const to = sourceStopIds.get(properties.to_station);
   const { approximate } = properties;
-  if (!from || !to || approximate && geometry.coordinates.length === 2) return [];
+  if (!from || !to || approximate && geometry.coordinates.length === 2) continue;
   const id = routeId({ from, to });
-  return [[id, { id, approximate, geometry }] as const];
-}));
+  const route = { id, approximate, geometry };
+  routes.set(id, route);
+  if (properties.kind === "rail") reverseRailRoutes.set(routeId({ from: to, to: from }), route);
+}
 
 export function transportRoute(id: string): Route | undefined {
-  return routes.get(id);
+  const direct = routes.get(id);
+  if (direct) return direct;
+  const reverse = reverseRailRoutes.get(id);
+  if (!reverse) return;
+  return { ...reverse, id, geometry: { ...reverse.geometry, coordinates: [...reverse.geometry.coordinates].reverse() } };
 }
 
 const isGrade = (value: unknown): value is Grade["code"] => value === "STANDARD" || value === "FIRST";
