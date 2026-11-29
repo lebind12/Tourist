@@ -33,22 +33,22 @@ async def test_readiness_deadline_with_an_unresponsive_database(monkeypatch):
     async with RegulationStore(TEST_DB) as store:
         await store.migrate()
 
-    stalled = False
     connections = set()
-    drained = asyncio.Event()
+    database_responses = asyncio.Event()
+    database_responses.set()
 
     async def relay(reader, writer, *, from_database=False):
         try:
             while data := await reader.read(65536):
-                if not (from_database and stalled):
-                    writer.write(data)
-                    await writer.drain()
+                if from_database:
+                    await database_responses.wait()
+                writer.write(data)
+                await writer.drain()
         finally:
             writer.close()
 
     async def proxy(reader, writer):
         connections.add(writer)
-        drained.clear()
         try:
             db_reader, db_writer = await asyncio.open_connection(database.hostname, database.port or 5432)
             responses = asyncio.create_task(relay(db_reader, writer, from_database=True))
@@ -65,8 +65,6 @@ async def test_readiness_deadline_with_an_unresponsive_database(monkeypatch):
             with suppress(OSError):
                 await writer.wait_closed()
             connections.remove(writer)
-            if not connections:
-                drained.set()
 
     async def warm(_):
         return
@@ -83,7 +81,8 @@ async def test_readiness_deadline_with_an_unresponsive_database(monkeypatch):
         ) as client:
             assert (await client.get("/ready")).status_code == 200
             assert len(connections) == 1
-            stalled = True
+            original_connections = connections.copy()
+            database_responses.clear()
 
             async def unavailable():
                 loop = asyncio.get_running_loop()
@@ -94,26 +93,106 @@ async def test_readiness_deadline_with_an_unresponsive_database(monkeypatch):
                 assert response.json()["code"] == "SUPPORT_UNAVAILABLE"
                 assert elapsed < 2, f"/ready took {elapsed:.3f}s"
 
-            async with asyncio.timeout(5):
-                await unavailable()
-            async with asyncio.timeout(1):
-                await drained.wait()
-
-            for _ in range(2):
-                async with asyncio.timeout(5), asyncio.TaskGroup() as pending:
-                    for _ in range(3):
-                        pending.create_task(unavailable())
-                async with asyncio.timeout(1):
-                    await drained.wait()
-
-            stalled = False
+            try:
+                for parallelism in (1, 3, 3):
+                    async with asyncio.timeout(5), asyncio.TaskGroup() as pending:
+                        for _ in range(parallelism):
+                            pending.create_task(unavailable())
+                    assert connections == original_connections
+            finally:
+                database_responses.set()
             assert (await client.get("/ready")).json() == {"status": "ready"}
-            assert len(connections) == 1
+            assert connections == original_connections
 
 
 @asynccontextmanager
 async def model_stub():
     yield object()
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(not TEST_DB, reason="requires PostgreSQL test DB")
+async def test_readiness_caps_server_sessions_during_lock_waits(monkeypatch):
+    async with RegulationStore(TEST_DB) as store:
+        await store.migrate()
+
+    async def warm(_):
+        return
+
+    monkeypatch.setattr(JwksVerifier, "warm", warm)
+    monkeypatch.setenv("SUPPORT_DATABASE_URL", TEST_DB)
+    monkeypatch.setenv("SUPPORT_DB_POOL_MAX", "4")
+    app = create_app(model_factory=model_stub)
+    admin = await asyncpg.connect(TEST_DB)
+    try:
+        async with app.router.lifespan_context(app), httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://fixture.test",
+        ) as client, AsyncExitStack() as held:
+            common_pids = {
+                (await held.enter_async_context(app.state.runtime.conversations.pool.acquire())).get_server_pid()
+                for _ in range(4)
+            }
+
+            async def sample():
+                await admin.execute("SELECT pg_stat_clear_snapshot()")
+                return await admin.fetch("""
+                    SELECT pid, wait_event_type, wait_event
+                    FROM pg_stat_activity
+                    WHERE datname = current_database() AND backend_type = 'client backend'
+                        AND pid <> pg_backend_pid()
+                    ORDER BY pid
+                """)
+
+            async def probe(expected):
+                started = asyncio.get_running_loop().time()
+                response = await client.get("/ready")
+                elapsed = asyncio.get_running_loop().time() - started
+                assert response.status_code == expected, response.text
+                assert elapsed < 2, f"/ready took {elapsed:.3f}s"
+                assert response.json()["code" if expected == 503 else "status"] == (
+                    "SUPPORT_UNAVAILABLE" if expected == 503 else "ready"
+                )
+                return elapsed
+
+            normal_elapsed = await probe(200)
+            baseline = await sample()
+            print(f"normal 200 {normal_elapsed:.3f}s: {[tuple(row) for row in baseline]}")
+            assert len(baseline) == 5
+            peak = 0
+            async with admin.transaction():
+                await admin.execute("LOCK TABLE support.pending_lookup IN ACCESS EXCLUSIVE MODE")
+                for wave, cancel_early in enumerate((False, False, True, True), 1):
+                    cancel_at = asyncio.get_running_loop().time() + 0.15
+                    async with asyncio.TaskGroup() as pending:
+                        requests = [pending.create_task(probe(503)) for _ in range(3)]
+                        during_peak = 0
+                        async with asyncio.timeout(3):
+                            while not all(request.done() for request in requests):
+                                during = await sample()
+                                during_peak = max(during_peak, len(during))
+                                if cancel_early and asyncio.get_running_loop().time() >= cancel_at:
+                                    assert any(row["wait_event_type"] == "Lock" for row in during)
+                                    for request in requests:
+                                        request.cancel()
+                                    break
+                                await asyncio.sleep(0.025)
+                    after = await sample()
+                    peak = max(peak, during_peak, len(after))
+                    assert common_pids <= {row["pid"] for row in after}
+                    if cancel_early:
+                        assert all(request.cancelled() for request in requests)
+                        outcome = "3 early cancellations"
+                    else:
+                        outcome = f"3 x 503 in {[round(request.result(), 3) for request in requests]}s"
+                    print(f"locked wave {wave}, {outcome}, peak {during_peak}: {[tuple(row) for row in after]}")
+                assert peak <= 5, f"PostgreSQL reported {peak} app sessions while the table was locked"
+
+            recovery_elapsed = await probe(200)
+            recovered = await sample()
+            print(f"recovered 200 {recovery_elapsed:.3f}s: {[tuple(row) for row in recovered]}")
+            assert len(recovered) <= 5
+    finally:
+        await admin.close()
 
 
 @pytest.mark.asyncio

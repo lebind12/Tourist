@@ -41,7 +41,7 @@ class Runtime:
     verify: Callable[[str], Awaitable[Member | None]]
     profile: Callable[[str], Awaitable[str]]
     verify_admin: Callable[[str], Awaitable[Member | None]] | None = None
-    readiness_pool: asyncpg.Pool | None = None
+    check_readiness: Callable[[], Awaitable[bool]] | None = None
 
     async def admin(self, token: str) -> Member | None:
         if not token:
@@ -49,6 +49,35 @@ class Runtime:
         verifier = self.verify_admin or self.verify
         identity = await verifier(token)
         return identity if identity and identity.role in {"DEMO", "OWNER"} else None
+
+
+@asynccontextmanager
+async def readiness_probe(dsn: str):
+    async with asyncpg.create_pool(dsn, min_size=0, max_size=1) as pool:
+        flight: asyncio.Task[bool] | None = None
+
+        async def check_database() -> bool:
+            try:
+                await pool.execute("SELECT 1 FROM support.pending_lookup LIMIT 0")
+            except (asyncpg.PostgresError, asyncpg.InterfaceError, OSError, TimeoutError):
+                return False
+            return True
+
+        async def check() -> bool:
+            nonlocal flight
+            if flight is None or flight.done():
+                flight = asyncio.create_task(check_database())
+            # Keep the slot until PostgreSQL replies, even if every HTTP waiter leaves.
+            return await asyncio.shield(flight)
+
+        try:
+            yield check
+        finally:
+            if flight is not None and not flight.done():
+                pool.terminate()
+                flight.cancel()
+                with suppress(asyncio.CancelledError):
+                    await flight
 
 
 @asynccontextmanager
@@ -68,7 +97,7 @@ async def service_lifespan(app: FastAPI):
     company = load_company(Path(os.getenv("SUPPORT_COMPANY_FILE", ROOT / "config/company.yaml")))
     async with (
         RegulationStore(dsn) as store, app.state.model_factory() as model,
-        asyncpg.create_pool(dsn, min_size=0, max_size=1, command_timeout=READY_DB_BUDGET) as readiness_pool,
+        readiness_probe(dsn) as check_readiness,
         httpx.AsyncClient(base_url=booking_url, timeout=5) as client,
     ):
         rag = Rag(model, store, company, Reservations(client), options=RunOptions(blocking=blocking))
@@ -89,7 +118,7 @@ async def service_lifespan(app: FastAPI):
         app.state.runtime = Runtime(
             Conversations(store.pool, rag), verifier, profile,
             partial(verifier.verify_audience, audience="support-admin"),
-            readiness_pool=readiness_pool,
+            check_readiness=check_readiness,
         )
         try:
             yield
@@ -201,26 +230,14 @@ def create_app(runtime: Runtime | None = None, *, model_factory=Vertex) -> FastA
 
     @app.get("/ready")
     async def ready(request: Request):
-        pool = get_runtime(request).readiness_pool
-        if pool is None:
-            raise SupportError(503, "SUPPORT_UNAVAILABLE")
-        loop = asyncio.get_running_loop()
-        deadline = loop.time() + READY_DB_BUDGET
+        check = get_runtime(request).check_readiness
         try:
-            connection = await pool.acquire(timeout=deadline - loop.time())
-            try:
-                async with asyncio.timeout_at(deadline):
-                    await connection.execute("SELECT 1 FROM support.pending_lookup LIMIT 0")
-            except (asyncio.CancelledError, TimeoutError):
-                # Returning an interrupted query waits for PostgreSQL to acknowledge cancellation.
-                with suppress(asyncpg.InterfaceError):
-                    connection.terminate()
-                raise
-            finally:
-                await pool.release(connection, timeout=max(0, deadline - loop.time()))
-        except (asyncpg.PostgresError, asyncpg.InterfaceError, OSError, TimeoutError):
+            async with asyncio.timeout(READY_DB_BUDGET):
+                if check is not None and await check():
+                    return {"status": "ready"}
+        except TimeoutError:
             raise SupportError(503, "SUPPORT_UNAVAILABLE") from None
-        return {"status": "ready"}
+        raise SupportError(503, "SUPPORT_UNAVAILABLE")
 
     @app.get("/support/conversations")
     async def list_conversations(state: State, member: Identity):

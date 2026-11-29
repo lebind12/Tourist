@@ -9,6 +9,8 @@ related: [2026-11-29-T084, support/README.md, support/tests/test_deployment.py]
 
 # 상담 서버 준비 응답이 2초를 넘기는 문제
 
+현재 준비 프로브의 연결 수명은 [후속 세션 누적 수정](2026-11-29-support-readiness-sessions.md)에 기록한다.
+
 ## 증상
 
 `/ready`에서 200을 받아 전용 연결을 만든 뒤 격리 PostgreSQL 컨테이너를 일시 중지했다. 기존 코드에서 `503 SUPPORT_UNAVAILABLE` 응답을 받기까지 4.005초가 걸렸다. 배포 계약은 2초다.
