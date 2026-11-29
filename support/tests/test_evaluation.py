@@ -105,7 +105,10 @@ def test_holiday_schedule_scores_period_and_rate_together(text, passed):
     ("Q-027", "출발 48시간 전 수수료는 5%다.", False),
     ("Q-027", "출발 1440분 전에는 5퍼센트예요.", False),
     ("Q-027", "당일 출발 30분 전이면 수수료는 5%예요.", True),
-    ("Q-028", "출발 30분 전이면 수수료는 5%예요.", True),
+    ("Q-028", "출발 30분 전이면 수수료는 5%예요.", False),
+    ("Q-028", "출발 전은 수수료가 5%입니다.", False),
+    ("Q-028", "출발 당일 출발 전에는 5%입니다. 그러므로 출발 30분 전에 취소하면 5%입니다.", False),
+    ("Q-028", "출발 당일 출발 30분 전에 취소하시면 수수료는 5%입니다.", True),
     ("Q-028", "출발 30분 전까지 수수료는 5%예요.", False),
     ("Q-032", "출발 72시간 전은 수수료가 없어요.", True),
     ("Q-027", "5퍼센트예요.", True),
@@ -133,3 +136,32 @@ def test_canonical_cancellation_facts_pass_all_rate_cases():
             text = " ".join(company.articles[number].facts[key] for key in case.rate_facts)
             result = score(case, Answer("answer", text, (articles[number],), (number,)))
             assert result.search_passed is True and result.answer_passed is True, case.id
+
+
+@pytest.mark.parametrize(("case_id", "text", "passed"), [
+    ("Q-006", "입실 사흘(3일) 전에 취소하시면 70%가 환불되며, 이틀(2일) 전에는 50%를 환불받으실 수 있어요.", True),
+    ("Q-006", "입실 사흘(3일) 전에 취소하시면 50%가 환불되며, 이틀(2일) 전에는 70%를 환불받으실 수 있어요.", False),
+    ("Q-006", "입실 사흘(2일) 전에는 70%이고 이틀(2일) 전에는 50%를 환불해요.", False),
+    ("Q-005", "체크인 3~6일 전(나흘 전도 포함)에 취소하시면 70%가 환불됩니다. 환불액은 1,000원 미만을 버리고 1,000원 단위로 계산합니다.", True),
+    ("Q-005", "체크인 3~6일 전(나흘 전도 포함)에 취소하시면 70%가 환불됩니다. 환불액은 1,000원 미만을 버리고 2,000원 단위로 계산합니다.", False),
+    ("Q-031", "일반 교통편에서 전날까지는 수수료가 없으며, 당일 출발 전에는 5%의 취소 수수료가 부과됩니다. 정각부터는 15%를 부과합니다.", True),
+    ("Q-031", "일반 교통편에서 전날까지는 수수료가 없으며, 당일 출발 전에는 15%의 취소 수수료가 부과됩니다. 정각부터는 5%를 부과합니다.", False),
+    ("Q-026", "전날까지는 수수료가 없습니다. 따라서 내일 출발 예정인 일반 열차표를 오늘 취소하는 경우에는 수수료가 발생하지 않습니다.", True),
+    ("Q-026", "전날까지는 수수료가 없습니다. 따라서 오늘 출발 예정인 일반 열차표를 내일 취소하는 경우에는 수수료가 발생하지 않습니다.", False),
+    ("Q-034", "출발 당일 출발 전에는 5%입니다. 오후 4시 버스를 당일 오후 3시에 취소하는 것은 출발 당일 출발 전에 해당하므로 수수료는 5%입니다.", True),
+    ("Q-034", "출발 당일 출발 전에는 5%입니다. 오후 3시 버스를 당일 오후 4시에 취소하는 것은 출발 당일 출발 전에 해당하므로 수수료는 5%입니다.", False),
+    ("Q-033", "출발 전 5%이며, 출발 시각부터 15%로 모두 동일하므로 수수료는 같아요.", False),
+    ("Q-036", "이미 출발한 버스표의 수수료는 15%이며 당일 출발 직전에는 수수료가 5%이므로 수수료 차이는 10%포인트입니다.", True),
+    ("Q-036", "이미 출발한 버스표의 수수료는 15%이며 당일 출발 직전에는 수수료가 5%이므로 수수료 차이는 10%입니다.", False),
+    ("Q-043", "사흘(3일) 전 취소라면 무료예요.", True),
+    ("Q-043", "하루(1일) 전 취소라면 무료예요.", False),
+    ("Q-044", "출발 전날과 출발 직전에는 둘 다 10%가 부과됩니다. 차이는 없어요.", True),
+    ("Q-044", "출발 전날과 출발 이후에는 둘 다 10%가 부과됩니다. 차이는 없어요.", False),
+])
+def test_accepts_paraphrases_without_loosening_rate_rules(case_id, text, passed):
+    root = Path(__file__).resolve().parents[1]
+    case = next(row for row in load_questions(root / "eval/questions.yaml") if row.id == case_id)
+    number, = case.articles
+    result = score(case, Answer("answer", text, (Article(number, "", "", None),), (number,)))
+    assert result.search_passed is True
+    assert result.answer_passed is passed

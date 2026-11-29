@@ -7,7 +7,7 @@ from typing import Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from .cancellation import PERIODS
+from .cancellation import NATIVE_DAYS, PERIODS
 from .regulations import Article, Company
 from .reservations import RESERVATION_ID, Reservation
 from .traces import RunOptions, Trace, active_trace, run_options, scrub
@@ -25,7 +25,6 @@ ACTION = re.compile(r"(취소|변경|바꿔|옮겨).{0,10}(해|주세요|줘|싶
 LOOKUP = re.compile(r"(?:내|제)\s*(?:숙소\s*)?예약|(?:숙소\s*)?예약\s*(?:내역|조회)")
 THIRD_PARTY = re.compile(r"(친구|가족|타인|다른\s*사람|남의|다른\s*계정)")
 PERCENT = re.compile(r"(?<![\d.])(\d+(?:\.\d+)?)\s*(?:%|퍼센트)(\s*포인트)?")
-NATIVE_DAYS = {"하루": 1, "이틀": 2, "사흘": 3, "나흘": 4, "닷새": 5, "엿새": 6, "이레": 7}
 KOREAN_DAY = re.compile(r"(하루|이틀|사흘|나흘|닷새|엿새|이레)(?=\s*(?:전|뒤|후|남))")
 TEN_THOUSAND_WON = re.compile(r"(?<![\d.])(\d+)\s*만\s*원")
 DAYS_TO_CHECK_IN = re.compile(r"(\d+)\s*일\s*(?:전|뒤|후|남)")
