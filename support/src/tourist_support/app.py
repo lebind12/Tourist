@@ -33,6 +33,9 @@ from .vertex import Vertex
 
 ROOT = Path(__file__).resolve().parents[2]
 READY_DB_BUDGET = 1.9  # Leave time to send the response within two seconds.
+READY_CONNECT_BUDGET = 1.0
+READY_FLIGHT_BUDGET = 2.5
+READY_CLOSE_BUDGET = 1.0
 
 
 @dataclass
@@ -53,28 +56,52 @@ class Runtime:
 
 @asynccontextmanager
 async def readiness_probe(dsn: str):
-    async with asyncpg.create_pool(dsn, min_size=0, max_size=1) as pool:
-        flight: asyncio.Task[bool] | None = None
+    connection: asyncpg.Connection | None = None
+    flight: asyncio.Task[bool] | None = None
+    closing = False
 
-        async def check_database() -> bool:
-            try:
-                await pool.execute("SELECT 1 FROM support.pending_lookup LIMIT 0")
-            except (asyncpg.PostgresError, asyncpg.InterfaceError, OSError, TimeoutError):
-                return False
-            return True
-
-        async def check() -> bool:
-            nonlocal flight
-            if flight is None or flight.done():
-                flight = asyncio.create_task(check_database())
-            # Keep the slot until PostgreSQL replies, even if every HTTP waiter leaves.
-            return await asyncio.shield(flight)
-
+    async def check_database() -> bool:
+        nonlocal connection
         try:
-            yield check
+            async with asyncio.timeout(READY_FLIGHT_BUDGET):
+                if connection is None or connection.is_closed():
+                    connection = await asyncpg.connect(dsn, timeout=READY_CONNECT_BUDGET)
+                # One simple-query message keeps the timeout local to this probe.
+                await connection.execute(
+                    "SET LOCAL statement_timeout = '1s'; SELECT 1 FROM support.pending_lookup LIMIT 0"
+                )
+        except TimeoutError:
+            if connection is not None:
+                connection.terminate()
+                connection = None
+            return False
+        except (asyncpg.PostgresError, asyncpg.InterfaceError, OSError):
+            return False
+        return True
+
+    async def check() -> bool:
+        nonlocal flight
+        if closing:
+            return False
+        if flight is None or flight.done():
+            flight = asyncio.create_task(check_database())
+        return await asyncio.shield(flight)
+
+    try:
+        yield check
+    finally:
+        closing = True
+        try:
+            # Let the server finish the bounded statement before closing its session.
+            if flight is not None:
+                await asyncio.shield(flight)
+            if connection is not None:
+                with suppress(TimeoutError, OSError, asyncpg.PostgresError):
+                    await connection.close(timeout=READY_CLOSE_BUDGET)
         finally:
+            if connection is not None and not connection.is_closed():
+                connection.terminate()
             if flight is not None and not flight.done():
-                pool.terminate()
                 flight.cancel()
                 with suppress(asyncio.CancelledError):
                     await flight

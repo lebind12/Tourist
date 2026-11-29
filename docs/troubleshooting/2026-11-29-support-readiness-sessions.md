@@ -9,6 +9,8 @@ related: [2026-11-29-T086, docs/troubleshooting/2026-11-29-support-readiness-dea
 
 # 상담 준비 요청이 PostgreSQL 세션을 쌓는 문제
 
+순차 재시작, 응답을 잃은 연결의 교체, 유휴 연결의 종료 기한은 [후속 종료·복구 기록](2026-11-29-support-readiness-restart.md)에 있다.
+
 ## 증상
 
 공용 연결 네 개를 점유하고 `support.pending_lookup`에 배타 잠금을 걸었다. `/ready`는 2초 안에 503을 반환했다. 잠금을 유지하며 세 요청씩 두 묶음을 시간 초과시키고 두 묶음을 조기 취소하자, PostgreSQL은 앱 세션을 5개, 6개, 7개, 8개로 보고했다. Pod당 연결 예산은 5개다.

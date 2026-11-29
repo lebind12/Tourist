@@ -23,7 +23,13 @@ SUPPORT_LOCAL_LAB=1 SUPPORT_TRACE_ORIGINS=http://127.0.0.1:5173 \
 3. 마이그레이션 성공 뒤 지원 이미지에서 `python -m tourist_support.regulation_cli load`를 실행한다. `SUPPORT_DATABASE_URL`은 `support_app.<project-ref>`로 설정하고, `GOOGLE_APPLICATION_CREDENTIALS`에는 Vertex 서비스 계정 파일을 마운트한다. 같은 규정을 반복 적재하면 활성 버전과 행을 재사용한다. 규정을 변경할 때 다시 실행한다.
 4. 앱에는 `support_app`의 `SUPPORT_DATABASE_URL`, `SUPPORT_DB_POOL_MAX=4`, `SUPPORT_BOOKING_URL=http://booking-app:8080`, 브라우저 출처를 쉼표로 구분한 `SUPPORT_SOCKET_ORIGINS`, `GOOGLE_APPLICATION_CREDENTIALS`를 전달한다. 등록된 값과 같은 SSL 검증·CA 설정을 쓴다. 운영에서는 `SUPPORT_LOCAL_LAB`과 `SUPPORT_BLOCKING_LLM`을 끈다.
 
-`GET /health`는 프로세스 생존 확인으로 `200 {"status":"ok"}`를 반환한다. `GET /ready`는 전용 연결 풀에서 DB 연결과 동의 테이블 조회를 2초 안에 확인해 `200 {"status":"ready"}` 또는 `503 SUPPORT_UNAVAILABLE`을 반환한다. 이 풀은 상담 요청과 연결을 공유하지 않으며, Pod당 `SUPPORT_DB_POOL_MAX` 외에 DB 연결을 최대 1개 더 사용한다. `SUPPORT_DB_POOL_MAX=4`이면 DB 풀러 용량을 Pod당 최대 5개로 계산한다. 현재 [Kubernetes 매니페스트](../deploy/k8s/apps.yaml)는 두 프로브에 `/health`를 쓴다. T12 배포 설정에서 readiness를 `/ready`로 바꾸고 프로브 제한 시간을 DB 확인 한도보다 길게 잡는다. liveness는 `/health`를 쓴다. 로컬 Compose의 PostgreSQL healthcheck는 `pg_isready`로 DB 기동을 확인한다.
+`GET /health`는 프로세스 생존 확인으로 `200 {"status":"ok"}`를 반환한다. `GET /ready`는 전용 DB 연결에서 동의 테이블을 확인해 2초 안에 `200 {"status":"ready"}` 또는 `503 SUPPORT_UNAVAILABLE`을 반환한다. 동시에 들어온 요청은 확인 한 건을 공유한다. PostgreSQL은 조회가 잠금을 기다리는 시간까지 포함해 SQL을 1초로 제한한다. 응답을 잃은 연결은 공유 확인의 2.5초 기한에 폐기하고, 다음 요청이 새 연결을 연다.
+
+앱 프로세스는 `SUPPORT_DB_POOL_MAX` 외에 준비 확인용 연결 한 개를 사용한다. Pod당 프로세스가 하나이고 `SUPPORT_DB_POOL_MAX=4`이면 Pod당 앱 연결 예산은 5개다. 롤링 배포의 전체 예산에는 동시에 실행되는 Pod를 모두 포함한다.
+
+현재 [Kubernetes 매니페스트](../deploy/k8s/apps.yaml)는 두 프로브에 `/health`를 쓴다. T12에서 readiness를 `/ready`로 전환할 때는 `timeoutSeconds: 3`으로 시작해 kubelet에서 실제 HTTP 상태와 왕복 시간을 확인한다. Liveness는 `/health`를 사용한다. 선택한 Supavisor 세션 접속 경로에서 앱의 연결 수와 실제 PostgreSQL PID를 함께 확인한다. [T12 검증 조건](../docs/troubleshooting/2026-11-29-support-readiness-restart.md#t12-검증-조건)
+
+로컬 Compose의 PostgreSQL healthcheck는 `pg_isready`로 DB 기동을 확인한다.
 
 로컬 Compose의 기본 `tourist` DB는 PostgreSQL 초기화에서 스키마와 역할을 만든다. 저장소 루트에서 아래 명령으로 상담 서버 시작 전에 같은 마이그레이션 명령을 한 번 실행한다. 이후 `support_app` 접속 문자열을 사용해 규정을 적재하고 앱을 띄운다.
 

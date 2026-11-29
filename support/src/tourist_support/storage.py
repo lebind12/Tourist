@@ -1,8 +1,9 @@
+import asyncio
 import hashlib
 import json
 import os
 from collections.abc import Awaitable, Callable, Sequence
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from contextvars import ContextVar
 from dataclasses import asdict
 from pathlib import Path
@@ -35,7 +36,10 @@ class RegulationStore:
         return self
 
     async def __aexit__(self, *_):
-        await self.pool.close()
+        # asyncpg terminates the pool when graceful close is cancelled.
+        with suppress(TimeoutError):
+            async with asyncio.timeout(1.0):
+                await self.pool.close()
 
     async def migrate(self, *, vector_schema: str = "public"):
         if vector_schema not in {"extensions", "public"}:
