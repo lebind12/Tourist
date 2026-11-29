@@ -329,13 +329,24 @@ async def test_explicit_lookup_target_survives_approval(case):
             thread = (await client.get(path)).json()
             assert thread["status"] == "BOT" and thread.get("handoff") is None
             assert calls == []
+            if "reply" in case:
+                assert "consent" not in sent.json()
+                assert "예약번호를 하나만 알려 주세요" in sent.json()["items"][-1]["text"]
+                isolated = await client.post("/support/conversations", json={"topic": "별도 상담"})
+                other_path = f"/support/conversations/{isolated.json()['id']}/messages"
+                assert "consent" not in (await client.post(other_path, json={"text": case["reply"]})).json()
+                if "interrupt" in case:
+                    await client.post(path + "/messages", json={"text": case["interrupt"]})
+                sent = await client.post(path + "/messages", json={"text": case["reply"]})
+                assert sent.status_code == 201 and calls == []
             pending = await db.pool.fetchrow(
                 "SELECT reservation_id, surface_id FROM support.pending_lookup WHERE conversation_id=$1", cid
             )
             target = case["target"]
             if target is None:
                 assert pending is None and "consent" not in sent.json()
-                assert "예약번호를 하나만 알려 주세요" in sent.json()["items"][-1]["text"]
+                if "interrupt" not in case:
+                    assert "예약번호를 하나만 알려 주세요" in sent.json()["items"][-1]["text"]
                 return
 
             assert pending is not None and pending["reservation_id"] == target
@@ -344,6 +355,10 @@ async def test_explicit_lookup_target_survives_approval(case):
                 "surfaceId": str(pending["surface_id"]), "sourceComponentId": "approve",
                 "name": "lookup.approve", "context": {}, "timestamp": datetime.now(UTC).isoformat(),
             }}
+            if "reply" in case:
+                duplicate = await client.post(path + "/messages", json={"text": case["reply"]})
+                assert duplicate.json()["consent"] == sent.json()["consent"]
+                assert calls == []
             approved = await client.post(path + "/consent-actions", json=event)
             assert approved.status_code == 200 and calls == [target]
             assert "consent" not in approved.json()
@@ -355,4 +370,7 @@ async def test_explicit_lookup_target_survives_approval(case):
                 assert "reservation" not in stored
                 assert "찾지 못했어요" in stored["text"]
             assert (await client.post(path + "/consent-actions", json=event)).status_code == 409
+            if "reply" in case:
+                duplicate = await client.post(path + "/messages", json={"text": case["reply"]})
+                assert "consent" not in duplicate.json()
             assert calls == [target]

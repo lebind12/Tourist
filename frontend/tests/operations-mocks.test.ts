@@ -287,15 +287,27 @@ it.each(handoffCases)("classifies the shared support case $id", async ({ text, o
   if (outcome === "clarify") expect(messages.items.at(-1)?.text).toContain("무엇을 도와드릴까요?");
 });
 
-it.each(lookupTargets)("keeps the explicitly selected lookup target $id through approval", async ({ text, target, found }) => {
+it.each(lookupTargets)("keeps the explicitly selected lookup target $id through approval", async (scenario) => {
+  const { text, target, found } = scenario;
   const token = await trial();
   const chat = await call<S["SupportConversation"]>("support", support, "post", 201, {
     token, body: { topic: "예약 대상 확인" },
   });
   const url = support + "/" + chat.id;
-  const pending = await call<S["SupportMessages"]>("support", thread + "/messages", "post", 201, {
-    token, url: url + "/messages", body: { text },
+  const send = (text: string, path = url) => call<S["SupportMessages"]>("support", thread + "/messages", "post", 201, {
+    token, url: path + "/messages", body: { text },
   });
+  let pending = await send(text);
+  if ("reply" in scenario && scenario.reply) {
+    expect(pending.consent).toBeUndefined();
+    expect(pending.items.at(-1)?.text).toContain("예약번호를 하나만 알려 주세요");
+    const other = await call<S["SupportConversation"]>("support", support, "post", 201, {
+      token, body: { topic: "별도 상담" },
+    });
+    expect((await send(scenario.reply, support + "/" + other.id)).consent).toBeUndefined();
+    if ("interrupt" in scenario && scenario.interrupt) await send(scenario.interrupt);
+    pending = await send(scenario.reply);
+  }
   const updated = await call<S["SupportConversation"]>("support", thread, "get", 200, { token, url });
   expect(updated.status).toBe("BOT");
   expect(updated.handoff).toBeUndefined();
@@ -303,13 +315,14 @@ it.each(lookupTargets)("keeps the explicitly selected lookup target $id through 
   if (target === null) {
     expect(pending.consent).toBeUndefined();
     expect(storedPending()).toBeUndefined();
-    expect(pending.items.at(-1)?.text).toContain("예약번호를 하나만 알려 주세요");
+    if (!("interrupt" in scenario)) expect(pending.items.at(-1)?.text).toContain("예약번호를 하나만 알려 주세요");
     return;
   }
 
   const surfaceId = pending.consent?.[0].createSurface?.surfaceId;
   expect(surfaceId).toBeDefined();
   expect(storedPending()).toMatchObject({ surfaceId, reservationId: target });
+  if ("reply" in scenario && scenario.reply) expect((await send(scenario.reply)).consent).toEqual(pending.consent);
   const approve = { token, url: url + "/consent-actions", body: { version: "1.0", action: {
     surfaceId, name: "lookup.approve", sourceComponentId: "approve", context: {}, timestamp: new Date().toISOString(),
   } } };
@@ -323,6 +336,7 @@ it.each(lookupTargets)("keeps the explicitly selected lookup target $id through 
   expect(stored.items.at(-1)?.reservation?.id).toBe(found ? target : undefined);
   if (!found) expect(stored.items.at(-1)?.text).toContain("찾지 못했어요");
   await call("support", thread + "/consent-actions", "post", 409, approve);
+  if ("reply" in scenario && scenario.reply) expect((await send(scenario.reply)).consent).toBeUndefined();
 });
 
 it("opens one pending A2UI lookup and rejects its replay in the member mock", async () => {
