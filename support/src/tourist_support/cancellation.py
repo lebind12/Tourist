@@ -35,14 +35,20 @@ PERCENT_VALUE = r"(?P<percent>\d+(?:\.\d+)?)\s*%"
 FEE_TERM = r"(?:(?:취소\s*)?수수료(?:율)?|위약금|페널티)"
 REFUND_TERM = r"(?:환불(?:률|액)?)"
 ENDING = r"(?:이에요|예요|이다|다|이고|이며|입니다|이고요)?"
-RAIL_TICKET = r"(?:열차|기차|철도|승차권|KTX|SRT)(?:\s*표)?"
+RAIL_SERVICE = r"(?:열차|기차|철도|KTX|SRT)"
+ROAD_SERVICE = r"(?:고속버스|시외버스|버스)"
+VEHICLE = rf"(?:{RAIL_SERVICE}|{ROAD_SERVICE})"
+TICKET = r"(?:\s*(?:승차권|표))?"
+RAIL_TICKET = rf"(?:{RAIL_SERVICE}{TICKET}|승차권)"
+HOLIDAY = r"(?:설(?:날)?|추석|명절)(?:\s*(?:명절|연휴))?"
+SPECIAL_BOOKING = r"특별\s*예매"
 HOLIDAY_PRODUCT = (
-    rf"(?:설(?:날)?|추석|명절)(?:\s*(?:명절|연휴))?\s*"
-    rf"(?:특별\s*예매(?:\s*(?:{RAIL_TICKET}|(?:고속)?버스\s*표|표))?|{RAIL_TICKET}|표)"
+    rf"(?:{HOLIDAY}\s*(?:{SPECIAL_BOOKING}(?:\s*(?:{VEHICLE}{TICKET}|승차권|표))?|{VEHICLE}{TICKET}|승차권|표)"
+    rf"|{VEHICLE}\s*(?:의\s*)?{HOLIDAY}(?:\s*{SPECIAL_BOOKING})?{TICKET})"
 )
 ORDINARY_PRODUCT = (
-    r"(?:(?:일반|보통)\s*(?:교통(?:편)?|철도|고속버스|시외버스|버스|열차|기차|운행편|승차권)|"
-    r"고속버스|시외버스|버스)(?:\s*(?:승차권|표))?(?:\s*예약)?"
+    rf"(?:(?:일반|보통)\s*(?:{VEHICLE}|교통(?:편)?|운행편|승차권)|"
+    rf"{VEHICLE}\s*(?:의\s*)?(?:일반|보통)|{ROAD_SERVICE}){TICKET}(?:\s*예약)?"
 )
 LODGING_PRODUCT = r"(?:숙소|숙박|호텔|객실)(?:\s*예약)?"
 PRODUCT_LABEL = rf"(?:{HOLIDAY_PRODUCT}|{ORDINARY_PRODUCT}|{LODGING_PRODUCT}|{RAIL_TICKET})"
@@ -52,6 +58,22 @@ PRODUCT_SCOPE = re.compile(
     re.IGNORECASE,
 )
 PRODUCT_ARTICLES = {"holiday": {"4.2"}, "ordinary": {"3.1"}, "lodging": {"2.3"}, "rail": {"3.1", "4.2"}}
+PRODUCT_CONTRAST = re.compile(
+    rf"(?P<reference>{PRODUCT_LABEL})(?:(?:과|와)(?:는)?\s*달리|[이가]?\s*(?:아닌|아니라))\s+",
+    re.IGNORECASE,
+)
+PRODUCT_COMPARISON = re.compile(
+    rf"(?:(?P<subject_first>{PRODUCT_LABEL})(?:\s*규정)?[은는]\s+)?"
+    rf"(?P<reference>{PRODUCT_LABEL})(?:과|와)(?:는)?\s*"
+    rf"(?:(?P<subject_last>{PRODUCT_LABEL})(?:의|은|는)?\s+)?"
+    r"(?:다른\s*규정(?:입니다|이에요)|(?:규정|요율)[이은가는]?\s*다릅니다|같지\s*않습니다)",
+    re.IGNORECASE,
+)
+PRODUCT_EXCLUSION = re.compile(
+    rf"(?P<reference>{PRODUCT_LABEL})(?:의?\s*(?:기준|대상|규정|요율))?[이가은는]?\s*(?:아닙니다|아니에요)",
+    re.IGNORECASE,
+)
+CLAIMS_WITH_DELIMITERS = re.compile(f"({CLAUSE_BREAK.pattern})")
 TOPIC = rf"(?:{PRODUCT_LABEL}(?:의|은|는)?\s+)?"
 CONNECTOR = r"(?:라면|이면|에는|에|은|는|부터는|의)?\s*(?:취소(?:할\s*때|하면|는|라면| 시(?:에는)?)?\s*)?"
 DIFFERENCE = re.compile(
@@ -180,13 +202,43 @@ def checked_clock_period(scenario: re.Match[str], question: str) -> str | None:
     return period
 
 
+def scope_articles(product: re.Match[str]) -> set[str]:
+    return PRODUCT_ARTICLES[product.lastgroup]
+
+
+def without_product_references(text: str, article: str) -> str | None:
+    parts = CLAIMS_WITH_DELIMITERS.split(text)
+    for index in range(0, len(parts), 2):
+        claim = parts[index].strip()
+        comparison = PRODUCT_COMPARISON.fullmatch(claim)
+        exclusion = PRODUCT_EXCLUSION.fullmatch(claim)
+        reference = comparison or exclusion or PRODUCT_CONTRAST.match(claim)
+        if reference:
+            scope = PRODUCT_SCOPE.fullmatch(reference["reference"])
+            if scope is None or article in scope_articles(scope):
+                return None
+            if comparison:
+                subjects = (comparison["subject_first"], comparison["subject_last"])
+                for subject in filter(None, subjects):
+                    scope = PRODUCT_SCOPE.fullmatch(subject)
+                    if scope is None or article not in scope_articles(scope):
+                        return None
+            claim = claim[reference.end():]
+        if any(article not in scope_articles(product) for product in PRODUCT_SCOPE.finditer(claim)):
+            return None
+        if reference:
+            parts[index] = claim
+    return "".join(parts)
+
+
 def rate_claims_match(number: str, facts: dict[str, str], required: list[str], text: str, question: str) -> bool:
     meaning = "refund" if number == "2.3" else "fee"
     text = text.replace("**", "")
     # Check the original scope before normalization removes any topic or rate label.
     if (REFUND if meaning == "fee" else FEE).search(text):
         return False
-    if any(number not in PRODUCT_ARTICLES[product.lastgroup] for product in PRODUCT_SCOPE.finditer(text)):
+    text = without_product_references(text, number)
+    if text is None:
         return False
     rules = {key: rate_clause(period, meaning) for key, period in PERIODS[number].items()}
     source = {}

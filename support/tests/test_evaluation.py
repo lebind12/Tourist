@@ -198,3 +198,38 @@ def test_rate_claims_keep_the_product_and_meaning_of_the_heading(case_id, openin
     result = score(case, Answer("answer", f"{opening} {claims}", (article,), (number,)))
     assert result.search_passed is True
     assert result.answer_passed is passed
+
+
+@pytest.mark.parametrize(("case_id", "opening", "passed"), [
+    ("Q-037", "명절 KTX 승차권 기준입니다.", True),
+    ("Q-037", "일반 KTX 승차권 기준입니다.", False),
+    ("Q-037", "일반 SRT 승차권 기준입니다.", False),
+    ("Q-037", "KTX 일반 승차권 기준입니다.", False),
+    ("Q-037", "SRT 명절 특별 예매 승차권 기준입니다.", True),
+    ("Q-037", "일반 KTX와 달리 명절 SRT는", True),
+    ("Q-037", "명절 SRT와 달리 일반 KTX는", False),
+    ("Q-031", "명절 승차권과는 다른 규정입니다. 일반 교통편은", True),
+    ("Q-031", "일반 KTX는 명절 승차권과 규정이 다릅니다.", True),
+    ("Q-031", "명절 승차권과는 일반 KTX 규정이 다릅니다.", True),
+    ("Q-031", "명절표가 아닌 일반 KTX는", True),
+    ("Q-031", "일반 KTX가 아닌 명절표는", False),
+    ("Q-031", "명절 승차권 기준이 아닙니다. 일반 KTX는", True),
+    ("Q-031", "일반 KTX 기준이 아닙니다.", False),
+    ("Q-031", "일반 KTX의 규정이 아니에요.", False),
+    ("Q-031", "명절 KTX 규정은 아니에요. 일반 교통 규정입니다.", True),
+    ("Q-031", "일반 KTX 규정은 명절 승차권과는 같지 않습니다.", True),
+    ("Q-031", "명절표와 일반 KTX에 모두 적용합니다.", False),
+    ("Q-031", "명절 승차권과는 다른 규정입니다. 명절 SRT는", False),
+])
+def test_rate_claims_distinguish_applicable_and_compared_products(case_id, opening, passed):
+    root = Path(__file__).resolve().parents[1]
+    company = load_company(root / "config/company.yaml")
+    case = next(row for row in load_questions(root / "eval/questions.yaml", company) if row.id == case_id)
+    number, = case.articles
+    article = next(
+        article for article in parse_document((root / "regulations/policy.md").read_text(), company)
+        if article.number == number
+    )
+    result = score(case, Answer("answer", f"{opening} {article.text}", (article,), (number,)))
+    assert result.search_passed is True
+    assert result.answer_passed is passed
