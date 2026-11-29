@@ -21,7 +21,8 @@ export default function Booking({ eventId, admission, windowId, maxSeats, demoMo
 
   useEffect(() => {
     function leave() {
-      if (sessionStorage.getItem(abandonedKey) === null) sessionStorage.setItem(abandonedKey, windowId);
+      const candidates = sessionStorage.getItem(abandonedKey)?.split(",") ?? [];
+      if (!candidates.includes(windowId)) sessionStorage.setItem(abandonedKey, [...candidates, windowId].join(","));
     }
     window.addEventListener("pagehide", leave);
     window.addEventListener("popstate", leave, true);
@@ -44,15 +45,21 @@ export default function Booking({ eventId, admission, windowId, maxSeats, demoMo
     setResource({ kind: "loading" });
     async function load() {
       try {
-        const abandonedWindow = sessionStorage.getItem(abandonedKey);
+        const abandonedWindows = sessionStorage.getItem(abandonedKey);
+        const candidates = abandonedWindows?.split(",") ?? [];
         const header = bookingHeaders({ eventId, admission, windowId });
-        const { data, error } = await bookingApi.GET("/holiday/events/{eventId}/trips", {
+        const getTrips = (abandonedWindow?: string) => bookingApi.GET("/holiday/events/{eventId}/trips", {
           params: { path: { eventId }, header: abandonedWindow ? { ...header, "X-Holiday-Abandoned-Window": abandonedWindow } : header },
           signal: controller.signal,
         });
+        let result = await getTrips(candidates.pop());
+        while (!controller.signal.aborted && result.error?.code === "OTHER_WINDOW" && candidates.length) {
+          result = await getTrips(candidates.pop());
+        }
         if (controller.signal.aborted) return;
+        const { data, error } = result;
         if (returnToEntry(error?.code, fail, requireSignIn)) return;
-        if (data && abandonedWindow && sessionStorage.getItem(abandonedKey) === abandonedWindow) {
+        if (data && abandonedWindows && sessionStorage.getItem(abandonedKey) === abandonedWindows) {
           sessionStorage.removeItem(abandonedKey);
         }
         if (error?.code === "SOLD_OUT" || (data?.items.length && data.items.every((trip) => trip.remaining === 0))) fail("sold-out");
