@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 import time
 from contextlib import contextmanager
+from fnmatch import fnmatchcase
 from pathlib import Path
 from uuid import uuid4
 
@@ -66,18 +67,23 @@ def sync_directory(path):
 
 
 @contextmanager
-def archive(path, *, prefix=".archive-"):
+def archive(path, *, prefix=".archive-", preserve_on_failure=False):
     with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
                                      prefix=prefix, delete=False) as output:
         temporary = Path(output.name)
+        preserve = False
         try:
             yield output
             output.flush()
             os.fsync(output.fileno())
+            preserve = preserve_on_failure
+            if preserve:
+                sync_directory(path.parent)
             temporary.replace(path)
             sync_directory(path.parent)
         finally:
-            temporary.unlink(missing_ok=True)
+            if not preserve:
+                temporary.unlink(missing_ok=True)
 
 
 def archive_failure(job, directory):
@@ -213,8 +219,10 @@ def archive_unstarted(job, path, *, recovery=None):
     pending = path.with_suffix(".pending")
     if conflict.is_file():
         raise RuntimeError(f"Pre-start approval revoked by conflict recorded in {conflict}")
-    if recovery is not None and any(path.parent.glob(f"{conflict_prefix}*")):
-        raise RuntimeError(f"Pre-start approval revoked by interrupted conflict recording for {conflict}")
+    draft = next((entry for entry in path.parent.iterdir() if entry.name.startswith(conflict_prefix)), None)
+    if draft is not None:
+        raise RuntimeError("Interrupted pre-start observation. "
+                           f"Pre-start approval revoked by interrupted conflict recording in {draft}")
     approved = path.is_file()
     archived_pods = check_archived_unstarted(job, path) if approved else []
 
@@ -249,7 +257,7 @@ def archive_unstarted(job, path, *, recovery=None):
         if not approved and not interrupted:
             clear_observation(pending)
             raise
-        with archive(conflict, prefix=conflict_prefix) as output:
+        with archive(conflict, prefix=conflict_prefix, preserve_on_failure=True) as output:
             json.dump({**evidence, "reason": str(error)}, output, indent=2)
             output.write("\n")
         raise RuntimeError(f"{error}. Pre-start approval revoked in {conflict}") from error
@@ -296,7 +304,8 @@ def ensure_stage(stage, sha, image, directory, *, attempts=range(1, 100), requir
         if require_complete:
             raise RuntimeError(f"Complete {stage} for {sha} before resuming regulations")
         if job is None:
-            pending = next(directory.glob(f"support-*-{sha}-*.unstarted.pending"), None)
+            pattern = f"support-*-{sha}-*.unstarted.pending"
+            pending = next((entry for entry in directory.iterdir() if fnmatchcase(entry.name, pattern)), None)
             if pending is not None:
                 raise interrupted_observation(pending)
             rendered = kubectl("set", "image", "--local", "-f", str(JOB_TEMPLATES / f"{stage}.yaml"),

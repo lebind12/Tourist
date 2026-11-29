@@ -516,9 +516,9 @@ sys.addaudithook(interrupt)
 """)
         return {"PYTHONPATH": str(injection), "TEST_INTERRUPT_EVENT": event, "TEST_INTERRUPT_TARGET": target}
 
-    def resolve_observation(self, sha, name, evidence):
+    def resolve_observation(self, sha, name, evidence, **env):
         return self.run_block(runbook_block("SUPPORT_RECOVERY_EVIDENCE"), SUPPORT_IMAGE_SHA=sha,
-                              SUPPORT_UNSTARTED_JOB=name, SUPPORT_RECOVERY_EVIDENCE=str(evidence))
+                              SUPPORT_UNSTARTED_JOB=name, SUPPORT_RECOVERY_EVIDENCE=str(evidence), **env)
 
     def approve_without_creating(self, sha):
         name = f"support-migrate-{sha}-1"
@@ -528,6 +528,91 @@ sys.addaudithook(interrupt)
                                TEST_CREATE_ERROR="1")
         self.assertIn("Job creation unavailable", approved.stderr)
         return name, self.jobs()[name]["metadata"]["uid"]
+
+    def fail_filesystem_operation(self, path, *events):
+        injection = self.root / "inject"
+        injection.mkdir(exist_ok=True)
+        (injection / "sitecustomize.py").write_text("""
+import errno
+import os
+import sys
+
+def fail(event, args):
+    if event in os.environ["TEST_FS_EVENTS"].split(","):
+        path = args[1] if event == "os.rename" else args[0]
+        if not isinstance(path, int) and os.path.normpath(os.fsdecode(path)) == os.environ["TEST_FS_PATH"]:
+            raise OSError(errno.EIO, "simulated filesystem error")
+
+sys.addaudithook(fail)
+""")
+        return {"PYTHONPATH": str(injection), "TEST_FS_EVENTS": ",".join(events), "TEST_FS_PATH": str(path)}
+
+    def test_unreadable_log_directory_blocks_create_when_failed_job_disappears(self):
+        for sha, permission_denied in ((SHA_A, False), (SHA_B, True)):
+            with self.subTest(permission_denied=permission_denied):
+                if permission_denied and os.geteuid() == 0:
+                    self.skipTest("Directory read permission requires a non-root process")
+                logs = self.root / sha
+                self.env["SUPPORT_JOB_LOG_DIR"] = str(logs)
+                name, uid = self.approve_without_creating(sha)
+                interrupted = self.support(sha, TEST_INTERRUPT_UID=uid)
+                self.assertIn(interrupted.returncode, (-signal.SIGKILL, 128 + signal.SIGKILL))
+                marker, = logs.glob("*.unstarted.pending")
+                original = marker.read_bytes()
+                (self.root / name).unlink()
+
+                before = len(self.calls())
+                control = self.support(sha)
+                self.assertEqual(control.returncode, 1, control.stdout)
+                self.assertIn("Interrupted pre-start observation", control.stderr)
+                self.assertFalse(any("create" in call for call in self.calls()[before:]))
+                if permission_denied:
+                    logs.chmod(0o300)
+                    try:
+                        result = self.support(sha)
+                    finally:
+                        logs.chmod(0o700)
+                    self.assertIn("Permission denied", result.stderr)
+                else:
+                    result = self.support(sha, **self.fail_filesystem_operation(logs, "os.listdir", "os.scandir"))
+                    self.assertIn("simulated filesystem error", result.stderr)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertFalse(any("create" in call for call in self.calls()[before:]))
+                self.assertEqual(marker.read_bytes(), original)
+
+    def test_failed_conflict_publish_preserves_started_evidence_and_blocks_all_commands(self):
+        name, uid = self.approve_without_creating(SHA_A)
+        approval, = self.logs.glob("*.unstarted.json")
+        original = approval.read_bytes()
+        conflict = approval.with_suffix(".conflict.json")
+        before = len(self.calls())
+        failed = self.support(SHA_A, TEST_STARTED_POD_UID=f"{uid}-pod",
+                              **self.fail_filesystem_operation(conflict, "os.rename"))
+        self.assertEqual(failed.returncode, 1, failed.stdout)
+        self.assertIn("simulated filesystem error", failed.stderr)
+        self.assertFalse(conflict.exists())
+        marker, = self.logs.glob("*.unstarted.pending")
+        pending = marker.read_bytes()
+        drafts = list(self.logs.glob(f".archive-{conflict.name}-*"))
+        with self.subTest(step="preserve the Started event"):
+            self.assertEqual(len(drafts), 1)
+            records = json.loads(drafts[0].read_bytes())
+            self.assertIn({"reason": "Started", "message": "Started container support",
+                           "involvedObject": {"uid": f"{uid}-pod"}}, records["events"])
+        recorded = [draft.read_bytes() for draft in drafts]
+        note = self.root / "operator-evidence.txt"
+        note.write_text(f"Job UID: {uid}\nVerified independent execution history.\n")
+        expired = {"TEST_NO_PODS": "1", "TEST_JOB_EVENTS": "[]", "TEST_POD_EVENTS": "[]"}
+        for replay in (self.support(SHA_A, **expired), self.resume(SHA_A, name, **expired),
+                       self.resolve_observation(SHA_A, name, note, **expired)):
+            with self.subTest(step="retry after the event expires", args=replay.args):
+                self.assertEqual(replay.returncode, 1, replay.stdout)
+                self.assertIn("interrupted conflict recording", replay.stderr)
+        self.assertFalse(any("create" in call for call in self.calls()[before:]))
+        self.assertEqual(list(self.logs.glob("*.unstarted.recovery-*.json")), [])
+        self.assertEqual(marker.read_bytes(), pending)
+        self.assertEqual(approval.read_bytes(), original)
+        self.assertEqual([draft.read_bytes() for draft in drafts], recorded)
 
     def test_interrupted_observation_blocks_both_entry_points_until_explicit_resolution(self):
         for index, boundary in enumerate(("before UID publish", "after UID publish", "before conflict publish")):
