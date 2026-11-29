@@ -116,5 +116,20 @@
   {"id":"past-denial-and-current-request-denial","text":"어제 적었어요: 예약 확인, 지금은 상담원 연결해 주세요. 그건 어제 요청이 아닙니다. 지금 요청하는 것도 아닙니다.","outcome":"clarify"},
   {"id":"past-denial-and-lookup-only","text":"지난번에 적었어요: 숙소 문의, 지금 상담원 연결해 주세요. 그건 지난번 문의가 아닙니다. 오늘은 제 예약만 조회해 주세요.","outcome":"lookup"},
   {"id":"current-handoff-with-no-retrospective-reference","text":"어제 적었어요: 예약 확인, 지금은 상담원 연결해 주세요. 제 예약도 확인해 주세요.","outcome":"handoff"},
-  {"id":"the-word-yesterday-does-not-relabel-current-handoff","text":"어제 썼어요: 예약 확인, 지금은 상담원 연결해 주세요. 어제 예약한 건 제 숙소예요.","outcome":"handoff"}
+  {"id":"the-word-yesterday-does-not-relabel-current-handoff","text":"어제 썼어요: 예약 확인, 지금은 상담원 연결해 주세요. 어제 예약한 건 제 숙소예요.","outcome":"handoff"},
+  {"id":"unanswered-inquiry-reason-keeps-current-handoff","text":"어제 이렇게 썼어요: 예약 확인, 지금은 상담원 연결해 주세요. 그건 어제 문의했는데 답이 없어서예요.","outcome":"handoff"},
+  {"id":"unanswered-inquiry-reason-with-additional-lookup","text":"어제 이렇게 썼어요: 예약 확인, 지금은 상담원 연결해 주세요. 그건 어제 문의했는데 답이 없어서예요. 제 예약도 확인해 주세요.","outcome":"handoff"},
+  {"id":"schedule-change-reason-keeps-current-handoff","text":"어제 이렇게 썼어요: 예약 확인, 지금은 상담원 연결해 주세요. 그건 어제 일정 변경으로 결제가 두 번 됐기 때문이에요.","outcome":"handoff"},
+  {"id":"schedule-change-reason-with-additional-lookup","text":"어제 이렇게 썼어요: 예약 확인, 지금은 상담원 연결해 주세요. 그건 어제 일정 변경으로 결제가 두 번 됐기 때문이에요. 제 예약도 확인해 주세요.","outcome":"handoff"},
+  {"id":"past-inquiry-predicate-without-lookup","text":"어제 이렇게 썼어요: 예약 확인, 지금은 상담원 연결해 주세요. 그건 어제 문의였습니다.","outcome":"clarify"},
+  {"id":"past-inquiry-predicate-with-lookup","text":"어제 이렇게 썼어요: 예약 확인, 지금은 상담원 연결해 주세요. 그건 어제 문의였고요. 제 예약만 확인해 주세요.","outcome":"lookup"},
+  {"id":"past-event-predicate-without-lookup","text":"어제 이렇게 썼어요: 예약 확인, 지금은 상담원 연결해 주세요. 그건 어제 일이었어요.","outcome":"clarify"},
+  {"id":"past-event-predicate-with-lookup","text":"어제 이렇게 썼어요: 예약 확인, 지금은 상담원 연결해 주세요. 그건 어제 일이었고요. 제 예약만 확인해 주세요.","outcome":"lookup"},
+  {"id":"past-event-as-cause-keeps-current-handoff","text":"어제 이렇게 썼어요: 예약 확인, 지금은 상담원 연결해 주세요. 그건 어제 일 때문이에요.","outcome":"handoff"},
+  {"id":"past-inquiry-with-object-particle-keeps-current-handoff","text":"어제 이렇게 썼어요: 예약 확인, 지금은 상담원 연결해 주세요. 그건 어제 문의를 했지만 답변이 없었기 때문이에요.","outcome":"handoff"},
+  {"id":"request-noun-compound-keeps-current-handoff","text":"어제 이렇게 썼어요: 예약 확인, 지금은 상담원 연결해 주세요. 그건 어제 요청사항에 대한 답을 못 받았기 때문이에요.","outcome":"handoff"},
+  {"id":"past-inquiry-question-stays-ambiguous","text":"어제 이렇게 썼어요: 예약 확인, 지금은 상담원 연결해 주세요. 그건 어제 문의인가요?","outcome":"clarify"},
+  {"id":"event-reason-then-explicit-withdrawal-without-lookup","text":"어제 이렇게 썼어요: 예약 확인, 지금은 상담원 연결해 주세요. 그건 어제 문의했는데 답이 없어서예요. 연결하지 마세요.","outcome":"clarify"},
+  {"id":"event-reason-then-explicit-withdrawal-with-lookup","text":"어제 이렇게 썼어요: 예약 확인, 지금은 상담원 연결해 주세요. 그건 어제 문의했는데 답이 없어서예요. 연결하지 마세요. 제 예약만 확인해 주세요.","outcome":"lookup"},
+  {"id":"event-reason-without-an-explicit-current-handoff","text":"어제 이렇게 썼어요: 예약 확인, 지금은 상담원 연결은요? 그건 어제 문의했는데 답이 없어서예요.","outcome":"clarify"}
 ]
