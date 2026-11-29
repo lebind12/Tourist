@@ -9,6 +9,7 @@ it("rewrites API, holiday, admin and service requests in order", () => {
   );
 
   expect(config).toHaveProperty("rewrites", [
+    { source: "/api/project/:path*", destination: "https://TOURIST_PROJECT_API_HOST/project/:path*" },
     { source: "/api/:path*", destination: "https://TOURIST_API_HOST/:path*" },
     { source: "/holiday/:path*", destination: "/holiday.html" },
     { source: "/admin/:path*", destination: "/admin.html" },

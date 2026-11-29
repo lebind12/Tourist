@@ -37,7 +37,7 @@ const excludeMockWorker: Plugin = {
 
 export default defineConfig(({ mode }) => {
   const root = import.meta.dirname;
-  const env = loadEnv(mode, root, "VITE_API_PROXY_TARGET");
+  const env = loadEnv(mode, root, ["VITE_API_PROXY_TARGET", "VITE_PROJECT_RAG_PROXY_TARGET"]);
 
   return {
     appType: "mpa",
@@ -46,6 +46,11 @@ export default defineConfig(({ mode }) => {
       port: 5173,
       strictPort: true,
       proxy: {
+        "^/api/project(?:/|\\?|$)": {
+          target: env.VITE_PROJECT_RAG_PROXY_TARGET || "http://localhost:8000",
+          changeOrigin: true,
+          rewrite: (path) => path.slice("/api".length),
+        },
         "^/api(?:/|\\?|$)": {
           target: env.VITE_API_PROXY_TARGET || "http://localhost:8080",
           changeOrigin: true,

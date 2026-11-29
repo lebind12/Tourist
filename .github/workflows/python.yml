@@ -5,12 +5,14 @@ on:
     paths:
       - 'support/**'
       - 'crowd/**'
+      - 'contracts/project-rag.yaml'
       - '.github/workflows/python.yml'
   push:
     branches: [main]
     paths:
       - 'support/**'
       - 'crowd/**'
+      - 'contracts/project-rag.yaml'
       - '.github/workflows/python.yml'
 
 permissions:
@@ -22,6 +24,23 @@ jobs:
     strategy:
       matrix:
         project: [support, crowd]
+    services:
+      postgres:
+        image: ${{ matrix.project == 'support' && 'pgvector/pgvector:0.8.7-pg17' || '' }}
+        env:
+          POSTGRES_PASSWORD: test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
+          --health-interval 3s --health-timeout 3s --health-retries 15
+      redis:
+        image: ${{ matrix.project == 'support' && 'redis:8.12.0' || '' }}
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 3s --health-timeout 3s --health-retries 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -32,5 +51,8 @@ jobs:
           python-version: '3.12'
       - run: uv run --locked pytest -q
         working-directory: ${{ matrix.project }}
+        env:
+          PROJECT_RAG_TEST_DATABASE_URL: ${{ matrix.project == 'support' && 'postgresql://postgres:test@127.0.0.1:5432/postgres' || '' }}
+          PROJECT_RAG_TEST_REDIS_URL: ${{ matrix.project == 'support' && 'redis://127.0.0.1:6379/0' || '' }}
       - run: uv run --locked ruff check .
         working-directory: ${{ matrix.project }}
