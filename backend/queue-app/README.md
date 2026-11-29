@@ -147,15 +147,20 @@ VITE_USE_MOCK=false VITE_QUEUE_LOCAL_ADMIN=true npm run dev -- --host 127.0.0.1 
    줄을 서서 순번을 확인한 뒤 입장하고, 체험 계정으로 시작해 “로그인했어요”가
    보이는지 확인한다.
 2. 같은 브라우저 프로필의 다른 탭에서 `http://127.0.0.1:5187/admin/queue`를 열고
-   앞서 생성한 관제 토큰으로 로그인한다. 명절 탭에서 대기하거나 입장 중일 때
-   관제 표본에 들어오면 본인 점에 테두리가 나타난다.
+   앞서 생성한 관제 토큰으로 로그인한다. 개발 전용 토큰은 관리 탭에 보관되며
+   탭을 닫으면 사라진다. 명절 탭에서 대기하거나 입장 중일 때 관제 표본에
+   들어오면 본인 점에 테두리가 나타난다.
 3. `http://127.0.0.1:5187/admin/events`에서 공개 행사 목록과 상세를 확인한다.
    개발 관제 토큰의 권한은 관제 조회까지다. 행사 변경은 위의 DB 운영 절차를 따르고,
    좌석 선택 이후 흐름은 Task 6 교통 연동 뒤에 확인한다.
 
 ### 연결 모드 자동 확인
 
-새로 시작한 개발 DB·Redis에서만 시험 데이터를 준비한다. 좌석 단계의 준비는 필요 없다.
+프런트엔드 설치에 더해 저장소 루트에서 `npm ci`와 `npx playwright install chromium`을 실행한다.
+[프런트엔드 Playwright 안내](../../frontend/README.md)
+
+새로 시작한 개발 DB·Redis에서만 시험 데이터를 준비한다. Playwright가 사용한 대기 상태는
+Redis에 남으므로 같은 시험을 다시 실행할 때도 깨끗한 전용 Redis를 사용한다.
 booking-app이 스키마를 만든 뒤 다음 SQL을 실행한다.
 
 ```sh
@@ -165,12 +170,16 @@ INSERT INTO transport.holiday_event
   (id, name, opens_at, travel_from, travel_to, capacity, max_per_second)
 VALUES
   ('t08-preview', '연결 시험 행사', now() + interval '15 minutes',
-   CURRENT_DATE + 1, CURRENT_DATE + 3, 20, 1);
+   CURRENT_DATE + 1, CURRENT_DATE + 3, 20, 1)
+ON CONFLICT (id) DO UPDATE SET opens_at = EXCLUDED.opens_at;
 SQL
 ```
 
-위 환경 파일을 읽은 터미널에서 저장소 루트로 돌아와 실행한다. 첫 실행에 Chromium이
-없으면 `cd frontend && npx playwright install chromium`으로 설치한다.
+직접 사용에서 카운트다운을 줄이려면 위 SQL의 `interval '15 minutes'`를
+`interval '30 seconds'`로 바꿔 실행하고 `/holiday/t08-preview`를 새로고침한다.
+자동 확인에서는 오픈 전 거절을 확인할 수 있도록 15분 설정을 사용한다.
+
+위 환경 파일을 읽은 터미널에서 저장소 루트로 돌아와 실행한다.
 
 ```sh
 TOURIST_E2E_CAPTURES=/tmp/t08-connected-captures node --test frontend/e2e/t08-connected.pw.mjs
