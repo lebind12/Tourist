@@ -127,7 +127,8 @@ related: [metadata-only]
         "change",
         "accepted",
     )
-    decisions = [section for section in document.sections if section.heading == "결정"]
+    decisions = document.sections
+    assert [section.heading for section in decisions] == ["결정", "결정", "결정 > 결정"]
     assert len({section.id for section in decisions}) == len(decisions) == 3
     assert decisions[1].text == "## 코드 속 제목"
     assert decisions[2].text == "셋째 결정"
@@ -140,6 +141,86 @@ related: [metadata-only]
     for omitted in ("../", "href", "<div>", "---", "metadata-only"):
         assert omitted not in text
     assert read_documents(repo, snapshot, [path]) == [document]
+
+
+def test_headings_keep_their_section_ancestry(repo: Path):
+    path = "docs/plans/progress.md"
+    write(
+        repo,
+        path,
+        """# 관광 진행
+
+계획 설명
+
+## T04 공공데이터 적재와 가상 재고
+
+### Task 진행
+
+T04 작업 표
+
+#### 검증
+
+T04 검증 결과
+
+## T05 예약
+
+### Task 진행
+
+T05 작업 표
+""",
+    )
+    snapshot = commit(repo, path)
+
+    (document,) = read_documents(repo, snapshot, [path])
+    assert [section.heading for section in document.sections] == [
+        "관광 진행",
+        "T04 공공데이터 적재와 가상 재고 > Task 진행",
+        "T04 공공데이터 적재와 가상 재고 > Task 진행 > 검증",
+        "T05 예약 > Task 진행",
+    ]
+
+
+def test_ordered_lists_keep_visible_positions_and_start(repo: Path):
+    path = "docs/guides/roles.md"
+    write(
+        repo,
+        path,
+        """## 구현 워커 순서
+
+1. GPT Sol
+1. Gemini Hydrogen
+1. DeepSeek
+
+## 이어서 진행
+
+5) 다섯째
+   - 추가 설명
+   - 담당 내용
+9) 여섯째
+
+## 검토 워커 순서
+
+1. Claude Sonnet
+2. GPT Astra
+""",
+    )
+    snapshot = commit(repo, path)
+
+    (document,) = read_documents(repo, snapshot, [path])
+    implementation, continued, review = document.sections
+    assert [line for line in implementation.text.splitlines() if line] == [
+        "1. GPT Sol",
+        "2. Gemini Hydrogen",
+        "3. DeepSeek",
+    ]
+    continued_lines = [line for line in continued.text.splitlines() if line]
+    assert continued_lines[0] == "5. 다섯째"
+    assert continued_lines[-1] == "6. 여섯째"
+    assert "추가 설명" in continued_lines
+    assert [line for line in review.text.splitlines() if line] == [
+        "1. Claude Sonnet",
+        "2. GPT Astra",
+    ]
 
 
 def test_groups_devlog_by_conversation_despite_subheadings_and_code(repo: Path):

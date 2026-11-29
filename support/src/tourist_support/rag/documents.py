@@ -154,29 +154,51 @@ def _blocks(tokens: list[Token]) -> Iterator[tuple[int, str]]:
     heading_level = 0
     table: list[str] = []
     row: list[str] | None = None
+    ordered_numbers: dict[int, int] = {}
+    marker = ""
     for token in tokens:
+        text = ""
         if token.type == "heading_open" and token.level == 0:
             heading_level = int(token.tag[1])
         elif token.type == "heading_close":
             heading_level = 0
+        elif token.type == "ordered_list_open":
+            ordered_numbers[token.level] = int(token.attrs.get("start", 1))
+        elif token.type == "ordered_list_close":
+            del ordered_numbers[token.level]
+        elif token.type == "list_item_open":
+            if marker:
+                yield 0, marker
+                marker = ""
+            list_level = token.level - 1
+            if list_level in ordered_numbers:
+                marker = f"{ordered_numbers[list_level]}."
+                ordered_numbers[list_level] += 1
+        elif token.type == "list_item_close" and marker:
+            yield 0, marker
+            marker = ""
         elif token.type == "tr_open":
             row = []
         elif token.type == "tr_close" and row is not None:
             table.append(" | ".join(row))
             row = None
         elif token.type == "table_close":
-            yield 0, "\n".join(table)
+            text = "\n".join(table)
             table.clear()
         elif token.type == "inline":
             text = _plain_html("".join(_inline_fragments(token.children or [])))
-            if row is None:
-                yield heading_level, text
-            else:
+            if row is not None:
                 row.append(text)
+                continue
         elif token.type in {"fence", "code_block"}:
-            yield 0, token.content
+            text = token.content
         elif token.type == "html_block":
-            yield 0, _plain_html(token.content)
+            text = _plain_html(token.content)
+
+        text = text.strip()
+        if text:
+            yield heading_level, f"{marker} {text}" if marker else text
+            marker = ""
 
 
 def _chunks(paragraphs: list[str]) -> Iterator[str]:
@@ -207,8 +229,19 @@ def _sections(
     is_devlog: bool,
 ) -> list[Section]:
     groups: list[tuple[str, list[str]]] = [(title, [])]
+    ancestors: list[tuple[int, str]] = []
+    seen_page_heading = False
     for level, text in blocks:
-        if level and (not is_devlog or CONVERSATION_HEADING.fullmatch(text)):
+        if level and not is_devlog:
+            while ancestors and ancestors[-1][0] >= level:
+                ancestors.pop()
+            heading = " > ".join([name for _, name in ancestors] + [text])
+            groups.append((heading, []))
+            if level == 1 and not seen_page_heading:
+                seen_page_heading = True
+            else:
+                ancestors.append((level, text))
+        elif level and CONVERSATION_HEADING.fullmatch(text):
             groups.append((text, []))
         elif not (level == 1 and len(groups) == 1):
             groups[-1][1].append(text)
@@ -227,11 +260,7 @@ def _metadata_text(metadata: dict[str, object], key: str, fallback: str) -> str:
 
 def _document(path: str, version: str, snapshot: str, source: str) -> Document:
     metadata, body = _front_matter(source)
-    blocks = [
-        (level, text.strip())
-        for level, text in _blocks(MARKDOWN.parse(body))
-        if text.strip()
-    ]
+    blocks = list(_blocks(MARKDOWN.parse(body)))
     filename = PurePosixPath(path).stem
     body_title = next((text for level, text in blocks if level == 1), filename)
     title = _metadata_text(metadata, "title", body_title)
