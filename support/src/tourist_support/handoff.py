@@ -8,7 +8,8 @@ from .reservations import lookup_intent
 _policy = json.loads(Path(__file__).with_name("handoff_policy.json").read_text(encoding="utf-8"))
 _target = _policy["target"]
 _short_request = re.compile(rf"{_target}\s*{_policy['shortRequest']}")
-_handoff_command = rf"{_target}\s*(?:{'|'.join(_policy['requestEndings'])})"
+_polite_ending = _policy["politeRequestEnding"]
+_handoff_command = rf"{_target}\s*(?:{_policy['handoffDirective']}\s*{_polite_ending}|{_policy['handoffOtherRequest']})"
 _request_phrase = rf"{_policy['targetBoundary']}{_handoff_command}"
 _request = re.compile(rf"{_request_phrase}$")
 _sentence_punctuation = _policy["sentencePunctuation"]
@@ -27,7 +28,13 @@ _past_connective = rf"{_past_quote_label}\s*{_policy['pastQuoteNominalConnective
 _after_past_connective = re.compile(
     rf"({_past_connective}){_following_separator}(?=([^{_sentence_punctuation}{_clause_punctuation}\r\n]+))"
 )
-_dependent_reason_end = re.compile(_policy["dependentReasonEnd"])
+_lookup_information = _policy["lookupInformationObject"]
+_lookup_request_act = re.compile(
+    rf"(?:(?:{_policy['lookupDirective']})\s*{_polite_ending}"
+    rf"|{_lookup_information}(?:을|를)?\s*알려\s*{_polite_ending}"
+    rf"|{_lookup_information}(?:이|가|은|는)?\s*{_policy['lookupInformationQuestion']}"
+    rf"|{_policy['lookupShortRequest']})$"
+)
 _past_quote_attribution = (
     rf"{_past_quote_label}(?:\s*(?:{_policy['pastQuoteNominalStatement']}{_attribution_end}"
     rf"|{_policy['pastQuoteNominalConnective']}{_connective_end})|(?={_clause_end}))"
@@ -67,7 +74,7 @@ HANDOFF_CLARIFICATION = _policy["clarification"]
 
 def _separate_lookup(match: re.Match[str]) -> str:
     following = match[2].strip()
-    if not _dependent_reason_end.search(following) and lookup_intent(following):
+    if _lookup_request_act.search(following) and lookup_intent(following):
         return f"{match[1]}. "
     return match[0]
 

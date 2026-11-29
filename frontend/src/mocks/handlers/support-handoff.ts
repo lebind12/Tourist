@@ -2,7 +2,8 @@ import policy from "../../../../support/src/tourist_support/handoff_policy.json"
 import { requestsLookup } from "./support-consent";
 
 const shortRequest = new RegExp(`^${policy.target}\\s*${policy.shortRequest}$`);
-const handoffCommand = `${policy.target}\\s*(?:${policy.requestEndings.join("|")})`;
+const politeEnding = policy.politeRequestEnding;
+const handoffCommand = `${policy.target}\\s*(?:${policy.handoffDirective}\\s*${politeEnding}|${policy.handoffOtherRequest})`;
 const requestPhrase = `${policy.targetBoundary}${handoffCommand}`;
 const request = new RegExp(`${requestPhrase}$`);
 const sentenceEnd = `[${policy.sentencePunctuation}]`;
@@ -21,7 +22,13 @@ const afterPastConnective = new RegExp(
   `(${pastConnective})${followingSeparator}(?=([^${policy.sentencePunctuation}${clausePunctuation}\\r\\n]+))`,
   "g",
 );
-const dependentReasonEnd = new RegExp(policy.dependentReasonEnd);
+const lookupInformation = policy.lookupInformationObject;
+const lookupRequestAct = new RegExp(
+  `(?:(?:${policy.lookupDirective})\\s*${politeEnding}`
+    + `|${lookupInformation}(?:을|를)?\\s*알려\\s*${politeEnding}`
+    + `|${lookupInformation}(?:이|가|은|는)?\\s*${policy.lookupInformationQuestion}`
+    + `|${policy.lookupShortRequest})$`,
+);
 const pastQuoteAttribution = `${pastQuoteLabel}(?:\\s*(?:${policy.pastQuoteNominalStatement}${attributionEnd}`
   + `|${policy.pastQuoteNominalConnective}${connectiveEnd})|(?=${clauseEnd}))`;
 const pastQuoteDenial = `${pastQuoteLabel}${policy.pastQuoteDenial}(?=\\s|${quoteBoundaryMark}|$)`;
@@ -60,7 +67,7 @@ export const handoffClarification = policy.clarification;
 
 function separateLookup(match: string, past: string, following: string): string {
   const clause = following.trim();
-  return !dependentReasonEnd.test(clause) && requestsLookup(clause) ? `${past}. ` : match;
+  return lookupRequestAct.test(clause) && requestsLookup(clause) ? `${past}. ` : match;
 }
 
 function scopeRequest(match: string, requestText: string, offset: number, text: string): string {
