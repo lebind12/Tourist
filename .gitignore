@@ -27,3 +27,6 @@ data/
 /.service_account.json
 
 /deploy/local/.otel-cache/
+
+# Account-specific Terraform backend configuration
+*.tfbackend

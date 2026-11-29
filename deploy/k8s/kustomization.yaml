@@ -1,0 +1,75 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - apps.yaml
+  - collector.yaml
+  - kafka.yaml
+  - redis.yaml
+  - gateway.yaml
+  - alloy.yaml
+configMapGenerator:
+  - name: alloy-config
+    namespace: tourist
+    files:
+      - config.alloy
+  - name: tourist-site
+    namespace: tourist
+    envs:
+      - site.env
+replacements:
+  - source:
+      kind: ConfigMap
+      name: tourist-site
+      fieldPath: data.API_HOST
+    targets:
+      - select:
+          kind: Gateway
+          name: tourist
+        fieldPaths:
+          - spec.listeners.[name=http].hostname
+          - spec.listeners.[name=https].hostname
+      - select:
+          kind: Certificate
+          name: tourist-api
+        fieldPaths:
+          - spec.dnsNames.0
+  - source:
+      kind: ConfigMap
+      name: tourist-site
+      fieldPath: data.AZURE_RESOURCE_GROUP
+    targets:
+      - select:
+          kind: EnvoyProxy
+          name: tourist
+        fieldPaths:
+          - spec.provider.kubernetes.envoyService.annotations.[service.beta.kubernetes.io/azure-load-balancer-resource-group]
+  - source:
+      kind: ConfigMap
+      name: tourist-site
+      fieldPath: data.AZURE_PUBLIC_IP_NAME
+    targets:
+      - select:
+          kind: EnvoyProxy
+          name: tourist
+        fieldPaths:
+          - spec.provider.kubernetes.envoyService.annotations.[service.beta.kubernetes.io/azure-pip-name]
+  - source:
+      kind: ConfigMap
+      name: tourist-site
+      fieldPath: data.ACME_EMAIL
+    targets:
+      - select:
+          kind: Issuer
+          name: letsencrypt
+        fieldPaths:
+          - spec.acme.email
+images:
+  - name: ghcr.io/lebind12/tourist-booking-app
+    newTag: bootstrap
+  - name: ghcr.io/lebind12/tourist-queue-app
+    newTag: bootstrap
+  - name: ghcr.io/lebind12/tourist-support
+    newTag: bootstrap
+  - name: ghcr.io/lebind12/tourist-collector
+    newTag: bootstrap
