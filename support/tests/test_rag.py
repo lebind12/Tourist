@@ -4,6 +4,7 @@ from pathlib import Path
 import httpx
 import pytest
 
+from tourist_support.evaluation import load_questions, score
 from tourist_support.rag import FALLBACK, Rag
 from tourist_support.regulations import Article, load_company, parse_document
 from tourist_support.reservations import Reservations
@@ -170,6 +171,32 @@ async def test_rag_renders_supported_cancellation_terms_and_calculations(number,
     result = await Rag(model, PolicyIndex(), company).answer(question)
     assert result.kind == "answer"
     assert result.text == quote + addition
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("case_id", "model_text", "expected_suffix"), [
+    ("Q-036", "출발 전 5%, 출발 후 15%예요. 차이는 10%포인트예요.", " 수수료율 차이는 10%포인트예요."),
+    ("Q-027", "출발 48시간 전 수수료는 5%다.", None),
+])
+async def test_full_transport_policy_answer_scores_after_grounding(case_id, model_text, expected_suffix):
+    root = Path(__file__).resolve().parents[1]
+    company = load_company(root / "config/company.yaml")
+    case = next(case for case in load_questions(root / "eval/questions.yaml", company) if case.id == case_id)
+    article = next(a for a in parse_document((root / "regulations/policy.md").read_text(), company) if a.number == "3.1")
+
+    class PolicyIndex:
+        async def search(self, *_):
+            return [article]
+
+    model = Model({
+        "kind": "answer", "text": model_text,
+        "evidence": [{"article": article.number, "quote": article.text}],
+    })
+    result = await Rag(model, PolicyIndex(), company).answer(case.question)
+    assert result.text == (article.text + expected_suffix if expected_suffix is not None else FALLBACK)
+    grade = score(case, result)
+    assert grade.search_passed is True
+    assert grade.answer_passed is (expected_suffix is not None)
 
 
 @pytest.mark.asyncio

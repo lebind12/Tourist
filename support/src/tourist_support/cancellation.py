@@ -2,7 +2,9 @@ import re
 from decimal import Decimal
 
 # Keys select facts in company.yaml. The aliases describe where each approved fact applies.
-TRANSPORT_BEFORE = r"(?:당일\s*)?출발\s*(?:당일\s*출발\s*)?(?:시각\s*)?(?:\d+\s*(?:시간|분)\s*)?(?:직전|전)(?:까지)?"
+TRANSPORT_BEFORE = (
+    r"(?:당일\s*)?출발\s*(?:당일\s*출발\s*)?(?:시각\s*)?(?:(?:\d+\s*(?:시간|분)\s*)?전|직전)(?:까지)?"
+)
 TRANSPORT_AFTER = r"출발\s*(?:시각\s*)?(?:부터|이후|후|뒤|정각)"
 PERIODS = {
     "2.3": {
@@ -39,6 +41,8 @@ DIFFERENCE = re.compile(
 )
 ASKED_DAY = re.compile(r"(?<![\d~–-])(\d+)\s*일\s*(?:전|뒤|후|남|앞으로)")
 SINGLE_DAY = re.compile(r"(?:(?:체크인|입실|출발)\s*)?(?:(\d+)\s*일\s*전|전날)")
+LEAD_TIME = re.compile(r"(\d+)\s*(시간|분)\s*(?:전|뒤|후|남)")
+MINUTES_PER_DAY = 24 * 60
 
 
 def rate_clause(period: str, meaning: str) -> re.Pattern[str]:
@@ -65,6 +69,10 @@ def clause_rate(match: re.Match[str]) -> Decimal:
     return Decimal(100 if match.groupdict().get("full") else 0)
 
 
+def lead_minutes(match: re.Match[str]) -> int:
+    return int(match[1]) * (60 if match[2] == "시간" else 1)
+
+
 def rate_claims_match(number: str, facts: dict[str, str], required: list[str], text: str, question: str) -> bool:
     meaning = "refund" if number == "2.3" else "fee"
     rules = {key: rate_clause(period, meaning) for key, period in PERIODS[number].items()}
@@ -80,7 +88,9 @@ def rate_claims_match(number: str, facts: dict[str, str], required: list[str], t
         requested_days.add(1)
     if number == "3.1" and not requested_days:
         requested_days.add(1)
-    found: dict[str, Decimal] = {}
+    requested_leads = {lead_minutes(match) for match in LEAD_TIME.finditer(question)}
+    expected = set(required)
+    found: set[str] = set()
     differences = set()
     for clause in CLAUSE_BREAK.split(text):
         clause = clause.strip()
@@ -100,13 +110,27 @@ def rate_claims_match(number: str, facts: dict[str, str], required: list[str], t
         if not matches and re.search(r"%|무료|수수료|위약금|환불|돌려", clause):
             return False
         for key, match in matches.items():
-            rate = clause_rate(match)
-            if rate != source[key]:
+            period = match["period"]
+            elapsed = LEAD_TIME.search(period)
+            if elapsed:
+                minutes = lead_minutes(elapsed)
+                same_day = "당일" in period
+                if minutes >= MINUTES_PER_DAY and number == "3.1" and not same_day:
+                    key = "free"
+                else:
+                    # A short interval alone can cross midnight. Keep the question's exact scenario or require a day.
+                    exact_scenario = minutes in requested_leads and not period.endswith("까지")
+                    if not (0 < minutes < MINUTES_PER_DAY and (same_day or exact_scenario)):
+                        return False
+            if clause_rate(match) != source[key]:
                 return False
-            day = SINGLE_DAY.fullmatch(match["period"])
-            if len(required) > 1 and day and int(day[1] or 1) not in requested_days:
-                continue
-            found[key] = rate
-    rates = set(found.values())
-    supported_difference = {max(rates) - min(rates)} if len(rates) == 2 else set()
-    return set(required) <= found.keys() and differences <= supported_difference
+            if len(expected) > 1:
+                day = SINGLE_DAY.fullmatch(period)
+                if day and int(day[1] or 1) not in requested_days:
+                    continue
+                if elapsed and minutes not in requested_leads:
+                    continue
+            found.add(key)
+    rates = {source[key] for key in expected}
+    supported_difference = {max(rates) - min(rates)} if len(expected) == 2 else set()
+    return expected <= found and differences <= supported_difference
