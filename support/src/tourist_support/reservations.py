@@ -84,6 +84,8 @@ _inquiry_target = re.compile(
 )
 _dependent_inquiry_tail = re.compile(_policy["reservationInquiryDependentTail"])
 _inquiry_cue = re.compile(_policy["reservationInquiryCue"])
+_comparison_reference = re.compile(_policy["reservationInquiryComparisonReference"])
+_inquiry_subject_marker = re.compile(r"[은는이가]")
 _inquiry_numbers = _policy["reservationInquiryNumbers"]
 _exclusion_list_end = re.compile(
     rf"{_exclusion_object_tail}{_policy['lookupTargetSuffix']}\s*(?=[{_policy['sentencePunctuation']}\r\n]|$)"
@@ -245,22 +247,30 @@ def _inquiry_target_count(speech: str, start: int) -> int | None:
     clause = header[1]
     scopes: list[list[re.Match[str]]] = []
     for phrase in _inquiry_target.finditer(clause):
-        if scopes and _list_connector.fullmatch(clause, scopes[-1][-1].end(), phrase.start()):
-            scopes[-1].append(phrase)
-        else:
-            scopes.append([phrase])
+        if scopes:
+            gap = clause[scopes[-1][-1].end():phrase.start()].strip()
+            if _list_connector.fullmatch(gap) or (
+                gap.startswith(("을", "를")) and _comparison_reference.match(clause, phrase.end())
+                and (not gap[1:].strip() or _dependent_inquiry_tail.fullmatch(gap[1:].strip()))
+            ):
+                scopes[-1].append(phrase)
+                continue
+        scopes.append([phrase])
 
-    selected, precedence = [], -1
+    selected = []
+    governing_subject = False
     ends = [scope[0].start() for scope in scopes[1:]] + [len(clause)]
     for scope, end in zip(scopes, ends):
         topic_end = scope[-1].end()
-        condition = _dependent_inquiry_tail.match(clause, topic_end, end)
-        cue = _inquiry_cue.search(clause, condition.end() if condition else topic_end, end)
-        if condition and not (clause.startswith(("은", "는"), topic_end) and cue):
+        tail = clause[topic_end:end]
+        condition = _dependent_inquiry_tail.match(tail)
+        if condition and (
+            end != len(clause) or governing_subject or not _inquiry_subject_marker.match(tail)
+            or not _inquiry_cue.search(tail, condition.end())
+        ):
             continue
-        rank = 2 * bool(cue) + any(phrase[1] or phrase[4] for phrase in scope)
-        if rank > precedence:
-            selected, precedence = scope, rank
+        selected = scope
+        governing_subject = bool(_inquiry_subject_marker.fullmatch(tail.strip()))
     if not selected:
         return 0 if RESERVATION_ID.search(clause) else None
     counts = [_remaining_inquiry_targets(clause, phrase) for phrase in selected]
@@ -345,37 +355,48 @@ def _exclusion_lists(
 
 
 def _paragraph_exclusion_operands(speech: str) -> frozenset[int]:
+    candidates = list(_blank_line.finditer(speech))
     breaks = []
     refs = list(_exclusion_reference.finditer(speech))
     ref_index = 0
-    for boundary in _blank_line.finditer(speech):
+    ends = [line.start() for line in candidates[1:]] + [len(speech)]
+    for boundary, end in zip(candidates, ends):
         while ref_index < len(refs) and refs[ref_index].end() <= boundary.start():
             ref_index += 1
-        if not ref_index or not _list_connector.fullmatch(speech, refs[ref_index - 1].end(), boundary.start()):
+        linked = ref_index and _list_connector.fullmatch(speech, refs[ref_index - 1].end(), boundary.start())
+        if not linked or _paragraph_exclusion_starts(speech[boundary.end():end], counted_only=True):
             breaks.append(boundary)
     ends = [line.start() for line in breaks[1:]] + [len(speech)]
+    return frozenset(
+        boundary.end() + start
+        for boundary, end in zip(breaks, ends)
+        for start in _paragraph_exclusion_starts(speech[boundary.end():end])
+    )
+
+
+def _paragraph_exclusion_starts(paragraph: str, *, counted_only: bool = False) -> set[int]:
     starts = set()
-    for boundary, end in zip(breaks, ends):
-        paragraph = speech[boundary.end():end]
-        for scope in _exclusion_lists(paragraph, _exclusion_instruction):
-            if not _list_item_prefix.fullmatch(paragraph, 0, scope.start) or not _exclusion_instruction.match(paragraph, scope.end):
-                continue
-            refs = list(_exclusion_reference.finditer(paragraph, scope.start, scope.end))
-            quantity = _exclusion_quantity.match(paragraph, scope.end)
-            if quantity:
-                numeral = quantity[1]
-                complete = _inquiry_numbers.get(numeral) == len(refs) or numeral.lstrip("0") == str(len(refs))
-            else:
-                last_only = paragraph[scope.end:].lstrip().startswith("만")
-                gaps = [paragraph[first.end():second.start()] for first, second in pairwise(refs)]
-                if last_only:
-                    for index, gap in enumerate(gaps):
-                        gap_break = _blank_line.search(gap)
-                        gaps[index] = gap[:gap_break.start()] if gap_break else gap.partition("\n")[0]
-                complete = all(_list_connector.fullmatch(gap) for gap in gaps)
-            if complete:
-                starts.add(boundary.end() + scope.start)
-    return frozenset(starts)
+    for scope in _exclusion_lists(paragraph, _exclusion_instruction):
+        if not _list_item_prefix.fullmatch(paragraph, 0, scope.start) or not _exclusion_instruction.match(paragraph, scope.end):
+            continue
+        quantity = _exclusion_quantity.match(paragraph, scope.end)
+        if counted_only and not quantity:
+            continue
+        refs = list(_exclusion_reference.finditer(paragraph, scope.start, scope.end))
+        if quantity:
+            numeral = quantity[1]
+            complete = _inquiry_numbers.get(numeral) == len(refs) or numeral.lstrip("0") == str(len(refs))
+        else:
+            last_only = paragraph[scope.end:].lstrip().startswith("만")
+            gaps = [paragraph[first.end():second.start()] for first, second in pairwise(refs)]
+            if last_only:
+                for index, gap in enumerate(gaps):
+                    gap_break = _blank_line.search(gap)
+                    gaps[index] = gap[:gap_break.start()] if gap_break else gap.partition("\n")[0]
+            complete = all(_list_connector.fullmatch(gap) for gap in gaps)
+        if complete:
+            starts.add(scope.start)
+    return starts
 
 
 def lookup_intent(question: str) -> LookupIntent | LookupTargetRequired | None:

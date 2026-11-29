@@ -401,6 +401,21 @@ test("excluded reservations stay blocked and an allowed number completes the nex
       text: "R-2233의 수수료와 두 예약의 수수료 차이가 궁금합니다.\nR-3401\nR-2234\n그리고 R-222만 제외해 주세요.",
       inquiry: ["R-2233", "R-3401", "R-2234"], excluded: ["R-222"], separate: "R-2285",
     },
+    {
+      name: "comma-before-complete-exclusion-paragraph",
+      text: "다음 예약의 수수료가 궁금합니다.\nR-2234,\n\nR-3401\n그리고 R-222 두 예약은 제외해 주세요.",
+      inquiry: ["R-2234"], excluded: ["R-3401", "R-222"], separate: "R-2233",
+    },
+    {
+      name: "comparison-deferred-until-later",
+      text: "두 예약의 수수료는 다르면 나중에 비교하고 지금은 R-2234의 수수료만 알려 주세요.\nR-3401\n그리고 R-222 두 예약은 제외해 주세요.",
+      inquiry: ["R-2234"], excluded: ["R-3401", "R-222"], separate: "R-2233",
+    },
+    {
+      name: "compare-object-before-reference",
+      text: "다음 두 예약의 수수료를 R-2233의 수수료와 비교해서 알려 주세요.\nR-3401\nR-2234\n그리고 R-222만 제외해 주세요.",
+      inquiry: ["R-3401", "R-2234", "R-2233"], excluded: ["R-222"], separate: "R-2285",
+    },
   ];
   for (const { name, text, inquiry, excluded, separate } of ownershipCases) {
     await t.test(name, async () => {
