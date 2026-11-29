@@ -2,6 +2,7 @@ import { ArrowLeft, ArrowRight, BedDouble, ChevronRight, Clock3, MapPin, TicketC
 import { useCallback, useState } from "react";
 import { Link, useParams } from "react-router";
 import { Badge, Button, Tabs } from "../../common/ui";
+import { BOOKING_POLL_MS } from "../booking-poll";
 import { useService } from "../state";
 import { BookingMap, type MapMark } from "./BookingMap";
 import { CancellationDialog } from "./CancellationDialog";
@@ -51,7 +52,7 @@ function ReservationList({ items }: { items: readonly Reservation[] }) {
 }
 
 export function ReservationsPage() {
-  const { result, retry } = useBookingData(loadReservations);
+  const { result, retry } = useBookingData(loadReservations, BOOKING_POLL_MS);
   return <section className="booking-page reservations-page">
     <Link to="/" className="booking-back service-text-link"><ArrowLeft size={16} aria-hidden /> 메인으로</Link>
     <h1>내 예약</h1>
@@ -75,7 +76,7 @@ function ReservationDetails({ id }: { id: string }) {
     const response = await bookingApi.GET("/cart/reservations/{reservationId}", { params: { path: { reservationId: id } }, signal });
     return requestData(response, response.response.status === 404 ? "예약을 찾을 수 없어요." : "예약을 불러오지 못했어요.");
   }, [id]);
-  const { result, update, retry } = useBookingData(load);
+  const { result, update, retry } = useBookingData(load, BOOKING_POLL_MS);
   const [cancelling, setCancelling] = useState(false);
   const [cancelled, setCancelled] = useState<Cancellation>();
   return <section className="booking-page reservation-detail">
@@ -84,7 +85,7 @@ function ReservationDetails({ id }: { id: string }) {
       : result.state === "error" ? <div className="booking-empty"><h1>{result.message}</h1>
         {!result.notFound && <Button variant="secondary" onClick={retry}>다시 시도</Button>}</div>
       : <>
-        <ReservationSummary reservation={result.data} cancelled={cancelled} onCancel={() => setCancelling(true)} />
+        <ReservationSummary reservation={cancelled?.reservation ?? result.data} cancelled={cancelled} onCancel={() => setCancelling(true)} />
         {cancelling && <CancellationDialog reservation={result.data} onClose={() => setCancelling(false)} onCancelled={(response) => {
           refreshNotifications();
           update(response.reservation);

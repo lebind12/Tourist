@@ -4,6 +4,7 @@ import java.sql.SQLException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import org.apache.kafka.clients.consumer.CloseOptions;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
@@ -52,6 +53,24 @@ public final class KafkaEventSubscriber implements AutoCloseable {
             throw failure;
         }
         return true;
+    }
+
+    public long uncommittedCount(Duration timeout) {
+        var assigned = consumer.assignment();
+        if (assigned.isEmpty()) return -1;
+        var end = consumer.endOffsets(assigned, timeout);
+        var committed = consumer.committed(assigned, timeout);
+        var uninitialized = assigned.stream().filter(partition -> committed.get(partition) == null)
+                .collect(Collectors.toSet());
+        var beginning = uninitialized.isEmpty() ? Map.<TopicPartition, Long>of()
+                : consumer.beginningOffsets(uninitialized, timeout);
+        long count = 0;
+        for (var partition : assigned) {
+            var offset = committed.get(partition);
+            long position = offset == null ? beginning.get(partition) : offset.offset();
+            count += Math.max(0, end.get(partition) - position);
+        }
+        return count;
     }
 
     public void wakeup() {

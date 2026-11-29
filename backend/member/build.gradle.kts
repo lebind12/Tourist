@@ -13,4 +13,5 @@ dependencies {
     implementation(libs.postgresql.jdbc)
     implementation(libs.nimbus.jose.jwt)
     implementation(libs.bouncycastle.provider)
+    implementation(libs.micrometer.core)
 }

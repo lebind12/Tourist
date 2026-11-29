@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { createApiClient } from "../../api/client";
+import { pollBooking } from "../booking-poll";
 import type { components } from "../../api/schema";
 import { createAuthedClient } from "../../common/auth/client";
 
@@ -44,22 +45,26 @@ type Resource<T> =
   | { state: "ready"; data: T }
   | { state: "error"; message: string; notFound: boolean };
 
-export function useBookingData<T>(load: (signal: AbortSignal) => Promise<T>) {
+export function useBookingData<T>(load: (signal: AbortSignal) => Promise<T>, interval?: number) {
   const [result, setResult] = useState<Resource<T>>({ state: "loading" });
   const [revision, setRevision] = useState(0);
   useEffect(() => {
-    const controller = new AbortController();
+    let first = true;
     setResult({ state: "loading" });
-    void load(controller.signal).then((data) => {
-      if (!controller.signal.aborted) setResult({ state: "ready", data });
-    }).catch((error: unknown) => {
-      if (!controller.signal.aborted) setResult({ state: "error",
-        message: error instanceof RequestFailure ? error.message : "잠시 문제가 생겼어요. 다시 시도해 주세요.",
-        notFound: error instanceof RequestFailure && error.status === 404,
-      });
-    });
-    return () => controller.abort();
-  }, [load, revision]);
+    return pollBooking(async (signal) => {
+      try {
+        const data = await load(signal);
+        if (!signal.aborted) setResult({ state: "ready", data });
+      } catch (error: unknown) {
+        if (!signal.aborted && first) setResult({ state: "error",
+          message: error instanceof RequestFailure ? error.message : "잠시 문제가 생겼어요. 다시 시도해 주세요.",
+          notFound: error instanceof RequestFailure && error.status === 404,
+        });
+      } finally {
+        first = false;
+      }
+    }, interval);
+  }, [load, revision, interval]);
   return { result, update: (data: T) => setResult({ state: "ready", data }), retry: () => setRevision((n) => n + 1) };
 }
 

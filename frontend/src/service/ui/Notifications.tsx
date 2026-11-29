@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import type { components } from "../../api/schema";
 import { createAuthedClient } from "../../common/auth/client";
 import { Button } from "../../common/ui";
+import { BOOKING_POLL_MS, pollBooking } from "../booking-poll";
 
 type Feed = components["schemas"]["CartNotifications"];
 type Notice = components["schemas"]["CartNotification"];
@@ -20,14 +21,21 @@ export function Notifications({ memberId, revision, onGuest }: { memberId?: stri
   const root = useRef<HTMLDivElement>(null);
   const panel = useId();
   const readFlight = useRef<AbortController>(null);
+  const readVersion = useRef(0);
 
   useEffect(() => {
     if (!memberId) return;
-    const request = new AbortController();
-    void api.GET("/cart/notifications", { signal: request.signal }).then(({ data }) => {
-      if (!request.signal.aborted) { setFeed(data); setError(!data); }
-    }).catch(() => { if (!request.signal.aborted) setError(true); });
-    return () => request.abort();
+    return pollBooking(async (signal) => {
+      const version = readVersion.current;
+      try {
+        const { data } = await api.GET("/cart/notifications", { signal });
+        if (signal.aborted || version !== readVersion.current) return;
+        if (data) setFeed(data);
+        setError(!data);
+      } catch {
+        if (!signal.aborted) setError(true);
+      }
+    }, BOOKING_POLL_MS);
   }, [memberId, revision]);
 
   useEffect(() => () => readFlight.current?.abort(), []);
@@ -52,6 +60,7 @@ export function Notifications({ memberId, revision, onGuest }: { memberId?: stri
         : await api.PUT("/cart/notifications/read", { signal: request.signal });
       if (!response.ok) throw new Error("mark notifications");
       if (request.signal.aborted) return;
+      readVersion.current += 1;
       setFeed((current) => {
         if (!current) return current;
         const items = current.items.map((notice) => ({ ...notice, read: notice.read || !id || notice.id === id }));
@@ -75,7 +84,7 @@ export function Notifications({ memberId, revision, onGuest }: { memberId?: stri
     {open && <section className="service-popover notification-panel" id={panel} aria-label="알림 목록">
       <header><strong>알림</strong><Button variant="text" onClick={() => void markRead()} disabled={!unread}>모두 읽음</Button></header>
       {readError && <p className="notification-empty" role="alert">읽음 상태를 저장하지 못했어요. 다시 시도해 주세요.</p>}
-      {error ? <p className="notification-empty" role="alert">알림을 불러오지 못했어요.</p>
+      {error && !feed ? <p className="notification-empty" role="alert">알림을 불러오지 못했어요.</p>
         : !feed ? <p className="notification-empty" role="status">알림을 불러오고 있어요.</p>
         : !feed.items.length ? <p className="notification-empty">새 알림이 없어요.</p>
         : <ul>{feed.items.map((notice) => <NotificationRow key={notice.id} notice={notice} onSelect={() => {

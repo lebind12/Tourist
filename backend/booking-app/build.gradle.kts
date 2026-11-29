@@ -22,6 +22,8 @@ dependencies {
     testImplementation(libs.bouncycastle.provider)
     testImplementation(libs.archunit.junit)
     testImplementation(libs.testcontainers.postgresql)
+    testImplementation(libs.testcontainers.kafka)
+    testImplementation(libs.kafka.clients)
     testImplementation(libs.swagger.validator.mockmvc)
     testImplementation(libs.wiremock.standalone)
     testRuntimeOnly(libs.junit.platform.launcher)
