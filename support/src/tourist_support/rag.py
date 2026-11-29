@@ -8,6 +8,7 @@ from typing import Literal, Protocol
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .cancellation import NATIVE_DAYS, PERIODS, lodging_pairs_match
+from .handoff import HANDOFF_CLARIFICATION, handoff_intent
 from .regulations import Article, Company
 from .reservations import (
     RESERVATION_ID,
@@ -24,10 +25,6 @@ HANDOFF = "상담원에게 연결할게요."
 LOOKUP_DENIED = "본인 예약만 조회할 수 있어요. 표시할 숙소 예약을 찾지 못했어요."
 LOOKUP_UNAVAILABLE = "지금 예약 정보를 불러오지 못했어요. 잠시 뒤 다시 요청해 주세요."
 LOOKUP_LOGIN_REQUIRED = "예약을 조회하려면 다시 로그인해 주세요."
-HANDOFF_REQUEST = re.compile(
-    r"(상담원|상담사|직원|사람).{0,25}(연결|얘기|대화|넘겨|통화)|"
-    r"(연결|넘겨).{0,15}(상담원|상담사|직원|사람)"
-)
 ACTION = re.compile(r"(취소|변경|바꿔|옮겨).{0,10}(해|주세요|줘|싶)|날짜.{0,12}(뒤로|앞으로).{0,7}(변경|바꿔)")
 LOOKUP = re.compile(
     r"(?<!\w)(?:내|제|본인(?:의)?|나의)\s*(?:숙소\s*)?예약|"
@@ -106,10 +103,6 @@ class LookupIntent:
     third_party: bool = False
 
 
-def handoff_requested(question: str) -> bool:
-    return bool(HANDOFF_REQUEST.search(question) and not re.search(r"(말고|하지\s*마)", question.rsplit("연결", 1)[-1]))
-
-
 def lookup_intent(question: str) -> LookupIntent | None:
     identifier = RESERVATION_ID.search(question)
     confirmation = bool(identifier and ACTION.search(question))
@@ -153,11 +146,14 @@ class Rag:
     async def answer_traced(
         self, question: str, token: str = "", previous: str = "", trace: Trace | None = None,
     ) -> Answer:
-        if handoff_requested(question):
+        handoff = handoff_intent(question)
+        if handoff == "request":
             return Answer("handoff", HANDOFF)
         intent = lookup_intent(question)
         if intent:
             return Answer("lookup_denied", LOOKUP_DENIED) if intent.third_party else Answer("consent_required", CONSENT_REQUIRED)
+        if handoff == "clarify":
+            return Answer("clarify", HANDOFF_CLARIFICATION)
         question, previous = model_safe_question(question), model_safe_question(previous)
 
         def step(name, **summary):

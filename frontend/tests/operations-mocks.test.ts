@@ -7,6 +7,7 @@ import { memberAuthHandlers, resetMemberAuthMock } from "../src/mocks/handlers/m
 import { supportHandlers, resetSupportMock } from "../src/mocks/handlers/support";
 import { transportHandlers } from "../src/mocks/handlers/transport";
 import { call, expectContractCoverage, trial } from "./t02-contract";
+import handoffCases from "./fixtures/support-handoff-cases.json";
 
 type S = components["schemas"];
 const server = setupServer(...memberAuthHandlers, ...holidayHandlers, ...supportHandlers, ...adminHandlers, ...transportHandlers);
@@ -254,6 +255,22 @@ it("runs conversation #1042 from member message through citation, reaction, hand
     token: agent, url: adminUrl + "/assignment", code: "INVALID_CONVERSATION_STATE",
   });
   await call("support", messages, "post", 409, { token, url: url + "/messages", body: { text: "다시 질문" }, code: "CONVERSATION_RESOLVED" });
+});
+
+it.each(handoffCases)("classifies the shared support case $id", async ({ text, outcome }) => {
+  const token = await trial();
+  const chat = await call<S["SupportConversation"]>("support", support, "post", 201, {
+    token, body: { topic: "숙소 문의" },
+  });
+  const url = support + "/" + chat.id;
+  const reply = await call<S["SupportMessages"]>("support", thread + "/messages", "post", 201, {
+    token, url: url + "/messages", body: { text },
+  });
+  const updated = await call<S["SupportConversation"]>("support", thread, "get", 200, { token, url });
+  expect(updated.status).toBe(outcome === "handoff" ? "WAITING_AGENT" : "BOT");
+  expect(Boolean(reply.consent)).toBe(outcome === "lookup");
+  if (outcome === "handoff") expect(updated.handoff?.summary).toBe(text);
+  if (outcome === "clarify") expect(reply.items.at(-1)?.text).toContain("무엇을 도와드릴까요?");
 });
 
 it("opens one pending A2UI lookup and rejects its replay in the member mock", async () => {

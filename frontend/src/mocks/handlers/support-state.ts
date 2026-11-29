@@ -2,6 +2,7 @@ import { cartState } from "./cart-state";
 import type { Schemas } from "./mock-http";
 import { sharedMockState } from "./shared-mock-state";
 import { requestsLookup, mockConsent, type PendingLookup } from "./support-consent";
+import { handoffClarification, handoffIntent } from "./support-handoff";
 
 type Conversation = Schemas["SupportConversation"];
 type Message = Schemas["SupportMessage"];
@@ -124,11 +125,11 @@ export function recordMemberMessage(record: SupportRecord, member: Member, text:
     append(record, "MEMBER", member.displayName, text);
     return;
   }
-  const handoff = /상담원.*연결/.test(text) && !/(말고|하지\s*마)/.test(text.split("연결").at(-1) ?? "");
-  if (handoff) {
+  const handoff = handoffIntent(text);
+  if (handoff === "request") {
     append(record, "MEMBER", member.displayName, text);
     thread.status = "WAITING_AGENT";
-    thread.handoff = { reason: "사용자 요청", summary: "명절 승차권 변경과 취소·환불 규정을 확인했어요.", at: now() };
+    thread.handoff = { reason: "사용자 요청", summary: text.trim().replace(/\s+/g, " ").slice(0, 160), at: now() };
     return;
   }
 
@@ -143,6 +144,8 @@ export function recordMemberMessage(record: SupportRecord, member: Member, text:
     record.pending = { surfaceId: crypto.randomUUID(), reservationId: text.match(/R-\d+/i)?.[0].toUpperCase(),
       expiresAt: Date.now() + 5 * 60_000 };
     append(record, "BOT", bot, "본인 숙소 예약을 확인하려면 조회에 동의해 주세요.");
+  } else if (handoff === "clarify") {
+    append(record, "BOT", bot, handoffClarification);
   } else if (/(날짜|다른 날|좌석).*(변경|바꿀|바꾸|옮길)/.test(text)) {
     append(record, "BOT", bot, "명절 특별 예매 승차권은 날짜를 변경할 수 없어요. 취소 후 일반 예매로 다시 예약해 주세요.", [rules.change]);
   } else if (/명절 승차권|취소|환불|수수료/.test(text)) {

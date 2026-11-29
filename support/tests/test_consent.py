@@ -16,6 +16,44 @@ from tourist_support.regulations import Article, load_company
 from tourist_support.reservations import Reservations
 from tourist_support.storage import RegulationStore
 
+HANDOFF_CASES = json.loads(
+    (Path(__file__).resolve().parents[2] / "frontend/tests/fixtures/support-handoff-cases.json").read_text(encoding="utf-8")
+)
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(not os.getenv("SUPPORT_TEST_DATABASE_URL"), reason="requires pgvector test DB")
+@pytest.mark.parametrize("case", HANDOFF_CASES, ids=[entry["id"] for entry in HANDOFF_CASES])
+async def test_handoff_requires_an_explicit_request(case):
+    class Bot:
+        notice = "대역"
+
+        async def answer(self, text, token, previous):
+            assert text == "취소 수수료가 궁금해요."
+            return Answer("answer", "규정 안내 대역")
+
+    async with RegulationStore(os.environ["SUPPORT_TEST_DATABASE_URL"]) as db:
+        await db.migrate()
+        service = Conversations(db.pool, Bot())
+        member = Member(uuid4(), "fixture-owner")
+        cid = int((await service.create(member.id, "대역 회원", "숙소 문의"))["id"])
+        await service.send(cid, member, "취소 수수료가 궁금해요.")
+        await service.send(cid, member, case["text"])
+        thread = await service.get(cid, member.id)
+        messages = await service.member_messages(cid, member.id)
+        if case["outcome"] == "handoff":
+            assert thread["status"] == "WAITING_AGENT"
+            assert thread["handoff"]["summary"] == case["text"]
+            assert messages["items"][-1]["text"] == case["text"]
+            assert "consent" not in messages
+        else:
+            assert thread["status"] == "BOT"
+            assert ("consent" in messages) == (case["outcome"] == "lookup")
+            if case["outcome"] == "clarify":
+                assert "무엇을 도와드릴까요?" in messages["items"][-1]["text"]
+                await service.send(cid, member, case["text"])
+                assert (await service.get(cid, member.id))["status"] == "BOT"
+
 
 @pytest.mark.asyncio
 @pytest.mark.skipif(not os.getenv("SUPPORT_TEST_DATABASE_URL"), reason="requires pgvector test DB")

@@ -1,7 +1,7 @@
 import { rm } from "node:fs/promises";
 import { extname, resolve } from "node:path";
 import react from "@vitejs/plugin-react";
-import { loadEnv, type Plugin } from "vite";
+import { loadEnv, searchForWorkspaceRoot, type Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 
 const appRoutes: Plugin = {
@@ -48,6 +48,7 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 5173,
       strictPort: true,
+      fs: { allow: [searchForWorkspaceRoot(root), resolve(root, "../support/src/tourist_support/handoff_policy.json")] },
       proxy: {
         "^/api/(?:support/|admin/(?:support(?:/|$)|support-traces(?:/|\\?|$)|support-lab(?:/|$)|bot-metrics(?:\\?|$)))": {
           target: env.VITE_SUPPORT_PROXY_TARGET || "http://127.0.0.1:8197",

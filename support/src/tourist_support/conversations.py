@@ -7,6 +7,7 @@ from asyncpg import Connection, Pool, Record
 
 from .auth import Member
 from .consent import CONSENT_LIFETIME, ConsentAction, consent_surface
+from .handoff import HANDOFF_CLARIFICATION, handoff_intent
 from .rag import (
     CONSENT_REQUIRED,
     HANDOFF,
@@ -14,7 +15,6 @@ from .rag import (
     PRIVATE_QUESTION,
     Answer,
     LookupIntent,
-    handoff_requested,
     lookup_intent,
     model_safe_question,
 )
@@ -166,8 +166,8 @@ class Conversations:
             row = await self._fetch(conn, cid, member.id, lock=True)
             if row["status"] == "RESOLVED":
                 raise SupportError(409, "CONVERSATION_RESOLVED")
-            handoff = row["status"] == "BOT" and handoff_requested(text)
-            intent = lookup_intent(text) if row["status"] == "BOT" and not handoff else None
+            handoff = handoff_intent(text) if row["status"] == "BOT" else "none"
+            intent = lookup_intent(text) if row["status"] == "BOT" and handoff != "request" else None
             text = PRIVATE_QUESTION if intent else scrub(text)
             await conn.execute("DELETE FROM support.pending_lookup WHERE conversation_id=$1", cid)
             previous = await self._last(conn, cid, "MEMBER")
@@ -189,13 +189,15 @@ class Conversations:
 
             if row["status"] == "BOT":
                 previous_text = previous["text"] if previous else ""
-                repeated = not handoff and prior_bot is not None and normalized(previous_text) == normalized(text)
+                repeated = handoff == "none" and prior_bot is not None and normalized(previous_text) == normalized(text)
                 trace = Trace("conversation", text)
                 mid = None
                 with trace.turn():
                     reason = None
-                    if handoff:
+                    if handoff == "request":
                         answer = Answer("handoff", HANDOFF)
+                    elif handoff == "clarify":
+                        answer = Answer("clarify", HANDOFF_CLARIFICATION)
                     elif repeated:
                         answer = Answer("handoff", "")
                     else:
@@ -207,7 +209,7 @@ class Conversations:
                             turn_connection.reset(transaction)
                     if answer.kind == "handoff":
                         reason = "같은 질문 반복" if repeated else "사용자 요청"
-                        await self._handoff(conn, row, reason, text if repeated else previous_text or row["topic"])
+                        await self._handoff(conn, row, reason, text)
                     else:
                         mid = uuid4()
                         bot_text = answer.text if prior_bot else f"{answer.text}\n\n{self.rag.notice}"
