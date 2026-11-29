@@ -1176,7 +1176,7 @@ export interface components {
             title: string;
             status: number;
             /** @enum {string} */
-            code: "ADMIN_AUTH_REQUIRED" | "INVALID_REQUEST" | "INVALID_CREDENTIALS" | "CONVERSATION_NOT_FOUND" | "INVALID_CONVERSATION_STATE" | "EVENT_NOT_FOUND" | "DEMO_FORBIDDEN" | "TRAFFIC_ALREADY_RUNNING" | "TRAFFIC_COOLDOWN" | "TRAFFIC_RUN_NOT_FOUND";
+            code: "ADMIN_AUTH_REQUIRED" | "QUEUE_CATALOG_UNAVAILABLE" | "INVALID_REQUEST" | "INVALID_CREDENTIALS" | "CONVERSATION_NOT_FOUND" | "INVALID_CONVERSATION_STATE" | "EVENT_NOT_FOUND" | "DEMO_FORBIDDEN" | "TRAFFIC_ALREADY_RUNNING" | "TRAFFIC_COOLDOWN" | "TRAFFIC_RUN_NOT_FOUND";
             detail?: string;
         };
         /** @enum {string} */
@@ -1529,7 +1529,7 @@ export interface components {
             title: string;
             status: number;
             /** @enum {string} */
-            code: "INVALID_TOKEN" | "EVENT_NOT_FOUND" | "EVENT_NOT_OPEN" | "QUEUE_TICKET_NOT_FOUND" | "QUEUE_TICKET_EXPIRED" | "NOT_YOUR_TURN" | "OTHER_WINDOW" | "ADMISSION_EXPIRED" | "TRIP_NOT_FOUND" | "SOLD_OUT" | "INVALID_SEATS" | "SEAT_LIMIT_EXCEEDED";
+            code: "INVALID_TOKEN" | "EVENT_NOT_FOUND" | "EVENT_NOT_OPEN" | "QUEUE_TICKET_NOT_FOUND" | "QUEUE_TICKET_EXPIRED" | "QUEUE_CATALOG_UNAVAILABLE" | "NOT_YOUR_TURN" | "OTHER_WINDOW" | "ADMISSION_EXPIRED" | "TRIP_NOT_FOUND" | "SOLD_OUT" | "INVALID_SEATS" | "SEAT_LIMIT_EXCEEDED";
             detail?: string;
         };
         LodgingPhoto: {
@@ -1876,6 +1876,23 @@ export interface components {
         };
     };
     responses: {
+        /** @description The queue event catalog is unavailable. Retry with the same ticket if one was already issued. */
+        QueueCatalogUnavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "type": "about:blank",
+                 *       "title": "Service Unavailable",
+                 *       "status": 503,
+                 *       "code": "QUEUE_CATALOG_UNAVAILABLE"
+                 *     }
+                 */
+                "application/problem+json": components["schemas"]["HolidayProblem"];
+            };
+        };
         /** @description One or more parameters are invalid. */
         TourBadRequest: {
             headers: {
@@ -2637,6 +2654,23 @@ export interface operations {
                      *       "title": "Unauthorized",
                      *       "status": 401,
                      *       "code": "ADMIN_AUTH_REQUIRED"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["AdminProblem"];
+                };
+            };
+            /** @description The queue event catalog has yet to load. Retry the request. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Service Unavailable",
+                     *       "status": 503,
+                     *       "code": "QUEUE_CATALOG_UNAVAILABLE"
                      *     }
                      */
                     "application/problem+json": components["schemas"]["AdminProblem"];
@@ -4258,6 +4292,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["HolidayProblem"];
                 };
             };
+            503: components["responses"]["QueueCatalogUnavailable"];
         };
     };
     getHolidayQueuePosition: {
@@ -4326,6 +4361,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["HolidayProblem"];
                 };
             };
+            503: components["responses"]["QueueCatalogUnavailable"];
         };
     };
     issueHolidayAdmission: {
@@ -4406,6 +4442,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["HolidayProblem"];
                 };
             };
+            503: components["responses"]["QueueCatalogUnavailable"];
         };
     };
     listHolidayTrips: {

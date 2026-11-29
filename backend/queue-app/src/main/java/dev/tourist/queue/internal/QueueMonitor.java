@@ -26,9 +26,9 @@ final class QueueMonitor {
 
     Mono<Monitor> read() {
         Instant now = clock.instant();
-        var event = catalog.event(settings.monitorEventId());
+        var event = catalog.availableEvent(settings.monitorEventId());
         return event == null ? Mono.just(monitor(now, 0, Readings.empty()))
-                : store.monitor(event.id(), now).map(reading -> monitor(now, event.capacity(), reading));
+                : store.monitor(event, now).map(reading -> monitor(now, event.capacity(), reading));
     }
 
     private static Monitor monitor(Instant now, int capacity, Readings reading) {

@@ -11,11 +11,9 @@ import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
-import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Mono;
 
 @Component
@@ -60,10 +58,18 @@ final class QueueEventCatalog {
         return catalog.events().get(eventId);
     }
 
+    QueueSettings.Event availableEvent(String eventId) {
+        var current = catalog;
+        if (current.loadedAt() == null) {
+            throw QueueFailure.QUEUE_CATALOG_UNAVAILABLE.rejection();
+        }
+        return current.events().get(eventId);
+    }
+
     QueueSettings.Event joinableEvent(String eventId) {
         var current = catalog;
-        if (!inline && (current.loadedAt() == null || current.loadedAt().plus(MAX_AGE).isBefore(clock.instant()))) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Holiday event settings unavailable");
+        if (current.loadedAt() == null || (!inline && current.loadedAt().plus(MAX_AGE).isBefore(clock.instant()))) {
+            throw QueueFailure.QUEUE_CATALOG_UNAVAILABLE.rejection();
         }
         var event = current.events().get(eventId);
         if (event == null) {

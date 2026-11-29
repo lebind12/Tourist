@@ -40,7 +40,19 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
                 "tourist.queue.events[2].id=monitor",
                 "tourist.queue.events[2].opens-at=2020-01-01T00:00:00Z",
                 "tourist.queue.events[2].capacity=2",
-                "tourist.queue.events[2].max-per-second=2"
+                "tourist.queue.events[2].max-per-second=2",
+                "tourist.queue.events[3].id=rank",
+                "tourist.queue.events[3].opens-at=2020-01-01T00:00:00Z",
+                "tourist.queue.events[3].capacity=5",
+                "tourist.queue.events[3].max-per-second=2",
+                "tourist.queue.events[4].id=signing-retry",
+                "tourist.queue.events[4].opens-at=2020-01-01T00:00:00Z",
+                "tourist.queue.events[4].capacity=5",
+                "tourist.queue.events[4].max-per-second=2",
+                "tourist.queue.events[5].id=rewound",
+                "tourist.queue.events[5].opens-at=2020-01-01T00:00:00Z",
+                "tourist.queue.events[5].capacity=5",
+                "tourist.queue.events[5].max-per-second=2"
         })
 abstract class QueueRedisTest {
 

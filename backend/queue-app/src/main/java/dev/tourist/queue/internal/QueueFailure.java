@@ -7,6 +7,7 @@ enum QueueFailure {
     EVENT_NOT_OPEN(HttpStatus.CONFLICT),
     QUEUE_TICKET_NOT_FOUND(HttpStatus.NOT_FOUND),
     QUEUE_TICKET_EXPIRED(HttpStatus.GONE),
+    QUEUE_CATALOG_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE),
     NOT_YOUR_TURN(HttpStatus.CONFLICT);
 
     final HttpStatus status;

@@ -523,6 +523,17 @@ paths:
                 title: Unauthorized
                 status: 401
                 code: ADMIN_AUTH_REQUIRED
+        "503":
+          description: The queue event catalog has yet to load. Retry the request.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/AdminProblem"
+              example:
+                type: about:blank
+                title: Service Unavailable
+                status: 503
+                code: QUEUE_CATALOG_UNAVAILABLE
   /admin/payments:
     get:
       operationId: getAdminPayments
@@ -1497,6 +1508,7 @@ components:
           type: string
           enum:
             - ADMIN_AUTH_REQUIRED
+            - QUEUE_CATALOG_UNAVAILABLE
             - INVALID_REQUEST
             - INVALID_CREDENTIALS
             - CONVERSATION_NOT_FOUND

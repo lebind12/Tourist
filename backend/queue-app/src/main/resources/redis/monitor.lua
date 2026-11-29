@@ -3,6 +3,7 @@ local now = tonumber(ARGV[1])
 local tail = tonumber(redis.call('GET', tailKey) or 0)
 local pointer = tonumber(redis.call('GET', pointerKey) or 0)
 local live = '(' .. tostring(now)
+local closed = ARGV[2] == '1'
 
 local function marker(sequence)
     return redis.call('HGET', actors, sequence) or 'actual'
@@ -18,8 +19,10 @@ local function appendWaiting(sequences)
         end
     end
 end
-appendWaiting(redis.call('ZRANGE', waitingActual, 0, 31))
-appendWaiting(redis.call('ZREVRANGE', waitingActual, 0, 31))
+if not closed then
+    appendWaiting(redis.call('ZRANGE', waitingActual, 0, 31))
+    appendWaiting(redis.call('ZREVRANGE', waitingActual, 0, 31))
+end
 
 local function liveSamples(key)
     local samples = {}
@@ -48,8 +51,8 @@ for bucket = minute - 9, minute do
 end
 
 return {
-    tail, pointer, redis.call('ZCARD', waitingBot),
-    redis.call('ZCOUNT', pendingKey, live, '+inf'), redis.call('ZCOUNT', activeKey, live, '+inf'),
+    tail, closed and tail or pointer, closed and 0 or redis.call('ZCARD', waitingBot),
+    closed and 0 or redis.call('ZCOUNT', pendingKey, live, '+inf'), redis.call('ZCOUNT', activeKey, live, '+inf'),
     stat('simulatedArrivals'), stat('issued'), stat('expired'), stat('second:' .. (math.floor(now / 1000) - 1)),
-    waiting, liveSamples(pendingKey), liveSamples(activeKey), expired, trend
+    waiting, closed and {} or liveSamples(pendingKey), liveSamples(activeKey), expired, trend
 }

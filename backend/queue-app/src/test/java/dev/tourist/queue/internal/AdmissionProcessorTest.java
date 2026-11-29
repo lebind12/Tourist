@@ -22,7 +22,7 @@ class AdmissionProcessorTest extends QueueRedisTest {
     void threeProcessorsRespectRateAndCapacityAndTakeOverAnExpiredLease() {
         var event = new QueueSettings.Event("concurrent", NOW, 3, 2, QueueSettings.Status.OPEN);
         for (int i = 0; i < 6; i++) {
-            store.join(event.id(), false).block(TIMEOUT);
+            store.join(event.id(), false, "ticket-" + (i + 1)).block(TIMEOUT);
         }
 
         var contenders = List.of("instance-one", "instance-two", "instance-three");
@@ -36,8 +36,10 @@ class AdmissionProcessorTest extends QueueRedisTest {
         var first = store.snapshot(event.id(), NOW).block(TIMEOUT);
         assertEquals(2, first.pointer());
         assertEquals(2, first.pending().size());
-        assertEquals(NOW.plusSeconds(10).toEpochMilli(), first.pending().get(2L));
-        assertEquals(NOW.plusSeconds(601).toEpochMilli(), store.admit(event.id(), 1, NOW.plusSeconds(1)).block(TIMEOUT));
+        assertEquals(NOW.plusSeconds(10).toEpochMilli(), first.pending().get(2L).deadline());
+        var ticket = new QueueTicketCodec.Ticket(1, NOW, 1, "ticket-1");
+        assertEquals(NOW.plusSeconds(601).toEpochMilli(),
+                store.admit(event.id(), ticket, NOW.plusSeconds(1), NOW.plusSeconds(601)).block(TIMEOUT));
         assertEquals(-1L, store.advance(event, leader, NOW.plusSeconds(2)).block(TIMEOUT));
 
         await().atMost(Duration.ofSeconds(3)).until(() -> store.advance(event, leader, NOW.plusSeconds(2))
