@@ -1,0 +1,151 @@
+package dev.tourist.member.internal.reservationevents;
+
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeParseException;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import javax.sql.DataSource;
+
+import dev.tourist.shared.api.events.EventEnvelope;
+import dev.tourist.shared.api.events.JdbcEventConsumer;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+@Component
+public final class ReservationEventConsumer {
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final String RESERVATION_UPSERT = """
+            INSERT INTO member.reservation_view AS current
+                (kind, reservation_id, account_id, title, starts_at, ends_at, amount, status, display,
+                 updated_at, updated_at_nanos)
+            VALUES ('LODGING', ?, ?, ?, ?, ?, ?, ?, CAST(? AS jsonb), ?, ?)
+            ON CONFLICT (kind, reservation_id) DO UPDATE SET
+                title = EXCLUDED.title, starts_at = EXCLUDED.starts_at, ends_at = EXCLUDED.ends_at,
+                amount = EXCLUDED.amount, status = EXCLUDED.status, display = EXCLUDED.display,
+                updated_at = EXCLUDED.updated_at, updated_at_nanos = EXCLUDED.updated_at_nanos
+            WHERE current.account_id = EXCLUDED.account_id AND
+                (current.updated_at, current.updated_at_nanos, current.status_order)
+                < (EXCLUDED.updated_at, EXCLUDED.updated_at_nanos, EXCLUDED.status_order)
+            """;
+    private static final String NOTIFICATION_INSERT = """
+            INSERT INTO member.notification (id, account_id, kind, title, body, reservation_id, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """;
+    private final JdbcEventConsumer consumer;
+
+    public ReservationEventConsumer(DataSource dataSource) {
+        consumer = new JdbcEventConsumer(dataSource, "member", ReservationEventConsumer::project);
+    }
+
+    public boolean consume(EventEnvelope event) throws SQLException {
+        return consumer.consume(event);
+    }
+
+    private static void project(Connection transaction, EventEnvelope event) throws SQLException {
+        var reservation = LodgingView.from(event);
+        boolean changed;
+        try (var update = transaction.prepareStatement(RESERVATION_UPSERT)) {
+            update.setString(1, event.aggregateId());
+            update.setObject(2, event.accountId());
+            update.setString(3, reservation.title());
+            update.setObject(4, reservation.startsAt().atOffset(ZoneOffset.UTC));
+            update.setObject(5, reservation.endsAt().atOffset(ZoneOffset.UTC));
+            update.setLong(6, reservation.amount());
+            update.setString(7, reservation.status().name());
+            update.setString(8, reservation.display());
+            update.setObject(9, event.occurredAt().truncatedTo(ChronoUnit.MICROS).atOffset(ZoneOffset.UTC));
+            update.setInt(10, event.occurredAt().getNano() % 1000);
+            changed = update.executeUpdate() > 0;
+        }
+        if (!changed) return;
+        Notice notice = reservation.notice();
+        if (notice == null) return;
+
+        try (var insert = transaction.prepareStatement(NOTIFICATION_INSERT)) {
+            insert.setObject(1, event.eventId());
+            insert.setObject(2, event.accountId());
+            insert.setString(3, notice.kind());
+            insert.setString(4, notice.title());
+            insert.setString(5, notice.body());
+            insert.setString(6, event.aggregateId());
+            insert.setObject(7, event.occurredAt().atOffset(ZoneOffset.UTC));
+            insert.executeUpdate();
+        }
+    }
+
+    private enum Status { PAYMENT_PENDING, CONFIRMING, CONFIRMED, EXPIRED, CANCELLED }
+
+    private record LodgingView(String title, Instant startsAt, Instant endsAt, long amount, Status status,
+                               String display, boolean paymentFailed) {
+
+        private static LodgingView from(EventEnvelope event) {
+            if (event.schemaVersion() != 1) throw new IllegalArgumentException("Unsupported reservation event version");
+            Status status = switch (event.type()) {
+                case "lodging.reservation.held" -> Status.PAYMENT_PENDING;
+                case "lodging.reservation.confirming" -> Status.CONFIRMING;
+                case "lodging.reservation.confirmed" -> Status.CONFIRMED;
+                case "lodging.reservation.expired" -> Status.EXPIRED;
+                case "lodging.reservation.cancelled" -> Status.CANCELLED;
+                default -> throw new IllegalArgumentException("Unsupported reservation event type");
+            };
+            var payload = event.payload();
+            String title = text(payload, "title");
+            Instant startsAt = time(payload, "startsAt");
+            Instant endsAt = time(payload, "endsAt");
+            var amount = payload.path("amount");
+            var paymentFailed = payload.path("paymentFailed");
+            if (!status.name().equals(text(payload, "status")) || !startsAt.isBefore(endsAt)
+                    || !amount.isIntegralNumber() || !amount.canConvertToLong() || amount.longValue() < 0
+                    || (!paymentFailed.isMissingNode() && (!paymentFailed.isBoolean() || status != Status.EXPIRED))) {
+                throw new IllegalArgumentException("Invalid lodging reservation event payload");
+            }
+            return new LodgingView(title, startsAt, endsAt, amount.longValue(), status,
+                    display(payload.path("display")), paymentFailed.asBoolean(false));
+        }
+
+        private Notice notice() {
+            return switch (status) {
+                case CONFIRMED -> new Notice("PAYMENT", "예약이 확정됐어요", title + "의 결제가 완료됐어요.");
+                case EXPIRED -> paymentFailed
+                        ? new Notice("PAYMENT", "결제가 완료되지 않았어요", title + "의 예약이 만료됐어요.")
+                        : new Notice("EXPIRED", "객실 예약 시간이 지났어요", title + "의 객실을 다시 찾아보세요.");
+                case CANCELLED -> new Notice("CANCELLED", "예약이 취소됐어요", title + "의 예약 취소가 완료됐어요.");
+                case PAYMENT_PENDING, CONFIRMING -> null;
+            };
+        }
+
+        private static String display(JsonNode source) {
+            if (!source.isObject() && !source.isMissingNode()) {
+                throw new IllegalArgumentException("Expected reservation display object");
+            }
+            var values = JSON.createObjectNode();
+            for (String name : List.of("detail", "party", "paidAt", "point", "selection")) {
+                if (source.has(name)) values.set(name, source.get(name));
+            }
+            return values.toString();
+        }
+
+        private static String text(JsonNode payload, String name) {
+            var value = payload.path(name);
+            if (!value.isString() || value.asString().isBlank()) {
+                throw new IllegalArgumentException("Expected reservation field " + name);
+            }
+            return value.asString();
+        }
+
+        private static Instant time(JsonNode payload, String name) {
+            try {
+                return Instant.parse(text(payload, name));
+            } catch (DateTimeParseException invalid) {
+                throw new IllegalArgumentException("Expected ISO-8601 timestamp for " + name, invalid);
+            }
+        }
+    }
+
+    private record Notice(String kind, String title, String body) {
+    }
+}

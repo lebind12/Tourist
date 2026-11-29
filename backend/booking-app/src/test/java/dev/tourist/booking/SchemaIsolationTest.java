@@ -43,12 +43,12 @@ class SchemaIsolationTest extends PostgresIntegrationTest {
         var migrations = Map.of("member", "5", "lodging", "2", "transport", "3");
         try (var connection = connectAsMigrator(); var statement = connection.createStatement()) {
             for (var migration : migrations.entrySet()) {
-                try (var result = statement.executeQuery("select version, success from "
-                        + migration.getKey() + ".flyway_schema_history where version is not null "
-                        + "order by installed_rank desc limit 1")) {
+                try (var result = statement.executeQuery("select count(*) filter (where version = '"
+                        + migration.getValue() + "' and success), count(*) filter (where not success) from "
+                        + migration.getKey() + ".flyway_schema_history")) {
                     assertTrue(result.next(), migration.getKey());
-                    assertEquals(migration.getValue(), result.getString("version"), migration.getKey());
-                    assertTrue(result.getBoolean("success"), migration.getKey());
+                    assertEquals(1, result.getInt(1), migration.getKey() + " V" + migration.getValue());
+                    assertEquals(0, result.getInt(2), migration.getKey() + " migration failures");
                 }
             }
             for (String table : List.of("member.attraction", "lodging.room_inventory", "transport.seat_inventory")) {
