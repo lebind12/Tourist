@@ -32,7 +32,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 @SpringBootTest(classes = BookingApplication.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"tourist.lodging.concurrency-limit=2", "tourist.lodging.retry-after-seconds=3",
+        properties = {"tourist.lodging.concurrency-limit=10", "tourist.lodging.retry-after-seconds=3",
                 "tourist.lodging.fault-controls-enabled=true",
                 "management.endpoints.web.exposure.include=health,lodgingfaults"})
 @Import(LodgingAdmissionTest.Work.class)
@@ -65,39 +65,55 @@ class LodgingAdmissionTest extends PostgresIntegrationTest {
     }
 
     @Test
-    void keepsTheSecondSlotForCheckoutWithOneSearchInFlight() throws Exception {
-        var browse = request("GET", BROWSE, false, null);
-        awaitEntry(1);
+    void declinesBotsBeforeHumanSearchAndReservesTheLastSlotsForCheckout() throws Exception {
+        var active = new java.util.ArrayList<CompletableFuture<HttpResponse<String>>>();
+        for (int i = 1; i <= 5; i++) {
+            active.add(request("GET", BROWSE, false, null));
+            awaitEntry(i);
+        }
+        rejected(request("POST", "/lodging/payments/confirm", true, null));
+        active.add(request("GET", BROWSE, false, null));
+        awaitEntry(6);
         rejected(request("GET", "/lodging/properties", false, null));
+        for (int i = 7; i <= 8; i++) {
+            active.add(request("POST", START, false, null));
+            awaitEntry(i);
+        }
         rejected(request("POST", START, false, null));
-        var checkout = request("POST", CHECKOUT, false, null);
-        awaitEntry(2);
-        assertThat(meters.get("tourist.lodging.requests.inflight").gauge().value()).isEqualTo(2);
+        for (int i = 9; i <= 10; i++) {
+            active.add(request("POST", CHECKOUT, false, null));
+            awaitEntry(i);
+        }
         rejected(request("POST", "/lodging/payments/confirm", false, null));
-        probe.exit.countDown();
-        assertThat(browse.get(15, TimeUnit.SECONDS).statusCode()).isEqualTo(200);
-        assertThat(checkout.get(15, TimeUnit.SECONDS).statusCode()).isEqualTo(200);
-        await().atMost(Duration.ofSeconds(5)).until(() -> meters.get("tourist.lodging.requests.inflight").gauge().value() == 0);
+        assertThat(meters.get("tourist.lodging.requests.rejected").tag("lane", "bot").counter().count())
+                .isGreaterThanOrEqualTo(1);
+        release(active);
     }
 
     @Test
-    void rejectsBotBeforeTheSecondHumanCheckoutAndCanDisableTheLimit() throws Exception {
-        var first = request("POST", CHECKOUT, false, null);
-        awaitEntry(1);
-        rejected(request("POST", "/lodging/payments/confirm", true, null));
-        var second = request("POST", CHECKOUT, false, null);
-        awaitEntry(2);
-        assertThat(meters.get("tourist.lodging.requests.rejected").tag("lane", "bot").counter().count())
-                .isGreaterThanOrEqualTo(1);
-        var disabled = request("POST", "/actuator/lodgingfaults", false,
-                "{\"disableAdmissionLimit\":true}").get(15, TimeUnit.SECONDS);
-        assertThat(disabled.statusCode()).isEqualTo(200);
-        var extra = request("GET", BROWSE, true, null);
-        awaitEntry(3);
-        probe.exit.countDown();
-        for (var future : java.util.List.of(first, second, extra)) {
-            assertThat(future.get(15, TimeUnit.SECONDS).statusCode()).isEqualTo(200);
+    void countsWorkStartedWithTheLimitDisabledWhenItIsReenabled() throws Exception {
+        admissionDisabled(true);
+        var active = new java.util.ArrayList<CompletableFuture<HttpResponse<String>>>();
+        for (int i = 1; i <= 11; i++) {
+            active.add(request("GET", BROWSE, true, null));
+            awaitEntry(i);
         }
+        assertThat(meters.get("tourist.lodging.requests.inflight").gauge().value()).isEqualTo(11);
+        admissionDisabled(false);
+        rejected(request("POST", "/lodging/payments/confirm", false, null));
+        release(active);
+    }
+
+    private void admissionDisabled(boolean disabled) throws Exception {
+        var response = request("POST", "/actuator/lodgingfaults", false,
+                "{\"disableAdmissionLimit\":" + disabled + "}").get(15, TimeUnit.SECONDS);
+        assertThat(response.statusCode()).isEqualTo(200);
+    }
+
+    private void release(java.util.List<CompletableFuture<HttpResponse<String>>> active) throws Exception {
+        probe.exit.countDown();
+        for (var future : active) assertThat(future.get(15, TimeUnit.SECONDS).statusCode()).isEqualTo(200);
+        await().atMost(Duration.ofSeconds(5)).until(() -> meters.get("tourist.lodging.requests.inflight").gauge().value() == 0);
     }
 
     private void awaitEntry(int expected) {
@@ -141,6 +157,9 @@ class LodgingAdmissionTest extends PostgresIntegrationTest {
 
         @GetMapping(BROWSE)
         String browse() throws InterruptedException { return blocked(); }
+
+        @PostMapping(START)
+        String hold() throws InterruptedException { return blocked(); }
 
         @PostMapping(CHECKOUT)
         String checkout() throws InterruptedException { return blocked(); }
