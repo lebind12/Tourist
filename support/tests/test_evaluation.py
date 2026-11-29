@@ -4,7 +4,7 @@ import pytest
 
 from tourist_support.evaluation import EvaluationCase, load_questions, score
 from tourist_support.rag import Answer
-from tourist_support.regulations import Article
+from tourist_support.regulations import Article, load_company, parse_document
 
 
 def test_question_bank_and_separate_search_answer_scores():
@@ -77,3 +77,47 @@ def test_holiday_schedule_scores_period_and_rate_together(text, passed):
     result = score(case, Answer("answer", text, (Article("4.2", "", "", None),), ("4.2",)))
     assert result.search_passed is True
     assert result.answer_passed is passed
+
+
+@pytest.mark.parametrize(("case_id", "text", "passed"), [
+    ("Q-031", "전날은 무료이고 당일 출발 전 5%, 출발 이후 15%예요.", True),
+    ("Q-031", "일반 버스는 출발 뒤 수수료가 15퍼센트이며, 전날까지 수수료가 없고, 출발 직전까지 5%예요.", True),
+    ("Q-031", "전날은 무료이고 당일 출발 전 15%, 출발 이후 5%예요.", False),
+    ("Q-031", "출발 3일 전은 무료, 출발 전 5%, 출발 후 15%예요.", False),
+    ("Q-031", "전날은 무료이고 출발 전 5%, 출발 이후 15% 환불이에요.", False),
+    ("Q-031", "전날은 무료이고 출발 전 5%, 출발 이후 15%가 아니에요.", False),
+    ("Q-036", "출발 후 15%, 출발 전 5%예요. 차이는 10%포인트예요.", True),
+    ("Q-036", "출발 후 15%, 출발 전 5%예요. 차이는 5%포인트예요.", False),
+    ("Q-036", "출발 후 5%, 출발 전 15%예요.", False),
+    ("Q-036", "출발 후 15%, 출발 전 5%가 아니에요.", False),
+    ("Q-006", "입실 이틀 전에는 50퍼센트를 돌려드리고, 사흘 전에는 70퍼센트를 환불해요.", True),
+    ("Q-006", "체크인 4일 전은 70%, 1일 전은 50%예요.", False),
+    ("Q-006", "체크인 3일 전까지 70%, 2일 전은 50%예요.", False),
+    ("Q-006", "3일 전은 70% 수수료, 2일 전은 50%예요.", False),
+    ("Q-006", "체크인 3일 전은 70%가 아니고, 2일 전은 50%예요.", False),
+    ("Q-027", "출발 후 5%예요.", False),
+    ("Q-027", "5퍼센트예요.", True),
+    ("Q-037", "출발 시각부터 20%예요. 출발 직전까지 10%이고, 이틀 전 23시 59분까지 무료예요.", True),
+])
+def test_scores_rate_claims_with_their_conditions(case_id, text, passed):
+    case = next(row for row in load_questions(Path(__file__).resolve().parents[1] / "eval/questions.yaml")
+                if row.id == case_id)
+    rule = Article(case.articles[0], "", "", None)
+    result = score(case, Answer("answer", text, (rule,), tuple(case.articles)))
+    assert result.search_passed is True
+    assert result.answer_passed is passed
+
+
+def test_canonical_cancellation_facts_pass_all_rate_cases():
+    root = Path(__file__).resolve().parents[1]
+    company = load_company(root / "config/company.yaml")
+    articles = {
+        article.number: article
+        for article in parse_document((root / "regulations/policy.md").read_text(), company)
+    }
+    for case in load_questions(root / "eval/questions.yaml", company):
+        if case.rate_facts:
+            number, = case.articles
+            text = " ".join(company.articles[number].facts[key] for key in case.rate_facts)
+            result = score(case, Answer("answer", text, (articles[number],), (number,)))
+            assert result.search_passed is True and result.answer_passed is True, case.id

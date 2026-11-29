@@ -142,6 +142,37 @@ async def test_holiday_schedule_uses_verified_rule_sentences_even_if_model_swaps
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(("number", "question", "text", "fact_keys", "addition"), [
+    ("3.1", "일반 버스 취소 수수료는?", "전날은 무료이고 당일 출발 전 15%, 출발 이후 5%예요.",
+     ("free", "before", "after"), ""),
+    ("3.1", "일반 버스 취소 수수료는?", "출발 뒤 15퍼센트를 환불해요.",
+     ("after",), ""),
+    ("3.1", "일반 버스의 출발 전후 수수료 차이는?", "출발 전 5%, 출발 뒤 15%로 10%포인트 차이예요.",
+     ("before", "after"), " 수수료율 차이는 10%포인트예요."),
+    ("2.3", "체크인 사흘 전과 이틀 전 숙소 취소 환불률은?", "체크인 3일 전은 50%, 2일 전은 70%예요.",
+     ("partial70", "partial50"), ""),
+    ("2.3", "체크인 5일 전 숙소 취소 환불률은?", "70퍼센트 수수료예요.",
+     ("partial70",), ""),
+    ("2.3", "5일 뒤 입실하는 101,000원 객실을 취소하면 얼마를 받죠?",
+     "체크인 5일 전이면 7만 원을 환불해요.", ("partial70", "rounding"), " 계산한 환불액은 70,000원이에요."),
+])
+async def test_rag_renders_supported_cancellation_terms_and_calculations(number, question, text, fact_keys, addition):
+    root = Path(__file__).resolve().parents[1]
+    company = load_company(root / "config/company.yaml")
+    article = next(a for a in parse_document((root / "regulations/policy.md").read_text(), company) if a.number == number)
+    quote = " ".join(company.articles[number].facts[key] for key in fact_keys)
+
+    class PolicyIndex:
+        async def search(self, *_):
+            return [article]
+
+    model = Model({"kind": "answer", "text": text, "evidence": [{"article": number, "quote": quote}]})
+    result = await Rag(model, PolicyIndex(), company).answer(question)
+    assert result.kind == "answer"
+    assert result.text == quote + addition
+
+
+@pytest.mark.asyncio
 async def test_grounding_accepts_full_source_title():
     result = await rag({
         "kind": "answer", "text": "출발 시각부터 20%예요.",

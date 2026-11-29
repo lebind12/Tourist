@@ -7,6 +7,7 @@ from typing import Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from .cancellation import PERIODS
 from .regulations import Article, Company
 from .reservations import RESERVATION_ID, Reservation
 from .traces import RunOptions, Trace, active_trace, run_options, scrub
@@ -162,7 +163,7 @@ answer의 text는 한국어 존댓말로 질문에 필요한 내용만 간결하
 수수료율끼리 빼서 차이를 안내할 때는 %포인트 단위를 사용하세요. 환불액을 계산할 때는 적용 요율과 버림 규칙을 인용하세요.
 슬래시나 링크, 조항 번호는 본문에 적지 마세요. 발권·변경·취소를 했다고 말하지 마세요.
 answer의 evidence에는 모든 근거 조항의 번호와 조항에서 베낀 완전한 문장을 넣으세요.
-명절 취소 규정은 인용 문장이 그대로 표시됩니다. 질문에 적용되는 모든 구간의 문장을 인용하세요.
+숙소·일반 교통편·명절 승차권의 취소 규정은 인용 문장이 그대로 표시됩니다. 질문에 적용되는 모든 구간의 문장을 인용하세요.
 clarify는 text를 빈 문자열로 두세요. clarify와 fallback의 evidence는 빈 배열로 두세요.
 규정에 없는 수수료, 시각, 서비스는 말하지 마세요.
 """
@@ -204,16 +205,8 @@ clarify는 text를 빈 문자열로 두세요. clarify와 fallback의 evidence�
             if decision.kind == "answer":
                 citations = grounded_citations(decision, articles, detail, question)
                 if citations:
-                    if any(article.number == "4.2" for article in citations):
-                        text = " ".join(
-                            sentence
-                            for article in citations
-                            for sentence in sentences(article.text)
-                            if any(
-                                evidence.article == article.number and sentence in evidence_sentences(evidence, article)
-                                for evidence in decision.evidence
-                            )
-                        )
+                    if any(article.number in PERIODS for article in citations):
+                        text = render_cancellation(decision, citations, question)
                     return Answer("answer", text, citations, retrieved)
             else:
                 detail.update(passed=False, reason="질문에 답할 조항 없음")
@@ -260,7 +253,7 @@ def percentages(text: str, *, points: bool = False) -> set[Decimal]:
     return {Decimal(match[1]) for match in PERCENT.finditer(text) if bool(match[2]) == points}
 
 
-def supported_refund(article: Article, question: str, proof: str) -> set[str]:
+def supported_refund(article: Article, question: str, proof: str) -> int | None:
     normalized = normalize_units(question)
     amounts = [int(match[1].replace(",", "")) for match in WON.finditer(normalized)]
     days = DAYS_TO_CHECK_IN.findall(normalized)
@@ -268,10 +261,9 @@ def supported_refund(article: Article, question: str, proof: str) -> set[str]:
     rounding = re.search(r"(\d[\d,]*)원 미만을 버리고", article.text)
     if (len(amounts) != 1 or len(rate) != 1 or len(days) != 1 or rounding is None
             or f"{days[0]}일" not in numeric_literals(proof)):
-        return set()
+        return None
     step = int(rounding[1].replace(",", ""))
-    amount = int(amounts[0] * next(iter(rate)) // (100 * step)) * step
-    return {f"{amount}원"}
+    return int(amounts[0] * next(iter(rate)) // (100 * step)) * step
 
 
 def sentences(text: str) -> list[str]:
@@ -281,6 +273,26 @@ def sentences(text: str) -> list[str]:
 def evidence_sentences(evidence: Evidence, article: Article) -> list[str]:
     quote = " ".join(evidence.quote.split()).removeprefix(article.title + " ")
     return sentences(quote)
+
+
+def render_cancellation(decision: Decision, citations: tuple[Article, ...], question: str) -> str:
+    parts = []
+    for article in citations:
+        selected = {
+            sentence for evidence in decision.evidence if evidence.article == article.number
+            for sentence in evidence_sentences(evidence, article)
+        }
+        proof = " ".join(sentence for sentence in sentences(article.text) if sentence in selected)
+        parts.append(proof)
+        if article.number == "2.3" and WON.search(normalize_units(decision.text)):
+            amount = supported_refund(article, question, proof)
+            if amount is not None:
+                parts.append(f"계산한 환불액은 {amount:,}원이에요.")
+        if article.number in {"3.1", "4.2"} and percentages(decision.text, points=True):
+            rates = percentages(proof)
+            if len(rates) == 2:
+                parts.append(f"수수료율 차이는 {max(rates) - min(rates)}%포인트예요.")
+    return " ".join(parts)
 
 
 def grounded_citations(
@@ -294,7 +306,7 @@ def grounded_citations(
         return ()
     citations = {}
     quotes: dict[str, list[str]] = {}
-    verbatim = any(evidence.article == "4.2" for evidence in decision.evidence)
+    verbatim = any(evidence.article in PERIODS for evidence in decision.evidence)
     for evidence in decision.evidence:
         article = by_number[evidence.article]
         statements = evidence_sentences(evidence, article)
@@ -308,7 +320,9 @@ def grounded_citations(
     proof = " ".join(part for group in quotes.values() for part in group)
     allowed_literals = numeric_literals(proof + " " + question)
     if "2.3" in citations:
-        allowed_literals |= supported_refund(citations["2.3"], question, " ".join(quotes["2.3"]))
+        amount = supported_refund(citations["2.3"], question, " ".join(quotes["2.3"]))
+        if amount is not None:
+            allowed_literals.add(f"{amount}원")
     rates = percentages(proof)
     differences = {max(rates) - min(rates)} if len(rates) == 2 else set()
     detail["numbersMatch"] = (

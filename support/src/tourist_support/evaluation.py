@@ -10,11 +10,12 @@ from typing import Literal
 from uuid import uuid4
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 
+from .cancellation import PERIODS, rate_claims_match
 from .conversations import citation
 from .rag import Answer, Rag, normalize_units
-from .regulations import load_company
+from .regulations import Company, load_company
 from .reservations import Reservation
 from .storage import RegulationStore
 from .traces import Trace
@@ -35,6 +36,8 @@ class EvaluationCase(BaseModel):
     articles: list[str]
     expected: str
     patterns: list[str] = Field(default_factory=list)
+    rate_facts: list[str] = Field(default_factory=list)
+    _rate_source: dict[str, str] = PrivateAttr(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -50,16 +53,21 @@ class BookingFixture:
         return None
 
 
-def load_questions(path: Path) -> list[EvaluationCase]:
+def load_questions(path: Path, company: Company | None = None) -> list[EvaluationCase]:
     payload = yaml.safe_load(path.read_text(encoding="utf-8"))
     if payload.get("version") != 1:
         raise ValueError("지원하지 않는 평가 질문 버전입니다")
     cases = [EvaluationCase.model_validate(item) for item in payload["questions"]]
     if not cases or len({case.id for case in cases}) != len(cases):
         raise ValueError("평가 질문 ID가 비어 있거나 중복되었습니다")
+    company = company or load_company(ROOT / "config/company.yaml")
     for case in cases:
-        if case.articles and not case.patterns:
+        if case.articles and not (case.patterns or case.rate_facts):
             raise ValueError(f"{case.id}에 채점 규칙이 없습니다")
+        if case.rate_facts:
+            if len(case.articles) != 1 or not set(case.rate_facts) <= PERIODS.get(case.articles[0], {}).keys():
+                raise ValueError(f"{case.id}에 알 수 없는 취소 구간이 있습니다")
+            case._rate_source = company.articles[case.articles[0]].facts
         for pattern in case.patterns:
             re.compile(pattern)
     return cases
@@ -97,12 +105,17 @@ def score(case: EvaluationCase, result: Answer) -> CaseScore:
     if case.kind in {"lookup", "confirmation"} and not result.reservation:
         return CaseScore(search, False)
     supported = expected <= {article.number for article in result.citations}
+    if supported and case.rate_facts:
+        rate_text = normalize_units(result.text).replace("퍼센트", "%")
+        matched = matched and rate_claims_match(
+            case.articles[0], case._rate_source, case.rate_facts, rate_text, normalize_units(case.question),
+        )
     return CaseScore(search, supported and matched)
 
 
 async def evaluate(args):
-    cases = load_questions(args.questions)
     company = load_company(args.company)
+    cases = load_questions(args.questions, company)
     for case in cases:
         if not set(case.articles) <= company.articles.keys():
             raise ValueError(f"{case.id}에 존재하지 않는 조항이 있습니다")
