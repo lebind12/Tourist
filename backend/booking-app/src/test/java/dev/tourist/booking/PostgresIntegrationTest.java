@@ -26,6 +26,7 @@ public abstract class PostgresIntegrationTest {
         registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
         registry.add("spring.datasource.username", () -> "booking_app");
         registry.add("spring.datasource.password", () -> BOOKING_PASSWORD);
+        registry.add("spring.datasource.hikari.minimum-idle", () -> 0);
         registry.add("tourist.migration.url", POSTGRES::getJdbcUrl);
         registry.add("tourist.migration.username", () -> "tourist_migrator");
         registry.add("tourist.migration.password", () -> MIGRATOR_PASSWORD);

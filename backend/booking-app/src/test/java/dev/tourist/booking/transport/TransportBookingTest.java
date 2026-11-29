@@ -250,6 +250,10 @@ class TransportBookingTest extends PostgresIntegrationTest {
             exchange(confirm(owner, order, 20000, "catch-up"), 503);
             assertThat(exchange(get("/cart/reservations").param("period", "UPCOMING")
                     .header("Authorization", owner), 200).path("items").size()).isZero();
+            assertThat(exchange(get(path).header("Authorization", owner), 409).path("code").asString())
+                    .isEqualTo("RESERVATION_SYNCING");
+            exchange(get(path).header("Authorization", other), 404);
+
 
             var checking = jdbc.sql("""
                     SELECT envelope::text FROM transport.outbox WHERE aggregate_id=:id ORDER BY sequence DESC LIMIT 1
@@ -335,6 +339,34 @@ class TransportBookingTest extends PostgresIntegrationTest {
         } finally {
             consumer.start();
         }
+    }
+
+    @Test
+    void equalClockTimesKeepTheNextDayArrivalThroughPaymentAndProjection() throws Exception {
+        jdbc.sql("UPDATE transport.timetable SET arrive_time=depart_time WHERE id=:schedule")
+                .param("schedule", schedule).update();
+        String auth = token();
+        var endpoints = jdbc.sql("SELECT from_station_id, to_station_id FROM transport.timetable WHERE id=:schedule")
+                .param("schedule", schedule).query((rs, row) -> List.of(rs.getString(1), rs.getString(2))).single();
+        var trips = exchange(get("/transport/trips").param("from", endpoints.getFirst()).param("to", endpoints.getLast())
+                .param("date", day.toString()).param("passengers", "2"), 200);
+        assertThat(trips.path("items").path(0).path("minutes").asLong()).isEqualTo(1440);
+
+        String id = start(auth);
+        var held = exchange(hold(auth, id, "1B"), 200);
+        var startsAt = Instant.parse(held.path("startsAt").asString());
+        assertThat(Instant.parse(held.path("endsAt").asString())).isEqualTo(startsAt.plus(Duration.ofDays(1)));
+
+        String order = exchange(post("/transport/reservations/{id}/payment", id).header("Authorization", auth), 200)
+                .path("orderId").asString();
+        TOSS.stubFor(com.github.tomakehurst.wiremock.client.WireMock.post(urlEqualTo("/v1/payments/confirm"))
+                .willReturn(okJson(payment(order, "overnight", "DONE", 20000))));
+        exchange(confirm(auth, order, 20000, "overnight"), 200);
+        await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
+            var detail = exchange(get("/cart/reservations/" + id).header("Authorization", auth), 200);
+            assertThat(detail.path("status").asString()).isEqualTo("CONFIRMED");
+            assertThat(Instant.parse(detail.path("endsAt").asString())).isEqualTo(startsAt.plus(Duration.ofDays(1)));
+        });
     }
 
     private static void publish(String topic, List<EventEnvelope> events) throws Exception {

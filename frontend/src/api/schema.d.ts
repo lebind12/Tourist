@@ -894,6 +894,77 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/support-traces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List recent support turns with optional conversation or message filters */
+        get: operations["listSupportTraces"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/support-traces/{traceId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read a turn and its recorded stages */
+        get: operations["readSupportTrace"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/support-lab/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run a question and stream trace stages
+         * @description Requires an owner token or the explicitly enabled local loopback lab.
+         */
+        post: operations["runSupportLab"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/support-lab/runs/{traceId}/evaluation-question": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Save a lab run as an evaluation draft */
+        put: operations["saveSupportLabQuestion"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/support/conversations": {
         parameters: {
             query?: never;
@@ -1664,7 +1735,7 @@ export interface components {
             title: string;
             status: number;
             /** @enum {string} */
-            code: "INVALID_TOKEN" | "INVALID_ITEM" | "DUPLICATE_ITEM" | "ITEM_NOT_FOUND" | "ITEM_IN_PAST" | "BOOKING_IN_PROGRESS" | "INVALID_PERIOD" | "RESERVATION_NOT_FOUND" | "NOT_CANCELLABLE" | "REFUND_FAILED" | "NOTIFICATION_NOT_FOUND" | "HOLIDAY_ONLY" | "BOOKING_ACTIVE" | "SOLD_OUT" | "TOO_MANY_REQUESTS";
+            code: "INVALID_TOKEN" | "INVALID_ITEM" | "DUPLICATE_ITEM" | "ITEM_NOT_FOUND" | "ITEM_IN_PAST" | "BOOKING_IN_PROGRESS" | "INVALID_PERIOD" | "RESERVATION_NOT_FOUND" | "RESERVATION_SYNCING" | "NOT_CANCELLABLE" | "REFUND_FAILED" | "NOTIFICATION_NOT_FOUND" | "HOLIDAY_ONLY" | "BOOKING_ACTIVE" | "SOLD_OUT" | "TOO_MANY_REQUESTS";
             detail?: string;
             alternatives?: components["schemas"]["LodgingAlternatives"] | components["schemas"]["TransportAlternatives"];
         };
@@ -2031,6 +2102,70 @@ export interface components {
             detail?: string;
             instance?: string;
         };
+        SupportTraceProblem: {
+            type: string;
+            title: string;
+            status: number;
+            code: string;
+        };
+        SupportTraceSummary: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            source: "conversation" | "lab" | "evaluation";
+            /** Format: date-time */
+            createdAt: string;
+            conversationId: string | null;
+            /** Format: uuid */
+            messageId: string | null;
+            question: string | null;
+        };
+        SupportTraceDetail: components["schemas"]["SupportTraceSummary"] & {
+            stages: components["schemas"]["SupportTraceStage"][];
+        };
+        SupportTraceStage: {
+            /** @enum {string} */
+            name: "embedding" | "search" | "prompt" | "model" | "tool" | "grounding" | "outcome";
+            /** @enum {string} */
+            status: "ok" | "skipped" | "failed" | "error";
+            durationMs: number;
+            summary: {
+                rankings?: {
+                    rank: number;
+                    number: string;
+                    title: string;
+                    score: number | null;
+                }[];
+                inputTokens?: number;
+                outputTokens?: number;
+                thoughtTokens?: number;
+                calls?: number;
+                citationNumbers?: string[];
+            } & {
+                [key: string]: unknown;
+            };
+            /** @description Inputs and outputs. Omitted for public admin accounts. */
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        SupportLabRequest: {
+            question: string;
+            settings?: {
+                /** @default 5 */
+                k: number;
+                temperature?: number | null;
+                /** @default 1024 */
+                maxOutputTokens: number;
+                /**
+                 * @default LOW
+                 * @enum {string}
+                 */
+                thinkingLevel: "LOW" | "MEDIUM" | "HIGH";
+                /** @default false */
+                blocking: boolean;
+            };
+        };
         SupportConversations: {
             items: components["schemas"]["SupportConversation"][];
         };
@@ -2044,7 +2179,7 @@ export interface components {
             /** @enum {string|null} */
             reaction: "LIKE" | "DISLIKE" | null;
         };
-        /** @description Documentation schema for a future WebSocket payload. The current API uses REST. */
+        /** @description Server event sent on the authenticated support WebSocket. */
         SupportSocketEvent: components["schemas"]["SupportSocketMessage"] | components["schemas"]["SupportSocketStatus"];
         SupportSocketMessage: {
             /** @enum {string} */
@@ -2409,6 +2544,57 @@ export interface components {
                 "application/problem+json": components["schemas"]["LodgingBookingProblem"];
             };
         };
+        /** @description Admin authentication required. */
+        TraceUnauthorized: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "type": "about:blank",
+                 *       "title": "Unauthorized",
+                 *       "status": 401,
+                 *       "code": "ADMIN_AUTH_REQUIRED"
+                 *     }
+                 */
+                "application/problem+json": components["schemas"]["SupportTraceProblem"];
+            };
+        };
+        /** @description Owner or local development lab access required. */
+        TraceLabForbidden: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "type": "about:blank",
+                 *       "title": "Forbidden",
+                 *       "status": 403,
+                 *       "code": "LAB_ACCESS_REQUIRED"
+                 *     }
+                 */
+                "application/problem+json": components["schemas"]["SupportTraceProblem"];
+            };
+        };
+        /** @description The trace is absent or outside the caller's scope. */
+        TraceNotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "type": "about:blank",
+                 *       "title": "Not Found",
+                 *       "status": 404,
+                 *       "code": "TRACE_NOT_FOUND"
+                 *     }
+                 */
+                "application/problem+json": components["schemas"]["SupportTraceProblem"];
+            };
+        };
         /** @description One or more parameters are invalid. */
         TourBadRequest: {
             headers: {
@@ -2431,6 +2617,7 @@ export interface components {
         LodgingReservationId: string;
         /** @description The browser sends the refresh cookie when present. */
         MemberRefreshToken: string;
+        TraceId: string;
     };
     requestBodies: never;
     headers: {
@@ -4301,6 +4488,23 @@ export interface operations {
                      *       "title": "Not Found",
                      *       "status": 404,
                      *       "code": "RESERVATION_NOT_FOUND"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["CartProblem"];
+                };
+            };
+            /** @description The member owns a transport reservation whose state is still reaching the member view. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Conflict",
+                     *       "status": 409,
+                     *       "code": "RESERVATION_SYNCING"
                      *     }
                      */
                     "application/problem+json": components["schemas"]["CartProblem"];
@@ -6707,6 +6911,143 @@ export interface operations {
                     "application/json": components["schemas"]["MemberJwks"];
                 };
             };
+        };
+    };
+    listSupportTraces: {
+        parameters: {
+            query?: {
+                conversationId?: string;
+                messageId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Trace summaries. Demo admins see conversation traces and masked questions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "items": []
+                     *     }
+                     */
+                    "application/json": {
+                        items: components["schemas"]["SupportTraceSummary"][];
+                    };
+                };
+            };
+            401: components["responses"]["TraceUnauthorized"];
+        };
+    };
+    readSupportTrace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                traceId: components["parameters"]["TraceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A completed trace. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "7d4758c5-89b4-4560-8e35-234c32c1a5d1",
+                     *       "source": "conversation",
+                     *       "createdAt": "2026-11-29T02:00:00Z",
+                     *       "conversationId": "1042",
+                     *       "messageId": null,
+                     *       "question": null,
+                     *       "stages": []
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SupportTraceDetail"];
+                };
+            };
+            401: components["responses"]["TraceUnauthorized"];
+            404: components["responses"]["TraceNotFound"];
+        };
+    };
+    runSupportLab: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupportLabRequest"];
+            };
+        };
+        responses: {
+            /** @description SSE data frames in start, stage, and done order. The done frame includes the final SupportTraceStage array as stages. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example data: {"type":"start","traceId":"7d4758c5-89b4-4560-8e35-234c32c1a5d1"}
+                     *
+                     *     data: {"type":"done","traceId":"7d4758c5-89b4-4560-8e35-234c32c1a5d1","stages":[{"name":"prompt","status":"ok","durationMs":1,"summary":{"inputTokens":258}}]}
+                     */
+                    "text/event-stream": string;
+                };
+            };
+            401: components["responses"]["TraceUnauthorized"];
+            403: components["responses"]["TraceLabForbidden"];
+        };
+    };
+    saveSupportLabQuestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                traceId: components["parameters"]["TraceId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    expected: string;
+                    articles: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Draft saved for the specified lab run. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "traceId": "7d4758c5-89b4-4560-8e35-234c32c1a5d1"
+                     *     }
+                     */
+                    "application/json": {
+                        /** Format: uuid */
+                        traceId: string;
+                    };
+                };
+            };
+            401: components["responses"]["TraceUnauthorized"];
+            403: components["responses"]["TraceLabForbidden"];
+            404: components["responses"]["TraceNotFound"];
         };
     };
     listSupportConversations: {

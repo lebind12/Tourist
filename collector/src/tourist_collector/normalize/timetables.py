@@ -49,7 +49,7 @@ def normalize_timetables(raw: Path, stations: Path, output: Path, start: date) -
                     code, vehicle_type = text(record[number]), text(record[vehicle])
                     base_fare = int(record[fare])
                     if (not code or not vehicle_type or base_fare < 0 or depart.date() != service_day
-                            or not depart <= arrive <= depart + timedelta(days=1)):
+                            or not depart < arrive <= depart + timedelta(days=1)):
                         raise ValueError("Invalid timetable row")
                 except (KeyError, TypeError, ValueError):
                     stats["invalid"] += 1

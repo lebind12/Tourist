@@ -5,7 +5,7 @@ import dev.tourist.transport.api.TransportQueries.GradeCode;
 import dev.tourist.transport.api.TransportQueries.Mode;
 import java.time.LocalDate;
 import java.time.LocalTime;
-import java.time.ZoneId;
+import dev.tourist.transport.internal.TripTimes;
 import java.util.Locale;
 import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -13,7 +13,6 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 class JdbcTripCartOffers implements TripCartOffers {
-    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
     private final JdbcClient jdbc;
 
     JdbcTripCartOffers(JdbcClient jdbc) { this.jdbc = jdbc; }
@@ -45,14 +44,13 @@ class JdbcTripCartOffers implements TripCartOffers {
                 .query((rs, i) -> {
                     var code = GradeCode.valueOf(grade.name());
                     var service = rs.getString("service_type");
-                    var departure = date.atTime(rs.getObject("depart_time", LocalTime.class)).atZone(SEOUL);
-                    var arrival = date.atTime(rs.getObject("arrive_time", LocalTime.class)).atZone(SEOUL);
-                    if (arrival.isBefore(departure)) arrival = arrival.plusDays(1);
+                    var times = TripTimes.on(date, rs.getObject("depart_time", LocalTime.class),
+                            rs.getObject("arrive_time", LocalTime.class));
                     return new Offer(rs.getLong("trip_id"), rs.getString("stable_key"),
                             Mode.valueOf(rs.getString("kind").toUpperCase(Locale.ROOT)),
                             service + " " + rs.getString("departure") + " → " + rs.getString("arrival"),
                             rs.getString("kind").equals("bus") ? service : code.label(),
-                            departure.toInstant(), arrival.toInstant(), rs.getString("route_id"),
+                            times.departure().toInstant(), times.arrival().toInstant(), rs.getString("route_id"),
                             code.fare(rs.getInt("base_fare")) * passengers, rs.getLong("remaining"));
                 }).optional();
     }
