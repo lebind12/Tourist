@@ -16,9 +16,11 @@ DASHBOARD_DIR = Path(__file__).resolve().with_name("dashboards")
 SETTINGS = {"GRAFANA_DASHBOARD_URL", "GRAFANA_DASHBOARD_TOKEN", "GRAFANA_FOLDER_UID"}
 
 
-def load_dashboards():
+def load_dashboards(include_support=False):
     dashboards = {}
     for path in sorted(DASHBOARD_DIR.glob("*.json")):
+        if path.name == "support-loop-lag.json" and not include_support:
+            continue
         dashboard = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(dashboard, dict):
             raise ValueError(f"{path.name}: expected a JSON object")
@@ -122,9 +124,10 @@ def main():
     parser.add_argument(
         "--env-file", type=Path, help="Repository .env path for --apply."
     )
+    parser.add_argument("--include-support", action="store_true", help="Include the T10 dashboard.")
     args = parser.parse_args()
 
-    dashboards = load_dashboards()
+    dashboards = load_dashboards(include_support=args.include_support)
     if args.apply:
         upload(dashboards, load_settings(env_path(args.env_file)))
     else:

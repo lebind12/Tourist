@@ -14,7 +14,7 @@ spec:
             matchExpressions:
               - key: app
                 operator: In
-                values: [queue-app, crowd, support]
+                values: [queue-app, crowd]
         - namespaceSelector:
             matchExpressions:
               - key: kubernetes.io/metadata.name

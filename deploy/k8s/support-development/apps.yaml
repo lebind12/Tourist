@@ -1,0 +1,109 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  namespace: tourist
+  name: support
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  namespace: tourist
+  name: support
+spec:
+  replicas: 0
+  selector:
+    matchLabels:
+      app: support
+  template:
+    metadata:
+      labels:
+        app: support
+    spec:
+      serviceAccountName: support
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      nodeSelector:
+        tourist.dev/pool: services
+      containers:
+        - name: support
+          image: ghcr.io/lebind12/tourist-support
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: SUPPORT_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: support-runtime
+                  key: SUPPORT_DATABASE_URL
+            - name: SUPPORT_SOCKET_ORIGINS
+              valueFrom:
+                secretKeyRef:
+                  name: support-runtime
+                  key: SUPPORT_SOCKET_ORIGINS
+            - name: SUPPORT_BOOKING_URL
+              value: http://booking-app:8080
+            - name: SUPPORT_DB_POOL_MAX
+              value: "4"
+            - name: GOOGLE_APPLICATION_CREDENTIALS
+              value: /run/keys/vertex/service-account.json
+            - name: OTEL_SERVICE_NAME
+              value: support
+            - name: OTEL_RESOURCE_ATTRIBUTES
+              value: service.namespace=tourist
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: http://alloy:4318
+            - name: OTEL_EXPORTER_OTLP_PROTOCOL
+              value: http/protobuf
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 384Mi}
+          readinessProbe:
+            httpGet: {path: /ready, port: http}
+            timeoutSeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 10
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: vertex-key
+              mountPath: /run/keys/vertex
+              readOnly: true
+            - name: supabase-ca
+              mountPath: /run/ca/supabase
+              readOnly: true
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: vertex-key
+          secret:
+            secretName: support-vertex
+            items:
+              - key: service-account.json
+                path: service-account.json
+        - name: supabase-ca
+          configMap:
+            name: supabase-ca
+---
+apiVersion: v1
+kind: Service
+metadata:
+  namespace: tourist
+  name: support
+spec:
+  selector:
+    app: support
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http

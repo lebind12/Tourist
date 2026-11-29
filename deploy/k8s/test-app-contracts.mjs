@@ -1,25 +1,21 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseAllDocuments, stringify } from 'yaml';
 
-const roots = process.argv.slice(2);
-assert.ok(roots.length === 0 || roots.length === 4,
-  'Usage: node deploy/k8s/test-app-contracts.mjs [EVENTS_ROOT HOLIDAY_ROOT SUPPORT_ROOT CROWD_ROOT]');
-const repo = fileURLToPath(new URL('../../', import.meta.url));
-const [events, holiday, support, crowd] = roots.length ? roots.map((root) => resolve(root)) : Array(4).fill(repo);
-const manifest = execFileSync('kubectl', ['kustomize', fileURLToPath(new URL('./', import.meta.url))],
-  { encoding: 'utf8' });
-const checker = fileURLToPath(new URL('check-app-contracts.mjs', import.meta.url));
+assert.equal(process.argv.length, 3, 'Usage: node deploy/k8s/test-app-contracts.mjs SUPPORT_ROOT');
+const support = resolve(process.argv[2]);
+const manifest = readFileSync(new URL('./support-development/apps.yaml', import.meta.url), 'utf8');
+const checker = fileURLToPath(new URL('./support-development/check-contract.mjs', import.meta.url));
 const appPath = 'support/src/tourist_support/app.py';
 const original = readFileSync(join(support, appPath), 'utf8');
 const failures = [];
 
 function check(name, yaml, supportRoot, expectedError) {
-  const result = spawnSync(process.execPath, [checker, events, holiday, supportRoot, crowd],
+  const result = spawnSync(process.execPath, [checker, supportRoot],
     { input: yaml, encoding: 'utf8' });
   assert.ifError(result.error);
   try {

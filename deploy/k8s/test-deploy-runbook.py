@@ -141,7 +141,8 @@ sys.exit("Unsupported " + repr(args))
 
 
 def runbook_block(marker):
-    guide = (ROOT / "docs/guides/deploy.md").read_text()
+    name = "support-deployment-reference.md" if marker.startswith("SUPPORT_") else "deploy.md"
+    guide = (ROOT / "docs/guides" / name).read_text()
     return next(block for block in re.findall(r"^```(?:bash|sh)\n(.*?)^```", guide, re.M | re.S) if marker in block)
 
 

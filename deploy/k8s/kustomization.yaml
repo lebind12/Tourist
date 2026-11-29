@@ -61,8 +61,6 @@ images:
     newTag: bootstrap
   - name: ghcr.io/lebind12/tourist-queue-app
     newTag: bootstrap
-  - name: ghcr.io/lebind12/tourist-support
-    newTag: bootstrap
   - name: ghcr.io/lebind12/tourist-collector
     newTag: bootstrap
   - name: ghcr.io/lebind12/tourist-crowd

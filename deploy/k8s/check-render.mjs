@@ -24,14 +24,6 @@ for (const path of [
   assert.deepEqual(selected.map(({ backend }) => backend), [expected], concretePath);
 }
 
-assert.deepEqual(routes.filter(({ value }) => value === '/admin/support-traces'),
-  [{ backend: 'support', type: 'PathPrefix', value: '/admin/support-traces' }]);
-const project = parse(readFileSync(new URL('../../contracts/project-rag.yaml', import.meta.url), 'utf8'));
-for (const path of Object.keys(project.paths)) {
-  const selected = routes.filter(({ type, value }) =>
-    path === value || (type === 'PathPrefix' && path.startsWith(value + '/')));
-  assert.deepEqual(selected.map(({ backend }) => backend), ['support'], path);
-}
 const queueRoute = get('HTTPRoute', 'queue-api');
 assert.ok(queueRoute.spec.rules[0].matches.some(({ method, path }) =>
   method === 'GET' && path.type === 'Exact' && path.value === '/admin/queue'));
@@ -45,7 +37,7 @@ assert.ok(site, 'tourist-site ConfigMap');
 assert.equal(site.data.ACME_EMAIL, undefined);
 
 assert.equal(get('GatewayClass', 'tourist-envoy').metadata.namespace, undefined);
-for (const name of ['booking-app', 'queue-app', 'support', 'crowd', 'alloy', 'queue-redis', 'collector-daily', 'collector-roll']) {
+for (const name of ['booking-app', 'queue-app', 'crowd', 'alloy', 'queue-redis', 'collector-daily', 'collector-roll']) {
   const workload = resources.find(({ metadata, kind }) =>
     metadata.name === name && ['Deployment', 'StatefulSet', 'CronJob'].includes(kind));
   const pod = workload.kind === 'CronJob' ? workload.spec.jobTemplate.spec.template.spec : workload.spec.template.spec;

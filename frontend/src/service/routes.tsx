@@ -1,6 +1,7 @@
 import { CircleAlert, Compass } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 import { BrowserRouter, Link, Route, Routes, useLocation, useParams, useSearchParams } from "react-router";
+import { developmentFeatures } from "../common/development-features";
 import { Button } from "../common/ui";
 import { App } from "./App";
 import { CartPage } from "./bookings/CartPage";
@@ -56,8 +57,10 @@ export function ServiceRoutes() {
     <Route path="login" element={<LoginPage />} />
     <Route path="signup" element={<SignupPage />} />
     <Route path="me" element={<MePage />} />
-    <Route path="project" element={<ProjectPage exchanges={projectExchanges} setExchanges={setProjectExchanges} />} />
-    <Route path="project/source" element={<ProjectSourcePage />} />
+    {developmentFeatures && <>
+      <Route path="project" element={<ProjectPage exchanges={projectExchanges} setExchanges={setProjectExchanges} />} />
+      <Route path="project/source" element={<ProjectSourcePage />} />
+    </>}
     <Route path="cart" element={<RequireMember name="장바구니"><CartPage /></RequireMember>} />
     <Route path="reservations" element={<RequireMember name="내 예약"><ReservationsPage /></RequireMember>} />
     <Route path="reservations/:reservationId" element={<RequireMember name="예약 상세"><ReservationPage /></RequireMember>} />

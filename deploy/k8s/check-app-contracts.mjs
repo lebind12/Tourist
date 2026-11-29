@@ -1,14 +1,13 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse, parseAllDocuments } from 'yaml';
 import { checkNetworkPolicy } from './check-network-policy.mjs';
 
-const [, , eventsRoot, holidayRoot, supportRoot, crowdRoot] = process.argv;
-assert.ok(eventsRoot && holidayRoot && supportRoot && crowdRoot,
-  'Usage: node deploy/k8s/check-app-contracts.mjs EVENTS_ROOT HOLIDAY_ROOT SUPPORT_ROOT CROWD_ROOT < rendered.yaml');
+const [, , eventsRoot, holidayRoot, crowdRoot] = process.argv;
+assert.ok(eventsRoot && holidayRoot && crowdRoot,
+  'Usage: node deploy/k8s/check-app-contracts.mjs EVENTS_ROOT HOLIDAY_ROOT CROWD_ROOT < rendered.yaml');
 const resources = parseAllDocuments(readFileSync(0, 'utf8')).map((doc) => {
   assert.deepEqual(doc.errors, []);
   return doc.toJSON();
@@ -106,52 +105,6 @@ assert.deepEqual(signing.items, ['private.pem', 'public.pem'].map((pem) => ({ ke
 assert.ok(queuePod.containers[0].volumeMounts.some(({ name, mountPath, readOnly }) =>
   name === 'admission-key' && mountPath === '/run/keys/admission' && readOnly));
 
-const support = env('support');
-const supportSource = read(supportRoot, 'support/src/tourist_support/app.py');
-for (const name of ['SUPPORT_DATABASE_URL', 'SUPPORT_SOCKET_ORIGINS']) {
-  assert.ok(supportSource.includes(name), name);
-  assert.deepEqual(support[name], secret('support-runtime', name), name);
-}
-assert.match(supportSource, /SUPPORT_BOOKING_URL/);
-assert.equal(support.SUPPORT_BOOKING_URL.value, 'http://booking-app:8080');
-assert.equal(support.SUPPORT_DB_POOL_MAX?.value, '4', 'Support request pool must allow four DB connections');
-
-const supportContainer = get('Deployment', 'support').spec.template.spec.containers[0];
-const { httpGet, timeoutSeconds } = supportContainer.readinessProbe ?? {};
-assert.equal(httpGet?.path, '/ready', 'Support readiness probe must use HTTP GET /ready');
-assert.equal(httpGet.scheme ?? 'HTTP', 'HTTP', 'Support readiness probe must use HTTP');
-assert.equal(timeoutSeconds, 3, 'Support readiness probe timeout must be three seconds');
-const probePort = typeof httpGet.port === 'string'
-  ? supportContainer.ports?.find(({ name }) => name === httpGet.port)?.containerPort
-  : httpGet.port;
-assert.equal(probePort, 8000, 'Support readiness probe must resolve to port 8000');
-const readiness = spawnSync(process.env.TOURIST_SUPPORT_PYTHON || 'python3', [
-  '-EB', fileURLToPath(new URL('check-support-readiness.py', import.meta.url)),
-  supportRoot, support.SUPPORT_DB_POOL_MAX.value,
-], { encoding: 'utf8', timeout: 15_000 });
-assert.ifError(readiness.error);
-assert.equal(readiness.status, 0, readiness.stderr || readiness.stdout);
-assert.equal(supportContainer.livenessProbe.httpGet.path, '/health');
-assert.equal(supportContainer.envFrom, undefined);
-assert.equal(support.SUPPORT_MIGRATION_DATABASE_URL, undefined);
-
-const supportContract = read(supportRoot, 'support/README.md');
-assert.match(supportContract, /^## 배포 계약$/m);
-for (const [name, variable, dbSecret, command] of [
-  ['support-migrate', 'SUPPORT_MIGRATION_DATABASE_URL', 'support-migrator',
-    ['python', '-m', 'tourist_support.migrate']],
-  ['support-regulations', 'SUPPORT_DATABASE_URL', 'support-runtime',
-    ['python', '-m', 'tourist_support.regulation_cli', 'load']],
-]) {
-  const job = parse(readFileSync(new URL(`jobs/${name}.yaml`, import.meta.url), 'utf8'));
-  assert.ok(supportContract.includes(command.join(' ')), name);
-  assert.ok(supportContract.includes(variable), name);
-  const [container] = job.spec.template.spec.containers;
-  assert.deepEqual(container.command, command);
-  assert.deepEqual(container.env[0], { name: variable, ...secret(dbSecret, variable) });
-  assert.ok(!resources.some(({ kind, metadata }) => kind === 'Job' && metadata.name === name));
-}
-
 const crowdContract = read(crowdRoot, 'crowd/README.md');
 assert.match(crowdContract, /^## 배포 계약$/m);
 const crowdConfig = read(crowdRoot, 'crowd/src/tourist_crowd/config.py');
@@ -206,7 +159,7 @@ assert.deepEqual(secretKeys.get('booking-payment'), ['TOSS_SECRET_KEY']);
 assert.deepEqual(secretKeys.get('tourist-acme-contact'), ['ACME_EMAIL']);
 assert.match(guide, /create secret generic booking-admin[^|]+--from-literal="TOURIST_ADMIN_TRUSTED_PROXIES=\$pod_cidrs"/);
 assert.match(guide, /create secret generic tourist-acme-contact[^|]+--from-env-file="\$TOURIST_SECRET_DIR\/acme.env"/);
-for (const name of ['booking-jwt', 'queue-signing', 'support-vertex']) {
+for (const name of ['booking-jwt', 'queue-signing']) {
   const command = guide.match(new RegExp(`kubectl -n tourist create secret generic ${name} [^|]+`))[0];
   const files = [...command.matchAll(/--from-file="?([a-z.-]+)=/g)].map(([, key]) => key);
   assert.deepEqual(files.sort(), [...secretKeys.get(name)].sort(), name);
@@ -239,11 +192,7 @@ for (const [app, config] of [['booking-app', bookingSource], ['queue-app', queue
 assert.deepEqual(podFor('booking-app').containers[0].envFrom.map(({ secretRef }) => secretRef.name).sort(),
   ['booking-db', 'booking-payment']);
 
-const workloads = [
-  ...resources.filter(({ kind }) => ['Deployment', 'StatefulSet', 'CronJob'].includes(kind)),
-  ...['support-migrate', 'support-regulations'].map((name) =>
-    parse(readFileSync(new URL(`jobs/${name}.yaml`, import.meta.url), 'utf8'))),
-];
+const workloads = resources.filter(({ kind }) => ['Deployment', 'StatefulSet', 'CronJob'].includes(kind));
 const seen = new Set(['tourist-acme-contact', 'tourist-acme', 'tourist-api-tls']);
 for (const resource of workloads) {
   const spec = resource.spec.jobTemplate?.spec ?? resource.spec;
@@ -264,22 +213,6 @@ for (const resource of workloads) {
 }
 assert.deepEqual([...seen].sort(), [...secretKeys.keys()].sort());
 
-const regulationPod = workloads.find(({ metadata }) => metadata.name === 'support-regulations').spec.template.spec;
-const supportVertexPath = '/run/keys/vertex/service-account.json';
-for (const pod of [regulationPod, podFor('support')]) {
-  const [container] = pod.containers;
-  assert.ok(container.env.some(({ name, value }) =>
-    name === 'GOOGLE_APPLICATION_CREDENTIALS' && value === supportVertexPath));
-  const mount = container.volumeMounts.find(({ mountPath }) => supportVertexPath.startsWith(mountPath + '/'));
-  assert.ok(mount?.readOnly);
-  const vertex = pod.volumes.find(({ name }) => name === mount.name);
-  assert.equal(vertex.secret.secretName, 'support-vertex');
-  assert.ok(vertex.secret.items.some(({ key, path }) =>
-    key === 'service-account.json' && mount.mountPath + '/' + path === supportVertexPath));
-}
-const supportFrontend = read(supportRoot, 'frontend/src/service/support/api.ts');
-assert.ok(supportFrontend.includes('VITE_SUPPORT_SOCKET_URL'));
-assert.ok(guide.includes('VITE_SUPPORT_SOCKET_URL'));
 const holidayFrontend = read(holidayRoot, 'frontend/src/holiday/HolidayApp.tsx');
 assert.match(holidayFrontend, /^const Booking = lazy\(\(\) => import\("\.\/Booking"\)\);$/m);
 

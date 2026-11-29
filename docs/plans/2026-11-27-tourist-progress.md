@@ -953,6 +953,12 @@ T05 최종본 `1fb1fc0`을 T06 브랜치에 병합했다. 숙소와 교통의 �
 
 두 버전의 JVM을 섞어 배포할 때의 번호표 형식 호환은 초기 재검토에서 별도로 기록했다. 코드 검토 뒤 교통 특별 예매와 화면 연결, 사용자 직접 사용 승인이 남아 있다.
 
+### 상담 없는 배포 리허설 (2026-11-30)
+
+- `8dba295` 기준 전용 작업 트리에서 Argo CD가 읽는 릴리스, GHCR 빌드·태그, Vercel 빌드를 연결했다. booking-app·queue-app·collector·crowd와 공통 관측을 배포한다. 조율·독립 검토 및 사용자 직접 확인이 남았다.
+- 운영 빌드에서 상담 UI·라우트를 제외했다. Project RAG는 같은 FastAPI 이미지에 있어 이번 배포에서 함께 제외하며 로컬 개발 경로와 별도 색인 워크플로는 유지했다. 공유 관리 JWT와 예약 이벤트, 대기열, 트래픽 생성은 기존 계약을 사용한다.
+- 기존 숙소 결제 대사 조회를 관리자용 `GET /admin/payments`에 연결했다. [실행 명령과 운영 계정 확인표](../guides/deploy.md#상담-런타임-없는-릴리스-검사) · [리허설 증거](/tmp/tourist-release-task_461d07af559d/report.md) · [직접 확인 절차](/tmp/tourist-release-task_461d07af559d/approval.md)
+
 ## T09 트래픽 생성기
 
 - 검토 1: No(Astra, ctx_1f81e2e5be91), 반영 커밋 `e2c1ee5`. [독립 검토 보고서](/tmp/t09-review.Ct2ClT/report.md)

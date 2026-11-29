@@ -42,21 +42,20 @@ export function checkNetworkPolicy(resources) {
 
   for (const namespace of ['tourist', 'envoy-gateway-system']) {
     const envoy = { namespace, labels: gatewayLabels };
-    for (const [name, port] of [['booking-app', 8080], ['queue-app', 8081], ['crowd', 18082], ['support', 8000]]) {
+    for (const [name, port] of [['booking-app', 8080], ['queue-app', 8081], ['crowd', 18082]]) {
       flow(envoy, app(name), port);
     }
   }
-  for (const name of ['queue-app', 'support', 'crowd']) flow(app(name), app('booking-app'), 8080);
+  for (const name of ['queue-app', 'crowd']) flow(app(name), app('booking-app'), 8080);
   for (const name of ['booking-app', 'crowd']) flow(app(name), app('queue-app'), 8081);
   flow(app('queue-app'), app('queue-redis'), 6379);
   flow(app('crowd'), dns, 53, true, 'TCP');
   flow(app('crowd'), dns, 53, true, 'UDP');
-  for (const name of ['booking-app', 'queue-app', 'support', 'collector']) {
+  for (const name of ['booking-app', 'queue-app', 'collector']) {
     flow(app(name), app('alloy'), 4318);
     flow(app(name), dns, 53, true, 'UDP');
   }
-  for (const name of ['booking-app', 'support', 'collector']) flow(app(name), outside, 5432);
-  flow(app('support'), outside, 443);
+  for (const name of ['booking-app', 'collector']) flow(app(name), outside, 5432);
   flow(app('alloy'), outside, 443);
   const kafka = resources.find(({ kind, metadata }) => kind === 'Kafka' && metadata.name === 'tourist');
   const listener = kafka.spec.kafka.listeners.find(({ port }) => port === 9092);

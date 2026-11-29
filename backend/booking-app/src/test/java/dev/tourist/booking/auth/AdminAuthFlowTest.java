@@ -63,6 +63,34 @@ class AdminAuthFlowTest extends PostgresIntegrationTest {
     }
 
     @Test
+    void demoCanReadPaymentOperationsWithAnAdminToken() throws Exception {
+        var mvc = mvc();
+        mvc.perform(get("/admin/payments"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("ADMIN_AUTH_REQUIRED"));
+        var trial = mvc.perform(post("/member/auth/trial")).andExpect(status().isCreated()).andReturn();
+        String memberToken = JsonPath.read(trial.getResponse().getContentAsString(), "$.accessToken");
+        mvc.perform(get("/admin/payments").header("Authorization", "Bearer " + memberToken))
+                .andExpect(status().isUnauthorized());
+
+        var login = mvc.perform(post("/admin/auth/login").contentType("application/json")
+                        .content("{\"username\":\"admin-demo\",\"password\":\"tourist-demo\"}"))
+                .andExpect(status().isOk()).andReturn();
+        String adminToken = JsonPath.read(login.getResponse().getContentAsString(), "$.accessToken");
+        mvc.perform(get("/admin/payments").header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.counts.pending").isNumber())
+                .andExpect(jsonPath("$.counts.checking").isNumber())
+                .andExpect(jsonPath("$.counts.confirmed").isNumber())
+                .andExpect(jsonPath("$.counts.expired").isNumber())
+                .andExpect(jsonPath("$.counts.cancelled").isNumber())
+                .andExpect(jsonPath("$.unknown").isArray())
+                .andExpect(jsonPath("$.reconciliations").isArray())
+                .andExpect(jsonPath("$.compensations").isArray());
+    }
+
+    @Test
     void repeatedLoginAttemptsAreLimitedWithoutBlockingAnotherPeer() throws Exception {
         var mvc = mvc();
         String wrong = "{\"username\":\"admin-owner\",\"password\":\"wrong-password\"}";

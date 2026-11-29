@@ -1,6 +1,7 @@
 import { Activity, ArrowDown, ArrowRight, Bot, CalendarDays, Copy, CreditCard, FlaskConical, Gauge, Headphones, Radio, ShieldCheck, UserRound, Waves, Workflow } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from "react-router";
+import { developmentFeatures } from "../common/development-features";
 import { createApiClient } from "../api/client";
 import { AdminRequestError, readAdmin, type AdminSchemas } from "./data";
 import { Inbox } from "./Inbox";
@@ -32,12 +33,17 @@ function restoreAdmin(): StoredSession | undefined {
   } catch { /* A fresh login works without session storage. */ }
 }
 
-const liveScreens = new Set(["/admin/inbox", "/admin/queue", "/admin/bot-metrics", "/admin/payments"]);
+const liveScreens = new Set([
+  "/admin/queue", "/admin/payments",
+  ...(developmentFeatures ? ["/admin/inbox", "/admin/bot-metrics"] : []),
+]);
 const navigation = [
-  { path: "/admin/inbox", label: "상담함", Icon: Headphones },
-  { path: "/admin/bot-metrics", label: "챗봇 지표", Icon: Bot },
-  { path: "/admin/support-traces", label: "LLM 추적", Icon: Workflow },
-  { path: "/admin/support-lab", label: "질의 실험실", Icon: FlaskConical },
+  ...(developmentFeatures ? [
+    { path: "/admin/inbox", label: "상담함", Icon: Headphones },
+    { path: "/admin/bot-metrics", label: "챗봇 지표", Icon: Bot },
+    { path: "/admin/support-traces", label: "LLM 추적", Icon: Workflow },
+    { path: "/admin/support-lab", label: "질의 실험실", Icon: FlaskConical },
+  ] : []),
   { path: "/admin/queue", label: "대기열 관제", Icon: Gauge },
   { path: "/admin/payments", label: "결제·대사", Icon: CreditCard },
   { path: "/admin/events", label: "행사 관리", Icon: CalendarDays },
@@ -95,8 +101,8 @@ function Login({ onLogin, expired }: { onLogin: (session: Session) => void; expi
         <aside>
           <div className="ops-login-path" aria-hidden><i /><i /><i /><i /><i /></div>
           <h3>{localQueue ? "로컬에서 확인할 수 있는 항목" : "공개 계정으로 할 수 있는 일"}</h3>
-          {!localQueue && !localTraffic && <div><Headphones aria-hidden /><p><strong>상담 처리</strong><small>챗봇이 넘긴 상담을 배정받고 답장하기</small></p></div>}
-          <div><Gauge aria-hidden /><p><strong>운영 현황 조회</strong><small>{localTraffic ? "가상 사용자와 실제 방문자의 대기 상태 보기" : localQueue ? "대기열과 행사 보기" : "대기열, 챗봇 평가, 결제 대사, 행사 보기"}</small></p></div>
+          {developmentFeatures && !localQueue && !localTraffic && <div><Headphones aria-hidden /><p><strong>상담 처리</strong><small>챗봇이 넘긴 상담을 배정받고 답장하기</small></p></div>}
+          <div><Gauge aria-hidden /><p><strong>운영 현황 조회</strong><small>{localTraffic ? "가상 사용자와 실제 방문자의 대기 상태 보기" : localQueue ? "대기열과 행사 보기" : developmentFeatures ? "대기열, 챗봇 평가, 결제 대사, 행사 보기" : "대기열, 결제 대사, 행사 보기"}</small></p></div>
           {!localQueue && <div><Activity aria-hidden /><p><strong>트래픽 프리셋 실행</strong><small>가상 사용자로 붐비는 명절 예매 체험하기</small></p></div>}
         </aside>
       </div>
@@ -130,13 +136,16 @@ export function AdminApp() {
     return client;
   }, [token]);
 
-  if (!session && localLab && pathname === "/admin/support-lab") {
+  if (developmentFeatures && !session && localLab && pathname === "/admin/support-lab") {
     return <div className="ops-layout">
       <aside className="ops-nav"><Brand /></aside>
       <main className="ops-main"><div className="ops-content"><SupportLab /></div></main>
     </div>;
   }
   if (!session) return <Login expired={expired} onLogin={(next) => { setExpired(false); setSession({ session: next, expiresAt: Date.now() + next.expiresIn * 1000 }); }} />;
+  const defaultPath = localQueue ? "/admin/queue"
+    : localTraffic ? "/admin/traffic"
+    : developmentFeatures ? "/admin/inbox" : "/admin/queue";
   const visibleNavigation = localQueue ? navigation.filter(({ path }) => path === "/admin/queue" || path === "/admin/events")
     : localTraffic ? navigation.filter(({ path }) => path === "/admin/queue" || path === "/admin/traffic")
       : navigation;
@@ -155,17 +164,17 @@ export function AdminApp() {
         </div>
       </header>
       <div className="ops-content"><Routes>
-        {!localQueue && !localTraffic && <>
+        {developmentFeatures && !localQueue && !localTraffic && <>
           <Route path="/admin/inbox" element={<Inbox api={api} name={session.displayName} />} />
           <Route path="/admin/bot-metrics" element={<Metrics api={api} />} />
           <Route path="/admin/support-traces" element={<TraceExplorer token={session.accessToken} />} />
           {session.role === "OWNER" && <Route path="/admin/support-lab" element={<SupportLab token={session.accessToken} />} />}
-          <Route path="/admin/payments" element={<Payments api={api} />} />
         </>}
+        {!localQueue && !localTraffic && <Route path="/admin/payments" element={<Payments api={api} />} />}
         {!localQueue && <Route path="/admin/traffic" element={<Traffic api={api} role={session.role} connected={connectedTraffic} showHolidayLink={!localTraffic} />} />}
         <Route path="/admin/queue" element={<QueueMonitor api={api} connected={!mockMode} showTraffic={!localQueue && (connectedTraffic || mockMode)} />} />
         {!localTraffic && <Route path="/admin/events" element={<Events api={api} role={session.role} publicCatalog={localQueue} />} />}
-        <Route path="*" element={<Navigate to={localQueue ? "/admin/queue" : localTraffic ? "/admin/traffic" : "/admin/inbox"} replace />} />
+        <Route path="*" element={<Navigate to={defaultPath} replace />} />
       </Routes></div>
     </div>
   </div>;

@@ -5,6 +5,7 @@ import { Outlet, useLocation, useNavigate } from "react-router";
 import { createApiClient } from "../api/client";
 import type { components } from "../api/schema";
 import { authSession } from "../common/auth/session";
+import { developmentFeatures } from "../common/development-features";
 import { loginSpring } from "../common/design/motion";
 import type { Reservation } from "./bookings/data";
 import { AuthForm } from "./pages/AuthForm";
@@ -123,7 +124,7 @@ export function App() {
       if (persist) document.cookie = holidayCookie + "=1; max-age=259200; path=/; SameSite=Lax";
       setHiddenHoliday(true);
     }} />}
-    {(home || (gated && member)) && <SupportWidget memberId={member?.id} requireLogin={openLogin} onCancelled={recordCancellation} />}
+    {developmentFeatures && (home || (gated && member)) && <SupportWidget memberId={member?.id} requireLogin={openLogin} onCancelled={recordCancellation} />}
     {login && <LoginPanel intent={login} close={closeLogin} success={() => {
       const resume = login.resume;
       closeLogin();

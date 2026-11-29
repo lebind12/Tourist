@@ -99,4 +99,6 @@ python3 deploy/observability/upload-dashboards.py
 python3 deploy/observability/upload-dashboards.py --apply
 ```
 
+T10 로컬 시험에서 상담 이벤트 루프 대시보드까지 사용할 때는 `--include-support`를 붙인다.
+
 같은 UID가 있으면 저장소의 JSON으로 갱신한다. Grafana에서 대시보드를 연 뒤 **Prometheus** 메뉴에서 스택의 Prometheus 데이터 소스를 선택한다. 패널 제목의 **구현 예정** 표시는 실제 계측기 이름과 데이터가 확인되면 제거한다.
