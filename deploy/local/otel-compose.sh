@@ -2,16 +2,32 @@
 set +x
 set -euo pipefail
 
+local_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+compose=(docker compose --file "$local_dir/compose.yaml" --profile observability)
+
+quiet_compose() {
+    local status
+    # Compose can include resolved environment values in diagnostics.
+    "${compose[@]}" "$@" >/dev/null 2>&1 || {
+        status=$?
+        printf 'Docker Compose %s failed (exit %s).\n' "$1" "$status" >&2
+        return "$status"
+    }
+}
+
 if [[ ${1:-} == config && ($# == 1 || ($# == 2 && $2 == --quiet)) ]]; then
-    compose_args=(config --quiet)
-elif [[ $# == 3 && $1 == up && $2 == -d && $3 == otel-collector ]]; then
-    compose_args=(up -d otel-collector)
-else
-    printf 'Usage: %s {config [--quiet]|up -d otel-collector}\n' "$0" >&2
+    unset OTEL_EXPORTER_OTLP_ENDPOINT TOURIST_OTEL_AUTHORIZATION
+    compose+=(--env-file /dev/null)
+    quiet_compose config --quiet --no-env-resolution
+    exit
+elif [[ $# == 1 && ($1 == logs || $1 == down) ]]; then
+    unset OTEL_EXPORTER_OTLP_ENDPOINT TOURIST_OTEL_AUTHORIZATION
+    exec "${compose[@]}" --env-file /dev/null "$1" otel-collector
+elif [[ $# != 3 || $1 != up || $2 != -d || $3 != otel-collector ]]; then
+    printf 'Usage: %s {config [--quiet]|up -d otel-collector|logs|down}\n' "$0" >&2
     exit 2
 fi
 
-local_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$local_dir/../.." && pwd)
 env_file=${TOURIST_ROOT_ENV_FILE:-"$root/.env"}
 if [[ ! -f $env_file && -z ${TOURIST_ROOT_ENV_FILE:-} ]]; then
@@ -47,8 +63,8 @@ authorization=${OTEL_EXPORTER_OTLP_HEADERS#*=}
 export TOURIST_OTEL_AUTHORIZATION="${authorization//%20/ }"
 
 case "${TOURIST_OTEL_EXPERIMENT:-0}" in
-    0) export TOURIST_OTEL_SAMPLE_PERCENT=10 ;;
-    1) export TOURIST_OTEL_SAMPLE_PERCENT=100 ;;
+    0) unset TOURIST_OTEL_TRACE_PROCESSORS ;;
+    1) export TOURIST_OTEL_TRACE_PROCESSORS='[memory_limiter, attributes/drop_url_queries, batch]' ;;
     *) printf 'TOURIST_OTEL_EXPERIMENT must be 0 or 1.\n' >&2; exit 1 ;;
 esac
 case "${TOURIST_OTEL_DEBUG:-0}" in
@@ -57,9 +73,4 @@ case "${TOURIST_OTEL_DEBUG:-0}" in
     *) printf 'TOURIST_OTEL_DEBUG must be 0 or 1.\n' >&2; exit 1 ;;
 esac
 
-# Compose can include resolved environment values in diagnostics.
-docker compose --file "$local_dir/compose.yaml" --profile observability "${compose_args[@]}" >/dev/null 2>&1 || {
-    status=$?
-    printf 'Docker Compose %s failed (exit %s).\n' "${compose_args[0]}" "$status" >&2
-    exit "$status"
-}
+quiet_compose up -d otel-collector

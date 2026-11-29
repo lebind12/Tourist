@@ -11,6 +11,13 @@ processors:
     check_interval: 1s
     limit_mib: 384
     spike_limit_mib: 96
+  attributes/drop_url_queries:
+    actions:
+      - {key: http.target, action: delete}
+      - {key: http.url, action: delete}
+      - {key: url.full, action: delete}
+      - {key: url.original, action: delete}
+      - {key: url.query, action: delete}
   tail_sampling:
     decision_wait: 10s
     num_traces: 10000
@@ -29,7 +36,7 @@ processors:
       - name: baseline
         type: probabilistic
         probabilistic:
-          sampling_percentage: ${env:TOURIST_OTEL_SAMPLE_PERCENT:-10}
+          sampling_percentage: 10
   batch:
     timeout: 2s
 
@@ -54,7 +61,7 @@ service:
   pipelines:
     traces:
       receivers: [otlp]
-      processors: [memory_limiter, tail_sampling, batch]
+      processors: ${env:TOURIST_OTEL_TRACE_PROCESSORS:-[memory_limiter, attributes/drop_url_queries, tail_sampling, batch]}
       exporters: ${env:TOURIST_OTEL_EXPORTERS:-[otlp_http/grafana]}
     metrics:
       receivers: [otlp]

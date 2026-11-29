@@ -52,6 +52,10 @@ related: [docs/plans/2026-11-27-tourist-roadmap.md, docs/adr/0013-infra-deploy.m
 - 수정 전 실제 Compose 설정 출력에 모의 Basic 인증값이 나타났고, `uv` 대역은 설정 포트 `18090` 대신 `8090`을 받았다. 수정 후 `python3 -m unittest discover -s deploy/local -v`의 7개 시험이 통과했다. 실제 Compose로 두 설정 검사 명령, 금지 인자 거부, 잘못된 YAML 오류를 확인했다.
 - 수집기 10% 및 100% 설정 검증을 통과했다. 외부 네트워크를 차단한 환경에서 모의 수신기로 시험 스팬을 전달하고 HTTP 200을 확인했다. 대시보드 미리보기는 5개를 출력했고 로컬 Prometheus는 쿼리 9개를 처리했다.
 
+- 추가 검토의 Python 로그 변수는 고정 패키지 `opentelemetry-instrumentation-logging==0.66b2`와 [공식 문서](https://opentelemetry.io/docs/zero-code/python/configuration/#logging)에 따라 기존 `OTEL_PYTHON_LOG_AUTO_INSTRUMENTATION`을 유지했다. 실행기로 띄운 시험 FastAPI의 표준 로그를 수집기에서 확인했다.
+- 일반 모드의 1만 추적·10초 버퍼와 메모리 한도, L1 유입 추정을 관측 안내에 기록했다. 실험 모드는 tail 버퍼를 우회한다. 두 모드 설정 검증 후 일반 모드의 오류·정확히 1초 추적과 실험 모드의 정상 추적을 확인했다.
+- `config`, `logs`, `down`을 Grafana 자격 증명 없이 실행했다. 앱 실행기에서 외부 `OTEL_*` 값을 정리했다. Java 에이전트가 시험 쿼리를 `http.url`에 담는 것을 재현했고 수집기에서 URL 속성을 제거하는 것을 확인했다. 시계열 계산에 라우트 수를 포함했다.
+
 ### Task 4: 실제 지표 연결 확인 (2단계)
 - [ ] 기능 계획 병합 뒤 로컬에서 각 대시보드에 데이터가 보이는지 확인, 캡처, 진행 기록.
 

@@ -12,7 +12,7 @@ configure_otel_app() {
         set +a
     fi
 
-    for variable in ${!OTEL_EXPORTER_OTLP_@}; do
+    for variable in "${!OTEL_@}"; do
         unset "$variable"
     done
     unset TOURIST_OTEL_AUTHORIZATION

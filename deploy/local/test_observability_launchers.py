@@ -24,6 +24,7 @@ class ObservabilityLaunchersTest(unittest.TestCase):
         self.bin = self.root / "bin"
         self.bin.mkdir()
         self.calls = self.root / "calls"
+        self.app_env = self.root / "app-env"
         root_env = self.root / ".env"
         root_env.write_text(
             "OTEL_EXPORTER_OTLP_ENDPOINT=https://otlp.example.invalid\n"
@@ -34,17 +35,19 @@ class ObservabilityLaunchersTest(unittest.TestCase):
             "PATH": f"{self.bin}:{os.defpath}",
             "TOURIST_ROOT_ENV_FILE": str(root_env),
             "TEST_CALLS": str(self.calls),
+            "TEST_APP_ENV": str(self.app_env),
         }
         self.stub(
             "docker",
             """printf '%s\\n' "$@" > "$TEST_CALLS"
-printf '%s\\n' "$TOURIST_OTEL_AUTHORIZATION" >> "$TEST_CALLS"
+printf '%s\\n' "${TOURIST_OTEL_AUTHORIZATION:-}" >> "$TEST_CALLS"
+env > "$TEST_APP_ENV"
 if [[ ${TEST_COMPOSE_EXIT:-0} != 0 ]]; then
-    printf 'error: %s\\n' "$TOURIST_OTEL_AUTHORIZATION" >&2
+    printf 'error: %s\\n' "${TOURIST_OTEL_AUTHORIZATION:-}" >&2
     exit "$TEST_COMPOSE_EXIT"
 fi
 if [[ ${6:-} != config || ${7:-} != --quiet ]]; then
-    printf 'result: %s\\n' "$TOURIST_OTEL_AUTHORIZATION"
+    printf 'result: %s\\n' "${TOURIST_OTEL_AUTHORIZATION:-}"
 fi
 """,
         )
@@ -52,6 +55,7 @@ fi
             "uv",
             """printf '%s\\n' "$@" > "$TEST_CALLS"
 printf '%s\\n' "$PWD" "$OTEL_SERVICE_NAME" "$OTEL_EXPORTER_OTLP_ENDPOINT" >> "$TEST_CALLS"
+env > "$TEST_APP_ENV"
 """,
         )
 
@@ -77,13 +81,23 @@ printf '%s\\n' "$PWD" "$OTEL_SERVICE_NAME" "$OTEL_EXPORTER_OTLP_ENDPOINT" >> "$T
         return self.calls.read_text().splitlines()[5:]
 
     def test_config_uses_quiet_mode(self):
+        Path(self.env["TOURIST_ROOT_ENV_FILE"]).unlink()
+        self.env["TOURIST_OTEL_AUTHORIZATION"] = f"Basic {MOCK_AUTH}"
         for args in [("config",), ("config", "--quiet")]:
             with self.subTest(args=args):
                 result = self.launch("otel-compose.sh", *args)
                 self.assert_credentials_hidden(result)
                 self.assertEqual(result.returncode, 0)
                 self.assertEqual(
-                    self.compose_call(), ["config", "--quiet", f"Basic {MOCK_AUTH}"]
+                    self.compose_call(),
+                    [
+                        "--env-file",
+                        "/dev/null",
+                        "config",
+                        "--quiet",
+                        "--no-env-resolution",
+                        "",
+                    ],
                 )
 
     def test_compose_rejects_other_commands_and_arguments(self):
@@ -116,6 +130,47 @@ printf '%s\\n' "$PWD" "$OTEL_SERVICE_NAME" "$OTEL_EXPORTER_OTLP_ENDPOINT" >> "$T
                 self.assertEqual(result.returncode, 17)
                 self.assertTrue(result.stderr)
 
+    def test_logs_and_down_target_collector_without_root_env(self):
+        Path(self.env["TOURIST_ROOT_ENV_FILE"]).unlink()
+        for command in ("logs", "down"):
+            with self.subTest(command=command):
+                result = self.launch("otel-compose.sh", command)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assert_credentials_hidden(result)
+                args = self.calls.read_text().splitlines()
+                self.assertEqual(args[-3:], [command, "otel-collector", ""])
+                self.assertIn("/dev/null", args)
+
+    def test_experiment_bypasses_tail_sampling(self):
+        self.env["TOURIST_OTEL_EXPERIMENT"] = "1"
+        result = self.launch("otel-compose.sh", "up", "-d", "otel-collector")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(
+            "TOURIST_OTEL_TRACE_PROCESSORS=[memory_limiter, attributes/drop_url_queries, batch]",
+            self.app_env.read_text().splitlines(),
+        )
+
+    def test_python_drops_inherited_and_sourced_otel_settings(self):
+        self.env["OTEL_CONFIG_FILE"] = "/unexpected.yaml"
+        self.env["OTEL_SDK_DISABLED"] = "true"
+        (self.local / ".env").write_text(
+            "OTEL_EXPORTER_OTLP_LOGS_HEADERS=fixture\n"
+            "OTEL_PYTHON_DISABLED_INSTRUMENTATIONS=logging\n"
+            "OTEL_PYTHON_LOG_AUTO_INSTRUMENTATION=false\n"
+        )
+        self.python_call("support")
+        exported = dict(
+            line.split("=", 1) for line in self.app_env.read_text().splitlines()
+        )
+        for name in (
+            "OTEL_CONFIG_FILE",
+            "OTEL_SDK_DISABLED",
+            "OTEL_EXPORTER_OTLP_LOGS_HEADERS",
+            "OTEL_PYTHON_DISABLED_INSTRUMENTATIONS",
+        ):
+            self.assertNotIn(name, exported)
+        self.assertEqual(exported["OTEL_PYTHON_LOG_AUTO_INSTRUMENTATION"], "true")
+
     def python_call(self, app, *args, endpoint="http://127.0.0.1:4318"):
         result = self.launch("run-python.sh", app, *args)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -128,9 +183,12 @@ printf '%s\\n' "$PWD" "$OTEL_SERVICE_NAME" "$OTEL_EXPORTER_OTLP_ENDPOINT" >> "$T
         (self.local / ".env").write_text(
             "TOURIST_SUPPORT_PORT=18090\nTOURIST_OTEL_HTTP_PORT=14318\n"
         )
-        command = self.python_call("support", "--reload", endpoint="http://127.0.0.1:14318")
+        command = self.python_call(
+            "support", "--reload", endpoint="http://127.0.0.1:14318"
+        )
         self.assertEqual(
-            command, ["uvicorn", "tourist_support.app:app", "--port", "18090", "--reload"]
+            command,
+            ["uvicorn", "tourist_support.app:app", "--port", "18090", "--reload"],
         )
 
     def test_support_uses_default_port_without_local_env(self):
@@ -140,7 +198,9 @@ printf '%s\\n' "$PWD" "$OTEL_SERVICE_NAME" "$OTEL_EXPORTER_OTLP_ENDPOINT" >> "$T
         )
 
     def test_collector_forwards_arguments(self):
-        self.assertEqual(self.python_call("collector", "--help"), ["tourist-collector", "--help"])
+        self.assertEqual(
+            self.python_call("collector", "--help"), ["tourist-collector", "--help"]
+        )
 
 
 if __name__ == "__main__":
