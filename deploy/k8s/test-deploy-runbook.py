@@ -672,6 +672,95 @@ os.fsync = fail
         self.assertEqual(marker.read_bytes(), pending)
         self.assertEqual(approval.read_bytes(), original)
 
+    def test_visible_observation_marker_must_sync_before_reobserving(self):
+        name, uid = self.approve_without_creating(SHA_A)
+        self.assertIn("Job creation unavailable", self.support(SHA_A, TEST_CREATE_ERROR="1").stderr)
+        approval, = self.logs.glob("*.unstarted.json")
+        original = approval.read_bytes()
+        injection = self.root / "inject"
+        injection.mkdir()
+        (injection / "sitecustomize.py").write_text("""
+import errno
+import os
+import stat
+import sys
+from pathlib import Path
+
+logs = Path(os.environ["SUPPORT_JOB_LOG_DIR"])
+trace = Path(os.environ["TEST_STATE"]) / "sync-trace"
+sync = os.fsync
+
+def record(value):
+    with trace.open("a") as output:
+        print(value, file=output)
+
+def fsync(fd):
+    if stat.S_ISDIR(os.fstat(fd).st_mode) and any(logs.glob("*.unstarted.observing")):
+        if os.environ.get("TEST_DIRECTORY_EIO"):
+            record("directory fsync EIO")
+            raise OSError(errno.EIO, "observation directory fsync EIO")
+        sync(fd)
+        record("directory fsync succeeded")
+        return
+    sync(fd)
+
+def audit(event, args):
+    if event == "subprocess.Popen" and "pods" in args[1]:
+        record("Pod lookup")
+    if event == "tempfile.mkstemp" and ".unstarted.conflict.json-" in os.fsdecode(args[0]):
+        raise OSError(errno.EIO, "conflict file creation EIO")
+
+os.fsync = fsync
+sys.addaudithook(audit)
+""")
+        trace = self.root / "sync-trace"
+        note = self.root / "operator-evidence.txt"
+        note.write_text(f"Job UID: {uid}\nVerified independent execution history.\n")
+        started = {"PYTHONPATH": str(injection), "TEST_STARTED_POD_UID": f"{uid}-pod"}
+        commands = (partial(self.support, SHA_A), partial(self.resume, SHA_A, name),
+                    partial(self.resolve_observation, SHA_A, name, note))
+
+        def require_no_observation(command, **env):
+            trace.write_text("")
+            before = len(self.calls())
+            result = command(**env, TEST_DIRECTORY_EIO="1")
+            calls = self.calls()[before:]
+            self.assertEqual(result.returncode, 1, result.stdout)
+            self.assertFalse(any(key in call for key in ("pods", "events", "create") for call in calls), calls)
+            self.assertIn("observation directory fsync EIO", result.stderr)
+            self.assertEqual(trace.read_text().splitlines(), ["directory fsync EIO"])
+
+        require_no_observation(commands[0], **started)
+        guard, = self.logs.glob("*.unstarted.observing")
+        pending, = self.logs.glob("*.unstarted.pending")
+        original_pending = pending.read_bytes()
+        for command in commands:
+            with self.subTest(command=command.func.__name__):
+                require_no_observation(command, **started)
+
+        guard.unlink()
+        expired = {"TEST_NO_PODS": "1", "TEST_JOB_EVENTS": "[]", "TEST_POD_EVENTS": "[]"}
+        require_no_observation(commands[2], PYTHONPATH=str(injection), **expired)
+        self.assertTrue(guard.exists())
+        self.assertEqual(list(self.logs.glob("*.unstarted.recovery-*.json")), [])
+
+        trace.write_text("")
+        before = len(self.calls())
+        result = commands[0](**started)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("conflict file creation EIO", result.stderr)
+        self.assertEqual(trace.read_text().splitlines(), ["directory fsync succeeded", "Pod lookup"])
+        self.assertEqual(list(self.logs.glob("*conflict*")), [])
+        for command in (*commands, commands[0]):
+            result = command(**expired)
+            self.assertEqual(result.returncode, 1, result.stdout)
+            self.assertIn("Earlier observations may not have been recorded", result.stderr)
+        self.assertFalse(any("create" in call for call in self.calls()[before:]))
+        self.assertTrue(guard.exists())
+        self.assertEqual(pending.read_bytes(), original_pending)
+        self.assertEqual(approval.read_bytes(), original)
+        self.assertEqual(list(self.logs.glob("*.unstarted.recovery-*.json")), [])
+
     def test_interrupted_observation_blocks_both_entry_points_and_only_allows_safe_resolution(self):
         boundaries = ("before observing publish", "before UID publish", "after UID publish", "before conflict publish")
         for index, boundary in enumerate(boundaries):

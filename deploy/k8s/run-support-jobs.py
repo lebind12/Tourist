@@ -235,7 +235,10 @@ def archive_unstarted(job, path, *, recovery=None):
         with archive(pending) as output:
             json.dump(job, output, indent=2)
             output.write("\n")
-    if not uncertain:
+    if uncertain:
+        # An earlier rename can be visible even if its directory sync failed.
+        sync_directory(path.parent)
+    else:
         # Evidence writes may fail after Kubernetes has already returned a conflict.
         with archive(observing):
             pass
