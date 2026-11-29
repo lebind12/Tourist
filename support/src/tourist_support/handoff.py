@@ -15,12 +15,14 @@ _clauses = re.compile(rf"{_speech_boundary}|{_policy['clauseSeparator']}")
 _delimited_quote = _policy["quotedSpeech"]
 _quote_boundary = rf"{_sentence_end}|{_policy['unmarkedQuoteBoundary']}"
 _sentence_content = rf"[^{_sentence_punctuation}]*"
-_past_quote_reference = rf"{_sentence_end}+\s*{_policy['pastQuoteReference']}"
+_past_quote_label = rf"{_sentence_end}+\s*{_policy['pastQuoteLabel']}"
+_past_quote_denial = rf"{_past_quote_label}{_policy['pastQuoteDenial']}"
 _current_confirmation = rf"{_policy['currentQuoteTime']}{_policy['currentQuoteConfirmation']}"
-_quote_correction = rf"{_past_quote_reference}{_policy['pastQuoteDenial']}{_current_confirmation}"
+_quote_correction = rf"{_past_quote_denial}{_policy['quoteCorrectionSeparator']}{_current_confirmation}"
 _current_handoff = rf"(?<![^\s,，:：])(?={_policy['currentQuoteTime']}){_sentence_content}{_request_phrase}"
 _corrected_quote = rf"{_sentence_content}?(?={_current_handoff}\s*{_quote_correction})"
-_referenced_quote = rf"{_sentence_content}(?={_past_quote_reference})"
+_past_quote_attribution = rf"{_past_quote_label}{_policy['pastQuoteNominalPredicate']}"
+_referenced_quote = rf"{_sentence_content}(?={_past_quote_attribution}|{_past_quote_denial})"
 _unmarked_quote = rf"{_corrected_quote}|{_referenced_quote}|[\s\S]*?(?={_quote_boundary}|$)"
 _introduced_quote = rf"{_policy['quoteIntro']}\s*(?:{_delimited_quote}|{_unmarked_quote})"
 _quoted = re.compile(rf"{_introduced_quote}|{_delimited_quote}")
