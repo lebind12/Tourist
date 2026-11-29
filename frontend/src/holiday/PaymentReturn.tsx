@@ -2,12 +2,12 @@ import { useEffect, useState } from "react";
 import { createApiClient } from "../api/client";
 import { authSession } from "../common/auth/session";
 import { Button } from "../common/ui/controls";
-import { returnedPayment } from "../service/bookings/toss-payment";
+import { openTossPayment, returnedPayment } from "../service/bookings/toss-payment";
 import { AuthForm } from "../service/pages/AuthForm";
-import { readCheckout, storeCheckout, type Checkout, type FinalPayment } from "./payment-session";
+import { readCheckout, saveCheckout, storeCheckout, type Checkout, type DeclinedCheckout, type FinalPayment } from "./payment-session";
 import { ScreenTitle } from "./ScreenTitle";
 
-type Result = "working" | "pending" | "login" | "legacy" | FinalPayment;
+type Result = "working" | "pending" | "login" | "legacy" | "declined" | FinalPayment;
 
 const titles: Record<Result, string> = {
   working: "결제를 확인하고 있어요",
@@ -15,6 +15,7 @@ const titles: Record<Result, string> = {
   login: "로그인하고 결제를 확인해 주세요",
   legacy: "내 예약에서 결제 결과를 확인해 주세요",
   confirmed: "명절 예매가 완료됐어요",
+  declined: "결제가 거절됐어요",
   failed: "결제를 완료하지 못했어요",
   expired: "예매 시간이 지났어요",
 };
@@ -24,6 +25,9 @@ const api = createApiClient();
 export default function PaymentReturn({ eventId }: { eventId: string }) {
   const [result, setResult] = useState<Result>("working");
   const [attempt, setAttempt] = useState(0);
+  const [decline, setDecline] = useState<DeclinedCheckout>();
+  const [opening, setOpening] = useState(false);
+  const [retryError, setRetryError] = useState("");
   const retry = () => setAttempt((value) => value + 1);
 
   useEffect(() => {
@@ -39,7 +43,7 @@ export default function PaymentReturn({ eventId }: { eventId: string }) {
       : !window.location.search && typeof previousHold === "string" ? previousHold : undefined;
     const checkout = holdId ? readCheckout(eventId, holdId) : undefined;
     const approval = checkout && returnedPayment(query, { id: checkout.holdId, amount: checkout.amount }, "transport");
-    const readingReceipt = !window.location.search && checkout?.phase === "settled";
+    const readingReceipt = !window.location.search && (checkout?.phase === "settled" || checkout?.phase === "declined");
     if (!checkout && !window.location.search && window.history.state?.holidayPayment === "confirmed") {
       setResult("legacy");
       return;
@@ -65,6 +69,13 @@ export default function PaymentReturn({ eventId }: { eventId: string }) {
       setResult(state);
     }
 
+    function showDecline(order: DeclinedCheckout) {
+      storeCheckout(order);
+      window.history.replaceState({ holidayHold: order.holdId }, "", window.location.pathname);
+      setDecline(order);
+      setResult("declined");
+    }
+
     async function settle(order: Checkout, restore = false) {
       const status = !restore && authSession.getMember() ? "signed-in" : (await authSession.restore()).status;
       if (signal.aborted) return;
@@ -78,6 +89,10 @@ export default function PaymentReturn({ eventId }: { eventId: string }) {
 
       if (order.phase === "settled") {
         finish(order, member.id, order.result);
+        return;
+      }
+      if (order.phase === "declined") {
+        showDecline(order);
         return;
       }
 
@@ -99,6 +114,10 @@ export default function PaymentReturn({ eventId }: { eventId: string }) {
         if (data.status === "CONFIRMED") { finish(order, member.id, "confirmed"); return; }
         if (data.status === "EXPIRED") { finish(order, member.id, "expired"); return; }
         if (data.status === "CANCELLED") { finish(order, member.id, "failed"); return; }
+        if (order.phase === "submitted" && data.status === "CONFIRMING") {
+          schedule(() => run(order));
+          return;
+        }
         if (order.phase === "checking" || data.status !== "PAYMENT_PENDING") {
           const checking = { ...order, memberId: member.id, phase: "checking" } satisfies Checkout;
           storeCheckout(checking);
@@ -129,8 +148,9 @@ export default function PaymentReturn({ eventId }: { eventId: string }) {
         schedule(() => run(submitted, true));
       } else if (confirmation.data?.id === order.holdId && confirmation.data.status === "CONFIRMED") {
         finish(submitted, member.id, "confirmed");
-      } else if (confirmation.error?.code === "PAYMENT_UNKNOWN" || confirmation.error?.code === "ADMISSION_EXPIRED"
-        || confirmation.error?.code === "HOLD_EXPIRED") {
+      } else if (confirmation.error?.code === "PAYMENT_DECLINED") {
+        showDecline({ ...submitted, phase: "declined" });
+      } else if (confirmation.error?.code === "ADMISSION_EXPIRED" || confirmation.error?.code === "HOLD_EXPIRED") {
         const checking = { ...submitted, phase: "checking" } satisfies Checkout;
         storeCheckout(checking);
         schedule(() => run(checking));
@@ -149,6 +169,38 @@ export default function PaymentReturn({ eventId }: { eventId: string }) {
     return () => { controller.abort(); window.clearTimeout(timer); };
   }, [eventId, attempt]);
 
+  async function reopenPayment() {
+    if (!decline || opening) return;
+    const token = authSession.getAccessToken();
+    if (!token || authSession.getMember()?.id !== decline.memberId) { retry(); return; }
+    setOpening(true);
+    setRetryError("");
+    try {
+      const { data, error, response } = await api.POST("/holiday/events/{eventId}/trips/{tripId}/hold/{holdId}/payment", {
+        params: { path: { eventId, tripId: decline.tripId, holdId: decline.holdId },
+          header: { "X-Holiday-Admission": decline.admission, "X-Holiday-Window": decline.windowId } },
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (response.status === 401) { authSession.clear(); retry(); return; }
+      if (error?.code === "HOLD_EXPIRED" || error?.code === "ADMISSION_EXPIRED") {
+        const { holdId, memberId, amount } = decline;
+        storeCheckout({ eventId, holdId, memberId, amount, phase: "settled", result: "expired" });
+        setResult("expired");
+        return;
+      }
+      if (!data || data.orderId !== `transport-${decline.holdId}` || data.amount !== decline.amount
+        || authSession.getMember()?.id !== decline.memberId) throw new Error("결제 주문을 확인하지 못했어요.");
+      const { holdId, memberId, amount, tripId, windowId, admission } = decline;
+      saveCheckout({ eventId, holdId, memberId, amount, tripId, windowId, admission });
+      await openTossPayment(data, `/holiday/${encodeURIComponent(eventId)}/payment-return`);
+    } catch {
+      storeCheckout(decline);
+      setRetryError("결제창을 열지 못했어요. 다시 시도해 주세요.");
+    } finally {
+      setOpening(false);
+    }
+  }
+
   return <div className="holiday-shell">
     <div className="holiday-page">
       <section className="holiday-card holiday-notice" aria-live="polite">
@@ -156,6 +208,12 @@ export default function PaymentReturn({ eventId }: { eventId: string }) {
         {result === "pending" && <>
           <p>결제가 확정되면 내 예약에 표시돼요.</p>
           <Button variant="secondary" onClick={retry}>다시 확인</Button>
+        </>}
+        {result === "declined" && <>
+          <Button variant="secondary" disabled={opening} onClick={() => void reopenPayment()}>
+            다른 결제수단으로 다시 시도
+          </Button>
+          {retryError && <p role="alert">{retryError}</p>}
         </>}
         {result === "login" && <>
           <p>예매할 때 사용한 계정으로 로그인해 주세요.</p>

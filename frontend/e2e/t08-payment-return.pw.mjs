@@ -13,7 +13,7 @@ const confirmed = "명절 예매가 완료됐어요";
 const pending = "결제 결과를 기다리고 있어요";
 
 test("holiday payment return preserves the original order across browser and authentication failures", async (t) => {
-  process.env.VITE_USE_MOCK = "false";
+  delete process.env.VITE_USE_MOCK;
   const server = await createServer({
     root: new URL("..", import.meta.url).pathname,
     logLevel: "error",
@@ -26,7 +26,9 @@ test("holiday payment return preserves the original order across browser and aut
 
   async function setup(scope, { refresh = () => session("owner"), lookup = () => ({ status: 503, json: {} }),
     confirm = () => ({ json: { id: hold, status: "CONFIRMED" } }), lose = undefined, legacy = false } = {}) {
-    const context = await browser.newContext({ baseURL: `http://127.0.0.1:${server.httpServer.address().port}` });
+    const context = await browser.newContext({
+      baseURL: `http://127.0.0.1:${server.httpServer.address().port}`, serviceWorkers: "block",
+    });
     scope.after(() => context.close());
     const page = await context.newPage();
     page.setDefaultTimeout(6000);
@@ -124,7 +126,7 @@ test("holiday payment return preserves the original order across browser and aut
     let available = false;
     const { page, calls } = await setup(scope, {
       confirm: () => ({ status: 503, json: { code: "PAYMENT_UNKNOWN" } }),
-      lookup: () => available ? reservation("CONFIRMED") : reservation("PAYMENT_PENDING"),
+      lookup: () => available ? reservation("CONFIRMED") : reservation("CONFIRMING"),
     });
     await page.goto(callback());
     await heading(page, pending);
@@ -152,6 +154,20 @@ test("holiday payment return preserves the original order across browser and aut
       assert.equal(status, "CONFIRMED");
       assert.deepEqual(reads, [lose === "before-request" ? "PAYMENT_PENDING" : "CONFIRMED"]);
       once(calls);
+    });
+  }
+
+  for (const firstStatus of ["PAYMENT_PENDING", "CONFIRMING"]) {
+    await t.test(`a lost decline resolves after an initial ${firstStatus} lookup`, async (scope) => {
+      let reads = 0;
+      const { page } = await setup(scope, {
+        lose: "after-response",
+        lookup: () => reservation(++reads === 1 ? firstStatus : "PAYMENT_PENDING"),
+        confirm: () => ({ status: 409, json: { code: "PAYMENT_DECLINED" } }),
+      });
+      await page.goto(callback());
+      await heading(page, "결제가 거절됐어요");
+      await page.getByRole("button", { name: "다른 결제수단으로 다시 시도" }).waitFor();
     });
   }
 
@@ -185,13 +201,22 @@ test("holiday payment return preserves the original order across browser and aut
     await page.evaluate(() => history.replaceState({ holidayPayment: "confirmed" }, ""));
     await page.reload();
     await heading(page, "내 예약에서 결제 결과를 확인해 주세요");
-    await page.route("**/api/cart/reservations?*", (route) => route.fulfill({ json: { items: [] } }));
+    await page.route((url) => url.pathname === "/api/cart/reservations", (route) => {
+      assert.equal(route.request().headers().authorization, "Bearer owner");
+      const upcoming = new URL(route.request().url()).searchParams.get("period") === "UPCOMING";
+      return route.fulfill({ json: { items: upcoming ? [{
+        id: hold, kind: "HOLIDAY", title: "KTX 명절 예약", detail: "좌석 1A", status: "CONFIRMED",
+        amount, party: "1명", routeId: "1-2", paidAt: "2027-01-29T09:00:00+09:00",
+        selection: { tripId: "11", grade: "STANDARD", passengers: 1, date: "2027-01-29" }, startsAt: "2027-01-29T10:00:00+09:00", endsAt: "2027-01-29T12:00:00+09:00",
+      }] : [] } });
+    });
     await page.getByRole("link", { name: "내 예약 보기" }).click();
     await heading(page, "로그인이 필요한 페이지예요");
     await page.getByLabel("이메일").fill("owner@example.com");
     await page.getByLabel("비밀번호").fill("test-password");
     await page.getByRole("button", { name: "로그인", exact: true }).click();
     await heading(page, "내 예약");
+    await heading(page, "KTX 명절 예약");
     assert.equal(calls.length, 0);
   });
 

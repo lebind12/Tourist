@@ -17,7 +17,9 @@ type PendingCheckout = CheckoutDetails & (
   | { memberId: string | null; phase: "checking"; paymentKey?: string }
 );
 
-export type Checkout = PendingCheckout | (Order & { phase: "settled"; result: FinalPayment });
+export type DeclinedCheckout = PreparedCheckout & { phase: "declined"; paymentKey: string };
+
+export type Checkout = PendingCheckout | DeclinedCheckout | (Order & { phase: "settled"; result: FinalPayment });
 
 const key = (eventId: string, holdId: string) => `${prefix}:${encodeURIComponent(eventId)}:${holdId}`;
 
@@ -54,6 +56,7 @@ export function readCheckout(eventId: string, holdId: string): Checkout | undefi
       if (phase === "prepared") return { ...details, memberId, phase };
       const paymentKey = "paymentKey" in value && typeof value.paymentKey === "string" ? value.paymentKey : undefined;
       if (phase === "submitted" && memberId && paymentKey) return { ...details, memberId, phase, paymentKey };
+      if (phase === "declined" && memberId && paymentKey) return { ...details, memberId, phase, paymentKey };
       if (phase === "checking" || phase === "submitted") return { ...details, memberId, phase: "checking", paymentKey };
     }
   } catch {

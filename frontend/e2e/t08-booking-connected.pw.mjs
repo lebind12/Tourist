@@ -20,7 +20,9 @@ test("live seats preserve the old hold across refresh and paid seats return queu
   process.env.VITE_TOSS_CLIENT_KEY = "test_ck_local_e2e";
   const adminToken = process.env.TOURIST_QUEUE_LOCAL_ADMIN_TOKEN;
   assert.ok(adminToken);
-  const provider = await localProvider(Number(process.env.TOURIST_E2E_HOLIDAY_TOSS_PORT ?? 19086));
+  const failure = process.env.TOURIST_E2E_HOLIDAY_APPROVAL_FAILURE;
+  const declined = failure === "decline-pending" || failure === "decline-confirming";
+  const provider = await localProvider(Number(process.env.TOURIST_E2E_HOLIDAY_TOSS_PORT ?? 19086), failure);
   t.after(() => provider.server.close());
   const cacheDir = await mkdtemp(join(tmpdir(), "tourist-t08-vite-"));
   t.after(() => rm(cacheDir, { recursive: true, force: true }));
@@ -44,7 +46,10 @@ test("live seats preserve the old hold across refresh and paid seats return queu
       const url = new URL(order.successUrl);
       url.searchParams.set("orderId", order.orderId);
       url.searchParams.set("amount", order.amount.value);
-      url.searchParams.set("paymentKey", "local-" + order.orderId.replace(/^transport-/, ""));
+      const key = "local-" + order.orderId.replace(/^transport-/, "");
+      const opened = sessionStorage.getItem(key);
+      sessionStorage.setItem(key, "1");
+      url.searchParams.set("paymentKey", opened ? key + "-next" : key);
       location.assign(url);
     } }) });`,
   }));
@@ -142,36 +147,64 @@ test("live seats preserve the old hold across refresh and paid seats return queu
 
   const root = `${eventPath}/trips/${newHold.tripId}/hold/${newHold.id}/payment`;
   const headers = accessHeaders(renewed.headers);
-  const failure = process.env.TOURIST_E2E_HOLIDAY_APPROVAL_FAILURE;
   const detailPath = `/api/transport/reservations/${newHold.id}`;
   const observedDetail = failure && observe(page, "GET", (path) => path === detailPath);
   const requests = [];
+  let firstApproval;
   if (failure) {
     await page.route(`**${root}/confirm`, async (route) => {
       requests.push(route.request().postDataJSON());
       if (requests.length === 1) {
-        if (failure === "after-response") {
+        if (failure === "decline-confirming") {
+          firstApproval = route.fetch();
+          await provider.declineStarted;
+        } else if (failure !== "before-request") {
           const response = await route.fetch();
-          assert.equal(response.status(), 200, await response.text());
+          assert.equal(response.status(), declined ? 409 : 200, await response.text());
           assert.equal(provider.approvals.length, 1);
-        } else {
-          assert.equal(provider.approvals.length, 0);
-        }
+        } else assert.equal(provider.approvals.length, 0);
         await route.abort("connectionreset");
       } else await route.continue();
     });
   }
   const prepare = observe(page, "POST", (path) => path === root);
-  const confirmed = failure !== "after-response" && observe(page, "POST", (path) => path === root + "/confirm");
+  const confirmed = !declined && failure !== "after-response" && observe(page, "POST", (path) => path === root + "/confirm");
   await page.getByRole("button", { name: "결제하기" }).click();
   const prepared = await prepare;
   assert.equal(prepared.status(), 200, await prepared.text());
   const order = await prepared.json();
-  const approval = { orderId: order.orderId, amount: order.amount, paymentKey: `local-${newHold.id}` };
+  let approval = { orderId: order.orderId, amount: order.amount, paymentKey: `local-${newHold.id}` };
   if (observedDetail) {
     const recovered = await observedDetail;
     assert.equal(recovered.status(), 200, await recovered.text());
-    assert.equal((await recovered.json()).status, failure === "before-request" ? "PAYMENT_PENDING" : "CONFIRMED");
+    const initialStatus = failure === "decline-confirming" ? "CONFIRMING"
+      : failure === "after-response" ? "CONFIRMED" : "PAYMENT_PENDING";
+    assert.equal((await recovered.json()).status, initialStatus);
+    if (firstApproval) {
+      provider.finishDecline();
+      const response = await firstApproval;
+      assert.equal(response.status(), 409, await response.text());
+    }
+  }
+  if (declined) {
+    await page.getByRole("heading", { name: "결제가 거절됐어요" }).waitFor();
+    const decision = await context.request.get(detailPath, { headers });
+    assert.equal(decision.status(), 200, await decision.text());
+    assert.equal((await decision.json()).status, "PAYMENT_PENDING");
+    const replay = await context.request.post(root + "/confirm", { headers, data: approval });
+    assert.equal(replay.status(), 409, await replay.text());
+    assert.equal((await replay.json()).code, "PAYMENT_DECLINED");
+    assert.deepEqual(requests, [approval, approval]);
+    assert.deepEqual(provider.approvals, [approval]);
+    await page.reload();
+    await page.getByRole("heading", { name: "결제가 거절됐어요" }).waitFor();
+    assert.equal(requests.length, 2);
+    const replacement = observe(page, "POST", (path) => path === root);
+    await page.getByRole("button", { name: "다른 결제수단으로 다시 시도" }).click();
+    const reopened = await replacement;
+    assert.equal(reopened.status(), 200);
+    approval = { ...approval, paymentKey: approval.paymentKey + "-next" };
+    console.log(JSON.stringify({ failure, decline: "PAYMENT_DECLINED", hold: "PAYMENT_PENDING", declinedProviderCalls: 1 }));
   }
   if (confirmed) {
     const confirmation = await confirmed;
@@ -184,7 +217,8 @@ test("live seats preserve the old hold across refresh and paid seats return queu
   assert.equal(reservation.status, "CONFIRMED");
   assert.equal(reservation.amount, order.amount);
   if (failure) {
-    assert.deepEqual(requests, failure === "before-request" ? [approval, approval] : [approval]);
+    if (!declined) assert.deepEqual(requests, failure === "before-request" ? [approval, approval] : [approval]);
+    else assert.deepEqual(requests.slice(2), [approval]);
     console.log(JSON.stringify({ failure, reservation: reservation.status, approvalRequests: requests.length, providerApprovals: provider.approvals.length }));
   }
   await capture(page, "task7-payment-confirmed");
@@ -193,8 +227,8 @@ test("live seats preserve the old hold across refresh and paid seats return queu
   const retry = await context.request.post(root + "/confirm", { headers, data: approval });
   assert.equal(retry.status(), 200, await retry.text());
   assert.deepEqual(await retry.json(), { id: newHold.id, status: "CONFIRMED" });
-  assert.equal(provider.approvals.length, 1);
-  assert.deepEqual(provider.approvals[0], approval);
+  assert.equal(provider.approvals.length, declined ? 2 : 1);
+  assert.deepEqual(provider.approvals.at(-1), approval);
   const inventory = await context.request.get(`/api/transport/trips/${newHold.tripId}/seats`);
   assert.equal(inventory.status(), 200);
   const statuses = new Map((await inventory.json()).states.map((seat) => [seat.seatNumber, seat.status]));
@@ -282,8 +316,11 @@ function subject(bearer) {
   return JSON.parse(Buffer.from(bearer.split(".")[1], "base64url").toString()).sub;
 }
 
-async function localProvider(port) {
+async function localProvider(port, failure) {
   const approvals = [];
+  const decline = failure === "decline-pending" || failure === "decline-confirming";
+  const { promise: declineStarted, resolve: startDecline } = Promise.withResolvers();
+  const { promise: declineReleased, resolve: finishDecline } = Promise.withResolvers();
   const server = httpServer(async (request, response) => {
     const cancellationKey = request.url?.match(/^\/v1\/payments\/([^/]+)\/cancel$/)?.[1];
     const original = approvals.find(({ paymentKey }) => paymentKey === cancellationKey);
@@ -302,6 +339,13 @@ async function localProvider(port) {
     const approval = JSON.parse(Buffer.concat(chunks).toString());
     approvals.push(approval);
     const { orderId, paymentKey, amount } = approval;
+    if (decline && !paymentKey.endsWith("-next")) {
+      startDecline();
+      if (failure === "decline-confirming") await declineReleased;
+      response.writeHead(400, { "Content-Type": "application/json" });
+      response.end(JSON.stringify({ code: "REJECT_CARD_PAYMENT" }));
+      return;
+    }
     response.writeHead(200, { "Content-Type": "application/json" });
     response.end(JSON.stringify({ orderId, paymentKey, status: "DONE", totalAmount: amount, balanceAmount: amount }));
   });
@@ -309,5 +353,5 @@ async function localProvider(port) {
     server.once("error", reject);
     server.listen(port, "127.0.0.1", resolve);
   });
-  return { server, approvals };
+  return { server, approvals, declineStarted, finishDecline };
 }

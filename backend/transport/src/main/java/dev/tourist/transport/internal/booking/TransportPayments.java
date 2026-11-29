@@ -101,6 +101,10 @@ class TransportPayments {
         var row = paymentRow(account, id, holiday);
         var booking = row.reservation();
         if (booking.amount() != amount) throw new Rejected("AMOUNT_MISMATCH");
+        jdbc.sql("""
+                SELECT result_code FROM transport.payment_decline WHERE reservation_id=:id AND payment_key=:key
+                """).param("id", id).param("key", key).query(String.class).optional()
+                .ifPresent(result -> { throw new Rejected(result); });
         if (booking.status() == Status.CONFIRMED && key.equals(row.paymentKey())) return new Claim(row, false);
         if (booking.status() == Status.CONFIRMING && key.equals(row.paymentKey())) throw new Rejected("PAYMENT_UNKNOWN", id);
         Instant now = clock.instant();
@@ -124,7 +128,13 @@ class TransportPayments {
         if (result instanceof TossGateway.Payment payment && matches(row, payment) && payment.status().equals("DONE")) {
             confirm(row, now);
         } else if (result instanceof TossGateway.Declined) {
-            if (!row.reservation().holdExpiresAt().isAfter(now)) {
+            boolean expired = !row.reservation().holdExpiresAt().isAfter(now);
+            jdbc.sql("""
+                    INSERT INTO transport.payment_decline (reservation_id, payment_key, result_code)
+                    VALUES (:id, :key, :code)
+                    """).param("id", id).param("key", key)
+                    .param("code", expired ? "HOLD_EXPIRED" : "PAYMENT_DECLINED").update();
+            if (expired) {
                 bookings.expire(row, now, true);
             } else {
                 jdbc.sql("""
