@@ -38,6 +38,7 @@ import org.springframework.scheduling.TaskScheduler;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -223,6 +224,50 @@ class PaymentFlowTest extends PostgresIntegrationTest {
     }
 
     @Test
+    void expiryWaitsForAnApprovalHoldingTheReservationRow() throws Exception {
+        prepare(200);
+        clock.now.set(BASE.plusSeconds(599));
+        String endpoint = "/v1/payments/confirm";
+        TOSS.stubFor(com.github.tomakehurst.wiremock.client.WireMock.post(urlEqualTo(endpoint))
+                .willReturn(okJson(provider("claims-row-first", "DONE"))));
+        var approvalLocked = new CountDownLatch(1);
+        var releaseApproval = new CountDownLatch(1);
+        try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            var approval = workers.submit(() -> {
+                clock.onApprovalClock.set(() -> {
+                    approvalLocked.countDown();
+                    waitForRelease(releaseApproval);
+                });
+                return confirm("claims-row-first", 110000, 200);
+            });
+            try {
+                assertThat(approvalLocked.await(5, TimeUnit.SECONDS)).isTrue();
+                clock.now.set(BASE.plusSeconds(600));
+                var expiry = workers.submit(this::expireHolds);
+                await().until(() -> blockedQueries("SELECT r.*") == 1);
+                assertInventory(1, 0);
+                releaseApproval.countDown();
+                expiry.get(5, TimeUnit.SECONDS);
+                assertThat(approval.get(5, TimeUnit.SECONDS).path("status").asString()).isEqualTo("CONFIRMED");
+            } finally {
+                releaseApproval.countDown();
+            }
+        }
+        assertThat(status(id)).isEqualTo("CONFIRMED");
+        assertInventory(0, 1);
+        TOSS.verify(1, postRequestedFor(urlEqualTo(endpoint)));
+    }
+
+    private static void waitForRelease(CountDownLatch gate) {
+        try {
+            if (!gate.await(8, TimeUnit.SECONDS)) throw new IllegalStateException("Test gate was not released");
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(interrupted);
+        }
+    }
+
+    @Test
     void expiryThatWinsPreventsProviderApprovalWhileBothRequestsAreRunning() throws Exception {
         prepare(200);
         clock.now.set(BASE.plusSeconds(600));
@@ -233,12 +278,7 @@ class PaymentFlowTest extends PostgresIntegrationTest {
                 jdbc.sql("SELECT date FROM lodging.room_inventory WHERE room_type_id=:room FOR UPDATE")
                         .param("room", room).query(LocalDate.class).list();
                 locked.countDown();
-                try {
-                    if (!release.await(8, TimeUnit.SECONDS)) throw new IllegalStateException("Inventory lock was not released");
-                } catch (InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
-                    throw new IllegalStateException(interrupted);
-                }
+                waitForRelease(release);
             }));
             try {
                 assertThat(locked.await(5, TimeUnit.SECONDS)).isTrue();
@@ -354,12 +394,7 @@ class PaymentFlowTest extends PostgresIntegrationTest {
         @Override public boolean applyGlobally() { return false; }
         @Override public ResponseDefinition transform(ServeEvent event) {
             providerEntered.countDown();
-            try {
-                if (!releaseProvider.await(8, TimeUnit.SECONDS)) throw new IllegalStateException("Provider was not released");
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-                throw new IllegalStateException(interrupted);
-            }
+            waitForRelease(releaseProvider);
             return event.getResponseDefinition();
         }
     }
@@ -542,7 +577,18 @@ class PaymentFlowTest extends PostgresIntegrationTest {
 
     static final class MutableClock extends Clock {
         final AtomicReference<Instant> now = new AtomicReference<>(BASE);
-        @Override public Instant instant() { return now.get(); }
+        final ThreadLocal<Runnable> onApprovalClock = new ThreadLocal<>();
+
+        @Override public Instant instant() {
+            Instant current = now.get();
+            Runnable pause = onApprovalClock.get();
+            String transaction = TransactionSynchronizationManager.getCurrentTransactionName();
+            if (pause != null && transaction != null && transaction.endsWith(".PaymentState.claim")) {
+                onApprovalClock.remove();
+                pause.run();
+            }
+            return current;
+        }
         @Override public ZoneId getZone() { return ZoneOffset.UTC; }
         @Override public Clock withZone(ZoneId zone) {
             return tick(Clock.fixed(now.get(), zone), Duration.ofNanos(1));

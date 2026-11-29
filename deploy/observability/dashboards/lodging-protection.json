@@ -1,0 +1,97 @@
+{
+  "uid": "tourist-lodging-protection",
+  "title": "Tourist · 숙소 보호",
+  "description": "예약 요청의 동시 처리량과 우선순위별 차단을 확인한다.",
+  "tags": [
+    "tourist",
+    "observability"
+  ],
+  "schemaVersion": 39,
+  "version": 0,
+  "refresh": "1m",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "DS_PROMETHEUS",
+        "label": "Prometheus",
+        "type": "datasource",
+        "query": "prometheus",
+        "refresh": 1
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "과부하 차단 (구현 예정)",
+      "description": "우선순위별 초당 과부하 차단 건수",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "sum by (priority) (rate(tourist_lodging_overload_rejected_total{job=\"tourist/booking-app\"}[5m]))",
+          "legendFormat": "{{priority}}"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "동시 처리 중 (구현 예정)",
+      "description": "우선순위별 처리 중인 요청 수",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "sum by (priority) (tourist_lodging_overload_in_flight{job=\"tourist/booking-app\"})",
+          "legendFormat": "{{priority}}"
+        }
+      ]
+    }
+  ]
+}

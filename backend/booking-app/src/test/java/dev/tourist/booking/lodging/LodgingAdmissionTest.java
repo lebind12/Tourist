@@ -5,7 +5,9 @@ import com.atlassian.oai.validator.model.Request;
 import com.atlassian.oai.validator.model.SimpleResponse;
 import dev.tourist.booking.BookingApplication;
 import dev.tourist.booking.PostgresIntegrationTest;
+import dev.tourist.lodging.api.LodgingFaultControls;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -24,6 +26,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -102,6 +106,24 @@ class LodgingAdmissionTest extends PostgresIntegrationTest {
         admissionDisabled(false);
         rejected(request("POST", "/lodging/payments/confirm", false, null));
         release(active);
+    }
+
+    @Test
+    void reservesTheOnlySlotForPeopleWhenTheLimitIsOne() throws Exception {
+        var registry = new SimpleMeterRegistry();
+        var filter = new LodgingAdmissionFilter(new LodgingFaultControls(0, false, false), registry, 1, 3);
+        var bot = new MockHttpServletRequest("POST", "/lodging/payments/confirm");
+        bot.setServletPath("/lodging/payments/confirm");
+        bot.addHeader("X-Tourist-Actor", "bot");
+        var rejected = new MockHttpServletResponse();
+        filter.doFilter(bot, rejected, (req, res) -> { throw new AssertionError("Unexpected bot admission"); });
+        assertThat(rejected.getStatus()).isEqualTo(429);
+
+        var visitor = new MockHttpServletRequest("GET", "/lodging/properties");
+        visitor.setServletPath("/lodging/properties");
+        var admitted = new MockHttpServletResponse();
+        filter.doFilter(visitor, admitted, (req, res) -> admitted.setStatus(204));
+        assertThat(admitted.getStatus()).isEqualTo(204);
     }
 
     private void admissionDisabled(boolean disabled) throws Exception {

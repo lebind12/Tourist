@@ -43,3 +43,19 @@ description = "Collector HTTP test fake service key"
 condition = "AND"
 paths = ['''^collector/tests/test_http\.py$''']
 regexes = ['''^fixture\+key/=$''']
+
+[[rules.allowlists]]
+description = "Alloy local OTLP test mock bearer value (base64 of test:token)"
+condition = "AND"
+paths = ['''^deploy/k8s/platform/test-alloy\.py$''']
+regexes = ['''^dGVzdDp0b2tlbg==$''']
+
+[[rules.allowlists]]
+description = "Historical lodging payment example and generated OpenAPI type"
+condition = "AND"
+commits = ["8149626f054e2a13ae07d195cfeaf37668d151b0"]
+paths = [
+  '''^contracts/lodging\.yaml$''',
+  '''^frontend/src/api/schema\.d\.ts$''',
+]
+regexes = ['''^d304f8b1-28f0-4b65-a2a3-de08a414f579$''']

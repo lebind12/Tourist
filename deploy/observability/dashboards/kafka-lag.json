@@ -1,0 +1,63 @@
+{
+  "uid": "tourist-kafka-lag",
+  "title": "Tourist · Kafka 소비 지연",
+  "description": "소비자 그룹과 토픽별로 처리할 레코드 수를 확인한다.",
+  "tags": [
+    "tourist",
+    "observability"
+  ],
+  "schemaVersion": 39,
+  "version": 0,
+  "refresh": "1m",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "DS_PROMETHEUS",
+        "label": "Prometheus",
+        "type": "datasource",
+        "query": "prometheus",
+        "refresh": 1
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "소비 지연 (구현 예정)",
+      "description": "같은 그룹과 토픽을 보고하는 인스턴스 중 가장 큰 지연 값",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "max by (consumer_group, topic) (tourist_kafka_consumer_lag{job=~\"tourist/(booking-app|queue-app|support)\"})",
+          "legendFormat": "{{consumer_group}} · {{topic}}"
+        }
+      ]
+    }
+  ]
+}

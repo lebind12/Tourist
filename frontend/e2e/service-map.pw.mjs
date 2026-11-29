@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { provideMapTiles } from "./fixtures/map-tiles.mjs";
 import { capture, mockBrowser } from "./mock-browser.mjs";
+
+async function mapBrowser(t, options) {
+  const browser = await mockBrowser(t, options);
+  await provideMapTiles(browser.context);
+  return browser;
+}
 
 async function captureMap(page, name) {
   if (!process.env.TOURIST_E2E_CAPTURES) return;
@@ -13,7 +20,7 @@ async function captureMap(page, name) {
 }
 
 test("searches the map, explores lodging, adds both kinds of items, and changes attractions", async (t) => {
-  const { page } = await mockBrowser(t);
+  const { page } = await mapBrowser(t);
   const pageErrors = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
   await page.clock.setFixedTime(new Date("2026-12-23T12:00:00+09:00"));
@@ -22,7 +29,7 @@ test("searches the map, explores lodging, adds both kinds of items, and changes 
   await page.getByRole("button", { name: /체험 계정으로/ }).press("Enter");
   const map = page.getByRole("region", { name: "여행 지도" });
   await map.waitFor();
-  await page.getByRole("button", { name: "해운대해수욕장", exact: true }).waitFor();
+  await page.locator(".map-attraction-toggle").filter({ hasText: "해운대해수욕장" }).waitFor();
   await page.locator('[data-map-ready="true"][data-zoom="14.90"]').waitFor();
   assert.equal(await page.getByRole("link", { name: /^장바구니/ }).count(), 0);
   if (process.env.TOURIST_E2E_CAPTURES) {
@@ -117,7 +124,7 @@ test("searches the map, explores lodging, adds both kinds of items, and changes 
   const query = page.getByRole("searchbox", { name: "관광지 검색" });
   await query.fill("감천");
   await page.getByRole("button", { name: "부산 감천문화마을", exact: true }).click();
-  await page.getByRole("button", { name: "부산 감천문화마을", exact: true }).waitFor();
+  await page.locator(".map-attraction-toggle").filter({ hasText: "부산 감천문화마을" }).waitFor();
   assert.equal(await query.inputValue(), "부산 감천문화마을");
   await captureMap(page, "a5-gamcheon");
   await page.getByRole("button", { name: "숙소 목록" }).click();
@@ -134,7 +141,7 @@ test("searches the map, explores lodging, adds both kinds of items, and changes 
 });
 
 test("honors reduced motion and opens exact-position choices from the keyboard", async (t) => {
-  const { page } = await mockBrowser(t, { reducedMotion: "reduce" });
+  const { page } = await mapBrowser(t, { reducedMotion: "reduce" });
   await page.clock.setFixedTime(new Date("2026-12-23T12:00:00+09:00"));
   await page.goto("/");
   await page.getByRole("button", { name: /해운대 82%/ }).click();
@@ -161,7 +168,7 @@ test("honors reduced motion and opens exact-position choices from the keyboard",
 });
 
 test("completed-stay reviews persist and generated ratings stay out of the average", async (t) => {
-  const { page } = await mockBrowser(t, { reducedMotion: "reduce" });
+  const { page } = await mapBrowser(t, { reducedMotion: "reduce" });
   await page.clock.setFixedTime(new Date("2026-12-23T12:00:00+09:00"));
   await page.goto("/");
   await page.getByRole("button", { name: /해운대 82%/ }).click();
@@ -188,7 +195,7 @@ test("completed-stay reviews persist and generated ratings stay out of the avera
 });
 
 test("returns focus from animated panels to the edge trigger, list card and surviving map control", async (t) => {
-  const { page } = await mockBrowser(t, { reducedMotion: "no-preference" });
+  const { page } = await mapBrowser(t, { reducedMotion: "no-preference" });
   await page.goto("/?q=해운대해수욕장");
   const edge = page.getByRole("button", { name: "교통편 검색", exact: true });
   await page.getByRole("button", { name: "숙소 목록", exact: true }).focus();
@@ -242,7 +249,7 @@ test("returns focus from animated panels to the edge trigger, list card and surv
 });
 
 test("announces DEM tile failures once while map actions remain usable", async (t) => {
-  const { page, context } = await mockBrowser(t, { reducedMotion: "reduce" });
+  const { page, context } = await mapBrowser(t, { reducedMotion: "reduce" });
   let failedTiles = 0;
   await context.route(/elevation-tiles-prod\/terrarium\//, (tile) => {
     failedTiles++;
