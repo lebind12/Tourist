@@ -26,6 +26,86 @@ def database_url(role: str, password: str, database: str) -> str:
     return urlunsplit(parts._replace(netloc=f"{role}:{password}@{parts.netloc.rsplit('@', 1)[-1]}", path=f"/{database}"))
 
 
+@pytest.mark.asyncio
+@pytest.mark.skipif(not TEST_DB, reason="requires PostgreSQL test DB")
+async def test_readiness_deadline_with_an_unresponsive_database(monkeypatch):
+    database = urlsplit(TEST_DB)
+    async with RegulationStore(TEST_DB) as store:
+        await store.migrate()
+
+    stalled = False
+    connections = set()
+    drained = asyncio.Event()
+
+    async def relay(reader, writer, *, from_database=False):
+        while data := await reader.read(65536):
+            if not (from_database and stalled):
+                writer.write(data)
+                await writer.drain()
+
+    async def proxy(reader, writer):
+        connections.add(writer)
+        drained.clear()
+        try:
+            db_reader, db_writer = await asyncio.open_connection(database.hostname, database.port or 5432)
+            responses = asyncio.create_task(relay(db_reader, writer, from_database=True))
+            try:
+                await relay(reader, db_writer)
+            finally:
+                responses.cancel()
+                await asyncio.gather(responses, return_exceptions=True)
+                db_writer.close()
+                await db_writer.wait_closed()
+        finally:
+            writer.close()
+            await writer.wait_closed()
+            connections.remove(writer)
+            if not connections:
+                drained.set()
+
+    async def warm(_):
+        return
+
+    monkeypatch.setattr(JwksVerifier, "warm", warm)
+    async with await asyncio.start_server(proxy, "127.0.0.1", 0) as listener:
+        host, port = listener.sockets[0].getsockname()
+        credentials = database.netloc.rpartition("@")[0]
+        netloc = f"{credentials}@{host}:{port}" if credentials else f"{host}:{port}"
+        monkeypatch.setenv("SUPPORT_DATABASE_URL", urlunsplit(database._replace(netloc=netloc)))
+        app = create_app(model_factory=model_stub)
+        async with app.router.lifespan_context(app), httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://fixture.test",
+        ) as client:
+            assert (await client.get("/ready")).status_code == 200
+            assert len(connections) == 1
+            stalled = True
+
+            async def unavailable():
+                loop = asyncio.get_running_loop()
+                started = loop.time()
+                response = await client.get("/ready")
+                elapsed = loop.time() - started
+                assert response.status_code == 503
+                assert response.json()["code"] == "SUPPORT_UNAVAILABLE"
+                assert elapsed < 2, f"/ready took {elapsed:.3f}s"
+
+            async with asyncio.timeout(5):
+                await unavailable()
+            async with asyncio.timeout(1):
+                await drained.wait()
+
+            for _ in range(2):
+                async with asyncio.timeout(5), asyncio.TaskGroup() as pending:
+                    for _ in range(3):
+                        pending.create_task(unavailable())
+                async with asyncio.timeout(1):
+                    await drained.wait()
+
+            stalled = False
+            assert (await client.get("/ready")).json() == {"status": "ready"}
+            assert len(connections) == 1
+
+
 @asynccontextmanager
 async def model_stub():
     yield object()
@@ -108,6 +188,10 @@ async def test_runtime_starts_as_support_app_without_ddl_permissions(monkeypatch
                 assert pool.get_idle_size() == 0
                 ready = await client.get("/ready")
                 assert ready.status_code == 200, ready.text
+                assert await admin.fetchval(
+                    "SELECT count(*) FROM pg_stat_activity WHERE datname=$1 AND usename=$2",
+                    database, role,
+                ) == 5
 
             await admin.execute(f"ALTER DATABASE {database} ALLOW_CONNECTIONS false")
             try:
