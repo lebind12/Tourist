@@ -71,26 +71,24 @@ def archive(path, *, prefix=".archive-", preserve_on_failure=False):
     with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
                                      prefix=prefix, delete=False) as output:
         temporary = Path(output.name)
-        preserve = False
         try:
             yield output
             output.flush()
             os.fsync(output.fileno())
-            preserve = preserve_on_failure
-            if preserve:
+            if preserve_on_failure:
                 sync_directory(path.parent)
             temporary.replace(path)
             sync_directory(path.parent)
         finally:
-            if not preserve:
+            if not preserve_on_failure:
                 temporary.unlink(missing_ok=True)
 
 
 def archive_failure(job, directory):
     name = job["metadata"]["name"]
     evidence = archive_path(job, directory, "unstarted.json")
-    if any(path.is_file() for path in (evidence, evidence.with_suffix(".conflict.json"),
-                                      evidence.with_suffix(".pending"))):
+    if any(evidence.with_suffix(suffix).is_file()
+           for suffix in (".json", ".conflict.json", ".pending", ".observing")):
         archive_unstarted(job, evidence)
         return
     path = archive_path(job, directory, "log")
@@ -208,18 +206,22 @@ def clear_observation(pending):
     sync_directory(pending.parent)
 
 
-def interrupted_observation(pending):
-    return RuntimeError(f"Interrupted pre-start observation in {pending}. "
-                        "See the deployment guide for --resolve-interrupted-observation.")
+def interrupted_observation(marker):
+    guidance = ("Earlier observations may not have been recorded. See the deployment guide."
+                if marker.suffix == ".observing" else
+                "See the deployment guide for --resolve-interrupted-observation.")
+    return RuntimeError(f"Interrupted pre-start observation in {marker}. {guidance}")
 
 
 def archive_unstarted(job, path, *, recovery=None):
     conflict = path.with_suffix(".conflict.json")
     conflict_prefix = f".archive-{conflict.name}-"
     pending = path.with_suffix(".pending")
+    observing = path.with_suffix(".observing")
     if conflict.is_file():
         raise RuntimeError(f"Pre-start approval revoked by conflict recorded in {conflict}")
-    draft = next((entry for entry in path.parent.iterdir() if entry.name.startswith(conflict_prefix)), None)
+    entries = set(path.parent.iterdir())
+    draft = next((entry for entry in entries if entry.name.startswith(conflict_prefix)), None)
     if draft is not None:
         raise RuntimeError("Interrupted pre-start observation. "
                            f"Pre-start approval revoked by interrupted conflict recording in {draft}")
@@ -227,14 +229,21 @@ def archive_unstarted(job, path, *, recovery=None):
     archived_pods = check_archived_unstarted(job, path) if approved else []
 
     uid = job["metadata"]["uid"]
-    interrupted = pending.is_file()
+    uncertain = observing in entries
+    interrupted = pending in entries
     if not interrupted:
         with archive(pending) as output:
             json.dump(job, output, indent=2)
             output.write("\n")
+    if not uncertain:
+        # Evidence writes may fail after Kubernetes has already returned a conflict.
+        with archive(observing):
+            pass
     try:
         pods = list_objects("pods", "-l", f"batch.kubernetes.io/controller-uid={uid}")
     except (OSError, subprocess.CalledProcessError):
+        if not uncertain:
+            clear_observation(observing)
         if not interrupted:
             clear_observation(pending)
         raise
@@ -252,23 +261,25 @@ def archive_unstarted(job, path, *, recovery=None):
     evidence = {"job": job, "pods": pods, "events": events}
     try:
         check_unstarted(job, pods, events, known_pod_uids=pod_uids,
-                        require_evidence=not approved and not interrupted and lookup_error is None)
+                        require_evidence=not (approved or interrupted or uncertain) and lookup_error is None)
     except UnstartedConflict as error:
-        if not approved and not interrupted:
-            clear_observation(pending)
-            raise
         with archive(conflict, prefix=conflict_prefix, preserve_on_failure=True) as output:
             json.dump({**evidence, "reason": str(error)}, output, indent=2)
             output.write("\n")
         raise RuntimeError(f"{error}. Pre-start approval revoked in {conflict}") from error
     except MissingUnstartedEvidence:
+        clear_observation(observing)
         clear_observation(pending)
         raise
 
+    if not uncertain:
+        clear_observation(observing)
     if lookup_error is not None:
         if not interrupted:
             clear_observation(pending)
         raise lookup_error
+    if uncertain:
+        raise interrupted_observation(observing)
     if interrupted:
         if recovery is None:
             raise interrupted_observation(pending)
@@ -304,8 +315,10 @@ def ensure_stage(stage, sha, image, directory, *, attempts=range(1, 100), requir
         if require_complete:
             raise RuntimeError(f"Complete {stage} for {sha} before resuming regulations")
         if job is None:
-            pattern = f"support-*-{sha}-*.unstarted.pending"
-            pending = next((entry for entry in directory.iterdir() if fnmatchcase(entry.name, pattern)), None)
+            pattern = f"support-*-{sha}-*.unstarted"
+            pending = next((entry for entry in directory.iterdir()
+                            if entry.suffix in {".pending", ".observing"} and fnmatchcase(entry.stem, pattern)),
+                           None)
             if pending is not None:
                 raise interrupted_observation(pending)
             rendered = kubectl("set", "image", "--local", "-f", str(JOB_TEMPLATES / f"{stage}.yaml"),

@@ -488,13 +488,13 @@ class RunbookTest(unittest.TestCase):
         name = f"support-regulations-{SHA_A}-1"
         first = self.support(SHA_A, TEST_FAIL_STAGE="support-regulations", TEST_UNSTARTED="1")
         self.assertNotEqual(first.returncode, 0)
-        for env in ({"TEST_STATUS_ERROR": "1"}, {"TEST_STARTED": "1"}, {"TEST_EVENT_ERROR": "1"}):
+        for env in ({"TEST_STATUS_ERROR": "1"}, {"TEST_EVENT_ERROR": "1"}, {"TEST_STARTED": "1"}):
             with self.subTest(env=env):
                 result = self.resume(SHA_A, name, TEST_LOG_ERROR="1", **env)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(len(self.jobs()), 2)
                 self.assertEqual(list(self.logs.glob("*.unstarted.json")), [])
-                self.assertEqual(list(self.logs.glob("*.unstarted.conflict.json")), [])
+                self.assertEqual(len(list(self.logs.glob("*.unstarted.conflict.json"))), int("TEST_STARTED" in env))
 
     def interrupt_before(self, event, target):
         injection = self.root / "inject"
@@ -614,8 +614,67 @@ sys.addaudithook(fail)
         self.assertEqual(approval.read_bytes(), original)
         self.assertEqual([draft.read_bytes() for draft in drafts], recorded)
 
-    def test_interrupted_observation_blocks_both_entry_points_until_explicit_resolution(self):
-        for index, boundary in enumerate(("before UID publish", "after UID publish", "before conflict publish")):
+    def test_conflict_fsync_error_blocks_all_commands_even_if_unsynced_evidence_is_lost(self):
+        name, uid = self.approve_without_creating(SHA_A)
+        approval, = self.logs.glob("*.unstarted.json")
+        original = approval.read_bytes()
+        injection = self.root / "inject"
+        injection.mkdir()
+        (injection / "sitecustomize.py").write_text("""
+import errno
+import json
+import os
+from pathlib import Path
+
+fsync = os.fsync
+
+def fail(fd):
+    logs = Path(os.environ["SUPPORT_JOB_LOG_DIR"])
+    for draft in logs.glob(".archive-*.unstarted.conflict.json-*"):
+        if os.path.samestat(draft.stat(), os.fstat(fd)):
+            capture = Path(os.environ["TEST_STATE"]) / "captured-conflict"
+            payload = draft.read_bytes()
+            assert any(event.get("message") == "Started container support"
+                       for event in json.loads(payload)["events"])
+            capture.write_bytes(payload)
+            raise OSError(errno.EIO, "conflict file fsync EIO")
+    fsync(fd)
+
+os.fsync = fail
+""")
+        before = len(self.calls())
+        failed = self.support(SHA_A, TEST_STARTED_POD_UID=f"{uid}-pod", PYTHONPATH=str(injection))
+        self.assertEqual(failed.returncode, 1, failed.stdout)
+        self.assertIn("conflict file fsync EIO", failed.stderr)
+        captured = (self.root / "captured-conflict").read_bytes()
+        self.assertIn(b"Started container support", captured)
+        marker, = self.logs.glob(f"{name}-{uid}.unstarted.pending")
+        pending = marker.read_bytes()
+        drafts = list(self.logs.glob(".archive-*.unstarted.conflict.json-*"))
+        with self.subTest(step="retain available evidence"):
+            self.assertEqual([draft.read_bytes() for draft in drafts], [captured])
+        for draft in drafts:
+            draft.unlink()
+        self.assertEqual(list(self.logs.glob("*conflict*")), [])
+
+        note = self.root / "operator-evidence.txt"
+        note.write_text(f"Job UID: {uid}\nVerified independent execution history.\n")
+        expired = {"TEST_NO_PODS": "1", "TEST_JOB_EVENTS": "[]", "TEST_POD_EVENTS": "[]"}
+        commands = (
+            self.support(SHA_A, **expired),
+            self.resume(SHA_A, name, **expired),
+            self.resolve_observation(SHA_A, name, note, **expired),
+            self.support(SHA_A, **expired),
+        )
+        self.assertEqual([result.returncode for result in commands], [1, 1, 1, 1])
+        self.assertFalse(any("create" in call for call in self.calls()[before:]))
+        self.assertEqual(list(self.logs.glob("*.unstarted.recovery-*.json")), [])
+        self.assertEqual(marker.read_bytes(), pending)
+        self.assertEqual(approval.read_bytes(), original)
+
+    def test_interrupted_observation_blocks_both_entry_points_and_only_allows_safe_resolution(self):
+        boundaries = ("before observing publish", "before UID publish", "after UID publish", "before conflict publish")
+        for index, boundary in enumerate(boundaries):
             for explicit in (False, True):
                 with self.subTest(boundary=boundary, explicit=explicit):
                     sha = f"{200 + 2 * index + explicit:040x}"
@@ -625,7 +684,9 @@ sys.addaudithook(fail)
                     initial = self.jobs()
                     approval, = logs.glob("*.unstarted.json")
                     approved = approval.read_bytes()
-                    if boundary == "before UID publish":
+                    if boundary == "before observing publish":
+                        trigger = self.interrupt_before("os.rename", ".unstarted.observing")
+                    elif boundary == "before UID publish":
                         trigger = self.interrupt_before("os.rename", ".unstarted.pods.json")
                     elif boundary == "after UID publish":
                         trigger = {"TEST_INTERRUPT_UID": uid}
@@ -636,7 +697,9 @@ sys.addaudithook(fail)
                     before = len(self.calls())
                     interrupted = run(TEST_POD_SUFFIX="-new", **trigger)
                     self.assertIn(interrupted.returncode, (-signal.SIGKILL, 128 + signal.SIGKILL))
-                    if boundary == "before UID publish":
+                    if boundary == "before observing publish":
+                        self.assertFalse(any("pods" in call for call in self.calls()[before:]))
+                    elif boundary == "before UID publish":
                         self.assertEqual(list(logs.glob("*.unstarted.pods.json")), [])
                         self.assertTrue(any(f"{uid}-new-pod" in p.read_text() for p in logs.glob(".archive-*")))
                     else:
@@ -670,6 +733,14 @@ sys.addaudithook(fail)
                         self.assertEqual(resolved.returncode, 1)
                         self.assertIn("interrupted conflict recording", resolved.stderr)
                         self.assertEqual(draft.read_bytes(), recorded)
+                        self.assertFalse(any("create" in call for call in self.calls()[before:]))
+                        continue
+                    if boundary in ("before UID publish", "after UID publish"):
+                        note.write_text(f"Job UID: {uid}\nVerified independent execution history.\n")
+                        resolved = self.resolve_observation(sha, name, note, TEST_NO_PODS="1")
+                        self.assertEqual(resolved.returncode, 1, resolved.stdout)
+                        self.assertIn("Earlier observations may not have been recorded", resolved.stderr)
+                        self.assertEqual(list(logs.glob("*.unstarted.recovery-*.json")), [])
                         self.assertFalse(any("create" in call for call in self.calls()[before:]))
                         continue
 
