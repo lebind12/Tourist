@@ -204,7 +204,6 @@ async def app_backends(admin):
 async def test_readiness_releases_locked_backend_before_sequential_restart(readiness_app):
     admin = await asyncpg.connect(TEST_DB)
     peak = 0
-    exited_pids = set()
     try:
         async with admin.transaction():
             await admin.execute("LOCK TABLE support.pending_lookup IN ACCESS EXCLUSIVE MODE")
@@ -220,10 +219,7 @@ async def test_readiness_releases_locked_backend_before_sequential_restart(readi
                                 while True:
                                     rows = await app_backends(admin)
                                     peak = max(peak, len(rows))
-                                    if any(
-                                        row["wait_event_type"] == "Lock" and row["pid"] not in exited_pids
-                                        for row in rows
-                                    ):
+                                    if any(row["wait_event_type"] == "Lock" for row in rows):
                                         print(f"app {cycle} waiting: {[tuple(row) for row in rows]}")
                                         break
                                     await asyncio.sleep(0.025)
@@ -243,12 +239,11 @@ async def test_readiness_releases_locked_backend_before_sequential_restart(readi
                                     await pending
                     started = asyncio.get_running_loop().time()
                 remaining = await app_backends(admin)
-                exited_pids.update(row["pid"] for row in remaining)
                 print(f"app {cycle} shutdown after {asyncio.get_running_loop().time() - started:.3f}s: "
                       f"{[tuple(row) for row in remaining]}")
+                assert not remaining, f"PostgreSQL still reported app {cycle} sessions: {remaining}"
                 assert await check() is False
             assert peak <= 5, f"PostgreSQL reported {peak} app sessions across sequential starts"
-            assert not remaining
         async with readiness_app(TEST_DB) as (_, client):
             await readiness_status(client, 200)
     finally:
