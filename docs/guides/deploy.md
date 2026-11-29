@@ -166,15 +166,31 @@ Argo CD는 클러스터 내부에서 접근한다. [Supabase 초기화](#6-supab
 
 ### 통합 이미지와 kind 리허설
 
-1. T09 `d2ed7cf`의 PVC 기동 수정과 HTTP `/ready`를 포함한 통합 소스의 전체 SHA를 `RELEASE_SHA`에 넣는다. GitHub Actions가 발행한 다섯 이미지의 태그가 모두 그 SHA인지 확인한다. 시험할 Linux AMD64 crowd 이미지를 레지스트리의 해당 태그에서 받아 다이제스트를 기록한다.
+1. T09 `d2ed7cf`의 PVC 기동 수정과 HTTP `/ready`를 포함한 통합 소스의 전체 SHA를 `RELEASE_SHA`에 넣는다. GitHub Actions가 발행한 다섯 이미지의 태그가 모두 그 SHA인지 확인한다. 다이제스트를 저장할 파일 경로를 `CROWD_IMAGE_EVIDENCE`에 넣는다.
 2. OCI revision 라벨을 대조하고 그 이미지를 setgid 볼륨에서 실행한다. 스모크 시험은 배포 태그 PR을 병합하기 전에 끝낸다.
 
 ```bash
 (
   set -euo pipefail
-  crowd_image="ghcr.io/lebind12/tourist-crowd:${RELEASE_SHA:?}"
-  image_revision=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$crowd_image")
-  [[ "$image_revision" == "$RELEASE_SHA" ]]
+  repository=ghcr.io/lebind12/tourist-crowd
+  : "${RELEASE_SHA:?}" "${CROWD_IMAGE_EVIDENCE:?}"
+  if [[ ! "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+    printf 'Use the full release SHA.\n' >&2
+    exit 1
+  fi
+  pulled=$(docker pull --platform linux/amd64 "$repository:$RELEASE_SHA")
+  digest=$(awk '$1 == "Digest:" { print $2 }' <<< "$pulled")
+  if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+    printf 'The registry pull did not return one digest.\n' >&2
+    exit 1
+  fi
+  crowd_image="$repository@$digest"
+  metadata=$(docker image inspect --format '{{.Os}}/{{.Architecture}} {{index .Config.Labels "org.opencontainers.image.revision"}}' "$crowd_image")
+  if [[ "$metadata" != "linux/amd64 $RELEASE_SHA" ]]; then
+    printf 'Unexpected crowd image platform or revision: %s\n' "$metadata" >&2
+    exit 1
+  fi
+  printf '%s %s\n' "$RELEASE_SHA" "$crowd_image" | tee "$CROWD_IMAGE_EVIDENCE"
   deploy/k8s/test-crowd-volume.sh "$crowd_image"
 )
 ```
@@ -260,7 +276,14 @@ python3 deploy/k8s/run-support-jobs.py "${SUPPORT_IMAGE_SHA:?}" "${SUPPORT_JOB_L
 ```
 
 3. Job 이름에는 단계, 전체 SHA, 시도 번호가 들어간다. 같은 SHA에서 이미지가 일치하는 완료 단계는 건너뛴다. 규정 적재는 해당 SHA의 마이그레이션이 완료돼야 시작한다. 진행 중인 Job에는 이어서 대기한다.
-4. 실패가 보고되면 저장된 로그로 원인을 확인한 뒤 같은 명령을 실행한다. 실패한 단계만 다음 시도 번호로 만든다. 기존 Job과 로그는 보관한다. 로그 조회가 실패하면 접근을 복구한 뒤 재실행한다. 규정 적재 성공 로그에서 활성 버전과 조항 수를 확인하고, 관리자 연결에서 초기 스키마의 소유권과 런타임 권한을 확인한다.
+4. 실패가 보고되면 저장된 로그로 원인을 확인한 뒤 같은 명령을 실행한다. 실패한 단계만 다음 시도 번호로 만든다. 기존 Job과 로그는 보관한다. 규정 적재 성공 로그에서 활성 버전과 조항 수를 확인하고, 관리자 연결에서 초기 스키마의 소유권과 런타임 권한을 확인한다.
+
+컨테이너가 시작되지 않아 로그가 없으면 실패 Job 이름을 `SUPPORT_UNSTARTED_JOB`에 넣고 같은 SHA로 해당 단계만 재개한다. 명령은 실패 Job·Pod 상태와 조회 가능한 이벤트를 `*.unstarted.json`으로 보관한 뒤 그 단계의 다음 시도만 실행한다. Pod가 남지 않았다면 Pod 생성 실패 이벤트와 실행 기록이 없는 Job 상태가 모두 필요하다. 일반 로그 접근 오류나 상태 조회 실패가 나면 접근을 복구한 뒤 재실행한다. Pod가 시작됐거나 미시작을 확인할 증거가 없으면 새 Job을 만들지 않는다. 마이그레이션 단계를 명시적으로 재개한 뒤 규정 적재를 계속하려면 일반 릴리스 명령을 실행한다.
+
+```bash
+python3 deploy/k8s/run-support-jobs.py "${SUPPORT_IMAGE_SHA:?}" "${SUPPORT_JOB_LOG_DIR:?}" \
+  --resume-unstarted "${SUPPORT_UNSTARTED_JOB:?}"
+```
 
 ```sql
 SELECT nspowner::regrole AS owner,

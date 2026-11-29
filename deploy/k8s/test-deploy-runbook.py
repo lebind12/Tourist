@@ -22,6 +22,19 @@ root = Path(os.environ["TEST_STATE"])
 with (root / "calls").open("a") as handle:
     handle.write(json.dumps([tool, *args]) + "\n")
 
+if tool == "docker":
+    sha = os.environ["RELEASE_SHA"]
+    digest = "sha256:" + "f" * 64
+    if args[0] == "pull":
+        assert args == ["pull", "--platform", "linux/amd64", "ghcr.io/lebind12/tourist-crowd:" + sha], args
+        print("Digest: " + digest)
+    else:
+        assert args[-1] == "ghcr.io/lebind12/tourist-crowd@" + digest, args
+        print(os.environ.get("TEST_IMAGE_METADATA", "linux/amd64 " + sha))
+    sys.exit(0)
+if tool == "test-crowd-volume.sh":
+    assert args == ["ghcr.io/lebind12/tourist-crowd@sha256:" + "f" * 64], args
+    sys.exit(0)
 if tool == "terraform":
     if "output" in args:
         print({"resource_group_name": "test-rg", "ingress_ip_name": "test-ip"}[args[-1]])
@@ -60,8 +73,34 @@ if command == "create":
     job["metadata"]["uid"] = "uid-" + name
     job["status"] = {"conditions": [{"type": "Failed" if name.startswith(os.environ.get("TEST_FAIL_STAGE", "-"))
         else "Complete", "status": "True"}]}
+    if job["status"]["conditions"][0]["type"] == "Failed" and os.environ.get("TEST_UNSTARTED"):
+        job["metadata"]["testNoLog"] = True
     path.write_text(json.dumps(job))
     print("job.batch/" + name + " created")
+    sys.exit(0)
+if (command, target) == ("get", "pods"):
+    if os.environ.get("TEST_STATUS_ERROR"):
+        sys.exit("Pod status access failed")
+    uid = args[args.index("-l") + 1].split("=")[1]
+    if os.environ.get("TEST_NO_PODS"):
+        print(json.dumps({"items": []}))
+        sys.exit(0)
+    pod = {"metadata": {"name": uid + "-pod", "uid": uid + "-pod",
+                       "ownerReferences": [{"kind": "Job", "uid": uid, "controller": True}]},
+           "status": {"phase": "Failed", "containerStatuses": [{"name": "support", "restartCount": 0,
+              "state": {"waiting": {"reason": "ImagePullBackOff"}}, "lastState": {}}]}}
+    candidates = (json.loads(path.read_text()) for path in root.glob("support-*"))
+    job = next(job for job in candidates if job["metadata"]["uid"] == uid)
+    if not job["metadata"].get("testNoLog") or os.environ.get("TEST_STARTED"):
+        pod["status"]["containerStatuses"][0]["containerID"] = "containerd://captured"
+    print(json.dumps({"items": [pod]}))
+    sys.exit(0)
+if (command, target) == ("get", "events"):
+    if os.environ.get("TEST_EVENT_ERROR"):
+        sys.exit("events access failed")
+    uid = args[args.index("--field-selector") + 1].split("=")[1]
+    print(json.dumps({"items": [{"reason": os.environ.get("TEST_EVENT_REASON", "Failed"),
+                                  "involvedObject": {"uid": uid}}]}))
     sys.exit(0)
 if command == "get":
     path = root / args[2]
@@ -71,6 +110,9 @@ if command == "get":
 if command == "logs":
     if os.environ.get("TEST_LOG_ERROR"):
         sys.exit("log access failed")
+    job = json.loads((root / target.removeprefix("job/")).read_text())
+    if job["metadata"].get("testNoLog"):
+        sys.exit("container has not started")
     print("preserved output for " + target)
     sys.exit(0)
 if command == "wait":
@@ -94,18 +136,22 @@ class RunbookTest(unittest.TestCase):
         fake.write_text(FAKE_COMMAND)
         fake.chmod(0o755)
         self.logs = self.root / "logs"
-        for command in ("kubectl", "terraform", "az"):
+        for command in ("kubectl", "terraform", "az", "docker"):
             (self.root / command).symlink_to(fake)
         self.env = {**os.environ, "PATH": f"{self.root}:{os.environ['PATH']}", "TEST_STATE": str(self.root),
                     "TEST_KUBECTL": subprocess.check_output(["which", "kubectl"], text=True).strip(),
                     "SUPPORT_JOB_LOG_DIR": str(self.logs), "TOURIST_WORK_DIR": str(self.root)}
 
-    def run_block(self, block, **env):
-        return subprocess.run(["bash", "-c", block], cwd=ROOT, env={**self.env, **env},
+    def run_block(self, block, *, cwd=ROOT, **env):
+        return subprocess.run(["bash", "-c", block], cwd=cwd, env={**self.env, **env},
                               capture_output=True, text=True, timeout=20)
 
     def support(self, sha, **env):
         return self.run_block(runbook_block("SUPPORT_IMAGE_SHA"), SUPPORT_IMAGE_SHA=sha, **env)
+
+    def resume(self, sha, job, **env):
+        return self.run_block(runbook_block("SUPPORT_UNSTARTED_JOB"), SUPPORT_IMAGE_SHA=sha,
+                              SUPPORT_UNSTARTED_JOB=job, **env)
 
     def jobs(self):
         return {p.name: json.loads(p.read_text()) for p in self.root.glob("support-*")}
@@ -173,6 +219,76 @@ class RunbookTest(unittest.TestCase):
         replay = self.support(SHA_A, TEST_LOG_ERROR="1")
         self.assertNotEqual(replay.returncode, 0)
         self.assertEqual(len(self.jobs()), 2)
+        explicit = self.resume(SHA_A, f"support-regulations-{SHA_A}-1", TEST_LOG_ERROR="1")
+        self.assertNotEqual(explicit.returncode, 0)
+        self.assertIn("never started", explicit.stderr)
+        self.assertEqual(len(self.jobs()), 2)
+
+    def test_unstarted_job_archives_evidence_and_resumes_only_that_stage(self):
+        name = f"support-regulations-{SHA_A}-1"
+        first = self.support(SHA_A, TEST_FAIL_STAGE="support-regulations", TEST_UNSTARTED="1")
+        self.assertNotEqual(first.returncode, 0)
+        self.assertNotEqual(self.support(SHA_A).returncode, 0)
+        initial = self.jobs()
+        self.assertEqual(len(initial), 2)
+        resumed = self.resume(SHA_A, name)
+        self.assertEqual(resumed.returncode, 0, resumed.stderr)
+        self.assertEqual(len(self.jobs()), 3)
+        for job, resource in initial.items():
+            self.assertEqual(self.jobs()[job], resource)
+        evidence = json.loads(next(self.logs.glob(f"{name}-*.json")).read_text())
+        self.assertEqual(evidence["job"], initial[name])
+        self.assertEqual(evidence["pods"][0]["status"]["containerStatuses"][0]["state"]["waiting"]["reason"],
+                         "ImagePullBackOff")
+        self.assertEqual(len(evidence["events"]), 2)
+        self.assertEqual(self.support(SHA_A).returncode, 0)
+        self.assertEqual(len(self.jobs()), 3)
+
+    def test_explicit_resume_rejects_access_errors_and_started_containers(self):
+        name = f"support-regulations-{SHA_A}-1"
+        first = self.support(SHA_A, TEST_FAIL_STAGE="support-regulations", TEST_UNSTARTED="1")
+        self.assertNotEqual(first.returncode, 0)
+        for env in ({"TEST_STATUS_ERROR": "1"}, {"TEST_STARTED": "1"}, {"TEST_EVENT_ERROR": "1"}):
+            with self.subTest(env=env):
+                result = self.resume(SHA_A, name, TEST_LOG_ERROR="1", **env)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(len(self.jobs()), 2)
+                self.assertEqual(list(self.logs.iterdir()), [])
+
+    def test_no_pods_requires_failed_create_event_and_migration_retry_is_isolated(self):
+        name = f"support-migrate-{SHA_A}-1"
+        first = self.support(SHA_A, TEST_FAIL_STAGE="support-migrate", TEST_UNSTARTED="1")
+        self.assertNotEqual(first.returncode, 0)
+        ambiguous = self.resume(SHA_A, name, TEST_NO_PODS="1")
+        self.assertNotEqual(ambiguous.returncode, 0)
+        self.assertEqual(list(self.logs.iterdir()), [])
+        self.assertEqual(list(self.jobs()), [name])
+        failed_create = self.resume(SHA_A, name, TEST_NO_PODS="1", TEST_EVENT_REASON="FailedCreate")
+        self.assertEqual(failed_create.returncode, 0, failed_create.stderr)
+        evidence = json.loads(next(self.logs.glob("*.unstarted.json")).read_text())
+        self.assertEqual(evidence["pods"], [])
+        self.assertEqual(evidence["events"][0]["reason"], "FailedCreate")
+        self.assertEqual(set(self.jobs()), {name, f"support-migrate-{SHA_A}-2"})
+        self.assertEqual(self.support(SHA_A).returncode, 0)
+        self.assertIn(f"support-regulations-{SHA_A}-1", self.jobs())
+
+    def test_release_smoke_checks_the_pulled_amd64_digest(self):
+        directory = self.root / "deploy/k8s"
+        directory.mkdir(parents=True)
+        (directory / "test-crowd-volume.sh").symlink_to(self.root / "fake")
+        evidence = self.root / "digest"
+        block = runbook_block("CROWD_IMAGE_EVIDENCE")
+        bad = self.run_block(block, cwd=self.root, RELEASE_SHA=SHA_A, CROWD_IMAGE_EVIDENCE=str(evidence),
+                             TEST_IMAGE_METADATA="linux/arm64 " + SHA_A)
+        self.assertNotEqual(bad.returncode, 0)
+        self.assertFalse(evidence.exists())
+        self.assertNotIn("test-crowd-volume.sh", (self.root / "calls").read_text())
+        good = self.run_block(block, cwd=self.root, RELEASE_SHA=SHA_A, CROWD_IMAGE_EVIDENCE=str(evidence))
+        self.assertEqual(good.returncode, 0, good.stderr)
+        image = "ghcr.io/lebind12/tourist-crowd@sha256:" + "f" * 64
+        self.assertEqual(evidence.read_text(), f"{SHA_A} {image}\n")
+        calls = [json.loads(line) for line in (self.root / "calls").read_text().splitlines()]
+        self.assertEqual(calls[-1], ["test-crowd-volume.sh", image])
 
     def test_destroy_preflight_only_plans_if_ip_detached(self):
         block = runbook_block("az network public-ip show")
