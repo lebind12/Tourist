@@ -1184,7 +1184,7 @@ export interface components {
             title: string;
             status: number;
             /** @enum {string} */
-            code: "ADMIN_AUTH_REQUIRED" | "QUEUE_CATALOG_UNAVAILABLE" | "INVALID_REQUEST" | "INVALID_CREDENTIALS" | "CONVERSATION_NOT_FOUND" | "INVALID_CONVERSATION_STATE" | "EVENT_NOT_FOUND" | "DEMO_FORBIDDEN" | "TRAFFIC_ALREADY_RUNNING" | "TRAFFIC_COOLDOWN" | "TRAFFIC_RUN_NOT_FOUND";
+            code: "ADMIN_AUTH_REQUIRED" | "QUEUE_CATALOG_UNAVAILABLE" | "INVALID_REQUEST" | "INVALID_CREDENTIALS" | "CONVERSATION_NOT_FOUND" | "INVALID_CONVERSATION_STATE" | "EVENT_NOT_FOUND" | "DEMO_FORBIDDEN" | "TRAFFIC_ALREADY_RUNNING" | "TRAFFIC_COOLDOWN" | "TRAFFIC_RUN_NOT_FOUND" | "UPSTREAM_UNAVAILABLE";
             detail?: string;
         };
         /** @enum {string} */
@@ -1884,6 +1884,23 @@ export interface components {
         };
     };
     responses: {
+        /** @description An upstream service is unavailable. Retry the request. */
+        AdminUpstreamUnavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "type": "about:blank",
+                 *       "title": "Bad Gateway",
+                 *       "status": 502,
+                 *       "code": "UPSTREAM_UNAVAILABLE"
+                 *     }
+                 */
+                "application/problem+json": components["schemas"]["AdminProblem"];
+            };
+        };
         /** @description The queue event catalog or current queue snapshot is unavailable. Retry with the same ticket if one was already issued. */
         QueueCatalogUnavailable: {
             headers: {
@@ -2667,6 +2684,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["AdminProblem"];
                 };
             };
+            502: components["responses"]["AdminUpstreamUnavailable"];
             /** @description The queue event catalog has yet to load. Retry the request. */
             503: {
                 headers: {
@@ -3077,6 +3095,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["AdminProblem"];
                 };
             };
+            502: components["responses"]["AdminUpstreamUnavailable"];
         };
     };
     getAdminTrafficRun: {
@@ -3129,6 +3148,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["AdminProblem"];
                 };
             };
+            502: components["responses"]["AdminUpstreamUnavailable"];
         };
     };
     stopAdminTrafficRun: {
@@ -3197,6 +3217,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["AdminProblem"];
                 };
             };
+            502: components["responses"]["AdminUpstreamUnavailable"];
         };
     };
     listCartItems: {

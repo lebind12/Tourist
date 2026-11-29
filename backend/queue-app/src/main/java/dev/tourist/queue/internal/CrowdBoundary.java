@@ -2,6 +2,7 @@ package dev.tourist.queue.internal;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.List;
 
 import org.springframework.core.env.Environment;
 import org.springframework.http.HttpHeaders;
@@ -22,12 +23,18 @@ final class CrowdBoundary implements WebFilter {
     private static final PathPattern INTERNAL_PATH = PathPatternParser.defaultInstance.parse(INTERNAL + "/**");
 
     private final byte[] token;
+    private final boolean remote;
 
     CrowdBoundary(Environment environment) {
         String secret = environment.getProperty("tourist.queue.crowd-token",
                 environment.getProperty("TOURIST_QUEUE_CROWD_TOKEN", ""));
         boolean local = environment.matchesProfiles("local");
-        token = local && !secret.isBlank() ? secret.getBytes(StandardCharsets.UTF_8) : null;
+        remote = environment.getProperty("tourist.queue.crowd-remote-enabled", Boolean.class,
+                environment.getProperty("TOURIST_QUEUE_CROWD_REMOTE_ENABLED", Boolean.class, false));
+        if (remote && secret.isBlank()) {
+            throw new IllegalArgumentException("TOURIST_QUEUE_CROWD_TOKEN is required for remote crowd access");
+        }
+        token = (local || remote) && !secret.isBlank() ? secret.getBytes(StandardCharsets.UTF_8) : null;
     }
 
     @Override
@@ -35,9 +42,10 @@ final class CrowdBoundary implements WebFilter {
         var request = exchange.getRequest();
         if (INTERNAL_PATH.matches(request.getPath().pathWithinApplication())) {
             var peer = request.getRemoteAddress();
-            String auth = request.getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
-            if (token == null || peer == null || peer.getAddress() == null || !peer.getAddress().isLoopbackAddress()
-                    || !"bot".equals(request.getHeaders().getFirst(ACTOR))
+            var credentials = request.getHeaders().get(HttpHeaders.AUTHORIZATION);
+            String auth = credentials != null && credentials.size() == 1 ? credentials.getFirst() : null;
+            boolean loopback = peer != null && peer.getAddress() != null && peer.getAddress().isLoopbackAddress();
+            if (token == null || (!remote && !loopback) || !List.of("bot").equals(request.getHeaders().get(ACTOR))
                     || auth == null || !auth.regionMatches(true, 0, "Bearer ", 0, 7)
                     || !MessageDigest.isEqual(token, auth.substring(7).getBytes(StandardCharsets.UTF_8))) {
                 exchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);

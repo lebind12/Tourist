@@ -19,6 +19,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
+from .access import AdminRole, ProductionAccess, UpstreamUnavailable
 from .generator import MAX_ARRIVALS_PER_SECOND, MAX_WAITING, Limits
 
 MAX_DURATION_SECONDS = 600
@@ -282,15 +283,24 @@ class RunManager:
             LOG.exception("Could not save traffic run %s", run.id)
 
 
-def create_app(manager: RunManager, *, admin_token: str, public_token: str) -> Starlette:
-    if not admin_token.strip() or not public_token.strip() or admin_token == public_token:
+def create_app(
+    manager: RunManager, *, admin_token: str = "", public_token: str = "", production: ProductionAccess | None = None,
+) -> Starlette:
+    if production is None and (not admin_token.strip() or not public_token.strip() or admin_token == public_token):
         raise ValueError("Set distinct local admin and public bearer tokens")
     admin = admin_token.encode()
     public = public_token.encode()
+    cache_headers = {"Cache-Control": "no-store"} if production is not None else {}
 
-    def public_role(request: Request) -> bool:
-        scheme, _, token = request.headers.get("Authorization", "").partition(" ")
-        if scheme.lower() == "bearer":
+    async def public_role(request: Request) -> bool:
+        authorization = request.headers.getlist("Authorization")
+        scheme, _, token = (authorization[0] if len(authorization) == 1 else "").partition(" ")
+        if scheme.lower() == "bearer" and token and "," not in token:
+            if production is not None:
+                role = await production.role(token)
+                if role is None:
+                    raise ApiError(401, "ADMIN_AUTH_REQUIRED")
+                return role == AdminRole.DEMO
             credential = token.encode()
             if compare_digest(credential, admin):
                 return False
@@ -299,20 +309,28 @@ def create_app(manager: RunManager, *, admin_token: str, public_token: str) -> S
         raise ApiError(401, "ADMIN_AUTH_REQUIRED")
 
     async def start(request: Request) -> JSONResponse:
-        demo = public_role(request)
+        demo = await public_role(request)
         try:
             body = await request.json()
         except (json.JSONDecodeError, UnicodeDecodeError):
             raise ApiError(400, "INVALID_REQUEST") from None
         result = await manager.start(parse_plan(body, public=demo), public=demo)
-        return JSONResponse(result, status_code=201)
+        return JSONResponse(result, status_code=201, headers=cache_headers)
 
     async def current(request: Request) -> JSONResponse:
-        return JSONResponse(await manager.current(public=public_role(request)))
+        return JSONResponse(await manager.current(public=await public_role(request)), headers=cache_headers)
 
     async def stop(request: Request) -> JSONResponse:
-        public_role(request)
-        return JSONResponse(await manager.stop(request.path_params["run_id"]))
+        await public_role(request)
+        return JSONResponse(await manager.stop(str(request.path_params["run_id"])), headers=cache_headers)
+
+    async def monitor(request: Request) -> JSONResponse:
+        await public_role(request)
+        assert production is not None
+        snapshot = await production.monitor(request.scope["query_string"])
+        if snapshot is None:
+            raise ApiError(503, "QUEUE_CATALOG_UNAVAILABLE")
+        return JSONResponse(snapshot, headers=cache_headers)
 
     async def problem(_request: Request, error: ApiError) -> JSONResponse:
         body = {"type": "about:blank", "title": HTTPStatus(error.status).phrase,
@@ -322,23 +340,38 @@ def create_app(manager: RunManager, *, admin_token: str, public_token: str) -> S
         return JSONResponse(
             body,
             status_code=error.status,
-            headers={"WWW-Authenticate": "Bearer"} if error.status == 401 else None,
+            headers=cache_headers | ({"WWW-Authenticate": "Bearer"} if error.status == 401 else {}),
             media_type="application/problem+json",
         )
+
+    async def unavailable(request: Request, _error: UpstreamUnavailable) -> JSONResponse:
+        return await problem(request, ApiError(502, "UPSTREAM_UNAVAILABLE"))
 
     @asynccontextmanager
     async def lifespan(_app):
         try:
             yield
         finally:
-            await manager.shutdown()
+            try:
+                await manager.shutdown()
+            finally:
+                if production is not None:
+                    await production.close()
 
-    return Starlette(
-        routes=[
-            Route(RUNS, start, methods=["POST"]),
-            Route(RUNS + "/current", current, methods=["GET"]),
-            Route(RUNS + "/{run_id}", stop, methods=["DELETE"]),
-        ],
-        exception_handlers={ApiError: problem},
+    stop_path = "/{run_id:uuid}" if production is not None else "/{run_id}"
+    routes = [
+        Route(RUNS, start, methods=["POST"]),
+        Route(RUNS + "/current", current, methods=["GET"]),
+        Route(RUNS + stop_path, stop, methods=["DELETE"]),
+    ]
+    if production is not None:
+        routes.append(Route("/admin/queue", monitor, methods=["GET"]))
+        for route in routes:
+            route.methods.discard("HEAD")
+    app = Starlette(
+        routes=routes,
+        exception_handlers={ApiError: problem, UpstreamUnavailable: unavailable},
         lifespan=lifespan,
     )
+    app.router.redirect_slashes = production is None
+    return app

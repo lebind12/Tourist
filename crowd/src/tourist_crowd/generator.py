@@ -71,10 +71,14 @@ class QueueClient:
 
     @staticmethod
     def open(port: str, token: str, *, transport=None) -> httpx.AsyncClient:
+        return QueueClient.connect(queue_origin(port), token, transport=transport)
+
+    @staticmethod
+    def connect(origin: str, token: str, *, transport=None) -> httpx.AsyncClient:
         if not token.strip():
             raise ValueError("A queue-app internal bearer token is required")
         return httpx.AsyncClient(
-            base_url=queue_origin(port),
+            base_url=origin,
             headers={"Authorization": f"Bearer {token}", "X-Tourist-Actor": "bot"},
             follow_redirects=False,
             trust_env=False,

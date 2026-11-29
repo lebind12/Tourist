@@ -523,6 +523,8 @@ paths:
                 title: Unauthorized
                 status: 401
                 code: ADMIN_AUTH_REQUIRED
+        "502":
+          $ref: "#/components/responses/AdminUpstreamUnavailable"
         "503":
           description: The queue event catalog has yet to load. Retry the request.
           content:
@@ -804,6 +806,8 @@ paths:
                 title: Too Many Requests
                 status: 429
                 code: TRAFFIC_COOLDOWN
+        "502":
+          $ref: "#/components/responses/AdminUpstreamUnavailable"
   /admin/traffic/runs/current:
     get:
       operationId: getAdminTrafficRun
@@ -839,6 +843,8 @@ paths:
                 title: Unauthorized
                 status: 401
                 code: ADMIN_AUTH_REQUIRED
+        "502":
+          $ref: "#/components/responses/AdminUpstreamUnavailable"
   /admin/traffic/runs/{runId}:
     delete:
       operationId: stopAdminTrafficRun
@@ -890,11 +896,25 @@ paths:
                 title: Not Found
                 status: 404
                 code: TRAFFIC_RUN_NOT_FOUND
+        "502":
+          $ref: "#/components/responses/AdminUpstreamUnavailable"
 components:
   securitySchemes:
     TouristAdminBearer:
       type: http
       scheme: bearer
+  responses:
+    AdminUpstreamUnavailable:
+      description: An upstream service is unavailable. Retry the request.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/AdminProblem"
+          example:
+            type: about:blank
+            title: Bad Gateway
+            status: 502
+            code: UPSTREAM_UNAVAILABLE
   schemas:
     AdminCredentials:
       type: object
@@ -1526,5 +1546,6 @@ components:
             - TRAFFIC_ALREADY_RUNNING
             - TRAFFIC_COOLDOWN
             - TRAFFIC_RUN_NOT_FOUND
+            - UPSTREAM_UNAVAILABLE
         detail:
           type: string

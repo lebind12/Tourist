@@ -35,6 +35,11 @@ final class AdminQueueController {
                     .contentType(MediaType.APPLICATION_PROBLEM_JSON)
                     .body(new QueueProblemHandler.Problem("about:blank", "Unauthorized", 401, "ADMIN_AUTH_REQUIRED")));
         }
+        return internalRead();
+    }
+
+    @GetMapping(CrowdBoundary.INTERNAL + "/monitor")
+    Mono<ResponseEntity<?>> internalRead() {
         return monitor.read().map(ResponseEntity::ok);
     }
 }

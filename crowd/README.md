@@ -161,3 +161,44 @@ bash deploy/local/t09-traffic-check.sh
   않는다.
 
 실행 관리 API의 응답 계약은 [관리 OpenAPI](../contracts/admin.yaml)에서 확인한다.
+
+## 배포 계약
+
+crowd는 `tourist` 네임스페이스에 별도 Deployment와 ClusterIP Service로 배치한다.
+복제본은 1개로 고정하고 교체 전략은 `Recreate`를 사용한다. 실행 잠금과 대기 기록을
+유지하려면 쓰기 가능한 영속 볼륨을 `/var/lib/tourist-crowd`에 마운트한다.
+Pod의 UID와 GID는 10001이고, 볼륨에서 해당 계정이 쓰기 가능한지 확인한다. crowd가
+그 아래 `state` 디렉터리를 권한 `0700`으로 만든다. 준비·생존 확인은 TCP 18082를 쓴다.
+
+| 대상 | 설정 | 값 또는 용도 |
+| --- | --- | --- |
+| crowd | 이미지 | `ghcr.io/lebind12/tourist-crowd:<commit SHA>`. Kustomize의 이미지 목록에 추가한다. |
+| crowd | `CROWD_PROFILE`, `CROWD_BIND_HOST` | `production`, `0.0.0.0`. 컨테이너 포트는 기본 18082다. |
+| crowd | `CROWD_STATE_FILE` | `/var/lib/tourist-crowd/state/run.json`. |
+| crowd | `CROWD_QUEUE_INTERNAL_URL` | `http://queue-app:8081/internal/queue`. `queue-app.tourist.svc.cluster.local`도 허용한다. |
+| crowd | `CROWD_JWKS_URL` | `http://booking-app:8080/member/.well-known/jwks.json`. `booking-app.tourist.svc.cluster.local`도 허용한다. |
+| crowd, queue-app | 제안 Secret `crowd-runtime`의 `TOURIST_QUEUE_CROWD_TOKEN` | 두 Pod에 동일한 임의의 서비스 토큰을 환경 변수로 주입한다. |
+| queue-app | `TOURIST_QUEUE_CROWD_REMOTE_ENABLED` | `true`이면 내부 경로에서 다른 Pod의 연결을 받는다. 이때도 서비스 토큰과 `X-Tourist-Actor: bot`이 필요하다. |
+| booking-app | `TOURIST_ADMIN_OWNER_PASSWORD` | 기존 관리자 로그인 계약의 운영자 비밀번호를 Secret에서 주입한다. |
+
+Gateway는 `POST /admin/auth/login`을 booking-app으로 보낸다. Vercel은 기존
+`/api/:path*` 재작성으로 Gateway에 전달한다. Gateway에서 아래 경로를 crowd
+Service로 연결하고 브라우저의 `Authorization` 헤더를 전달한다.
+
+| 메서드와 경로 | 대상 |
+| --- | --- |
+| `POST /admin/traffic/runs` | crowd의 실행 시작 |
+| `GET /admin/traffic/runs/current` | crowd의 실행 조회 |
+| `DELETE /admin/traffic/runs/{runId}` | crowd의 UUID 실행 중지 |
+| `GET /admin/queue` | crowd의 관제 조회. 기존 queue-app 대상 규칙을 이 경로에서 교체한다. |
+
+crowd는 예약 앱 공개 키로 관리자 JWT의 ES256 서명, 발급자 `tourist-member`,
+대상 `support-admin`, 만료와 계정 역할을 확인한다. `DEMO`는 프리셋과 대기 정책을
+따르고 `OWNER`는 세부 설정을 사용할 수 있다. 키 서버나 관제 서버가 일시
+응답하지 않으면 502 `UPSTREAM_UNAVAILABLE`을 반환한다. `CROWD_ADMIN_TOKEN`과
+`CROWD_PUBLIC_TOKEN`은 로컬 전용이다.
+
+crowd의 queue 요청은 Service 토큰을 사용한다. `/internal/queue/{state,arrivals,admissions,monitor}`는
+Gateway에 연결하지 않는다. NetworkPolicy에는 Gateway에서 crowd로 들어오는 18082와
+crowd에서 queue-app 8081, booking-app 8080 및 클러스터 DNS로 나가는 연결을 허용한다.
+queue-app의 기존 공개 대기열 경로에도 해당 서비스의 기존 Gateway 규칙이 필요하다.

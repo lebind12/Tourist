@@ -26,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @ActiveProfiles("local")
 @TestPropertySource(properties = {
         "tourist.queue.admin-token=queue-monitor-test",
+        "tourist.queue.crowd-token=queue-monitor-internal-test",
         "tourist.queue.monitor-event-id=monitor"
 })
 class AdminQueueContractTest extends QueueRedisTest {
@@ -45,6 +46,16 @@ class AdminQueueContractTest extends QueueRedisTest {
         assertContract(ADMIN, GET, MONITOR, request(GET, MONITOR), 401);
         assertContract(ADMIN, GET, MONITOR,
                 request(GET, MONITOR, Map.of("Authorization", "Bearer wrong")), 401);
+    }
+
+    @Test
+    void internalCrowdMonitorUsesTheSameContractBehindTheServiceCredential() throws Exception {
+        String internal = "/internal/queue/monitor";
+        assertEquals(401, request(GET, internal).statusCode());
+        assertEquals(401, request(GET, internal,
+                Map.of("Authorization", "Bearer queue-monitor-test", "X-Tourist-Actor", "bot")).statusCode());
+        assertContract(ADMIN, GET, MONITOR, request(GET, internal,
+                Map.of("Authorization", "Bearer queue-monitor-internal-test", "X-Tourist-Actor", "bot")), 200);
     }
 
     @Test

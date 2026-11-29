@@ -47,6 +47,10 @@ afterAll(async () => {
     `holiday ${ticket} get 503`,
     `holiday ${admission} post 503`,
     `admin ${admin}/queue get 503`,
+    `admin ${admin}/queue get 502`,
+    `admin ${runs} post 502`,
+    `admin ${active} get 502`,
+    `admin ${runs}/{runId} delete 502`,
   ]);
 });
 

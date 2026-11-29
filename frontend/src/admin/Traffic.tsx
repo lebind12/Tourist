@@ -14,7 +14,9 @@ const presets = [
   { id: "OPENING", title: "오픈 직후", description: "예매가 열리자마자 한꺼번에 몰리는 상황", target: 1500, arrival: "시작과 동시에 1,500명 유입", Icon: Zap },
 ] satisfies { id: Preset; title: string; description: string; target: number; arrival: string; Icon: typeof Users }[];
 
-export function Traffic({ api, role, connected = false }: { api: AdminApi; role: AdminSchemas["AdminSession"]["role"]; connected?: boolean }) {
+export function Traffic({ api, role, connected = false, showHolidayLink = !connected }: {
+  api: AdminApi; role: AdminSchemas["AdminSession"]["role"]; connected?: boolean; showHolidayLink?: boolean;
+}) {
   const [selection, setSelection] = useState<{runId: string | undefined; preset: Preset}>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{message: string; snapshot: string | null}>();
@@ -129,7 +131,7 @@ export function Traffic({ api, role, connected = false }: { api: AdminApi; role:
           {!connected && <label>좌석 구매<select><option>사용 여부</option></select></label>}
         </fieldset>}
       </section>
-      {!connected && <section className="ops-card ops-holiday-link">
+      {showHolidayLink && <section className="ops-card ops-holiday-link">
         <span className="ops-icon-block"><ArrowUpRight size={20} aria-hidden /></span><div><h2>다른 탭에서 명절 예매에 들어가 직접 체험해 보세요.</h2><p>/holiday</p></div>
         <a href="/holiday" target="_blank" rel="noopener" className="ops-button">명절 예매 열기 <ArrowUpRight size={15} aria-hidden /></a>
       </section>}

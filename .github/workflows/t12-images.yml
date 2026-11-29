@@ -1,0 +1,85 @@
+name: Tourist images
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - 'support/**'
+      - 'collector/**'
+      - 'crowd/**'
+      - 'deploy/images/**'
+      - '.github/workflows/t12-images.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - app: booking-app
+            context: backend
+            dockerfile: java.Dockerfile
+          - app: queue-app
+            context: backend
+            dockerfile: java.Dockerfile
+          - app: support
+            context: support
+            dockerfile: support.Dockerfile
+          - app: collector
+            context: collector
+            dockerfile: collector.Dockerfile
+          - app: crowd
+            context: crowd
+            dockerfile: crowd.Dockerfile
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Build Linux AMD64 image
+        env:
+          APP: ${{ matrix.app }}
+          CONTEXT: ${{ matrix.context }}
+          DOCKERFILE: ${{ matrix.dockerfile }}
+          IMAGE: ghcr.io/lebind12/tourist-${{ matrix.app }}:${{ github.sha }}
+        run: |
+          extra=()
+          if [ "$CONTEXT" = backend ]; then
+            extra+=(--build-arg "APP=$APP")
+          fi
+          docker build --platform linux/amd64 --file "deploy/images/$DOCKERFILE" \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --tag "$IMAGE" "${extra[@]}" "$CONTEXT"
+      - name: Publish to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE: ghcr.io/lebind12/tourist-${{ matrix.app }}:${{ github.sha }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE"
+
+  propose-gitops-tags:
+    needs: image
+    runs-on: ubuntu-latest
+    concurrency:
+      group: tourist-gitops-${{ github.sha }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - run: npm ci --ignore-scripts
+      - name: Open a pull request with the published tags
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: deploy/images/propose-tags.sh

@@ -15,6 +15,7 @@ const anonymous = createApiClient();
 const mockMode = import.meta.env.DEV && import.meta.env.MODE !== "production" && import.meta.env.VITE_USE_MOCK === "true";
 const localQueue = import.meta.env.DEV && !mockMode && import.meta.env.VITE_QUEUE_LOCAL_ADMIN === "true";
 const localTraffic = import.meta.env.DEV && !mockMode && import.meta.env.VITE_TRAFFIC_LOCAL_ADMIN === "true";
+const connectedTraffic = localTraffic || import.meta.env.PROD;
 const localLabel = localQueue ? "로컬 관제" : localTraffic ? "로컬 트래픽" : undefined;
 const adminSessionKey = localQueue ? "tourist-local-queue-session"
   : localTraffic ? "tourist-local-traffic-session" : "tourist-admin-session";
@@ -149,8 +150,8 @@ export function AdminApp() {
           <Route path="/admin/bot-metrics" element={<Metrics api={api} />} />
           <Route path="/admin/payments" element={<Payments api={api} />} />
         </>}
-        {!localQueue && <Route path="/admin/traffic" element={<Traffic api={api} role={session.role} connected={localTraffic} />} />}
-        <Route path="/admin/queue" element={<QueueMonitor api={api} connected={!mockMode} showTraffic={localTraffic || mockMode} />} />
+        {!localQueue && <Route path="/admin/traffic" element={<Traffic api={api} role={session.role} connected={connectedTraffic} showHolidayLink={!localTraffic} />} />}
+        <Route path="/admin/queue" element={<QueueMonitor api={api} connected={!mockMode} showTraffic={!localQueue && (connectedTraffic || mockMode)} />} />
         {!localTraffic && <Route path="/admin/events" element={<Events api={api} role={session.role} publicCatalog={!mockMode} />} />}
         <Route path="*" element={<Navigate to={localQueue ? "/admin/queue" : localTraffic ? "/admin/traffic" : "/admin/inbox"} replace />} />
       </Routes></div>
