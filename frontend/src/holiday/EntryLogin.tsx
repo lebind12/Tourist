@@ -6,7 +6,8 @@ import { authSession } from "../common/auth/session";
 import { Button } from "../common/ui/controls";
 import { Countdown } from "../common/ui/indicators";
 import { Coast } from "./Coast";
-import { holidayApi, type Admission, type Member } from "./data";
+import { holidayApi } from "./api";
+import type { Admission, Member } from "./data";
 
 export default function EntryLogin({ admission, demo, onAuthenticated, onExpire }: {
   admission: Admission; demo?: DemoTarget; onAuthenticated: (member: Member) => void; onExpire: () => void;

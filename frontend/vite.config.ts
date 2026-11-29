@@ -38,7 +38,11 @@ const excludeMockWorker: Plugin = {
 
 export default defineConfig(({ mode }) => {
   const root = import.meta.dirname;
-  const env = loadEnv(mode, root, "VITE_API_PROXY_TARGET");
+  const env = loadEnv(mode, root, ["VITE_API_PROXY_TARGET", "VITE_QUEUE_PROXY_TARGET"]);
+  const rewrite = (path: string) => {
+    const suffix = path.slice("/api".length);
+    return suffix.startsWith("/") ? suffix : `/${suffix}`;
+  };
 
   return {
     appType: "mpa",
@@ -48,13 +52,15 @@ export default defineConfig(({ mode }) => {
       port: 5173,
       strictPort: true,
       proxy: {
+        "^/api/(?:admin/queue(?:/|\\?|$)|holiday/\\.well-known/jwks\\.json(?:\\?|$)|holiday/events/[^/?]+/queue-tickets(?:/|\\?|$))": {
+          target: env.VITE_QUEUE_PROXY_TARGET || "http://localhost:8081",
+          changeOrigin: true,
+          rewrite,
+        },
         "^/api(?:/|\\?|$)": {
           target: env.VITE_API_PROXY_TARGET || "http://localhost:8080",
           changeOrigin: true,
-          rewrite(path) {
-            const suffix = path.slice("/api".length);
-            return suffix.startsWith("/") ? suffix : `/${suffix}`;
-          },
+          rewrite,
         },
       },
     },

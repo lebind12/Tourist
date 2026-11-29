@@ -1,4 +1,5 @@
 import { http, HttpResponse, type HttpResponseResolver } from "msw";
+import { queueFingerprint } from "../../common/holiday-queue-presence";
 import { adminBotMetrics, adminPayments, clearAdminTokens, createAdminSession, mockAdmin, publicAdmin } from "./admin-state";
 import { currentTraffic, holidayEvent, holidayEvents, holidayStore, queueMonitor, startTraffic, trafficCooldown, trafficPresets } from "./holiday-state";
 import { isInteger, isString, problem, requestObject, textField, type Schemas } from "./mock-http";
@@ -85,7 +86,13 @@ export const adminHandlers = [
     return HttpResponse.json(row.conversation);
   }, String(params.conversationId)))),
   http.get(root + "/bot-metrics", adminOnly(() => HttpResponse.json(adminBotMetrics()))),
-  http.get(root + "/queue", adminOnly(() => holidayStore.read((state) => HttpResponse.json(queueMonitor(state))))),
+  http.get(root + "/queue", adminOnly(async () => {
+    const data = await holidayStore.read(queueMonitor);
+    const flows = await Promise.all(data.flows.map(async (flow) =>
+      flow.actor === "ACTUAL" ? { ...flow, id: await queueFingerprint(flow.id) } : flow,
+    ));
+    return HttpResponse.json({ ...data, flows });
+  })),
   http.get(root + "/payments", adminOnly(() => HttpResponse.json(adminPayments()))),
   http.get(events, adminOnly(() => holidayStore.read((state) =>
     HttpResponse.json({ items: holidayEvents(state).map(adminEvent) } satisfies Schemas["AdminEvents"]),

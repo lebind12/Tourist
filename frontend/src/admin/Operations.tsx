@@ -1,5 +1,6 @@
 import { ArrowUpRight, CalendarDays, LockKeyhole, RotateCcw } from "lucide-react";
 import { useCallback, useId, useState, type ReactNode } from "react";
+import { createApiClient } from "../api/client";
 import { calendarDate, clock, date, int, readAdmin, type AdminApi, type AdminSchemas, useAdminData, won } from "./data";
 import { CardTitle, Drawer, LoadNotice, PageTitle, Tag } from "./parts";
 
@@ -68,11 +69,18 @@ function PaymentFlow({ counts }: { counts: AdminSchemas["AdminPaymentCounts"] })
 }
 
 const eventStatus = { UPCOMING: { label: "예정", tone: "blue" }, OPEN: { label: "진행", tone: "mint" }, CLOSED: { label: "종료", tone: "neutral" } };
+const holidayCatalog = createApiClient();
 
-export function Events({ api, role }: { api: AdminApi; role: AdminSchemas["AdminSession"]["role"] }) {
+function readOnlyEvent(event: AdminSchemas["HolidayEvent"]): AdminSchemas["AdminEvent"] {
+  return { event, editable: false, restrictedReason: "행사 변경은 운영자 API 연결 뒤 사용할 수 있어요." };
+}
+
+export function Events({ api, role, publicCatalog }: { api: AdminApi; role: AdminSchemas["AdminSession"]["role"]; publicCatalog: boolean }) {
   const [selected, setSelected] = useState<string>();
   const reasonId = useId();
-  const load = useCallback(async (signal: AbortSignal) => readAdmin(await api.GET("/admin/events", { signal })), [api]);
+  const load = useCallback(async (signal: AbortSignal) => publicCatalog
+    ? { items: readAdmin(await holidayCatalog.GET("/holiday/events", { signal })).items.map(readOnlyEvent) }
+    : readAdmin(await api.GET("/admin/events", { signal })), [api, publicCatalog]);
   const { resource, refresh } = useAdminData(load);
   const rows = resource.kind === "ready" ? resource.data.items : [];
   return <>
@@ -89,12 +97,17 @@ export function Events({ api, role }: { api: AdminApi; role: AdminSchemas["Admin
         <button className="ops-button" aria-label={`${event.name} 상세 보기`} onClick={() => setSelected(event.id)}>상세 보기 <ArrowUpRight size={14} aria-hidden /></button>,
       ] }))} />
     </section>}
-    {selected && <EventDetail key={selected} api={api} id={selected} initialName={rows.find(({ event }) => event.id === selected)?.event.name} close={() => setSelected(undefined)} />}
+    {selected && <EventDetail key={selected} api={api} publicCatalog={publicCatalog} id={selected} initialName={rows.find(({ event }) => event.id === selected)?.event.name} close={() => setSelected(undefined)} />}
   </>;
 }
 
-function EventDetail({ api, id, initialName, close }: { api: AdminApi; id: string; initialName?: string; close: () => void }) {
-  const load = useCallback(async (signal: AbortSignal) => readAdmin(await api.GET("/admin/events/{eventId}", { signal, params: { path: { eventId: id } } })), [api, id]);
+function EventDetail({ api, publicCatalog, id, initialName, close }: { api: AdminApi; publicCatalog: boolean; id: string; initialName?: string; close: () => void }) {
+  const load = useCallback(async (signal: AbortSignal) => {
+    const options = { signal, params: { path: { eventId: id } } };
+    return publicCatalog
+      ? readOnlyEvent(readAdmin(await holidayCatalog.GET("/holiday/events/{eventId}", options)))
+      : readAdmin(await api.GET("/admin/events/{eventId}", options));
+  }, [api, publicCatalog, id]);
   const { resource, refresh } = useAdminData(load);
   return <Drawer title={initialName ?? "행사 상세"} close={close}>
     {resource.kind !== "ready" ? <LoadNotice kind={resource.kind} refresh={refresh} /> : <div className="ops-event-detail">
