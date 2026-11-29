@@ -6,12 +6,22 @@
 
 `deploy/k8s/test-alloy.sh`는 로컬 Docker 이미지로 Alloy를 기동한다. 네트워크 없이 내부 루프백의 모의 OTLP 서버에만 전송해 준비 상태와 인증 헤더 가림, 로그·메트릭·추적 전달을 검증한다. 로컬에 `python:3.12-slim-bookworm`이 없으면 `ALLOY_TEST_PYTHON_IMAGE`로 Python 3이 있는 로컬 이미지를 지정한다.
 
-정적 앱 계약 검사는 Python 3 표준 라이브러리로 상담 준비 풀의 설정을 읽는다. 기능 브랜치까지 병합한 뒤에는 `validate.sh`가 현재 체크아웃의 앱 소스를 대조한다. 분리된 작업 트리의 경우 루트 네 곳을 같은 순서로 지정한다.
+정적 앱 계약 검사는 Python 3 표준 라이브러리로 상담 앱의 `/ready`에서 사용하는 런타임 필드를 추적한다. 수명 주기 함수가 `async with`에서 만든 풀을 그 필드에 직접 전달해야 한다. 풀 크기와 명령 예산은 호출 인수의 숫자 리터럴이나 해당 함수에서 가리지 않은 모듈 상수의 단일 숫자 할당을 읽는다. 이 범위를 벗어나는 연결이나 설정은 검사 오류로 보고한다.
+
+기능 브랜치까지 병합한 뒤에는 `validate.sh`가 현재 체크아웃의 앱 소스를 대조한다. 분리된 작업 트리의 경우 루트 네 곳을 같은 순서로 지정한다.
 
 ```sh
 TOURIST_CROWD_SMOKE_IMAGE=tourist-crowd:local \
   deploy/k8s/validate.sh "$EVENTS_ROOT" "$HOLIDAY_ROOT" "$SUPPORT_ROOT" "$CROWD_ROOT"
 ```
+
+준비 풀 계약의 회귀 시험은 Kubernetes 렌더와 앱 소스의 임시 변형을 전체 계약 검사에 통과시킨다. 상담 소스는 회귀 입력을 만든 T10 `762906c`의 작업 트리나 `git archive`로 준비한다. 분리된 소스를 쓸 경우 나머지 회귀 입력은 이벤트 `4b95936`, 명절 `75fbd4f`, 혼잡 `d2ed7cf`다.
+
+```sh
+node deploy/k8s/test-app-contracts.mjs "$EVENTS_ROOT" "$HOLIDAY_ROOT" "$SUPPORT_ROOT" "$CROWD_ROOT"
+```
+
+최종 통합 이미지에서는 DB가 응답하지 않을 때 `/ready`가 2초 이내에 503을 반환하는지 측정한다. 요청 풀이 포화된 상태와 DB 복구 후에는 각각 200을 확인한다.
 
 기동 시험은 로컬 Docker의 이미지에서 Kubernetes와 같은 UID·GID·fsGroup과 setgid 상태 볼륨을 재현한다. 이미지 태그는 기본적으로 렌더된 crowd 이미지를 쓰며, 시험 중에는 이미지를 내려받지 않는다. Docker나 이미지가 없는 환경에서는 `TOURIST_SKIP_CROWD_SMOKE=1`로 스키마와 설정 검사를 실행할 수 있다.
 

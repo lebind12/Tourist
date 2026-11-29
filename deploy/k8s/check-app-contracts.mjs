@@ -118,7 +118,6 @@ assert.match(read(supportRoot, 'support/src/tourist_support/storage.py'), /SUPPO
 assert.equal(support.SUPPORT_DB_POOL_MAX?.value, '4', 'Support request pool must allow four DB connections');
 
 const supportContainer = get('Deployment', 'support').spec.template.spec.containers[0];
-assert.match(supportSource, /@app.get\("\/ready"\)/);
 const { httpGet, timeoutSeconds } = supportContainer.readinessProbe ?? {};
 assert.equal(httpGet?.path, '/ready', 'Support readiness probe must use HTTP GET /ready');
 assert.equal(httpGet.scheme ?? 'HTTP', 'HTTP', 'Support readiness probe must use HTTP');
