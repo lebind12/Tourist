@@ -54,5 +54,10 @@ def test_sample_load_installs_real_rows_and_generates_inventory_without_api_call
         assert conn.execute("SELECT count(DISTINCT date) FROM lodging.room_inventory").fetchone() == (60,)
     with db_settings.connect("transport") as conn:
         assert conn.execute("SELECT count(*) FROM transport.station").fetchone()[0] >= 6
-        assert conn.execute("SELECT count(*) FROM transport.route_shape").fetchone() == (2,)
+        assert conn.execute("""
+            SELECT kind, count(*) FROM transport.route_shape
+            WHERE NOT approximate AND jsonb_array_length(geojson->'coordinates') > 2
+            GROUP BY kind ORDER BY kind
+        """).fetchall() == [("bus", 2), ("rail", 2)]
+        assert conn.execute("SELECT count(*) FROM transport.route_shape").fetchone() == (4,)
         assert conn.execute("SELECT count(*) FROM transport.seat_inventory").fetchone()[0] > 0

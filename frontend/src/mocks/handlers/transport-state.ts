@@ -1,21 +1,22 @@
 import { atSeoul, isDate, isInteger, isString, shiftDate, type Schemas } from "./mock-http";
 import { isHolidayExclusive } from "./holiday-calendar";
+import routeShapes from "../../../../collector/sample/route_shapes.geojson?raw";
 
 type Grade = Schemas["TransportGrade"];
 type Trip = Schemas["TransportTrip"];
 type Selection = Schemas["TransportSelection"];
 
 export const stops: Schemas["TransportStop"][] = [
-  { id: "seoul", name: "서울역", mode: "RAIL", point: [126.9707, 37.5547] },
+  { id: "seoul", name: "서울역", mode: "RAIL", point: [126.969468, 37.557863] },
   { id: "gwangmyeong", name: "광명역", mode: "RAIL", point: [126.8845, 37.4162] },
   { id: "daejeon", name: "대전역", mode: "RAIL", point: [127.434, 36.3325] },
   { id: "dongdaegu", name: "동대구역", mode: "RAIL", point: [128.6283, 35.8795] },
-  { id: "busan", name: "부산역", mode: "RAIL", point: [129.0413, 35.1152] },
+  { id: "busan", name: "부산역", mode: "RAIL", point: [129.042895, 35.115242] },
   { id: "yongsan", name: "용산역", mode: "RAIL", point: [126.9645, 37.5299] },
   { id: "gwangju", name: "광주송정역", mode: "RAIL", point: [126.7907, 35.1376] },
   { id: "yeosu", name: "여수엑스포역", mode: "RAIL", point: [127.7488, 34.7527] },
-  { id: "express", name: "서울고속버스터미널", mode: "BUS", point: [127.0047, 37.5051] },
-  { id: "nopo", name: "부산종합버스터미널", mode: "BUS", point: [129.0953, 35.2843] },
+  { id: "express", name: "서울고속버스터미널", mode: "BUS", point: [127.005055, 37.50646] },
+  { id: "nopo", name: "부산종합버스터미널", mode: "BUS", point: [129.095747, 35.283374] },
 ];
 
 export const stopsById = new Map(stops.map((stop) => [stop.id, stop]));
@@ -42,7 +43,7 @@ export const timetable: Timetable[] = [
 
 const schedule = new Map(timetable.map((row) => [row.id, row]));
 const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
-const routeId = ({ from, to }: Timetable) => from + "-" + to;
+const routeId = ({ from, to }: Pick<Timetable, "from" | "to">) => from + "-" + to;
 
 export function scheduledTrip(row: Timetable, date: string): Trip {
   const mode = stopsById.get(row.from)!.mode;
@@ -67,20 +68,26 @@ export function ordinaryTrip(row: Timetable, date: string): Trip {
   return trip;
 }
 
-const regionalPath: number[][] = [[127.109, 37.22], [127.145, 36.815], [127.434, 36.3325], [128.117, 36.113], [128.6283, 35.8795], [129.128, 35.496]];
+type Route = Schemas["TransportRoute"];
+type SampleShape = {
+  geometry: Route["geometry"];
+  properties: { from_station: string; to_station: string; approximate: boolean };
+};
+const { features } = JSON.parse(routeShapes) as { features: SampleShape[] };
+const sourceStopIds = new Map([
+  ["NAT010000", "seoul"], ["NAT014445", "busan"], ["NAEK010", "express"], ["NAEK700", "nopo"],
+]);
+const routes = new Map(features.flatMap(({ properties, geometry }) => {
+  const from = sourceStopIds.get(properties.from_station);
+  const to = sourceStopIds.get(properties.to_station);
+  const { approximate } = properties;
+  if (!from || !to || approximate && geometry.coordinates.length === 2) return [];
+  const id = routeId({ from, to });
+  return [[id, { id, approximate, geometry }] as const];
+}));
 
-export function transportRoute(id: string): Schemas["TransportRoute"] | undefined {
-  const row = timetable.find((candidate) => routeId(candidate) === id);
-  if (!row) return;
-  const from = stopsById.get(row.from)!;
-  const to = stopsById.get(row.to)!;
-  const southbound = from.point[1] > to.point[1];
-  const waypoints = regionalPath.filter(([, latitude]) =>
-    latitude < Math.max(from.point[1], to.point[1]) && latitude > Math.min(from.point[1], to.point[1]));
-  return {
-    id, approximate: true,
-    geometry: { type: "LineString", coordinates: [from.point, ...(southbound ? waypoints : waypoints.reverse()), to.point] },
-  };
+export function transportRoute(id: string): Route | undefined {
+  return routes.get(id);
 }
 
 const isGrade = (value: unknown): value is Grade["code"] => value === "STANDARD" || value === "FIRST";

@@ -1266,7 +1266,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read a route line for the map */
+        /**
+         * Read a route line for the map
+         * @description The example shows the first four vertices of the saved rail path from Seoul to Busan.
+         */
         get: operations["getTransportRoute"];
         put?: never;
         post?: never;
@@ -8562,17 +8565,25 @@ export interface operations {
                     /**
                      * @example {
                      *       "id": "seoul-busan",
-                     *       "approximate": true,
+                     *       "approximate": false,
                      *       "geometry": {
                      *         "type": "LineString",
                      *         "coordinates": [
                      *           [
-                     *             126.9707,
-                     *             37.5547
+                     *             126.970946,
+                     *             37.557629
                      *           ],
                      *           [
-                     *             129.0413,
-                     *             35.1152
+                     *             126.970427,
+                     *             37.556165
+                     *           ],
+                     *           [
+                     *             126.970468,
+                     *             37.550744
+                     *           ],
+                     *           [
+                     *             126.971086,
+                     *             37.547704
                      *           ]
                      *         ]
                      *       }
@@ -8581,7 +8592,7 @@ export interface operations {
                     "application/json": components["schemas"]["TransportRoute"];
                 };
             };
-            /** @description Not Found */
+            /** @description Route geometry is unavailable. Straight-line placeholders count as missing paths. */
             404: {
                 headers: {
                     [name: string]: unknown;

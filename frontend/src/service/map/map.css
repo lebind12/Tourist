@@ -48,7 +48,7 @@
 .map-transport-edge[data-edge="true"], .map-transport-edge:focus-visible { padding-left: 15px; }
 .map-transport-edge[data-edge="true"] span, .map-transport-edge:focus-visible span { max-width: 95px; }
 .map-route-legend { top: var(--header-height); left: 50%; translate: -50% 0; padding: 8px 11px; border-radius: 7px; font-size: 11px !important; }
-.map-route-legend::before { content: ""; width: 14px; border-top: 3px solid #ad5847; border-radius: 3px; }
+.map-route-legend[data-has-line="true"]::before { content: ""; width: 14px; border-top: 3px solid #ad5847; border-radius: 3px; }
 .map-route-legend button { display: grid; place-items: center; padding: 2px; background: transparent; border: 0; color: inherit; }
 .map-marker-wrap { position: relative; }
 .map-marker-wrap:has(.map-pin-popover), .map-marker-wrap[data-highlighted="true"] { z-index: 11; }

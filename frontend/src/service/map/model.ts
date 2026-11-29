@@ -12,6 +12,7 @@ export type StayDetail = Schemas["LodgingDetail"];
 export type Stop = Schemas["TransportStop"];
 export type Trip = Schemas["TransportTrip"];
 export type Route = Schemas["TransportRoute"];
+export type RouteSelection = { from: Stop; to: Stop; route?: Route };
 export type StayDates = { checkIn: string; checkOut: string; guests: number };
 export type StayFilters = StayDates & {
   minNightlyPrice?: number;
