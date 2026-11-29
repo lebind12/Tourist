@@ -83,6 +83,7 @@ _inquiry_target = re.compile(
     rf"(?:\s*[(（]\s*({_included_inquiry_ids})(?:\s*포함)?\s*[)）])?{_policy['reservationInquiryTargetTopic']}"
 )
 _dependent_inquiry_tail = re.compile(_policy["reservationInquiryDependentTail"])
+_inquiry_cue = re.compile(_policy["reservationInquiryCue"])
 _inquiry_numbers = _policy["reservationInquiryNumbers"]
 _exclusion_list_end = re.compile(
     rf"{_exclusion_object_tail}{_policy['lookupTargetSuffix']}\s*(?=[{_policy['sentencePunctuation']}\r\n]|$)"
@@ -242,12 +243,31 @@ def _inquiry_target_count(speech: str, start: int) -> int | None:
     if not header or _paragraph_opener.search(header[2]):
         return 0
     clause = header[1]
-    phrases = list(_inquiry_target.finditer(clause))
-    ends = [entry.start() for entry in phrases[1:]] + [len(clause)]
-    targets = [entry for entry, end in zip(phrases, ends) if not _dependent_inquiry_tail.match(clause, entry.end(), end)]
-    target = next((entry for entry in targets if entry[1] or entry[4]), targets[0] if targets else None)
-    if not target:
+    scopes: list[list[re.Match[str]]] = []
+    for phrase in _inquiry_target.finditer(clause):
+        if scopes and _list_connector.fullmatch(clause, scopes[-1][-1].end(), phrase.start()):
+            scopes[-1].append(phrase)
+        else:
+            scopes.append([phrase])
+
+    selected, precedence = [], -1
+    ends = [scope[0].start() for scope in scopes[1:]] + [len(clause)]
+    for scope, end in zip(scopes, ends):
+        topic_end = scope[-1].end()
+        condition = _dependent_inquiry_tail.match(clause, topic_end, end)
+        cue = _inquiry_cue.search(clause, condition.end() if condition else topic_end, end)
+        if condition and not (clause.startswith(("은", "는"), topic_end) and cue):
+            continue
+        rank = 2 * bool(cue) + any(phrase[1] or phrase[4] for phrase in scope)
+        if rank > precedence:
+            selected, precedence = scope, rank
+    if not selected:
         return 0 if RESERVATION_ID.search(clause) else None
+    counts = [_remaining_inquiry_targets(clause, phrase) for phrase in selected]
+    return None if None in counts else sum(count or 0 for count in counts)
+
+
+def _remaining_inquiry_targets(clause: str, target: re.Match[str]) -> int | None:
     pointer, before, after, uncounted, inline_ids, annotation = target.groups()
     included = _mentioned_reservation_ids(annotation or "")
     if inline_ids:
@@ -325,7 +345,14 @@ def _exclusion_lists(
 
 
 def _paragraph_exclusion_operands(speech: str) -> frozenset[int]:
-    breaks = list(_blank_line.finditer(speech))
+    breaks = []
+    refs = list(_exclusion_reference.finditer(speech))
+    ref_index = 0
+    for boundary in _blank_line.finditer(speech):
+        while ref_index < len(refs) and refs[ref_index].end() <= boundary.start():
+            ref_index += 1
+        if not ref_index or not _list_connector.fullmatch(speech, refs[ref_index - 1].end(), boundary.start()):
+            breaks.append(boundary)
     ends = [line.start() for line in breaks[1:]] + [len(speech)]
     starts = set()
     for boundary, end in zip(breaks, ends):
@@ -341,9 +368,11 @@ def _paragraph_exclusion_operands(speech: str) -> frozenset[int]:
             else:
                 last_only = paragraph[scope.end:].lstrip().startswith("만")
                 gaps = [paragraph[first.end():second.start()] for first, second in pairwise(refs)]
-                complete = all(
-                    _list_connector.fullmatch(gap.partition("\n")[0] if last_only else gap) for gap in gaps
-                )
+                if last_only:
+                    for index, gap in enumerate(gaps):
+                        gap_break = _blank_line.search(gap)
+                        gaps[index] = gap[:gap_break.start()] if gap_break else gap.partition("\n")[0]
+                complete = all(_list_connector.fullmatch(gap) for gap in gaps)
             if complete:
                 starts.add(boundary.end() + scope.start)
     return frozenset(starts)

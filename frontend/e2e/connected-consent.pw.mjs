@@ -133,7 +133,7 @@ test("A2UI consent gates the real support route and does not auto-read on reopen
 });
 
 test("excluded reservations stay blocked and an allowed number completes the next turn", {
-  skip: !baseURL, timeout: 60_000,
+  skip: !baseURL, timeout: 90_000,
 }, async (t) => {
   const browser = await chromium.launch();
   t.after(() => browser.close());
@@ -380,6 +380,26 @@ test("excluded reservations stay blocked and an allowed number completes the nex
       name: "inquiry-cancellation-deadline",
       text: "다음 두 예약의 취소 기한이 궁금합니다.\nR-3401\nR-2234\n그리고 R-222만 제외해 주세요.",
       inquiry: ["R-3401", "R-2234"], excluded: ["R-222"], separate: "R-2233",
+    },
+    {
+      name: "explicit-link-across-blank-line",
+      text: "R-2234의 취소 수수료는 얼마인가요?\n\nR-3401와\n\nR-222를 제외해 주세요.",
+      inquiry: ["R-2234"], excluded: ["R-3401", "R-222"], separate: "R-2233",
+    },
+    {
+      name: "condition-after-single-inquiry-topic",
+      text: "다음 한 예약의 수수료는 오늘 취소하면 얼마인가요?\n- R-2234\n- R-3401\n- R-222 두 예약은 제외해 주세요.",
+      inquiry: ["R-2234"], excluded: ["R-3401", "R-222"], separate: "R-2233",
+    },
+    {
+      name: "condition-after-two-inquiry-topics",
+      text: "다음 두 예약의 수수료는 오늘 취소하면 각각 얼마인가요?\nR-3401\nR-2234\n그리고 R-222만 제외해 주세요.",
+      inquiry: ["R-3401", "R-2234"], excluded: ["R-222"], separate: "R-2233",
+    },
+    {
+      name: "compare-named-and-deferred-reservations",
+      text: "R-2233의 수수료와 두 예약의 수수료 차이가 궁금합니다.\nR-3401\nR-2234\n그리고 R-222만 제외해 주세요.",
+      inquiry: ["R-2233", "R-3401", "R-2234"], excluded: ["R-222"], separate: "R-2285",
     },
   ];
   for (const { name, text, inquiry, excluded, separate } of ownershipCases) {

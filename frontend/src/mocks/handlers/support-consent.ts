@@ -62,6 +62,7 @@ const inquiryTarget = new RegExp(
   "g",
 );
 const dependentInquiryTail = new RegExp(`^${policy.reservationInquiryDependentTail}`);
+const inquiryCue = new RegExp(policy.reservationInquiryCue);
 const inquiryNumbers: Readonly<Record<string, number | undefined>> = policy.reservationInquiryNumbers;
 const exclusionListEnd = new RegExp(
   `^${exclusionObjectTail}${policy.lookupTargetSuffix}\\s*(?=[${policy.sentencePunctuation}\\r\\n]|$)`,
@@ -199,13 +200,37 @@ function inquiryTargetCount(speech: string, start: number): number | null {
   const header = inquiryListLead.exec(speech.slice(0, start));
   if (!header || paragraphOpener.test(header[2])) return 0;
   const clause = header[1];
-  const phrases = [...clause.matchAll(inquiryTarget)];
-  const targets = phrases.filter((entry, index) => {
-    const tail = clause.slice(entry.index + entry[0].length, phrases[index + 1]?.index);
-    return !dependentInquiryTail.test(tail);
-  });
-  const target = targets.find((entry) => entry[1] || entry[4]) ?? targets[0];
-  if (!target) return reservationId.test(clause) ? 0 : null;
+  const scopes: RegExpExecArray[][] = [];
+  for (const phrase of clause.matchAll(inquiryTarget)) {
+    const previous = scopes.at(-1);
+    const priorPhrase = previous?.at(-1);
+    if (previous && priorPhrase && listConnector.test(clause.slice(priorPhrase.index + priorPhrase[0].length, phrase.index))) {
+      previous.push(phrase);
+    } else {
+      scopes.push([phrase]);
+    }
+  }
+
+  let selected: RegExpExecArray[] = [];
+  let precedence = -1;
+  for (const [index, scope] of scopes.entries()) {
+    const last = scope[scope.length - 1];
+    const tail = clause.slice(last.index + last[0].length, scopes[index + 1]?.[0].index);
+    const condition = dependentInquiryTail.exec(tail);
+    const cue = inquiryCue.test(condition ? tail.slice(condition[0].length) : tail);
+    if (condition && !(/^[은는]/.test(tail) && cue)) continue;
+    const rank = Number(cue) * 2 + Number(scope.some((phrase) => phrase[1] || phrase[4]));
+    if (rank > precedence) {
+      selected = scope;
+      precedence = rank;
+    }
+  }
+  if (!selected.length) return reservationId.test(clause) ? 0 : null;
+  const counts = selected.map((phrase) => remainingInquiryTargets(clause, phrase));
+  return counts.includes(null) ? null : counts.reduce<number>((total, count) => total + (count ?? 0), 0);
+}
+
+function remainingInquiryTargets(clause: string, target: RegExpExecArray): number | null {
   const [, pointer, before, after, uncounted, inlineIds, annotation] = target;
   const included = new Set(mentionedReservationIds(annotation ?? ""));
   if (inlineIds) return 0;
@@ -277,7 +302,13 @@ function exclusionLists(speech: string, predicate: RegExp, paragraphOperands: Re
 }
 
 function paragraphExclusionOperands(speech: string): ReadonlySet<number> {
-  const breaks = [...speech.matchAll(new RegExp(blankLine.source, "g"))];
+  const refs = [...speech.matchAll(exclusionReference)];
+  let refIndex = 0;
+  const breaks = [...speech.matchAll(new RegExp(blankLine.source, "g"))].filter((boundary) => {
+    while (refs[refIndex] && refs[refIndex].index + refs[refIndex][0].length <= boundary.index) refIndex++;
+    const previous = refs[refIndex - 1];
+    return !previous || !listConnector.test(speech.slice(previous.index + previous[0].length, boundary.index));
+  });
   const starts = new Set<number>();
   for (const [index, boundary] of breaks.entries()) {
     const paragraphStart = boundary.index + boundary[0].length;
@@ -293,7 +324,9 @@ function paragraphExclusionOperands(speech: string): ReadonlySet<number> {
         : refs.slice(1).every((next, offset) => {
           const previous = refs[offset];
           const gap = operands.slice(previous.index + previous[0].length, next.index);
-          return listConnector.test(tail.trimStart().startsWith("만") ? gap.split("\n", 1)[0] : gap);
+          const boundary = blankLine.exec(gap);
+          const outgoing = boundary ? gap.slice(0, boundary.index) : gap.split("\n", 1)[0];
+          return listConnector.test(tail.trimStart().startsWith("만") ? outgoing : gap);
         });
       if (complete) starts.add(paragraphStart + start);
     }
