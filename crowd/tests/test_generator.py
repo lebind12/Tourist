@@ -4,7 +4,7 @@ import unittest
 
 import httpx
 
-from tourist_crowd.generator import Crowd, Limits, QueueClient, queue_origin
+from tourist_crowd.generator import Crowd, Limits, QueueClient, queue_origin, queue_port
 
 
 class QueueDouble:
@@ -92,6 +92,14 @@ class CrowdTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_rejects_external_targets_and_invalid_limits(self):
         self.assertEqual("http://127.0.0.1:18081", queue_origin("18081"))
+        self.assertEqual("18081", queue_port("http://localhost:18081/internal/queue"))
+        self.assertEqual("18081", queue_port("http://127.0.0.1:18081/internal/queue"))
+        for url in (
+            "https://example.com/internal/queue", "http://localhost:18081@other/internal/queue",
+            "http://localhost:18081/other", "http://localhost:18081/internal/queue?next=elsewhere",
+        ):
+            with self.subTest(url=url), self.assertRaises(ValueError):
+                queue_port(url)
         for value in ("0", "65536", "https://example.com", "8081@invalid", "+80"):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 queue_origin(value)
