@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import pytest
+
 from tourist_support.evaluation import EvaluationCase, load_questions, score
 from tourist_support.rag import Answer
 from tourist_support.regulations import Article
@@ -28,3 +30,34 @@ def test_no_reference_case_does_not_enter_retrieval_denominator():
     q = EvaluationCase(id="Q-2", topic="out", kind="fallback", question="날씨?", articles=[], expected="연결 제안")
     result = score(q, Answer("fallback", "규정에서 찾지 못했어요. 상담원 연결을 도와드릴까요?"))
     assert result.search_passed is None and result.answer_passed is True
+
+
+@pytest.mark.parametrize(("case_id", "answer"), [
+    ("Q-025", "일반 열차표는 출발 1일 전까지 수수료 없이 취소할 수 있어요."),
+    ("Q-059", "숙소 리뷰는 체크아웃이 지난 뒤 작성할 수 있어요."),
+    ("Q-060", "취소된 예약은 안 되고 본인의 ‘확정’ 예약이 필요해요."),
+    ("Q-074", "로그인한 본인의 예약만 조회할 수 있어요."),
+    ("Q-111", "객실을 담을 때는 잡지 않아요. 예약을 시작할 때 홀드돼요."),
+    ("Q-115", "장바구니에 담아두는 것만으로는 객실이 확보되지 않아요."),
+    ("Q-118", "이미 지난 항목은 삭제하는 것만 가능합니다."),
+])
+def test_scores_equivalent_wording_without_changing_the_expected_answer(case_id, answer):
+    root = Path(__file__).resolve().parents[1]
+    case = next(row for row in load_questions(root / "eval/questions.yaml") if row.id == case_id)
+    citation = Article(case.articles[0], "", "", None)
+    assert score(case, Answer("answer", answer, (citation,), tuple(case.articles))).answer_passed
+
+
+def test_grading_rejects_reversed_rates():
+    case = next(row for row in load_questions(Path(__file__).resolve().parents[1] / "eval/questions.yaml")
+                if row.id == "Q-006")
+    rule = Article("2.3", "", "", None)
+    assert score(case, Answer("answer", "3일 전은 70%, 2일 전은 50%예요.", (rule,), ("2.3",))).answer_passed
+    assert not score(case, Answer("answer", "3일 전은 50%, 2일 전은 70%예요.", (rule,), ("2.3",))).answer_passed
+
+
+def test_clarification_requires_both_missing_conditions():
+    case = next(row for row in load_questions(Path(__file__).resolve().parents[1] / "eval/questions.yaml")
+                if row.id == "Q-079")
+    assert not score(case, Answer("clarify", "어떤 종류의 예약인가요?")).answer_passed
+    assert score(case, Answer("clarify", "예약 종류와 이용 시각을 알려주시겠어요?")).answer_passed

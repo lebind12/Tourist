@@ -13,7 +13,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
 from .conversations import citation
-from .rag import Answer, Rag, normalize_clock
+from .rag import Answer, Rag, normalize_units
 from .regulations import load_company
 from .reservations import Reservation
 from .storage import RegulationStore
@@ -65,8 +65,12 @@ def load_questions(path: Path) -> list[EvaluationCase]:
 
 
 def normalized_answer(text: str) -> str:
-    text = normalize_clock(text).replace("퍼센트", "%")
-    text = re.sub(r"(?:수수료|위약금)(?:가|는|이)?\s*(?:없[어요습]|면제|부과되지\s*않)", "무료 ", text)
+    text = normalize_units(text).replace("퍼센트", "%")
+    text = re.sub(r"""["'‘’“”]""", "", text)
+    text = re.sub(
+        r"(?:취소\s*)?(?:수수료|위약금)(?:가|는|이)?\s*(?:발생하지\s*않\w*|부과되지\s*않\w*|없(?:이|어|어요|습\w*|으며|고)|면제)",
+        "무료 ", text,
+    )
     text = re.sub(r"전액\s*환불", "100% 환불", text)
     return re.sub(r"환불(?:이|은|은\s*진행)?\s*(?:불가|되지\s*않|없)", "0% 환불 ", text)
 
@@ -74,10 +78,13 @@ def normalized_answer(text: str) -> str:
 def score(case: EvaluationCase, result: Answer) -> CaseScore:
     expected = set(case.articles)
     search = expected <= set(result.retrieved) if expected else None
+    text = normalized_answer(result.text)
+    matched = all(re.search(r"(?<!\d)(?:" + pattern + ")", text, flags=re.IGNORECASE)
+                  for pattern in case.patterns)
     if case.kind == "handoff":
         return CaseScore(search, result.kind == "handoff")
     if case.kind == "clarify":
-        return CaseScore(search, result.kind == "clarify" and result.text.rstrip().endswith("?"))
+        return CaseScore(search, result.kind == "clarify" and result.text.rstrip().endswith("?") and matched)
     if case.kind == "fallback":
         return CaseScore(search, result.kind == "fallback" and "규정에서 찾지 못했어요" in result.text
                          and "상담원 연결" in result.text)
@@ -87,10 +94,7 @@ def score(case: EvaluationCase, result: Answer) -> CaseScore:
         return CaseScore(search, False)
     if case.kind in {"lookup", "confirmation"} and not result.reservation:
         return CaseScore(search, False)
-    text = normalized_answer(result.text)
     supported = expected <= {article.number for article in result.citations}
-    matched = all(re.search(r"(?<!\d)(?:" + pattern + ")", text, flags=re.IGNORECASE)
-                  for pattern in case.patterns)
     return CaseScore(search, supported and matched)
 
 

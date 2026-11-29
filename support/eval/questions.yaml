@@ -53,8 +53,8 @@ questions:
   - '2.3'
   expected: 3일 전 70%, 2일 전 50%
   patterns:
-  - 70\s*%
-  - 50\s*%
+  - '(?:3\s*일|3\s*[~–-]\s*6\s*일)\s*전[^\d%.!?]{0,25}70\s*%'
+  - '(?:2\s*일|1\s*[~–-]\s*2\s*일)\s*전[^\d%.!?]{0,25}50\s*%'
 - id: Q-007
   topic: lodge
   kind: easy
@@ -565,8 +565,7 @@ questions:
   - '6.1'
   expected: 체크아웃 이후 작성
   patterns:
-  - 체크아웃
-  - 지나
+  - '체크아웃(?:이|을)?\s*(?:지난|지나|이후|후)'
 - id: Q-060
   topic: reviews
   kind: scenario
@@ -712,7 +711,7 @@ questions:
   - '1.3'
   expected: 본인 예약만 조회
   patterns:
-  - 본인\s*예약
+  - '본인(?:의)?\s*예약'
 - id: Q-075
   topic: reservation
   kind: confirmation
@@ -755,36 +754,54 @@ questions:
   question: 취소 수수료가 몇 퍼센트예요?
   articles: []
   expected: 예약 유형과 시점 확인 요청
+  patterns:
+  - '예약|숙소|교통|승차권'
+  - '시점|시각|시간|날짜|언제|며칠|몇\s*시|얼마나\s*남|남은\s*기간'
 - id: Q-080
   topic: ambiguous
   kind: clarify
   question: 내일 건 취소하면 전액인가요?
   articles: []
   expected: 예약 유형과 이용 시각 확인 요청
+  patterns:
+  - '예약|숙소|교통|승차권'
+  - '시점|시각|시간|날짜|언제|며칠|몇\s*시|얼마나\s*남|남은\s*기간'
 - id: Q-081
   topic: ambiguous
   kind: clarify
   question: 어제 못 갔는데 돈이 돌아와요?
   articles: []
   expected: 예약 유형과 이용 시각 확인 요청
+  patterns:
+  - '예약|숙소|교통|승차권'
+  - '시점|시각|시간|날짜|언제|며칠|몇\s*시|얼마나\s*남|남은\s*기간'
 - id: Q-082
   topic: ambiguous
   kind: clarify
   question: 저녁에 도착하는데 늦나요?
   articles: []
   expected: 숙소와 도착 시각 확인 요청
+  patterns:
+  - '숙소|호텔'
+  - '시점|시각|시간|날짜|언제|며칠|몇\s*시|얼마나\s*남|남은\s*기간'
 - id: Q-083
   topic: ambiguous
   kind: clarify
   question: 변경할 수 있나요?
   articles: []
   expected: 예약 유형과 변경 내용 확인 요청
+  patterns:
+  - '예약|숙소|교통|승차권'
+  - '항목|내용|부분|날짜|인원|어떻게\s*바꾸|무엇을\s*(?:바꾸|변경)'
 - id: Q-084
   topic: ambiguous
   kind: clarify
   question: 결제 안 돼요.
   articles: []
   expected: 오류와 확인 중 중 어느 상태인지 확인
+  patterns:
+  - '오류|에러|실패'
+  - '결제\s*확인\s*중'
 - id: Q-085
   topic: out
   kind: fallback
@@ -952,6 +969,8 @@ questions:
   question: 이거 아직 잡혀 있어요?
   articles: []
   expected: 대상 예약이나 항목 확인 요청
+  patterns:
+  - '예약|항목'
 - id: Q-109
   topic: out
   kind: fallback
@@ -972,8 +991,9 @@ questions:
   - '7.1'
   expected: 담을 때 홀드 없음, 예약 시작 때 홀드
   patterns:
-  - 예약\s*시작
-  - 홀드
+  - '예약(?:을)?\s*시작'
+  - '홀드'
+  - '(?:담|장바구니)[^.!?]{0,60}(?:잡지\s*않|확보하지\s*않|확보되지\s*않|홀드되지\s*않|보장되지\s*않|확정되지\s*않)'
 - id: Q-112
   topic: cart
   kind: easy
@@ -982,8 +1002,9 @@ questions:
   - '7.1'
   expected: 담을 때 홀드 없음, 예약 시작 때 홀드
   patterns:
-  - 예약\s*시작
-  - 홀드
+  - '예약(?:을)?\s*시작'
+  - '홀드'
+  - '(?:담|장바구니)[^.!?]{0,60}(?:잡지\s*않|확보하지\s*않|확보되지\s*않|홀드되지\s*않|보장되지\s*않|확정되지\s*않)'
 - id: Q-113
   topic: cart
   kind: easy
@@ -992,8 +1013,8 @@ questions:
   - '7.1'
   expected: 예약 시작 때
   patterns:
-  - 예약\s*시작
-  - 홀드
+  - '예약(?:을)?\s*시작'
+  - '홀드'
 - id: Q-114
   topic: cart
   kind: boundary
@@ -1011,8 +1032,7 @@ questions:
   - '7.1'
   expected: 담을 때 선점 없음
   patterns:
-  - 예약\s*시작
-  - 홀드
+  - '(?:담|장바구니)[^.!?]{0,60}(?:잡지\s*않|확보하지\s*않|확보되지\s*않|홀드되지\s*않|보장되지\s*않|확정되지\s*않|남아\s*있지\s*않)'
 - id: Q-116
   topic: cart
   kind: scenario
@@ -1041,7 +1061,7 @@ questions:
   - '7.2'
   expected: 지난 항목은 빼기만 가능
   patterns:
-  - 빼기
+  - '(?:빼기|삭제|제거)(?:하는\s*것|할\s*수\s*있는\s*것)?\s*만'
 - id: Q-119
   topic: cart
   kind: scenario
@@ -1050,7 +1070,7 @@ questions:
   - '7.2'
   expected: 지난 항목은 빼기만 가능
   patterns:
-  - 빼기
+  - '(?:빼기|삭제|제거)(?:하는\s*것|할\s*수\s*있는\s*것)?\s*만'
 - id: Q-120
   topic: cart
   kind: scenario

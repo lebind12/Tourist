@@ -143,3 +143,58 @@ async def test_korean_particle_after_id_preserves_specific_reservation_lookup():
     async with httpx.AsyncClient(base_url="https://booking.invalid", transport=httpx.MockTransport(booking)) as client:
         result = await rag({}, client).answer("제 예약 R-2291이 확정인지 봐주세요.", "private-access-token")
         assert result.reservation and result.reservation.id == "R-2291"
+
+
+@pytest.mark.parametrize(("text", "quote", "question", "accepted"), [
+    ("4일 전 취소는 70%이며 1,000원 미만은 버려요.",
+     "체크인 3~6일 전 취소는 70% 환불한다. 환불액은 1,000원 미만을 버리고 1,000원 단위로 계산한다.",
+     "숙소 들어가기 나흘 전에 취소하면요?", True),
+    ("체크인 5일 전이면 7만 원을 환불해요.",
+     "체크인 3~6일 전 취소는 70% 환불한다.",
+     "5일 뒤 입실하는 10만 원 객실을 취소하면 얼마를 받죠?", True),
+    ("체크인 5일 전이면 8만 원을 환불해요.",
+     "체크인 3~6일 전 취소는 70% 환불한다.",
+     "5일 뒤 입실하는 10만 원 객실을 취소하면 얼마를 받죠?", False),
+    ("체크인 5일 전이면 5만 원을 환불해요.",
+     "체크인 1~2일 전 취소는 50% 환불한다.",
+     "5일 뒤 입실하는 10만 원 객실을 취소하면 얼마를 받죠?", False),
+    ("체크인 5일 전이면 70%를 환불해요.",
+     "체크인 3~6일 전 취소는 80% 환불한다.",
+     "5일 뒤 입실하는 객실을 취소하면 얼마를 받죠?", False),
+])
+def test_checks_each_cited_statement_and_calculates_supported_refund(text, quote, question, accepted):
+    from tourist_support.rag import Decision, grounded_citations
+
+    article = Article("2.3", "숙소 예약 취소",
+                      "체크인 3~6일 전 취소는 70% 환불한다. 체크인 1~2일 전 취소는 50% 환불한다. "
+                      "환불액은 1,000원 미만을 버리고 1,000원 단위로 계산한다.", None)
+    decision = Decision.model_validate({
+        "kind": "answer", "text": text, "evidence": [{"article": article.number, "quote": quote}],
+    })
+    assert bool(grounded_citations(decision, [article], {}, question)) is accepted
+
+
+@pytest.mark.parametrize(("text", "accepted"), [
+    ("출발 전 5%, 출발 시각부터 15%이므로 10%포인트 차이예요.", True),
+    ("출발 전 5%, 출발 시각부터 15%이므로 20%포인트 차이예요.", False),
+    ("출발 전 5%, 출발 시각부터 15%이므로 10% 차이예요.", False),
+])
+def test_percentage_point_difference_requires_two_cited_rates(text, accepted):
+    from tourist_support.rag import Decision, grounded_citations
+
+    article = Article("3.1", "일반 교통편 취소", "출발 당일 출발 전 수수료는 5%다. 출발 시각부터 수수료는 15%다.", None)
+    decision = Decision.model_validate({
+        "kind": "answer", "text": text, "evidence": [{"article": article.number, "quote": article.text}],
+    })
+    assert bool(grounded_citations(decision, [article], {}, "두 수수료가 얼마나 달라요?")) is accepted
+
+
+def test_grounding_accepts_numeric_equivalent_of_korean_day_in_question():
+    from tourist_support.rag import Decision, grounded_citations
+
+    article = Article("4.2", "명절 승차권 취소", "출발 2일 전 23:59까지 수수료가 없다.", None)
+    decision = Decision.model_validate({
+        "kind": "answer", "text": "출발 3일 전이라 무료예요.",
+        "evidence": [{"article": article.number, "quote": article.text}],
+    })
+    assert grounded_citations(decision, [article], {}, "출발 사흘 전에 취소해도 공짜인가요?") == (article,)
