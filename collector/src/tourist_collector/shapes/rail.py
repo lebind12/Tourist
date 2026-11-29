@@ -6,6 +6,7 @@ from pyproj import Transformer
 
 from ..normalize.attractions import distance_m
 
+MAX_STATION_SNAP_M = 600
 TO_METERS = Transformer.from_crs(4326, 5179, always_xy=True)
 
 
@@ -52,21 +53,30 @@ class RailRouter:
     def __init__(self, graph: nx.Graph):
         self.graph = graph
         self.nodes = dict(graph.nodes.data("point"))
+        self.components = {node: component for component, nodes in enumerate(nx.connected_components(graph))
+                           for node in nodes}
         self.snaps = {}
 
-    def _nearest(self, point: tuple[float, float]) -> int:
+    def _candidates(self, point: tuple[float, float]):
         if point not in self.snaps:
-            self.snaps[point] = min(
-                self.nodes, key=lambda node: (distance_m(point, self.nodes[node]), node),
-            )
+            candidates = {}
+            for node, station in self.nodes.items():
+                distance = distance_m(point, station)
+                if distance <= MAX_STATION_SNAP_M:
+                    component = self.components[node]
+                    match = (distance, node)
+                    candidates[component] = min(match, candidates.get(component, match))
+            self.snaps[point] = candidates
         return self.snaps[point]
 
     def route(self, start: tuple[float, float], end: tuple[float, float]) -> RouteShape | None:
-        if not self.nodes:
+        origins, destinations = self._candidates(start), self._candidates(end)
+        connected = origins.keys() & destinations.keys()
+        pairs = [(origins[group][0] + destinations[group][0], origins[group][1], destinations[group][1])
+                 for group in connected if origins[group][1] != destinations[group][1]]
+        if not pairs:
             return None
-        origin, destination = self._nearest(start), self._nearest(end)
-        if origin == destination:
-            return None
+        _, origin, destination = min(pairs)
         try:
             path = nx.shortest_path(self.graph, origin, destination, weight="distance")
         except nx.NetworkXNoPath:

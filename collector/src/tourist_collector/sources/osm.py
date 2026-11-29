@@ -37,12 +37,13 @@ def download_osm(client: httpx.Client, destination: Path, *, refresh: bool = Fal
 
 
 class _RailWays(osmium.SimpleHandler):
-    def __init__(self):
+    def __init__(self, *, relation_tracks: bool = False):
         super().__init__()
         self.graph = nx.Graph()
+        self.relation_tracks = relation_tracks
 
     def way(self, way) -> None:
-        if way.tags.get("railway") != "rail" or "service" in way.tags:
+        if way.tags.get("railway") != "rail" or ("service" in way.tags and not self.relation_tracks):
             return
         for start, end in pairwise(way.nodes):
             if not start.location.valid() or not end.location.valid():
@@ -56,7 +57,16 @@ class _RailWays(osmium.SimpleHandler):
             self.graph.add_edge(start.ref, end.ref, distance=distance_m(origin, target))
 
 
-def load_rail_graph(path: Path) -> nx.Graph:
-    handler = _RailWays()
-    handler.apply_file(str(path), locations=True)
+def load_rail_graph(path: Path, *, relation_id: int | None = None) -> nx.Graph:
+    handler = _RailWays(relation_tracks=relation_id is not None)
+    if relation_id is None:
+        handler.apply_file(str(path), locations=True)
+        return handler.graph
+
+    relations = osmium.FileProcessor(path, osmium.osm.RELATION).with_filter(osmium.filter.IdFilter({relation_id}))
+    ways = {member.ref for relation in relations if relation.tags.get("route") == "train"
+            for member in relation.members if member.type == "w" and not member.role.startswith("platform")}
+    tracks = osmium.FileProcessor(path).with_locations().with_filter(osmium.filter.EntityFilter(osmium.osm.WAY))
+    for way in tracks.with_filter(osmium.filter.IdFilter(ways)):
+        handler.way(way)
     return handler.graph

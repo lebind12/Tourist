@@ -1,0 +1,7 @@
+kind,source_id,lat,lng,city_code,osm_source
+bus,NAEK300,36.350598,127.436733,,https://www.openstreetmap.org/way/74275070
+bus,NAEK500,35.160576,126.880341,,https://www.openstreetmap.org/way/1248979717
+bus,NAEK602,35.834889,127.129279,,https://www.openstreetmap.org/way/474821541
+rail,NAT8B0351,36.071233,129.342678,37,https://www.openstreetmap.org/node/9044855253
+rail,NATH13717,35.551314,129.137930,26,https://www.openstreetmap.org/node/1657629122
+rail,NAT881014,35.150120,128.118349,38,https://www.openstreetmap.org/node/4691568063

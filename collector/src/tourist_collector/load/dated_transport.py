@@ -7,10 +7,11 @@ from psycopg.types.json import Jsonb
 
 from ..generate.seats import seat_layouts
 from ..normalize.timetables import dated_timetables
+from ..shapes.bus import shape_matches_endpoints
 from .transport import _route_geometry
 
 
-def _add_shapes(conn, path: Path, station_ids: dict, pairs: set) -> int:
+def _add_shapes(conn, path: Path, station_ids: dict, points: dict, pairs: set) -> int:
     if not path.is_file():
         return 0
     count = 0
@@ -18,9 +19,11 @@ def _add_shapes(conn, path: Path, station_ids: dict, pairs: set) -> int:
         props = feature["properties"]
         pair = (props["kind"], props["from_station"], props["to_station"])
         geometry = feature["geometry"]
-        if pair not in pairs or props["approximate"] or props.get("suspicious") or len(geometry["coordinates"]) < 3:
+        if pair not in pairs:
             continue
         kind, origin, destination = pair
+        if not shape_matches_endpoints(feature, points[kind, origin], points[kind, destination]):
+            continue
         count += conn.execute("""
             INSERT INTO transport.route_shape
                 (kind, from_station_id, to_station_id, geojson, approximate, length_km, suspicious)
@@ -31,12 +34,15 @@ def _add_shapes(conn, path: Path, station_ids: dict, pairs: set) -> int:
 
 
 def publish_dated_transport(conn, root: Path, raw: Path, start: date) -> dict[str, int]:
-    stations = {(kind, source_id): identifier for kind, source_id, identifier in conn.execute("""
-        SELECT kind, source_id, id FROM transport.station WHERE source IN ('tago_rail','tago_bus')
-    """)}
+    stops = conn.execute("""
+        SELECT kind, source_id, id, lat::float8, lng::float8
+        FROM transport.station WHERE source IN ('tago_rail','tago_bus')
+    """).fetchall()
+    stations = {(kind, source_id): identifier for kind, source_id, identifier, _, _ in stops}
+    points = {(kind, source_id): (lat, lng) for kind, source_id, _, lat, lng in stops}
     dates = list(dated_timetables(raw, stations.keys(), start, Counter()))
     pairs = {(r["kind"], r["from_station"], r["to_station"]) for r in dates}
-    shapes = _add_shapes(conn, root / "route_shapes.geojson", stations, pairs)
+    shapes = _add_shapes(conn, root / "route_shapes.geojson", stations, points, pairs)
     mapped_pairs = {(kind, origin, destination) for kind, origin, destination in conn.execute("""
         SELECT kind, from_station_id, to_station_id FROM transport.route_shape
         WHERE NOT approximate AND NOT suspicious AND jsonb_array_length(geojson->'coordinates') > 2

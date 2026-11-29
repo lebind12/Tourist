@@ -25,8 +25,10 @@ def load_coordinates(files: list[Path]) -> dict:
 
 
 def normalize_stations(raw: Path, coordinate_files: list[Path], attractions: Path,
-                       output: Path) -> dict[str, int]:
+                       output: Path, *, overrides: Path | None = None) -> dict[str, int]:
     coordinates = load_coordinates(coordinate_files)
+    if overrides is not None:
+        coordinates.update(load_coordinates([overrides]))
     stats = Counter()
     stations = {}
     for station in chain(rail_stations(raw / "tago_rail"), bus_stations(raw / "tago_bus")):

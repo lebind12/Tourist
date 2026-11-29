@@ -30,6 +30,7 @@ def load_routes(path: Path = DEFAULT_ROUTES) -> dict:
 
 def resolve_routes(routes: dict, kind: str, stations: Iterable[dict]) -> tuple[list[tuple[str, str]], list[str]]:
     aliases = routes.get("aliases", {}).get(kind, {})
+    station_ids = routes.get("station_ids", {}).get(kind, {})
     names = defaultdict(set)
     ids = set()
     for station in stations:
@@ -38,6 +39,12 @@ def resolve_routes(routes: dict, kind: str, stations: Iterable[dict]) -> tuple[l
             ids.add(station["source_id"])
 
     def resolve(name):
+        if name in station_ids:
+            source_id = station_ids[name]
+            if source_id in ids:
+                return source_id
+            missing.add(name)
+            return None
         for spelling in (name, *aliases.get(name, ())):
             if spelling in ids:
                 return spelling

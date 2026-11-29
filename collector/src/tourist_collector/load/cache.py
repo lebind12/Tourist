@@ -87,12 +87,23 @@ def _publish_member(conn, root: Path, stations: dict[tuple[str, str], str], star
             "themes_added": themes, "station_links_added": new_links}
 
 
-def publish_cache(settings, root: Path, raw: Path, start: date) -> dict[str, int]:
+def publish_cache(settings, root: Path, raw: Path, start: date,
+                  corrected_stations: frozenset[tuple[str, str]] = frozenset()) -> dict[str, int]:
     stations = _rows(root, "stations")
     names = {(row["kind"], row["source_id"]): row["name"] for row in stations}
     with settings.connect("transport") as conn:
         conn.execute("SELECT pg_advisory_xact_lock(7408, 12)")
         stops = _base(conn, "transport.station", STATION_FIELDS, stations)
+        corrections = [
+            (row["lat"], row["lng"], row["source"], row["source_id"], row["lat"], row["lng"])
+            for row in stations if (row["kind"], row["source_id"]) in corrected_stations
+        ]
+        with conn.cursor() as cursor:
+            cursor.executemany("""
+                UPDATE transport.station SET lat=%s, lng=%s WHERE (source,source_id)=(%s,%s)
+                  AND (lat,lng) IS DISTINCT FROM (%s,%s)
+            """, corrections)
+            updated = cursor.rowcount
         service = publish_dated_transport(conn, root, raw, start)
     with settings.connect("member") as conn:
         conn.execute("SELECT pg_advisory_xact_lock(7408, 3)")
@@ -101,4 +112,4 @@ def publish_cache(settings, root: Path, raw: Path, start: date) -> dict[str, int
         conn.execute("SELECT pg_advisory_xact_lock(7408, 11)")
         lodgings = _base(conn, "lodging.lodging", LODGING_FIELDS, _rows(root, "lodgings"))
         lodging_details = _fill_missing(conn, "lodging.lodging", DETAIL_FIELDS, _rows(root, "lodging_details"))
-    return {**stats, **service, "stations_added": stops, "lodgings_added": lodgings, "lodging_details_filled": lodging_details}
+    return {**stats, **service, "stations_added": stops, "station_coordinates_corrected": updated, "lodgings_added": lodgings, "lodging_details_filled": lodging_details}
