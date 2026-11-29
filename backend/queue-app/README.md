@@ -1,0 +1,95 @@
+# 명절 대기열 서버
+
+대기열은 WebFlux와 Redis를 사용하는 별도 프로세스다. 개발 Redis와 `booking-app`을
+먼저 실행한 뒤 저장소 루트에서 대기열 서버를 시작한다.
+
+```sh
+bash deploy/local/gen-jwt-key.sh queue-local-1
+export TOURIST_QUEUE_TICKET_SECRET="$(openssl rand -base64 32)"
+export TOURIST_QUEUE_JWT_KID=queue-local-1
+export TOURIST_QUEUE_JWT_PRIVATE_KEY_PATH="$PWD/deploy/local/keys/queue-local-1.pem"
+export TOURIST_QUEUE_JWT_PUBLIC_KEY_PATH="$PWD/deploy/local/keys/queue-local-1.pub.pem"
+cd backend
+./gradlew :queue-app:bootRun
+```
+
+기본 포트는 8081이다. 확인 주소는 `http://localhost:8081/actuator/health`다. 여러
+인스턴스를 실행할 때는 같은 번호표 비밀 키를 환경 또는 Secret에서 지정한다.
+번호표는 대기열 서버 내부에서만 확인하므로 HMAC-SHA256을 사용한다.
+번호표 순번이 10 이하이면 1초, 100 이하이면 2초, 그보다 멀면 5초 후 다시 묻는다.
+대기 시간은 현재 순번을 행사 초당 최대 입장으로 나눈 추정치다.
+
+교통 서버는 대기열 서버의 `GET /holiday/.well-known/jwks.json`에서 입장권 공개 키를 읽는다.
+이 경로는 인증 없이 읽을 수 있으며 교통 서버가 내부 주소로 직접 호출한다. 브라우저용
+Vite 프록시에 추가할 필요는 없다. 키 교체 때는 새 서명 키의 공개 PEM과 `kid`를
+`tourist.queue.signing.additional-public-keys`에 먼저 추가한다. 검증 서버가 새 키 목록을
+받은 뒤 서명을 전환하고 기존 입장권이 만료될 때까지 이전 공개 키를 유지한다.
+
+Task 7의 Vite 프록시는 `/api/holiday/events/{eventId}/queue-tickets`와 그 하위 경로,
+`/api/admin/queue`를 8081로 전달한다. 행사 목록·상세는 교통 모듈이 실행되는
+`booking-app` 8080으로 전달한다. 두 경로 모두 `/api`를 제거한다.
+
+## 행사
+
+`booking-app`의 `GET /holiday/events`와 `GET /holiday/events/{eventId}`가
+행사명과 오픈 시각, 대상 날짜와 노선을 공개한다. 대기열 서버는
+`TOURIST_QUEUE_TRANSPORT_BASE_URL`의 `GET /internal/holiday/queue-events`에서
+정원과 초당 최대 입장 설정을 읽는다. 프록시는 내부 경로를 전달하지 않는다.
+대기열 서버는 5초 간격으로 새 설정을 읽고, 마지막 성공 이후 30초가 지나면
+신규 대기 신청에 503을 반환한다.
+
+Flyway가 `seollal` 행사를 시드한다. 서버 시작 때와 서울 시각 자정에
+상시 행사의 운행 시작을 내일로 이동하고 기존 기간 길이를 유지한다.
+일반 행사는 서울 날짜가 대상 운행 마지막 날을 넘으면 닫힌다.
+노선의 TAGO 출처와 출발·도착 원천 ID는 `transport.station`과 연결할 때 사용한다.
+
+관리자 역할 연결 전에는 운영자 DB 계정으로 행사와 노선을 관리한다.
+행사를 등록할 때 같은 트랜잭션에서 `transport.holiday_event`와
+`transport.holiday_event_route`에 데이터를 넣는다. 정원과 초당 최대 입장을
+수정하려면 행사 행을 갱신한다. 행사를 삭제하면 해당 노선도 함께 삭제된다.
+Redis에 행사별 순번과 누적 통계가 남으므로 새 행사에는 새 ID를 쓴다.
+
+## 장애 실험
+
+실험 인스턴스에서 `TOURIST_QUEUE_FIXED_POLL_AFTER_MS`를 양수로 설정하면
+번호표 발급과 순번 응답의 폴링 간격이 그 값으로 고정된다.
+`TOURIST_QUEUE_BLOCKING_POLL_MS`를 양수로 설정하면 해당 시간만큼
+순번 요청을 처리하는 이벤트 루프에서 대기한다. 두 기본값은 `0`이다.
+
+`/actuator/metrics/{name}`에서 아래 값을 읽는다.
+
+- `tourist.queue.poll.requests`는 순번 핸들러에 도착한 요청 수다.
+- `tourist.queue.event.loop.delay`는 요청을 받은 HTTP 이벤트 루프에서
+  100ms 주기의 작업이 계획보다 늦게 실행된 시간이다.
+- `tourist.queue.processor.delay`는 처리기 실행 시작 사이 간격에서 1초를 뺀 시간이다.
+  Redis 처리 시간과 스케줄링 지연이 포함되며 인스턴스별로 수집한다.
+
+## 관제
+
+`GET /admin/queue`는 `TOURIST_QUEUE_MONITOR_EVENT_ID`에 지정한 행사 하나를 읽는다.
+기본값은 `seollal`이다. 개발 환경에서 `SPRING_PROFILES_ACTIVE=local`과
+`TOURIST_QUEUE_LOCAL_ADMIN_TOKEN`을 설정하고 `Authorization: Bearer <token>`을 보낸다.
+운영 프로필은 T10의 관리자 역할 검증을 연결하기 전까지 401을 반환한다.
+
+| 수치 | 계산 |
+|---|---|
+| 대기 인원 | `last_seq - pointer`. 여기서 `waiting_bot` 인원을 빼면 실제 대기 인원이다. |
+| 입장 속도 | 직전 완료된 1초 구간에 발급한 입장권 수다. |
+| 누적 발급·가상 유입 | `pending → active` 성공 건수와 `X-Tourist-Actor: bot` 대기 신청 성공 건수다. |
+| 누적 만료 | 처리기가 정리한 10초 발급 대기와 10분 입장권 만료의 합이다. |
+| 남은 좌석 | 현재 행사 정원에서 유효한 발급 대기·입장권 수를 뺀다. Task 6에서 실제 좌석 재고를 연결한다. |
+| 최근 추이 | 현재 분과 직전 9분에 기록된 분별 발급·만료 건수다. |
+
+흐름은 표본이고, 숫자 띠는 전체 집계다. 대기 중인 실제 방문자는 앞뒤에서 각각
+최대 32명을 표본으로 읽고, 가상 대기자는 점 하나당 최대 10명으로 표시한다.
+현재 좌석 선택·홀드·결제 수치는 0이다. 입장권을 받은 사람은 `ADMITTED`에 표시한다.
+`ACTUAL` 흐름의 `id`는 번호표의 SHA-256 소문자 16진수다. Task 7에서 실제 관제의
+`id`를 브라우저가 공유한 해시와 직접 비교하면 본인 점을 표시할 수 있다.
+Task 9에서 외부 요청의 가상 사용자 헤더를 제거하고 내부 생성기 경로에만 허용한다.
+
+Redis 키는 `holiday:{<base64url 행사 ID>}:`로 묶는다. `last_seq`는 마지막 도착 번호,
+`pointer`는 발급 차례에 도달한 마지막 번호다. `pending`과 `active`에는 번호와
+마감 시각을, `lease`에는 처리기 소유자를 저장한다. 2.5초 임대가 만료되면 다른
+처리기가 이어받는다. `tick`은 처리 사이에 1초 간격을 보장한다. `waiting_bot`,
+`waiting_actual`, `actors`는 관제용 번호와 해시를 담고, `stats`와
+`recent_expired`는 누적·분별 집계와 최근 만료 표본을 담는다.
