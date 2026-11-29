@@ -142,16 +142,51 @@ test("live seats preserve the old hold across refresh and paid seats return queu
 
   const root = `${eventPath}/trips/${newHold.tripId}/hold/${newHold.id}/payment`;
   const headers = accessHeaders(renewed.headers);
+  const failure = process.env.TOURIST_E2E_HOLIDAY_APPROVAL_FAILURE;
+  const detailPath = `/api/transport/reservations/${newHold.id}`;
+  const observedDetail = failure && observe(page, "GET", (path) => path === detailPath);
+  const requests = [];
+  if (failure) {
+    await page.route(`**${root}/confirm`, async (route) => {
+      requests.push(route.request().postDataJSON());
+      if (requests.length === 1) {
+        if (failure === "after-response") {
+          const response = await route.fetch();
+          assert.equal(response.status(), 200, await response.text());
+          assert.equal(provider.approvals.length, 1);
+        } else {
+          assert.equal(provider.approvals.length, 0);
+        }
+        await route.abort("connectionreset");
+      } else await route.continue();
+    });
+  }
   const prepare = observe(page, "POST", (path) => path === root);
-  const confirmed = observe(page, "POST", (path) => path === root + "/confirm");
+  const confirmed = failure !== "after-response" && observe(page, "POST", (path) => path === root + "/confirm");
   await page.getByRole("button", { name: "결제하기" }).click();
   const prepared = await prepare;
   assert.equal(prepared.status(), 200, await prepared.text());
   const order = await prepared.json();
   const approval = { orderId: order.orderId, amount: order.amount, paymentKey: `local-${newHold.id}` };
-  const confirmation = await confirmed;
-  assert.equal(confirmation.status(), 200, await confirmation.text());
+  if (observedDetail) {
+    const recovered = await observedDetail;
+    assert.equal(recovered.status(), 200, await recovered.text());
+    assert.equal((await recovered.json()).status, failure === "before-request" ? "PAYMENT_PENDING" : "CONFIRMED");
+  }
+  if (confirmed) {
+    const confirmation = await confirmed;
+    assert.equal(confirmation.status(), 200, await confirmation.text());
+  }
   await page.getByRole("heading", { name: "명절 예매가 완료됐어요" }).waitFor();
+  const detail = await context.request.get(detailPath, { headers });
+  assert.equal(detail.status(), 200, await detail.text());
+  const reservation = await detail.json();
+  assert.equal(reservation.status, "CONFIRMED");
+  assert.equal(reservation.amount, order.amount);
+  if (failure) {
+    assert.deepEqual(requests, failure === "before-request" ? [approval, approval] : [approval]);
+    console.log(JSON.stringify({ failure, reservation: reservation.status, approvalRequests: requests.length, providerApprovals: provider.approvals.length }));
+  }
   await capture(page, "task7-payment-confirmed");
   await page.reload();
   await page.getByRole("heading", { name: "명절 예매가 완료됐어요" }).waitFor();

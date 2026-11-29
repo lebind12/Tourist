@@ -7,12 +7,13 @@ import { AuthForm } from "../service/pages/AuthForm";
 import { readCheckout, storeCheckout, type Checkout, type FinalPayment } from "./payment-session";
 import { ScreenTitle } from "./ScreenTitle";
 
-type Result = "working" | "pending" | "login" | FinalPayment;
+type Result = "working" | "pending" | "login" | "legacy" | FinalPayment;
 
 const titles: Record<Result, string> = {
   working: "결제를 확인하고 있어요",
   pending: "결제 결과를 기다리고 있어요",
   login: "로그인하고 결제를 확인해 주세요",
+  legacy: "내 예약에서 결제 결과를 확인해 주세요",
   confirmed: "명절 예매가 완료됐어요",
   failed: "결제를 완료하지 못했어요",
   expired: "예매 시간이 지났어요",
@@ -39,7 +40,13 @@ export default function PaymentReturn({ eventId }: { eventId: string }) {
     const checkout = holdId ? readCheckout(eventId, holdId) : undefined;
     const approval = checkout && returnedPayment(query, { id: checkout.holdId, amount: checkout.amount }, "transport");
     const readingReceipt = !window.location.search && checkout?.phase === "settled";
-    if (!checkout || (!readingReceipt && (!approval || query.get("payment") === "failed"))) {
+    if (!checkout && !window.location.search && window.history.state?.holidayPayment === "confirmed") {
+      setResult("legacy");
+      return;
+    }
+    const expectedKey = checkout && "paymentKey" in checkout ? checkout.paymentKey : undefined;
+    if (!checkout || (!readingReceipt && (!approval || query.get("payment") === "failed"
+      || (expectedKey && expectedKey !== approval.paymentKey)))) {
       if (window.location.search) window.history.replaceState(null, "", window.location.pathname);
       setResult("failed");
       return;
@@ -75,7 +82,7 @@ export default function PaymentReturn({ eventId }: { eventId: string }) {
       }
 
       const headers = { Authorization: `Bearer ${token}` };
-      if (!order.memberId || order.phase === "submitted") {
+      if (!order.memberId || order.phase !== "prepared") {
         const { data, response } = await api.GET("/transport/reservations/{id}", {
           params: { path: { id: order.holdId } }, headers, signal,
         });
@@ -92,17 +99,18 @@ export default function PaymentReturn({ eventId }: { eventId: string }) {
         if (data.status === "CONFIRMED") { finish(order, member.id, "confirmed"); return; }
         if (data.status === "EXPIRED") { finish(order, member.id, "expired"); return; }
         if (data.status === "CANCELLED") { finish(order, member.id, "failed"); return; }
-        if (order.phase === "submitted" || data.status !== "PAYMENT_PENDING") {
-          const submitted = { ...order, memberId: member.id, phase: "submitted" } satisfies Checkout;
-          storeCheckout(submitted);
-          schedule(() => run(submitted));
+        if (order.phase === "checking" || data.status !== "PAYMENT_PENDING") {
+          const checking = { ...order, memberId: member.id, phase: "checking" } satisfies Checkout;
+          storeCheckout(checking);
+          schedule(() => run(checking));
           return;
         }
       }
 
-      const submitted = { ...order, memberId: member.id, phase: "submitted" } satisfies Checkout;
-      storeCheckout(submitted);
       if (!approval) return;
+      // A retry only follows an owner lookup that still shows PAYMENT_PENDING.
+      const submitted = { ...order, memberId: member.id, phase: "submitted", paymentKey: approval.paymentKey } satisfies Checkout;
+      storeCheckout(submitted);
       setResult("working");
 
       let confirmation;
@@ -116,19 +124,17 @@ export default function PaymentReturn({ eventId }: { eventId: string }) {
         schedule(() => run(submitted));
         return;
       }
-      if (confirmation.response.status === 401) {
-        const prepared = { ...submitted, phase: "prepared" } satisfies Checkout;
-        if (readCheckout(eventId, order.holdId)?.phase === "submitted") storeCheckout(prepared);
-        schedule(() => run(prepared, true));
-        return;
-      }
       if (signal.aborted) return;
-      if (authSession.getMember()?.id !== member.id) {
+      if (confirmation.response.status === 401 || authSession.getMember()?.id !== member.id) {
         schedule(() => run(submitted, true));
       } else if (confirmation.data?.id === order.holdId && confirmation.data.status === "CONFIRMED") {
         finish(submitted, member.id, "confirmed");
-      } else if (!confirmation.response.ok && confirmation.response.status < 500
-        && confirmation.error?.code !== "ADMISSION_EXPIRED" && confirmation.error?.code !== "HOLD_EXPIRED") {
+      } else if (confirmation.error?.code === "PAYMENT_UNKNOWN" || confirmation.error?.code === "ADMISSION_EXPIRED"
+        || confirmation.error?.code === "HOLD_EXPIRED") {
+        const checking = { ...submitted, phase: "checking" } satisfies Checkout;
+        storeCheckout(checking);
+        schedule(() => run(checking));
+      } else if (!confirmation.response.ok && confirmation.response.status < 500) {
         finish(submitted, member.id, "failed");
       } else {
         schedule(() => run(submitted));

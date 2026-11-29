@@ -10,10 +10,12 @@ type PreparedCheckout = Order & {
   admission: string;
 };
 
-type PendingCheckout = Omit<PreparedCheckout, "memberId"> & {
-  memberId: string | null;
-  phase: "prepared" | "submitted";
-};
+type CheckoutDetails = Omit<PreparedCheckout, "memberId">;
+type PendingCheckout = CheckoutDetails & (
+  | { memberId: string | null; phase: "prepared" }
+  | { memberId: string; phase: "submitted"; paymentKey: string }
+  | { memberId: string | null; phase: "checking"; paymentKey?: string }
+);
 
 export type Checkout = PendingCheckout | (Order & { phase: "settled"; result: FinalPayment });
 
@@ -45,11 +47,14 @@ export function readCheckout(eventId: string, holdId: string): Checkout | undefi
       && (value.result === "confirmed" || value.result === "failed" || value.result === "expired")) {
       return { ...order, memberId, phase, result: value.result };
     }
-    if ((phase === "prepared" || phase === "submitted")
-      && "tripId" in value && typeof value.tripId === "string"
+    if ("tripId" in value && typeof value.tripId === "string"
       && "windowId" in value && typeof value.windowId === "string"
       && "admission" in value && typeof value.admission === "string") {
-      return { ...order, memberId, phase, tripId: value.tripId, windowId: value.windowId, admission: value.admission };
+      const details = { ...order, tripId: value.tripId, windowId: value.windowId, admission: value.admission };
+      if (phase === "prepared") return { ...details, memberId, phase };
+      const paymentKey = "paymentKey" in value && typeof value.paymentKey === "string" ? value.paymentKey : undefined;
+      if (phase === "submitted" && memberId && paymentKey) return { ...details, memberId, phase, paymentKey };
+      if (phase === "checking" || phase === "submitted") return { ...details, memberId, phase: "checking", paymentKey };
     }
   } catch {
     return undefined;

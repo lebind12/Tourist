@@ -25,7 +25,7 @@ test("holiday payment return preserves the original order across browser and aut
   t.after(() => browser.close());
 
   async function setup(scope, { refresh = () => session("owner"), lookup = () => ({ status: 503, json: {} }),
-    confirm = () => ({ json: { id: hold, status: "CONFIRMED" } }), legacy = false } = {}) {
+    confirm = () => ({ json: { id: hold, status: "CONFIRMED" } }), lose = undefined, legacy = false } = {}) {
     const context = await browser.newContext({ baseURL: `http://127.0.0.1:${server.httpServer.address().port}` });
     scope.after(() => context.close());
     const page = await context.newPage();
@@ -34,9 +34,14 @@ test("holiday payment return preserves the original order across browser and aut
     await context.route("**/api/member/auth/refresh", (route) => route.fulfill(refresh()));
     await context.route("**/api/member/auth/login", (route) => route.fulfill(session(route.request().postDataJSON().email.split("@")[0])));
     await context.route(`**/api/transport/reservations/${hold}`, (route) => route.fulfill(lookup()));
+    let first = true;
     await context.route(`**/api/holiday/events/${event}/trips/11/hold/${hold}/payment/confirm`, (route) => {
+      const lost = first && lose;
+      first = false;
+      if (lost === "before-request") return route.abort("connectionreset");
       calls.push({ body: route.request().postDataJSON(), authorization: route.request().headers().authorization });
-      return route.fulfill(confirm());
+      const response = confirm();
+      return lost === "after-response" ? route.abort("connectionreset") : route.fulfill(response);
     });
     await page.addInitScript(({ event, hold, amount, legacy }) => {
       if (sessionStorage.getItem("initialized")) return;
@@ -128,6 +133,66 @@ test("holiday payment return preserves the original order across browser and aut
     available = true;
     await heading(page, confirmed);
     once(calls);
+  });
+
+  for (const lose of ["before-request", "after-response"]) {
+    await t.test(`losing approval ${lose} recovers the reservation with one server approval`, async (scope) => {
+      let status = "PAYMENT_PENDING";
+      const reads = [];
+      const { page, calls } = await setup(scope, {
+        lose,
+        lookup: () => { reads.push(status); return reservation(status); },
+        confirm: () => {
+          status = "CONFIRMED";
+          return { json: { id: hold, status } };
+        },
+      });
+      await page.goto(callback());
+      await heading(page, confirmed);
+      assert.equal(status, "CONFIRMED");
+      assert.deepEqual(reads, [lose === "before-request" ? "PAYMENT_PENDING" : "CONFIRMED"]);
+      once(calls);
+    });
+  }
+
+  await t.test("a different callback key cannot retry an unacknowledged order", async (scope) => {
+    const { page, calls } = await setup(scope, { lose: "before-request", lookup: () => reservation("PAYMENT_PENDING") });
+    await page.goto(callback());
+    await heading(page, pending);
+    await page.goto(callback({ ...approval, paymentKey: "other-test-key" }));
+    await heading(page, "결제를 완료하지 못했어요");
+    assert.equal(calls.length, 0);
+    await page.goto(callback());
+    await heading(page, confirmed);
+    once(calls);
+  });
+
+  await t.test("a mismatched reservation amount cannot authorize a retry", async (scope) => {
+    const { page, calls } = await setup(scope, {
+      lose: "before-request",
+      lookup: () => ({ json: { id: hold, amount: amount + 1, status: "PAYMENT_PENDING" } }),
+    });
+    const detail = page.waitForResponse((response) => new URL(response.url()).pathname === `/api/transport/reservations/${hold}`);
+    await page.goto(callback());
+    await detail;
+    await heading(page, pending);
+    assert.equal(calls.length, 0);
+  });
+
+  await t.test("a legacy confirmed history entry leads to My Reservations", async (scope) => {
+    const { page, calls } = await setup(scope, { refresh: () => ({ status: 401, json: {} }) });
+    await page.goto(path);
+    await page.evaluate(() => history.replaceState({ holidayPayment: "confirmed" }, ""));
+    await page.reload();
+    await heading(page, "내 예약에서 결제 결과를 확인해 주세요");
+    await page.route("**/api/cart/reservations?*", (route) => route.fulfill({ json: { items: [] } }));
+    await page.getByRole("link", { name: "내 예약 보기" }).click();
+    await heading(page, "로그인이 필요한 페이지예요");
+    await page.getByLabel("이메일").fill("owner@example.com");
+    await page.getByLabel("비밀번호").fill("test-password");
+    await page.getByRole("button", { name: "로그인", exact: true }).click();
+    await heading(page, "내 예약");
+    assert.equal(calls.length, 0);
   });
 
   await t.test("a checkout saved by the previous version verifies ownership before approval", async (scope) => {
