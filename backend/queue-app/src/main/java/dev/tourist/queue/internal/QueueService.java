@@ -40,14 +40,14 @@ final class QueueService {
     }
 
     Mono<Joined> join(String eventId, boolean simulated) {
-        QueueSettings.Event event = catalog.joinableEvent(eventId);
+        var entry = catalog.joinableEntry(eventId);
         Instant now = clock.instant();
-        if (!event.isOpen(now)) {
+        if (!entry.event().isOpen(now)) {
             return Mono.error(QueueFailure.EVENT_NOT_OPEN.rejection());
         }
         return Mono.fromSupplier(() -> UUID.randomUUID().toString())
                 .subscribeOn(Schedulers.boundedElastic())
-                .flatMap(identity -> store.join(eventId, simulated, identity).flatMap(sequence -> {
+                .flatMap(identity -> store.join(eventId, simulated, identity, entry.observed()).flatMap(sequence -> {
                     if (sequence == 0) {
                         return Mono.error(QueueFailure.EVENT_NOT_OPEN.rejection());
                     }

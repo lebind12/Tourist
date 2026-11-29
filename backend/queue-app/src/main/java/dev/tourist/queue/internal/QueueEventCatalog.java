@@ -99,7 +99,11 @@ final class QueueEventCatalog {
     }
 
     Collection<QueueSettings.Event> events() {
-        return catalog.get().entries().values().stream().map(Entry::event).toList();
+        return entries().stream().map(Entry::event).toList();
+    }
+
+    Collection<Entry> entries() {
+        return catalog.get().entries().values();
     }
 
     QueueSettings.Event event(String eventId) {
@@ -119,15 +123,19 @@ final class QueueEventCatalog {
     }
 
     QueueSettings.Event joinableEvent(String eventId) {
+        return joinableEntry(eventId).event();
+    }
+
+    Entry joinableEntry(String eventId) {
         var current = catalog.get();
         if (current.loadedAt() == null || (!inline && current.loadedAt().plus(MAX_AGE).isBefore(clock.instant()))) {
             throw QueueFailure.QUEUE_CATALOG_UNAVAILABLE.rejection();
         }
-        var event = eventOf(current.entries().get(eventId));
-        if (event == null) {
+        var entry = current.entries().get(eventId);
+        if (entry == null) {
             throw QueueFailure.EVENT_NOT_FOUND.rejection();
         }
-        return event;
+        return entry;
     }
 
     private static QueueSettings.Event eventOf(Entry entry) {
@@ -138,6 +146,9 @@ final class QueueEventCatalog {
     }
 
     record Entry(QueueSettings.Event event, long transition) {
+        boolean observed() {
+            return transition != 0;
+        }
     }
 
     record Events(List<QueueSettings.Event> items, Instant sampledAt) {

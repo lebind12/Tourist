@@ -1,6 +1,7 @@
 local tailKey, pointerKey, pendingKey, activeKey, lease, tick, waitingBot, waitingActual,
     actors, stats, recentExpired, ticketIds, lifecycle = unpack(KEYS)
-if redis.call('HGET', lifecycle, 'deleted') == '1' then
+if redis.call('HGET', lifecycle, 'deleted') == '1'
+    or (ARGV[5] == '1' and redis.call('HEXISTS', lifecycle, 'observed_at') == 0) then
     return 0
 end
 local owner = redis.call('GET', lease)
