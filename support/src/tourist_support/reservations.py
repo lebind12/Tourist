@@ -45,11 +45,13 @@ _exclusion_reference = re.compile(
 _list_joiner = _policy["reservationExclusionListJoiner"]
 _list_label = _policy["reservationExclusionListLabel"]
 _list_marker = _policy["reservationExclusionListMarker"]
-_exclusion_list_gap = re.compile(rf"(?:도)?(?:\s+|\s*{_list_joiner}(?:\s*{_list_joiner})*\s*){_list_label}")
+_exclusion_particles = _policy["reservationExclusionParticles"]
+_list_connector = re.compile(rf"{_exclusion_particles}\s*{_list_joiner}(?:\s*{_list_joiner})*\s*")
+_exclusion_list_gap = re.compile(rf"(?:(?:도)?\s+|{_list_connector.pattern}){_list_label}")
 _list_item_prefix = re.compile(rf"\s*({_list_marker})?(?:{_list_joiner}\s*)*{_policy['lookupTargetPrefix']}")
-_list_item_continuation = re.compile(rf"(?:도)?(?:\s*{_list_joiner})*\s*")
+_list_item_continuation = re.compile(rf"(?:{_list_connector.pattern}|(?:도)?\s*)")
 _list_item_end = re.compile(rf"{_policy['lookupTargetSuffix']}\s*[.!。！]?\s*")
-_exclusion_object_tail = _policy["reservationExclusionQuantity"] + _policy["reservationExclusionModifiers"]
+_exclusion_object_tail = _policy["reservationExclusionQuantity"] + _exclusion_particles + _policy["reservationExclusionModifiers"]
 _exclusion_command = _exclusion_object_tail + _policy["reservationExclusionInstruction"]
 _exclusion_instruction = re.compile(
     rf"{_exclusion_command}\s*(?={_policy['reservationExclusionBoundary']}|$)"
@@ -198,10 +200,7 @@ def starts_with_lookup_request(question: str) -> bool:
     return False
 
 
-_ListOwner = Literal["implicit", "exclusion", "inquiry"]
-
-
-def _exclusion_lists(speech: str, predicate: re.Pattern[str]) -> list[tuple[int, int]]:
+def _same_line_list_groups(speech: str) -> list[tuple[int, int]]:
     groups: list[tuple[int, int]] = []
     for reference in _exclusion_reference.finditer(speech):
         start, end = reference.span()
@@ -210,10 +209,36 @@ def _exclusion_lists(speech: str, predicate: re.Pattern[str]) -> list[tuple[int,
             groups[-1] = groups[-1][0], end
         else:
             groups.append((start, end))
+    return groups
 
+
+def _coordinated_list_groups(speech: str, predicate: re.Pattern[str]) -> list[tuple[int, int]]:
+    groups: list[tuple[int, int]] = []
+    for start, end in _same_line_list_groups(speech):
+        if groups:
+            origin, previous_end = groups[-1]
+            trailing, newline, leading = speech[previous_end:start].partition("\n")
+            if newline and "\n" not in leading and _list_connector.fullmatch(trailing) and _list_item_prefix.fullmatch(leading):
+                origin_line = speech.rfind("\n", 0, origin) + 1
+                line_end = speech.find("\n", end)
+                tail = speech[end:line_end if line_end >= 0 else len(speech)]
+                if (
+                    (_list_item_prefix.fullmatch(speech, origin_line, origin) or _exclusion_list_lead.search(speech, 0, origin))
+                    and (_list_item_continuation.fullmatch(tail) or _list_item_end.fullmatch(tail) or predicate.match(speech, end))
+                ):
+                    groups[-1] = origin, end
+                    continue
+        groups.append((start, end))
+    return groups
+
+
+_ListOwner = Literal["implicit", "exclusion", "inquiry"]
+
+
+def _exclusion_lists(speech: str, predicate: re.Pattern[str]) -> list[tuple[int, int]]:
     lists: list[tuple[int, int, _ListOwner]] = []
     next_item_start: int | None = None
-    for start, end in groups:
+    for start, end in _coordinated_list_groups(speech, predicate):
         line_start = speech.rfind("\n", 0, start) + 1
         line_end = speech.find("\n", end)
         if line_end == -1:
@@ -222,14 +247,15 @@ def _exclusion_lists(speech: str, predicate: re.Pattern[str]) -> list[tuple[int,
         header = _exclusion_list_lead.search(speech, 0, start)
         plain_end = _list_item_continuation.fullmatch(speech, end, line_end)
         complete = _list_item_end.fullmatch(speech, end, line_end)
-        inquiry = not header and (plain_end or complete) and _inquiry_list_lead.search(speech, 0, start)
         instruction = predicate.match(speech, end)
+        inquiry = not header and not instruction and (plain_end or complete) and _inquiry_list_lead.search(speech, 0, start)
+        gap = speech[next_item_start:line_start] if next_item_start is not None else ""
         if (
             prefix and not header and not inquiry
             and next_item_start is not None and next_item_start <= line_start
-            and not speech[next_item_start:line_start].strip()
+            and not gap.strip()
             and (plain_end or complete or instruction)
-            and not (lists[-1][2] == "inquiry" and instruction)
+            and not (lists[-1][2] == "inquiry" and (instruction or "\n" in gap))
         ):
             origin, _, owner = lists[-1]
             lists[-1] = origin, end, owner

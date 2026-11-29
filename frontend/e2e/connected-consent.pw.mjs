@@ -260,4 +260,31 @@ test("excluded reservations stay blocked and an allowed number completes the nex
   assert.match(await details.last().getAttribute("href"), /\/reservations\/R-3401$/);
   assert.equal(await reads(), before + 3);
   await capture(page, "t10-fee-inquiry-number-approved");
+
+  await send("제외 취소");
+  await send("다음 예약의 취소 수수료가 궁금합니다.\nR-2234\n\nR-3401,\n그리고 R-222 두 예약은 제외해 주세요.");
+  for (const number of ["R-3401", "R-222"]) {
+    const denied = await send(`제 예약 ${number}를 조회해 주세요.`);
+    assert.equal(denied.consent, undefined);
+    assert.match(denied.items.at(-1).text, /제외하신 예약으로 인식했어요/);
+  }
+  const generic = await send("다른 제 예약을 조회해 주세요.");
+  assert.equal(generic.consent, undefined);
+  assert.match(generic.items.at(-1).text, /어떤 예약을 확인할까요/);
+  assert.equal(await details.count(), 2);
+  assert.equal(await reads(), before + 3);
+  await capture(page, "t10-fee-inquiry-before-exclusion-list");
+
+  for (const [index, number] of ["R-2234", "R-2233"].entries()) {
+    const response = await send(`제 예약 ${number}를 조회해 주세요.`);
+    assert.ok(response.consent);
+    await approve.waitFor();
+    assert.equal(await reads(), before + 3 + index);
+    await approve.click();
+    const newCard = details.nth(2 + index);
+    await newCard.waitFor();
+    assert.equal(await newCard.getAttribute("href"), `/reservations/${number}`);
+    assert.equal(await reads(), before + 4 + index);
+  }
+  await capture(page, "t10-fee-inquiry-and-other-approved");
 });

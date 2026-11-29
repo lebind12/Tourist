@@ -1060,5 +1060,233 @@
       {"approve":6,"card":"R-2233"},
       {"approve":6}
     ]
+  },
+  {
+    "id": "rr12-comma-and",
+    "steps": [
+      {"text":"다음 예약의 취소 수수료가 궁금합니다.\nR-2285\n\nR-2294,\n그리고 R-2234 두 예약은 제외해 주세요.","reply":"clarify","excluded":["R-2234","R-2294"]},
+      {"text":"다른 제 예약을 조회해 주세요.","reply":"clarify"},
+      {"text":"제 예약 R-2294를 조회해 주세요.","reply":"denied"},
+      {"text":"제 예약 R-2234를 조회해 주세요.","reply":"denied"},
+      {"text":"제 예약 R-2285를 조회해 주세요.","consent":"R-2285"},
+      {"approve":4,"card":"R-2285"},
+      {"approve":4},
+      {"text":"제 예약 R-2233를 조회해 주세요.","consent":"R-2233"},
+      {"approve":7,"card":"R-2233"},
+      {"approve":7}
+    ]
+  },
+  {
+    "id": "rr12-and-wa",
+    "steps": [
+      {"text":"다음 예약의 취소 수수료가 궁금합니다.\nR-2285\n\n그리고 R-2294와\nR-2234 두 예약은 제외해 주세요.","reply":"clarify","excluded":["R-2234","R-2294"]},
+      {"text":"다른 제 예약을 조회해 주세요.","reply":"clarify"},
+      {"text":"제 예약 R-2294를 조회해 주세요.","reply":"denied"},
+      {"text":"제 예약 R-2234를 조회해 주세요.","reply":"denied"},
+      {"text":"제 예약 R-2285를 조회해 주세요.","consent":"R-2285"},
+      {"approve":4,"card":"R-2285"},
+      {"approve":4},
+      {"text":"제 예약 R-2233를 조회해 주세요.","consent":"R-2233"},
+      {"approve":7,"card":"R-2233"},
+      {"approve":7}
+    ]
+  },
+  {
+    "id": "rr12-same-line",
+    "steps": [
+      {"text":"다음 예약의 취소 수수료가 궁금합니다.\nR-2285\n\nR-2294와 R-2234 두 예약은 제외해 주세요.","reply":"clarify","excluded":["R-2234","R-2294"]},
+      {"text":"다른 제 예약을 조회해 주세요.","reply":"clarify"},
+      {"text":"제 예약 R-2294를 조회해 주세요.","reply":"denied"},
+      {"text":"제 예약 R-2234를 조회해 주세요.","reply":"denied"},
+      {"text":"제 예약 R-2285를 조회해 주세요.","consent":"R-2285"},
+      {"approve":4,"card":"R-2285"},
+      {"approve":4},
+      {"text":"제 예약 R-2233를 조회해 주세요.","consent":"R-2233"},
+      {"approve":7,"card":"R-2233"},
+      {"approve":7}
+    ]
+  },
+  {
+    "id": "rr12-exclusion-header",
+    "steps": [
+      {"text":"다음 예약의 취소 수수료가 궁금합니다.\nR-2285\n\n아래 예약은 제외해 주세요. R-2294\nR-2234","reply":"clarify","excluded":["R-2234","R-2294"]},
+      {"text":"다른 제 예약을 조회해 주세요.","reply":"clarify"},
+      {"text":"제 예약 R-2294를 조회해 주세요.","reply":"denied"},
+      {"text":"제 예약 R-2234를 조회해 주세요.","reply":"denied"},
+      {"text":"제 예약 R-2285를 조회해 주세요.","consent":"R-2285"},
+      {"approve":4,"card":"R-2285"},
+      {"approve":4},
+      {"text":"제 예약 R-2233를 조회해 주세요.","consent":"R-2233"},
+      {"approve":7,"card":"R-2233"},
+      {"approve":7}
+    ]
+  },
+  {
+    "id": "rr12-wrapped-command",
+    "steps": [
+      {"text":"취소 수수료 규정을 알려 주세요.\nR-2294\n제외해 주세요.","reply":"clarify","excluded":["R-2294"]},
+      {"text":"다른 제 예약을 조회해 주세요.","reply":"clarify"},
+      {"text":"제 예약 R-2294를 조회해 주세요.","reply":"denied"},
+      {"text":"제 예약 R-2285를 조회해 주세요.","consent":"R-2285"},
+      {"approve":3,"card":"R-2285"},
+      {"approve":3},
+      {"text":"제 예약 R-2233를 조회해 주세요.","consent":"R-2233"},
+      {"approve":6,"card":"R-2233"},
+      {"approve":6}
+    ]
+  },
+  {
+    "id": "rr12-wrapped-command-after-paragraph",
+    "steps": [
+      {"text":"수수료는 얼마인가요?\n\nR-2294\n제외해 주세요.","reply":"clarify","excluded":["R-2294"]},
+      {"text":"다른 제 예약을 조회해 주세요.","reply":"clarify"},
+      {"text":"제 예약 R-2294를 조회해 주세요.","reply":"denied"},
+      {"text":"제 예약 R-2285를 조회해 주세요.","consent":"R-2285"},
+      {"approve":3,"card":"R-2285"},
+      {"approve":3},
+      {"text":"제 예약 R-2233를 조회해 주세요.","consent":"R-2233"},
+      {"approve":6,"card":"R-2233"},
+      {"approve":6}
+    ]
+  },
+  {
+    "id": "rr12-inquiry-list",
+    "steps": [
+      {"text":"다음 예약의 취소 수수료가 궁금합니다.\n- R-2285\n- R-2234\n\n그리고 R-2294만 빼 주세요.","reply":"clarify","excluded":["R-2294"]},
+      {"text":"다른 제 예약을 조회해 주세요.","reply":"clarify"},
+      {"text":"제 예약 R-2294를 조회해 주세요.","reply":"denied"},
+      {"text":"제 예약 R-2285를 조회해 주세요.","consent":"R-2285"},
+      {"approve":3,"card":"R-2285"},
+      {"approve":3},
+      {"text":"제 예약 R-2234를 조회해 주세요.","consent":"R-2234"},
+      {"approve":6,"card":"R-2234"},
+      {"approve":6},
+      {"text":"제 예약 R-2233를 조회해 주세요.","consent":"R-2233"},
+      {"approve":9,"card":"R-2233"},
+      {"approve":9}
+    ]
+  },
+  {
+    "id": "rr12-single-exclusion",
+    "steps": [
+      {"text":"다음 예약의 취소 수수료가 궁금합니다.\nR-2285\n\n그리고 R-2294만 제외해 주세요.","reply":"clarify","excluded":["R-2294"]},
+      {"text":"다른 제 예약을 조회해 주세요.","reply":"clarify"},
+      {"text":"제 예약 R-2294를 조회해 주세요.","reply":"denied"},
+      {"text":"제 예약 R-2285를 조회해 주세요.","consent":"R-2285"},
+      {"approve":3,"card":"R-2285"},
+      {"approve":3},
+      {"text":"제 예약 R-2233를 조회해 주세요.","consent":"R-2233"},
+      {"approve":6,"card":"R-2233"},
+      {"approve":6}
+    ]
+  },
+  {
+    "id": "rr12-no-blank-before-coordinated-list",
+    "steps": [
+      {"text":"다음 예약의 취소 수수료가 궁금합니다.\nR-2285\nR-2234과\nR-2294를 제외해 주세요.","reply":"clarify","excluded":["R-2234","R-2294"]},
+      {"text":"다른 제 예약을 조회해 주세요.","reply":"clarify"},
+      {"text":"제 예약 R-2294를 조회해 주세요.","reply":"denied"},
+      {"text":"제 예약 R-2234를 조회해 주세요.","reply":"denied"},
+      {"text":"제 예약 R-2285를 조회해 주세요.","consent":"R-2285"},
+      {"approve":4,"card":"R-2285"},
+      {"approve":4},
+      {"text":"제 예약 R-2233를 조회해 주세요.","consent":"R-2233"},
+      {"approve":7,"card":"R-2233"},
+      {"approve":7}
+    ]
+  },
+  {
+    "id": "rr12-bare-list-after-paragraph",
+    "steps": [
+      {"text":"다음 예약의 취소 수수료가 궁금합니다.\nR-2285\n\nR-2294\nR-2234 두 예약은 제외해 주세요.","reply":"clarify","excluded":["R-2234","R-2294"]},
+      {"text":"다른 제 예약을 조회해 주세요.","reply":"clarify"},
+      {"text":"제 예약 R-2294를 조회해 주세요.","reply":"denied"},
+      {"text":"제 예약 R-2234를 조회해 주세요.","reply":"denied"},
+      {"text":"제 예약 R-2285를 조회해 주세요.","consent":"R-2285"},
+      {"approve":4,"card":"R-2285"},
+      {"approve":4},
+      {"text":"제 예약 R-2233를 조회해 주세요.","consent":"R-2233"},
+      {"approve":7,"card":"R-2233"},
+      {"approve":7}
+    ]
+  },
+  {
+    "id": "rr12-three-reversed",
+    "steps": [
+      {"text":"다음 예약의 취소 수수료가 궁금합니다.\nR-2285\n\nR-2234부터,\nR-222도,\n그리고 R-2294까지 제외해 주세요.","reply":"clarify","excluded":["R-222","R-2234","R-2294"]},
+      {"text":"다른 제 예약을 조회해 주세요.","reply":"clarify"},
+      {"text":"제 예약 R-222를 조회해 주세요.","reply":"denied"},
+      {"text":"제 예약 R-2234를 조회해 주세요.","reply":"denied"},
+      {"text":"제 예약 R-2294를 조회해 주세요.","reply":"denied"},
+      {"text":"제 예약 R-2285를 조회해 주세요.","consent":"R-2285"},
+      {"approve":5,"card":"R-2285"},
+      {"approve":5},
+      {"text":"제 예약 R-2233를 조회해 주세요.","consent":"R-2233"},
+      {"approve":8,"card":"R-2233"},
+      {"approve":8}
+    ]
+  },
+  {
+    "id": "rr12-separate-command-after-coordinated-list",
+    "steps": [
+      {"text":"다음 예약의 취소 수수료가 궁금합니다.\nR-2285\n\nR-2294와\nR-2234를\n제외해 주세요.","reply":"clarify","excluded":["R-2234","R-2294"]},
+      {"text":"다른 제 예약을 조회해 주세요.","reply":"clarify"},
+      {"text":"제 예약 R-2294를 조회해 주세요.","reply":"denied"},
+      {"text":"제 예약 R-2234를 조회해 주세요.","reply":"denied"},
+      {"text":"제 예약 R-2285를 조회해 주세요.","consent":"R-2285"},
+      {"approve":4,"card":"R-2285"},
+      {"approve":4},
+      {"text":"제 예약 R-2233를 조회해 주세요.","consent":"R-2233"},
+      {"approve":7,"card":"R-2233"},
+      {"approve":7}
+    ]
+  },
+  {
+    "id": "rr12-inline-inquiry",
+    "steps": [
+      {"text":"다음 예약의 취소 수수료가 궁금합니다: R-2285\n\nR-2234,\n그리고 R-2294 두 예약은 제외해 주세요.","reply":"clarify","excluded":["R-2234","R-2294"]},
+      {"text":"다른 제 예약을 조회해 주세요.","reply":"clarify"},
+      {"text":"제 예약 R-2294를 조회해 주세요.","reply":"denied"},
+      {"text":"제 예약 R-2234를 조회해 주세요.","reply":"denied"},
+      {"text":"제 예약 R-2285를 조회해 주세요.","consent":"R-2285"},
+      {"approve":4,"card":"R-2285"},
+      {"approve":4},
+      {"text":"제 예약 R-2233를 조회해 주세요.","consent":"R-2233"},
+      {"approve":7,"card":"R-2233"},
+      {"approve":7}
+    ]
+  },
+  {
+    "id": "rr12-one-line-exclusion-before-inquiry",
+    "steps": [
+      {"text":"R-2294, 그리고 R-2234 두 예약은 제외해 주세요.\n다음 예약의 취소 수수료가 궁금합니다.\nR-2285","reply":"clarify","excluded":["R-2234","R-2294"]},
+      {"text":"다른 제 예약을 조회해 주세요.","reply":"clarify"},
+      {"text":"제 예약 R-2294를 조회해 주세요.","reply":"denied"},
+      {"text":"제 예약 R-2234를 조회해 주세요.","reply":"denied"},
+      {"text":"제 예약 R-2285를 조회해 주세요.","consent":"R-2285"},
+      {"approve":4,"card":"R-2285"},
+      {"approve":4},
+      {"text":"제 예약 R-2233를 조회해 주세요.","consent":"R-2233"},
+      {"approve":7,"card":"R-2233"},
+      {"approve":7}
+    ]
+  },
+  {
+    "id": "rr12-different-sections",
+    "steps": [
+      {"text":"아래 예약은 빼 주세요. R-222\n\n다음 예약의 취소 수수료가 궁금합니다.\nR-2285\n그리고 R-2294만 제외해 주세요.","reply":"clarify","excluded":["R-222","R-2294"]},
+      {"text":"다른 제 예약을 조회해 주세요.","reply":"clarify"},
+      {"text":"제 예약 R-222를 조회해 주세요.","reply":"denied"},
+      {"text":"제 예약 R-2294를 조회해 주세요.","reply":"denied"},
+      {"text":"제 예약 R-2285를 조회해 주세요.","consent":"R-2285"},
+      {"approve":4,"card":"R-2285"},
+      {"approve":4},
+      {"text":"제 예약 R-2234를 조회해 주세요.","consent":"R-2234"},
+      {"approve":7,"card":"R-2234"},
+      {"approve":7},
+      {"text":"제 예약 R-2233를 조회해 주세요.","consent":"R-2233"},
+      {"approve":10,"card":"R-2233"},
+      {"approve":10}
+    ]
   }
 ]

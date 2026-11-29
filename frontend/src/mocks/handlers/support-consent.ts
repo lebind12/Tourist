@@ -23,11 +23,14 @@ const exclusionReference = new RegExp(
 const listJoiner = policy.reservationExclusionListJoiner;
 const listLabel = policy.reservationExclusionListLabel;
 const listMarker = policy.reservationExclusionListMarker;
-const exclusionListGap = new RegExp(`^(?:도)?(?:\\s+|\\s*${listJoiner}(?:\\s*${listJoiner})*\\s*)${listLabel}$`);
+const exclusionParticles = policy.reservationExclusionParticles;
+const listConnectorPattern = `${exclusionParticles}\\s*${listJoiner}(?:\\s*${listJoiner})*\\s*`;
+const listConnector = new RegExp(`^${listConnectorPattern}$`);
+const exclusionListGap = new RegExp(`^(?:(?:도)?\\s+|${listConnectorPattern})${listLabel}$`);
 const listItemPrefix = new RegExp(`^\\s*(${listMarker})?(?:${listJoiner}\\s*)*${policy.lookupTargetPrefix}$`);
-const listItemContinuation = new RegExp(`^(?:도)?(?:\\s*${listJoiner})*\\s*$`);
+const listItemContinuation = new RegExp(`^(?:${listConnectorPattern}|(?:도)?\\s*)$`);
 const listItemEnd = new RegExp(`^${policy.lookupTargetSuffix}\\s*[.!。！]?\\s*$`);
-const exclusionObjectTail = policy.reservationExclusionQuantity + policy.reservationExclusionModifiers;
+const exclusionObjectTail = policy.reservationExclusionQuantity + exclusionParticles + policy.reservationExclusionModifiers;
 const exclusionCommand = exclusionObjectTail + policy.reservationExclusionInstruction;
 const exclusionInstruction = new RegExp(
   `^${exclusionCommand}\\s*(?=${policy.reservationExclusionBoundary}|$)`,
@@ -157,10 +160,10 @@ export type LookupDecision =
   | { kind: "ready"; reservationId?: string; confirmation: boolean }
   | { kind: "target_required"; confirmation: boolean; exclusion?: ReservationExclusion };
 
-type ListOwner = "implicit" | "exclusion" | "inquiry";
+type ReservationListRange = { start: number; end: number };
 
-function exclusionLists(speech: string, predicate: RegExp): { start: number; end: number }[] {
-  const groups: { start: number; end: number }[] = [];
+function sameLineListGroups(speech: string): ReservationListRange[] {
+  const groups: ReservationListRange[] = [];
   for (const match of speech.matchAll(exclusionReference)) {
     const start = match.index;
     const end = start + match[0].length;
@@ -172,10 +175,38 @@ function exclusionLists(speech: string, predicate: RegExp): { start: number; end
       groups.push({ start, end });
     }
   }
+  return groups;
+}
 
-  const lists: { start: number; end: number; owner: ListOwner }[] = [];
+function coordinatedListGroups(speech: string, predicate: RegExp): ReservationListRange[] {
+  const groups: ReservationListRange[] = [];
+  for (const { start, end } of sameLineListGroups(speech)) {
+    const previous = groups.at(-1);
+    if (previous) {
+      const [trailing, leading, extra] = speech.slice(previous.end, start).split("\n");
+      if (leading !== undefined && extra === undefined && listConnector.test(trailing) && listItemPrefix.test(leading)) {
+        const originLine = speech.lastIndexOf("\n", previous.start - 1) + 1;
+        const lineEnd = speech.indexOf("\n", end);
+        const tail = speech.slice(end, lineEnd === -1 ? undefined : lineEnd);
+        if ((listItemPrefix.test(speech.slice(originLine, previous.start))
+          || exclusionListLead.test(speech.slice(0, previous.start)))
+          && (listItemContinuation.test(tail) || listItemEnd.test(tail) || predicate.test(speech.slice(end)))) {
+          previous.end = end;
+          continue;
+        }
+      }
+    }
+    groups.push({ start, end });
+  }
+  return groups;
+}
+
+type ListOwner = "implicit" | "exclusion" | "inquiry";
+
+function exclusionLists(speech: string, predicate: RegExp): ReservationListRange[] {
+  const lists: (ReservationListRange & { owner: ListOwner })[] = [];
   let nextItemStart: number | undefined;
-  for (const { start, end } of groups) {
+  for (const { start, end } of coordinatedListGroups(speech, predicate)) {
     const lineStart = speech.lastIndexOf("\n", start - 1) + 1;
     const newline = speech.indexOf("\n", end);
     const lineEnd = newline === -1 ? speech.length : newline;
@@ -184,13 +215,14 @@ function exclusionLists(speech: string, predicate: RegExp): { start: number; end
     const tail = speech.slice(end, lineEnd);
     const plainEnd = listItemContinuation.test(tail);
     const complete = listItemEnd.test(tail);
-    const inquiry = !header && (plainEnd || complete) && inquiryListLead.test(speech.slice(0, start));
     const instruction = predicate.test(speech.slice(end));
+    const inquiry = !header && !instruction && (plainEnd || complete) && inquiryListLead.test(speech.slice(0, start));
     const previous = lists.at(-1);
+    const gap = nextItemStart === undefined ? "" : speech.slice(nextItemStart, lineStart);
     let owner: ListOwner;
     if (previous && prefix && !header && !inquiry && nextItemStart !== undefined && nextItemStart <= lineStart
-      && !speech.slice(nextItemStart, lineStart).trim() && (plainEnd || complete || instruction)
-      && !(previous.owner === "inquiry" && instruction)) {
+      && !gap.trim() && (plainEnd || complete || instruction)
+      && !(previous.owner === "inquiry" && (instruction || gap.includes("\n")))) {
       previous.end = end;
       owner = previous.owner;
     } else {

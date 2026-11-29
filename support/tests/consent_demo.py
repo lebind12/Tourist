@@ -18,17 +18,22 @@ members: dict[str, dict] = {}
 booking_reads = 0
 model_calls = {"embedding": 0, "generation": 0}
 RESERVATION = {"id": "R-3401", "kind": "LODGING", "status": "CONFIRMED", "title": "시연 숙소"}
+RESERVATIONS = {
+    "R-3401": RESERVATION,
+    "R-2234": {**RESERVATION, "id": "R-2234", "title": "수수료 문의 숙소"},
+    "R-2233": {**RESERVATION, "id": "R-2233", "title": "별도 숙소"},
+}
 
 
 class CountedFixture(FixtureVertex):
     async def embed(self, question):
-        if "R-3401" in question:
+        if any(number in question for number in RESERVATIONS):
             raise AssertionError("A private identifier reached the embedding fixture")
         model_calls["embedding"] += 1
         return await super().embed(question)
 
     async def generate(self, prompt, schema):
-        if "R-3401" in prompt:
+        if any(number in prompt for number in RESERVATIONS):
             raise AssertionError("A private identifier reached the generation fixture")
         model_calls["generation"] += 1
         return await super().generate(prompt, schema)
@@ -98,9 +103,10 @@ async def summary(request: Request, reservationId: str | None = None):
     authorized(request)
     global booking_reads
     booking_reads += 1
-    if reservationId not in (None, RESERVATION["id"]):
+    result = RESERVATIONS.get(RESERVATION["id"] if reservationId is None else reservationId)
+    if result is None:
         raise HTTPException(404)
-    return RESERVATION
+    return result
 
 
 @booking.get("/cart/reservations/R-3401")
