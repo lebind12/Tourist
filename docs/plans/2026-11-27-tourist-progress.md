@@ -677,6 +677,7 @@ GET /tour/recommendations?kind=quiet → 200, 5곳, 첫 항목 아미산 전망�
 
 - 검토 1: No(Astra, ctx_b736dd3cc6fb), 반영 커밋 `c609323`. [독립 검토 보고서](/tmp/t08-review-59a2cec-report/REVIEW.md)
 - 발급 대기 스냅샷이 마감 이전이면 503으로 다시 조회하게 했다. 처리기는 Redis의 최신 정원·입장 속도를 사용한다. 행사 삭제는 다른 JVM에서도 감지하며 미입장 표와 집계를 정리하고 활성 입장 상태를 만료 시 지운다. 회귀 3건은 수정 전 모두 실패했고 수정 뒤 Java 116개가 통과했다.
+- 검토: T08 With fixes·T09 Yes(Sonnet, ctx_c8bcc3bb6fd2), 반영 커밋 `2c475cb`. [검토 보고서](/tmp/t08-review-ec47e09.md). 루트 설치와 카운트다운 재설정 안내를 추가하고 Compose PostgreSQL·Redis와 두 서버, Vite에서 연결 Playwright 1개를 다시 통과시켰다. 입장 전 직접 주소는 행사 안내를 표시한다. 예매 API의 입장권 검증은 Task 6에서 확인한다.
 - [재검토](/tmp/t08-t09-rereview/REVIEW.md)는 Yes로 판정했다. `45836af`에서 빈 카탈로그의 일괄 삭제를 막고 삭제된 행사의 lifecycle을 마지막 입장권에 맞춰 만료시켰다.
 - Task 7 대기열 부분은 `25cb12f`에 있다. 실제 행사·카운트다운·대기·입장 후 회원 로그인과 관제·행사 조회를 연결했다. 관제 응답의 SHA-256 지문과 브라우저 지문을 직접 비교한다. 실제 연결 Playwright 1개, 기존 목업 Playwright 8개, 프런트엔드 97개, 백엔드 116개가 통과했다. 첫 로드 gzip 76,108바이트로 80,000바이트까지 3,892바이트 여유가 있다.
 - [실행과 직접 확인](../../backend/queue-app/README.md#연결-모드-직접-사용), [변경 전후 캡처](../changes/2026-11-29-T003-t08-connected.md). 행사는 로컬 관제 토큰으로 조회하며 변경은 기존 DB 절차를 사용한다. 좌석 이후 연결과 사용자 승인이 남았다.
