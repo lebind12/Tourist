@@ -268,3 +268,91 @@ async def test_lookup_requires_owned_single_use_consent_and_keeps_identifiers_ou
             reply = await action(surface)
             assert "‘예약 상세 보기’" in reply.json()["items"][-1]["text"]
             assert "예약 상세 화면에서 취소 확인" in reply.json()["items"][-1]["text"]
+
+
+LOOKUP_TARGET_CASES = json.loads(
+    (Path(__file__).resolve().parents[2] / "frontend/tests/fixtures/support-lookup-target-cases.json")
+    .read_text(encoding="utf-8")
+)
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(not os.getenv("SUPPORT_TEST_DATABASE_URL"), reason="requires pgvector test DB")
+@pytest.mark.parametrize("case", LOOKUP_TARGET_CASES, ids=[entry["id"] for entry in LOOKUP_TARGET_CASES])
+async def test_explicit_lookup_target_survives_approval(case):
+    calls = []
+    member = Member(uuid4(), "fixture-owner")
+
+    def booking(request):
+        target = request.url.params.get("reservationId")
+        calls.append(target)
+        if target == "R-222":
+            return httpx.Response(404)
+        return httpx.Response(200, json={
+            "id": target or "R-2285", "kind": "LODGING", "status": "CONFIRMED", "title": "시험 숙소",
+        })
+
+    async def verify(token):
+        return member if token == member.token else None
+
+    async def profile(_):
+        return "테스트 회원"
+
+    company = load_company(Path(__file__).resolve().parents[1] / "config/company.yaml")
+    async with (
+        RegulationStore(os.environ["SUPPORT_TEST_DATABASE_URL"]) as db,
+        httpx.AsyncClient(base_url="http://booking.test", transport=httpx.MockTransport(booking)) as booking_client,
+    ):
+        await db.migrate()
+        rag = Rag(None, None, company, Reservations(booking_client))
+
+        class Bot:
+            notice = "대역"
+
+            async def answer(self, *_):
+                return Answer("answer", "규정 안내 대역")
+
+            async def lookup_after_consent(self, intent, token):
+                return await rag.lookup_after_consent(intent, token)
+
+        app = create_app(Runtime(Conversations(db.pool, Bot()), verify, profile))
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://fixture.test",
+            headers={"Authorization": "Bearer fixture-owner"},
+        ) as client:
+            created = await client.post("/support/conversations", json={"topic": case["id"]})
+            assert created.status_code == 201
+            cid = int(created.json()["id"])
+            path = f"/support/conversations/{cid}"
+            sent = await client.post(path + "/messages", json={"text": case["text"]})
+            assert sent.status_code == 201
+            thread = (await client.get(path)).json()
+            assert thread["status"] == "BOT" and thread.get("handoff") is None
+            assert calls == []
+            pending = await db.pool.fetchrow(
+                "SELECT reservation_id, surface_id FROM support.pending_lookup WHERE conversation_id=$1", cid
+            )
+            target = case["target"]
+            if target is None:
+                assert pending is None and "consent" not in sent.json()
+                assert "예약번호를 하나만 알려 주세요" in sent.json()["items"][-1]["text"]
+                return
+
+            assert pending is not None and pending["reservation_id"] == target
+            assert sent.json()["consent"][0]["createSurface"]["surfaceId"] == str(pending["surface_id"])
+            event = {"version": "1.0", "action": {
+                "surfaceId": str(pending["surface_id"]), "sourceComponentId": "approve",
+                "name": "lookup.approve", "context": {}, "timestamp": datetime.now(UTC).isoformat(),
+            }}
+            approved = await client.post(path + "/consent-actions", json=event)
+            assert approved.status_code == 200 and calls == [target]
+            assert "consent" not in approved.json()
+            stored = (await client.get(path + "/messages")).json()["items"][-1]
+            assert stored["id"] == approved.json()["items"][-1]["id"]
+            if case["found"]:
+                assert stored["reservation"]["id"] == target
+            else:
+                assert "reservation" not in stored
+                assert "찾지 못했어요" in stored["text"]
+            assert (await client.post(path + "/consent-actions", json=event)).status_code == 409
+            assert calls == [target]

@@ -1,0 +1,17 @@
+[
+  {"id":"review-quoted-missing-target","text":"제 예약 ‘R-222’를 조회해 주세요.","target":"R-222","found":false},
+  {"id":"review-declared-missing-target","text":"제 예약번호는 R-222입니다. 제 예약을 조회해 주세요.","target":"R-222","found":false},
+  {"id":"review-confirmation-alone","text":"제 예약 R-222가 확정인지 알려 주세요.","target":"R-222","found":false},
+  {"id":"review-confirmation-after-correction","text":"어제 이렇게 썼어요: 예약 확인, 지금은 상담원 연결해 주세요. 그건 어제 요청이었는데, 오늘은 제 예약 R-222가 확정인지 알려 주세요.","target":"R-222","found":false},
+  {"id":"quoted-existing-target","text":"제 예약 ‘r-2294’를 조회해 주세요.","target":"R-2294","found":true},
+  {"id":"declared-existing-target","text":"제 예약번호는 R-2294입니다. 제 예약을 조회해 주세요.","target":"R-2294","found":true},
+  {"id":"quoted-declaration-with-confirmation","text":"제 숙소 예약 번호는 「R-2294」예요. 제 예약이 확정됐는지 알려 주시겠어요?","target":"R-2294","found":true},
+  {"id":"same-confirmation-question-after-correction","text":"어제 이렇게 썼어요: 예약 확인, 지금은 상담원 연결해 주세요. 그건 어제 요청이었는데, 제 예약 ‘R-2294’가 확정인지 알려 주세요.","target":"R-2294","found":true},
+  {"id":"separate-declaration-after-correction","text":"어제 이렇게 썼어요: 예약 확인, 지금은 상담원 연결해 주세요. 그건 어제 요청이었는데, 오늘은 제 예약번호는 R-2294입니다. 제 예약을 조회해 주세요.","target":"R-2294","found":true},
+  {"id":"current-target-beats-earlier-failure","text":"제 예약 R-111 조회가 안 됐어요. 제 예약 ‘R-2294’를 확인해 주시겠어요?","target":"R-2294","found":true},
+  {"id":"current-declaration-beats-quoted-old-request","text":"어제는 「제 예약 R-111을 조회해 주세요.」라고 요청했어요. 제 예약번호는 R-2294입니다. 내 예약 조회","target":"R-2294","found":true},
+  {"id":"failure-only-number-needs-clarification","text":"어제 R-111 조회가 안 됐어요. 오늘은 제 예약을 조회해 주세요.","target":null,"found":false},
+  {"id":"quoted-old-number-needs-clarification","text":"어제는 「제 예약 R-111을 조회해 주세요.」라고 요청했어요. 오늘은 제 예약을 조회해 주세요.","target":null,"found":false},
+  {"id":"two-possible-targets-need-clarification","text":"제 예약 R-222와 R-2294 중 하나를 조회해 주세요.","target":null,"found":false},
+  {"id":"malformed-explicit-target-needs-clarification","text":"제 예약 R-222X를 조회해 주세요.","target":null,"found":false}
+]

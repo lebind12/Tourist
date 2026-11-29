@@ -8,6 +8,7 @@ import { supportHandlers, resetSupportMock } from "../src/mocks/handlers/support
 import { transportHandlers } from "../src/mocks/handlers/transport";
 import { call, expectContractCoverage, trial } from "./t02-contract";
 import handoffCases from "./fixtures/support-handoff-cases.json";
+import lookupTargets from "./fixtures/support-lookup-target-cases.json";
 
 type S = components["schemas"];
 const server = setupServer(...memberAuthHandlers, ...holidayHandlers, ...supportHandlers, ...adminHandlers, ...transportHandlers);
@@ -283,6 +284,40 @@ it.each(handoffCases)("classifies the shared support case $id", async ({ text, o
     expect(updated.handoff).toBeUndefined();
   }
   if (outcome === "clarify") expect(messages.items.at(-1)?.text).toContain("무엇을 도와드릴까요?");
+});
+
+it.each(lookupTargets)("keeps the explicitly selected lookup target $id through approval", async ({ text, target, found }) => {
+  const token = await trial();
+  const chat = await call<S["SupportConversation"]>("support", support, "post", 201, {
+    token, body: { topic: "예약 대상 확인" },
+  });
+  const url = support + "/" + chat.id;
+  const pending = await call<S["SupportMessages"]>("support", thread + "/messages", "post", 201, {
+    token, url: url + "/messages", body: { text },
+  });
+  const updated = await call<S["SupportConversation"]>("support", thread, "get", 200, { token, url });
+  expect(updated.status).toBe("BOT");
+  expect(updated.handoff).toBeUndefined();
+  if (target === null) {
+    expect(pending.consent).toBeUndefined();
+    expect(pending.items.at(-1)?.text).toContain("예약번호를 하나만 알려 주세요");
+    return;
+  }
+
+  const surfaceId = pending.consent?.[0].createSurface?.surfaceId;
+  expect(surfaceId).toBeDefined();
+  const approve = { token, url: url + "/consent-actions", body: { version: "1.0", action: {
+    surfaceId, name: "lookup.approve", sourceComponentId: "approve", context: {}, timestamp: new Date().toISOString(),
+  } } };
+  const approved = await call<S["SupportMessages"]>("support", thread + "/consent-actions", "post", 200, approve);
+  expect(approved.consent).toBeUndefined();
+  const stored = await call<S["SupportMessages"]>("support", thread + "/messages", "get", 200, {
+    token, url: url + "/messages",
+  });
+  expect(stored.items.at(-1)).toEqual(approved.items.at(-1));
+  expect(stored.items.at(-1)?.reservation?.id).toBe(found ? target : undefined);
+  if (!found) expect(stored.items.at(-1)?.text).toContain("찾지 못했어요");
+  await call("support", thread + "/consent-actions", "post", 409, approve);
 });
 
 it("opens one pending A2UI lookup and rejects its replay in the member mock", async () => {
