@@ -197,5 +197,7 @@
   {"id":"affirmation-does-not-revive-withdrawn-request","text":"상담원 연결해 주세요. 그건 어제 요청입니다. 연결하지 마세요. 지금도 같은 요청입니다.","outcome":"clarify"},
   {"id":"affirmation-does-not-revive-across-reservation-request","text":"상담원 연결해 주세요. 그건 어제 요청입니다. 제 예약만 확인해 주세요. 지금도 같은 요청입니다.","outcome":"lookup"},
   {"id":"affirmation-after-explicit-past-denial","text":"상담원 연결해 주세요. 그건 어제 요청이 아닙니다. 지금도 같은 요청입니다.","outcome":"handoff"},
-  {"id":"same-request-without-an-agent-request","text":"제 예약만 확인해 주세요. 그건 어제 요청입니다. 지금도 같은 요청입니다.","outcome":"lookup"}
+  {"id":"same-request-without-an-agent-request","text":"제 예약만 확인해 주세요. 그건 어제 요청입니다. 지금도 같은 요청입니다.","outcome":"lookup"},
+  {"id":"reaffirmed-quote-without-an-internal-time-marker","text":"어제 이렇게 썼어요: 상담원 연결해 주세요. 그건 어제 요청입니다. 지금도 같은 요청입니다.","outcome":"handoff"},
+  {"id":"past-quote-without-an-internal-time-marker","text":"어제 이렇게 썼어요: 상담원 연결해 주세요. 그건 어제 요청입니다. 제 예약만 확인해 주시겠어요?","outcome":"lookup"}
 ]
