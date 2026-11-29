@@ -108,12 +108,8 @@ def _statements(draft: DraftAnswer, hits: list[Hit]) -> list[Statement]:
     show_uncertainty = draft.intent == "implementation" and "record" not in categories
 
     statements = []
-    for rank, ((index, quote), category) in enumerate(
-        zip(passages, categories, strict=True)
-    ):
+    for rank, (index, quote) in enumerate(passages):
         text = f"“{quote}”"
-        if category == "design":
-            text = f"설계에는 이렇게 나와요. {text}"
         if rank == 0 and show_uncertainty:
             text = f"검색된 기록만으로는 실제 구현 여부를 확인할 수 없어요. {text}"
         statements.append(Statement(text=text, sourceIds=[hits[index].id]))

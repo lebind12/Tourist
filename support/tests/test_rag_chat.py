@@ -102,8 +102,9 @@ def test_followup_uses_rewritten_search_but_grounds_answer_in_current_hits(
     assert "history" not in model.generated[2][1]
     for payload in (first, second):
         assert payload["state"] == "answered"
-        statement = payload["statements"][0]
-        assert statement["sourceIds"] == [payload["hits"][0]["id"]]
+        assert payload["statements"] == [
+            {"text": "“순번표를 발급한다.”", "sourceIds": [payload["hits"][0]["id"]]}
+        ]
         assert query_params(payload["hits"][0]["url"])["path"] == QUEUE
     for model_name, _, config in model.generated:
         assert model_name == "gemini-3.5-flash"
@@ -135,9 +136,9 @@ def test_implementation_followup_with_only_design_evidence_states_uncertainty(
         payload = answer_payload(chat(client, FOLLOWUP, history))
     assert payload["state"] == "answered"
     statement = payload["statements"][0]
-    assert "실제 구현 여부를 확인할 수 없어요." in statement["text"]
-    assert "순번표를 발급한다." in statement["text"]
-    assert "운영에서 검증" not in statement["text"]
+    assert statement["text"] == (
+        "검색된 기록만으로는 실제 구현 여부를 확인할 수 없어요. “순번표를 발급한다.”"
+    )
     assert statement["sourceIds"] == [payload["hits"][0]["id"]]
     assert model.embedded == [QUERY]
     assert len(model.generated) == 2
@@ -183,7 +184,7 @@ def test_unverified_passages_cannot_acquire_citations(
     assert payload["state"] == "answered"
     assert payload["statements"] == [
         {
-            "text": "설계에는 이렇게 나와요. “순번표를 발급한다.”",
+            "text": "“순번표를 발급한다.”",
             "sourceIds": [payload["hits"][0]["id"]],
         }
     ]
