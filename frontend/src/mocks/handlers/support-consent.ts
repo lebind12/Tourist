@@ -24,7 +24,7 @@ const listJoiner = policy.reservationExclusionListJoiner;
 const listLabel = policy.reservationExclusionListLabel;
 const listMarker = policy.reservationExclusionListMarker;
 const exclusionListGap = new RegExp(`^(?:도)?(?:\\s+|\\s*${listJoiner}(?:\\s*${listJoiner})*\\s*)${listLabel}$`);
-const listItemPrefix = new RegExp(`^\\s*(${listMarker})?${policy.lookupTargetPrefix}$`);
+const listItemPrefix = new RegExp(`^\\s*(${listMarker})?(?:${listJoiner}\\s*)*${policy.lookupTargetPrefix}$`);
 const listItemContinuation = new RegExp(`^(?:도)?(?:\\s*${listJoiner})*\\s*$`);
 const listItemEnd = new RegExp(`^${policy.lookupTargetSuffix}\\s*[.!。！]?\\s*$`);
 const exclusionObjectTail = policy.reservationExclusionQuantity + policy.reservationExclusionModifiers;
@@ -166,22 +166,27 @@ function exclusionLists(speech: string, predicate: RegExp): { start: number; end
 
   const lists: typeof groups = [];
   let nextItemStart: number | undefined;
+  let announcedList = false;
   for (const { start, end } of groups) {
     const lineStart = speech.lastIndexOf("\n", start - 1) + 1;
     const newline = speech.indexOf("\n", end);
     const lineEnd = newline === -1 ? speech.length : newline;
     const prefix = listItemPrefix.exec(speech.slice(lineStart, start));
+    const header = exclusionListLead.test(speech.slice(0, start));
     const tail = speech.slice(end, lineEnd);
+    const plainEnd = listItemContinuation.test(tail);
     const complete = listItemEnd.test(tail);
-    const continuation = prefix && (listItemContinuation.test(tail) || (prefix[1] && complete));
     const previous = lists.at(-1);
-    if (previous && nextItemStart === lineStart && prefix && (
-      continuation || complete || predicate.test(speech.slice(end))
+    if (previous && prefix && nextItemStart !== undefined && nextItemStart <= lineStart
+      && !speech.slice(nextItemStart, lineStart).trim() && (
+      plainEnd || complete || predicate.test(speech.slice(end))
     )) {
       previous.end = end;
     } else {
       lists.push({ start, end });
+      announcedList = header;
     }
+    const continuation = (prefix || header) && (plainEnd || (complete && (announcedList || prefix?.[1])));
     nextItemStart = continuation ? lineEnd + 1 : undefined;
   }
   return lists;
