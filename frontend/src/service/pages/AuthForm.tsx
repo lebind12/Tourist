@@ -20,7 +20,9 @@ export const authErrorMessages: Record<ProblemCode, string> = {
 export const authFallback = "요청을 처리하지 못했어요. 다시 시도해 주세요.";
 const api = createApiClient();
 
-export function AuthForm({ onSuccess, signupState }: { onSuccess: () => void; signupState?: { returnTo: string } }) {
+export function AuthForm({ onSuccess, signupState, signInOnly = false }: {
+  onSuccess: () => void; signupState?: { returnTo: string }; signInOnly?: boolean;
+}) {
   const restoring = useSessionStatus() === "restoring";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -58,11 +60,13 @@ export function AuthForm({ onSuccess, signupState }: { onSuccess: () => void; si
       <Button type="submit" disabled={busy || restoring}>로그인</Button>
     </form>
     {error && <p role="alert" className="service-form-error">{error}</p>}
-    <div className="auth-or"><span>또는</span></div>
-    <Button className="trial-action" variant="secondary" disabled={busy || restoring} onClick={() => void authenticate("trial")}>
-      체험 계정으로 바로 시작 <ArrowRight size={15} aria-hidden />
-    </Button>
-    <p className="trial-note">체험 계정 기록은 7일 뒤 자동으로 정리돼요</p>
-    <Link className="service-text-link" to="/signup" state={signupState}>회원가입 <ArrowRight size={13} aria-hidden /></Link>
+    {!signInOnly && <>
+      <div className="auth-or"><span>또는</span></div>
+      <Button className="trial-action" variant="secondary" disabled={busy || restoring} onClick={() => void authenticate("trial")}>
+        체험 계정으로 바로 시작 <ArrowRight size={15} aria-hidden />
+      </Button>
+      <p className="trial-note">체험 계정 기록은 7일 뒤 자동으로 정리돼요</p>
+      <Link className="service-text-link" to="/signup" state={signupState}>회원가입 <ArrowRight size={13} aria-hidden /></Link>
+    </>}
   </div>;
 }

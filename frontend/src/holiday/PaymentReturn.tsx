@@ -1,105 +1,160 @@
 import { useEffect, useState } from "react";
+import { createApiClient } from "../api/client";
 import { authSession } from "../common/auth/session";
+import { Button } from "../common/ui/controls";
 import { returnedPayment } from "../service/bookings/toss-payment";
-import { bookingApi } from "./booking-api";
-import { clearCheckout, readCheckout } from "./payment-session";
+import { AuthForm } from "../service/pages/AuthForm";
+import { readCheckout, storeCheckout, type Checkout, type FinalPayment } from "./payment-session";
 import { ScreenTitle } from "./ScreenTitle";
 
-type FinalResult = "confirmed" | "failed" | "expired";
-type Result = "working" | "pending" | FinalResult;
+type Result = "working" | "pending" | "login" | FinalPayment;
 
 const titles: Record<Result, string> = {
   working: "결제를 확인하고 있어요",
   pending: "결제 결과를 기다리고 있어요",
+  login: "로그인하고 결제를 확인해 주세요",
   confirmed: "명절 예매가 완료됐어요",
   failed: "결제를 완료하지 못했어요",
   expired: "예매 시간이 지났어요",
 };
 
+const api = createApiClient();
+
 export default function PaymentReturn({ eventId }: { eventId: string }) {
-  const [result, setResult] = useState<Result>(() => {
-    const value: unknown = window.history.state?.holidayPayment;
-    return value === "confirmed" || value === "failed" || value === "expired" ? value : "working";
-  });
+  const [result, setResult] = useState<Result>("working");
+  const [attempt, setAttempt] = useState(0);
+  const retry = () => setAttempt((value) => value + 1);
+
   useEffect(() => {
-    if (!window.location.search && window.history.state?.holidayPayment) return;
     const controller = new AbortController();
     const { signal } = controller;
     let timer: number | undefined;
+    const until = Date.now() + 60_000;
 
-    function finish(state: FinalResult) {
+    const query = new URLSearchParams(window.location.search);
+    const orderId = query.get("orderId");
+    const previousHold: unknown = window.history.state?.holidayHold;
+    const holdId = orderId?.startsWith("transport-") ? orderId.slice("transport-".length)
+      : !window.location.search && typeof previousHold === "string" ? previousHold : undefined;
+    const checkout = holdId ? readCheckout(eventId, holdId) : undefined;
+    const approval = checkout && returnedPayment(query, { id: checkout.holdId, amount: checkout.amount }, "transport");
+    const readingReceipt = !window.location.search && checkout?.phase === "settled";
+    if (!checkout || (!readingReceipt && (!approval || query.get("payment") === "failed"))) {
+      if (window.location.search) window.history.replaceState(null, "", window.location.pathname);
+      setResult("failed");
+      return;
+    }
+
+    function schedule(next: () => void) {
       if (signal.aborted) return;
-      clearCheckout();
-      window.history.replaceState({ holidayPayment: state }, "", window.location.pathname);
+      setResult("pending");
+      if (Date.now() < until) timer = window.setTimeout(next, 2000);
+    }
+
+    function finish(order: Checkout, memberId: string, state: FinalPayment) {
+      if (signal.aborted) return;
+      storeCheckout({ eventId, holdId: order.holdId, amount: order.amount, memberId, phase: "settled", result: state });
+      window.history.replaceState({ holidayHold: order.holdId }, "", window.location.pathname);
       setResult(state);
     }
 
-    async function settle() {
-      const checkout = readCheckout(eventId);
-      const query = new URLSearchParams(window.location.search);
-      const body = checkout && returnedPayment(query, { id: checkout.holdId, amount: checkout.amount }, "transport");
-      if (!checkout || !body || query.get("payment") === "failed") {
-        finish("failed");
-        return;
-      }
-      const status = await authSession.restore();
+    async function settle(order: Checkout, restore = false) {
+      const status = !restore && authSession.getMember() ? "signed-in" : (await authSession.restore()).status;
       if (signal.aborted) return;
-      if (status.status !== "signed-in") {
-        setResult("pending");
+      if (status === "unreachable") { schedule(() => run(order, true)); return; }
+      const member = authSession.getMember();
+      const token = authSession.getAccessToken();
+      if (status !== "signed-in" || !member || !token || (order.memberId && order.memberId !== member.id)) {
+        setResult("login");
         return;
       }
 
-      const pollUntil = Date.now() + 60_000;
-      async function poll(holdId: string) {
-        try {
-          const { data } = await bookingApi.GET("/transport/reservations/{id}", {
-            params: { path: { id: holdId } }, signal,
-          });
-          if (signal.aborted) return;
-          if (data?.status === "CONFIRMED") { finish("confirmed"); return; }
-          if (data?.status === "EXPIRED") { finish("expired"); return; }
-          if (data?.status === "PAYMENT_PENDING" || data?.status === "CANCELLED") { finish("failed"); return; }
-        } catch {
-          if (signal.aborted) return;
-        }
-        if (Date.now() < pollUntil) timer = window.setTimeout(() => void poll(holdId), 2000);
+      if (order.phase === "settled") {
+        finish(order, member.id, order.result);
+        return;
       }
 
-      try {
-        const approval = await bookingApi.POST("/holiday/events/{eventId}/trips/{tripId}/hold/{holdId}/payment/confirm", {
-          params: { path: { eventId, tripId: checkout.tripId, holdId: checkout.holdId },
-            header: { "X-Holiday-Admission": checkout.admission, "X-Holiday-Window": checkout.windowId } },
-          body, signal,
+      const headers = { Authorization: `Bearer ${token}` };
+      if (!order.memberId || order.phase === "submitted") {
+        const { data, response } = await api.GET("/transport/reservations/{id}", {
+          params: { path: { id: order.holdId } }, headers, signal,
         });
         if (signal.aborted) return;
-        if (approval.data?.status === "CONFIRMED") { finish("confirmed"); return; }
-        if (approval.error?.code === "HOLD_EXPIRED" || approval.error?.code === "ADMISSION_EXPIRED") {
-          const { data } = await bookingApi.GET("/transport/reservations/{id}", {
-            params: { path: { id: checkout.holdId } }, signal,
-          });
-          if (signal.aborted) return;
-          if (data?.status === "CONFIRMED") { finish("confirmed"); return; }
-          if (data?.status !== "CONFIRMING") { finish("expired"); return; }
-        } else if (approval.response.status < 500) {
-          finish("failed");
+        if (authSession.getMember()?.id !== member.id || response.status === 401) {
+          schedule(() => run(order, true));
           return;
         }
-      } catch {
-        if (signal.aborted) return;
+        if (data?.id !== order.holdId || data.amount !== order.amount) {
+          if (response.status === 404 && !order.memberId) setResult("login");
+          else schedule(() => run(order));
+          return;
+        }
+        if (data.status === "CONFIRMED") { finish(order, member.id, "confirmed"); return; }
+        if (data.status === "EXPIRED") { finish(order, member.id, "expired"); return; }
+        if (data.status === "CANCELLED") { finish(order, member.id, "failed"); return; }
+        if (order.phase === "submitted" || data.status !== "PAYMENT_PENDING") {
+          const submitted = { ...order, memberId: member.id, phase: "submitted" } satisfies Checkout;
+          storeCheckout(submitted);
+          schedule(() => run(submitted));
+          return;
+        }
       }
-      setResult("pending");
-      void poll(checkout.holdId);
+
+      const submitted = { ...order, memberId: member.id, phase: "submitted" } satisfies Checkout;
+      storeCheckout(submitted);
+      if (!approval) return;
+      setResult("working");
+
+      let confirmation;
+      try {
+        confirmation = await api.POST("/holiday/events/{eventId}/trips/{tripId}/hold/{holdId}/payment/confirm", {
+          params: { path: { eventId, tripId: order.tripId, holdId: order.holdId },
+            header: { "X-Holiday-Admission": order.admission, "X-Holiday-Window": order.windowId } },
+          body: approval, headers, keepalive: true,
+        });
+      } catch {
+        schedule(() => run(submitted));
+        return;
+      }
+      if (confirmation.response.status === 401) {
+        const prepared = { ...submitted, phase: "prepared" } satisfies Checkout;
+        if (readCheckout(eventId, order.holdId)?.phase === "submitted") storeCheckout(prepared);
+        schedule(() => run(prepared, true));
+        return;
+      }
+      if (signal.aborted) return;
+      if (authSession.getMember()?.id !== member.id) {
+        schedule(() => run(submitted, true));
+      } else if (confirmation.data?.id === order.holdId && confirmation.data.status === "CONFIRMED") {
+        finish(submitted, member.id, "confirmed");
+      } else if (!confirmation.response.ok && confirmation.response.status < 500
+        && confirmation.error?.code !== "ADMISSION_EXPIRED" && confirmation.error?.code !== "HOLD_EXPIRED") {
+        finish(submitted, member.id, "failed");
+      } else {
+        schedule(() => run(submitted));
+      }
     }
 
-    void settle().catch(() => { if (!signal.aborted) setResult("pending"); });
+    function run(order: Checkout, restore = false) {
+      void settle(order, restore).catch(() => schedule(() => run(order, restore)));
+    }
+    setResult("working");
+    run(checkout);
     return () => { controller.abort(); window.clearTimeout(timer); };
-  }, [eventId]);
+  }, [eventId, attempt]);
 
   return <div className="holiday-shell">
     <div className="holiday-page">
       <section className="holiday-card holiday-notice" aria-live="polite">
         <ScreenTitle>{titles[result]}</ScreenTitle>
-        {result === "pending" && <p>결제가 확정되면 내 예약에 표시돼요.</p>}
+        {result === "pending" && <>
+          <p>결제가 확정되면 내 예약에 표시돼요.</p>
+          <Button variant="secondary" onClick={retry}>다시 확인</Button>
+        </>}
+        {result === "login" && <>
+          <p>예매할 때 사용한 계정으로 로그인해 주세요.</p>
+          <div className="holiday-payment-login"><AuthForm onSuccess={retry} signInOnly /></div>
+        </>}
         <p><a href="/reservations">내 예약 보기</a></p>
         {result !== "working" && <p><a href={`/holiday/${encodeURIComponent(eventId)}`}>명절 예매로 돌아가기</a></p>}
       </section>

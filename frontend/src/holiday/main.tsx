@@ -6,7 +6,6 @@ import "../common/design/fonts.css";
 import "../common/ui/ui.css";
 import { mockEnabled, startMocking } from "../mocks";
 import { HolidayApp } from "./HolidayApp";
-import { clearCheckout } from "./payment-session";
 import "./holiday.css";
 
 const root = document.getElementById("root");
@@ -21,9 +20,8 @@ let reloading = false;
 const PaymentReturn = lazy(() => import("./PaymentReturn"));
 const render = () => {
   const returned = /^\/holiday\/([^/]+)\/payment-return\/?$/.exec(window.location.pathname);
-  if (!returned) clearCheckout();
   app.render(returned
-    ? <Suspense fallback={<p role="status">결제를 확인하고 있어요</p>}><PaymentReturn eventId={decodeURIComponent(returned[1])} /></Suspense>
+    ? <Suspense fallback={<p role="status">결제를 확인하고 있어요</p>}><PaymentReturn key={visit++} eventId={decodeURIComponent(returned[1])} /></Suspense>
     : <HolidayApp key={visit++} />);
 };
 const reset = () => { if (!reloading) flushSync(render); };

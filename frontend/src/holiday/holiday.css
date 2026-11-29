@@ -109,9 +109,9 @@ svg { vertical-align: middle; flex-shrink: 0; }
 .holiday-login-content .holiday-coast span { top: 56%; }
 .holiday-login-content .holiday-coast small { width: 111%; height: 43%; inset: auto -15% -24% auto; transform: rotate(-20deg); }
 .holiday-login-content h2 { margin-bottom: 19px; }
-.holiday-login-content label { display: grid; gap: 6px; color: var(--color-muted); font-weight: 750; margin-bottom: 9px; }
-.holiday-login-content input { display: block; width: 100%; min-height: 42px; border: 1px solid #d7e1d3; border-radius: 8px; background: #f4f7f0; color: var(--color-text); padding: 9px 12px; }
-.holiday-login-content form .ui-button { width: 100%; }
+.holiday-login-content label, .holiday-payment-login label { display: grid; gap: 6px; color: var(--color-muted); font-weight: 750; margin-bottom: 9px; }
+.holiday-login-content input, .holiday-payment-login input { display: block; width: 100%; min-height: 42px; border: 1px solid #d7e1d3; border-radius: 8px; background: #f4f7f0; color: var(--color-text); padding: 9px 12px; }
+.holiday-login-content form .ui-button, .holiday-payment-login form .ui-button { width: 100%; }
 .holiday-login-or { display: flex; gap: 8px; align-items: center; margin: 9px 0; color: var(--color-muted); font-size: 12px; }
 .holiday-login-or::before, .holiday-login-or::after { content: ""; flex: 1; height: 1px; background: var(--color-line); }
 .holiday-login-content .holiday-trial { justify-content: space-between; width: 100%; background: #eaf2e9; border-color: #d1dfd3; }
