@@ -5791,7 +5791,7 @@ export interface operations {
                      *       "orderId": "lodging-R-20551",
                      *       "amount": 232000,
                      *       "orderName": "해운대 물결호텔 (가상) 오션뷰 더블",
-                     *       "customerKey": "d304f8b1-28f0-4b65-a2a3-de08a414f579"
+                     *       "customerKey": "demo-customer"
                      *     }
                      */
                     "application/json": components["schemas"]["LodgingPayment"];
