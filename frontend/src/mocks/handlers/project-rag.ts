@@ -4,6 +4,7 @@ import type { components } from "../../api/schema";
 type Schemas = components["schemas"];
 type Section = Schemas["ProjectRagSection"];
 type Hit = Schemas["ProjectRagHit"];
+type ChatResponse = Schemas["ProjectRagChatResponse"];
 type Turn = Schemas["ProjectRagTurn"];
 type Problem = Schemas["ProjectRagProblem"];
 type MockDocument = {
@@ -16,11 +17,23 @@ type MockDocument = {
   sections: [Section, ...Section[]];
 };
 
+const queueBackground = {
+  id: "background",
+  heading: "배경",
+  text: "명절 예매는 오픈 순간 사람이 한꺼번에 몰리는 상황을 전제로 한다.",
+} satisfies Section;
+
+const queueReason = {
+  id: "line-before-login",
+  heading: "줄과 로그인의 순서",
+  text: "로그인 후 줄 서기 (계정당 한 자리)\n오픈 순간 회원 서버가 먼저 몰리고, 떠난 사람 정리 규칙이 필요하다.\n\n줄 서기 후 로그인 (새로고침하면 맨 뒤)\n회원 서버가 대기열 뒤에서 보호된다. 정리 규칙과 로그인 빈도 제한이 필요 없다.",
+} satisfies Section;
+
 const queue = {
   id: "queue-decision",
   path: "docs/adr/0008-holiday-queue.md",
   version: "a1",
-  matches: /대기열|명절|몰리|붐비|0008|holiday-queue/i,
+  matches: /대기열|명절|몰리|붐비|로그인\s*(?:전|보다\s*먼저)|0008|holiday-queue/i,
   title: "ADR 0008 · 명절 예매 대기열",
   excerpt: "대기 신청(로그인 없음) → 번호표(도착 번호와 서명, 화면 메모리에만) → 폴링 → 입장권 → 로그인 → 좌석 → 결제.",
   sections: [
@@ -29,11 +42,8 @@ const queue = {
       heading: "결정",
       text: "흐름: 대기 신청(로그인 없음) → 번호표(도착 번호와 서명, 화면 메모리에만) → 폴링 → 입장권 → 로그인 → 좌석 → 결제. 새로고침하면 번호표를 잃고 맨 뒤로 가며, 화면에 그 사실을 표시한다.\n\n순번 계산: 순번 = 내 도착 번호 − 입장 진행 번호. 각 Pod는 입장 진행 번호를 1초에 한 번 Redis에서 읽어 두고, 폴링 요청에는 Redis에 접근하지 않는다.",
     },
-    {
-      id: "background",
-      heading: "배경",
-      text: "명절 예매는 오픈 순간 사람이 한꺼번에 몰리는 상황을 전제로 한다.",
-    },
+    queueBackground,
+    queueReason,
   ],
 } satisfies MockDocument;
 
@@ -60,11 +70,14 @@ function sourceUrl(document: MockDocument, section = document.sections[0].id) {
   return `/project/source?${new URLSearchParams({ path, version, section })}`;
 }
 
-function toHit(document: MockDocument): Hit {
-  const { id, title, excerpt, sections } = document;
+function toHit(document: MockDocument, section = document.sections[0]): Hit {
+  const primary = section === document.sections[0];
   return {
-    id, title, excerpt, heading: sections[0].heading,
-    url: sourceUrl(document), kind: "adr", status: "accepted",
+    id: primary ? document.id : `${document.id}-${section.id}`,
+    title: document.title,
+    excerpt: primary ? document.excerpt : section.text,
+    heading: section.heading,
+    url: sourceUrl(document, section.id), kind: "adr", status: "accepted",
   };
 }
 
@@ -107,10 +120,10 @@ export const projectRagHandlers = [
     if (!isInput(query)) return invalid();
     await delay(query.includes("느린 응답") ? 2200 : 300);
     return mockFailure(query) ?? HttpResponse.json<Schemas["ProjectRagSearchResponse"]>({
-      hits: documents.filter((document) => document.matches.test(query)).map(toHit),
+      hits: documents.filter((document) => document.matches.test(query)).map((document) => toHit(document)),
     });
   }),
-  http.post<PathParams, DefaultBodyType, Schemas["ProjectRagChatResponse"] | Problem>("*/api/project/chat", async ({ request }) => {
+  http.post<PathParams, DefaultBodyType, ChatResponse | Problem>("*/api/project/chat", async ({ request }) => {
     const { question, history } = await readBody(request);
     if (!isInput(question) || !Array.isArray(history) || history.length > 6 || !history.every(isTurn)) {
       return invalid();
@@ -121,28 +134,63 @@ export const projectRagHandlers = [
 
     const direct = documents.filter((document) => document.matches.test(question));
     const implementationQuestion = /구현|완료|배포/.test(question);
+    const operatingEffectQuestion = /운영(?:에서(?:도)?)?\s*(?:효과|성과)|실측/.test(question);
+    const queueReasonQuestion = queue.matches.test(question) && /로그인/.test(question) && /왜|이유/.test(question);
     const previousTopic = [...history].reverse().find((turn) =>
       turn.role === "user" && documents.some((document) => document.matches.test(turn.text)));
-    const matches = direct.length === 0 && implementationQuestion && previousTopic
+    const matches = direct.length === 0 && (implementationQuestion || operatingEffectQuestion) && previousTopic
       ? documents.filter((document) => document.matches.test(previousTopic.text))
       : direct;
-    const hits = matches.map(toHit);
-    if (question.includes("생성 장애")) {
-      return HttpResponse.json<Schemas["ProjectRagChatResponse"]>({ state: "unavailable", statements: [], hits });
+    const hits = matches.map((document) => toHit(document));
+    if (/생성 장애|검증 장애/.test(question)) {
+      return HttpResponse.json<ChatResponse>({ state: "unavailable", statements: [], hits });
     }
-    if (hits.length === 0) {
-      return HttpResponse.json<Schemas["ProjectRagChatResponse"]>({ state: "insufficient", statements: [], hits });
+    if (hits.length === 0 || question.includes("근거 부족") || (operatingEffectQuestion && !matches.includes(queue))) {
+      return HttpResponse.json<ChatResponse>({ state: "insufficient", statements: [], hits });
+    }
+    if (operatingEffectQuestion) {
+      return HttpResponse.json<ChatResponse>({
+        state: "answered",
+        coverage: "partial",
+        statements: [{
+          text: "명절 예매에서는 번호표를 받고 입장할 차례가 되면 로그인하도록 설계했어요. 실제 운영 효과는 문서에서 확인하지 못했어요.",
+          sourceIds: [queue.id],
+        }],
+        hits,
+      });
+    }
+    if (queueReasonQuestion && !implementationQuestion) {
+      const reason = toHit(queue, queueReason);
+      const background = toHit(queue, queueBackground);
+      return HttpResponse.json<ChatResponse>({
+        state: "answered",
+        coverage: "full",
+        statements: [
+          {
+            text: "예매 시작 때 로그인 요청이 한꺼번에 몰리는 것을 줄이기 위해서예요.",
+            sourceIds: [reason.id, background.id],
+          },
+          {
+            text: "먼저 번호표를 받고, 입장할 차례가 되면 로그인하도록 설계했어요.",
+            sourceIds: [queue.id],
+          },
+        ],
+        hits: [reason, background, ...hits],
+      });
     }
 
-    const statements = matches.map(({ id, title }) => ({
-      text: implementationQuestion
-        ? `${title}에서 설계 결정을 확인할 수 있어요. 이 기록만으로는 현재 구현 여부를 확인하기 어려워요.`
-        : id === queue.id
-          ? "명절 예매 설계에서는 대기열 번호표를 먼저 받고, 차례가 된 뒤 로그인해요. 화면은 주기적으로 순번을 확인해요."
-          : "상담 서버 설계에서는 FastAPI를 사용하고, 답변에는 gemini-3.5-flash, 임베딩에는 gemini-embedding-001을 사용해요.",
-      sourceIds: [id],
-    }));
-    return HttpResponse.json<Schemas["ProjectRagChatResponse"]>({ state: "answered", statements, hits });
+    const statements = matches.map(({ id }) => {
+      const design = id === queue.id
+        ? "명절 예매 설계에서는 대기열 번호표를 먼저 받고, 차례가 된 뒤 로그인해요. 화면은 주기적으로 순번을 확인해요."
+        : "상담 서버 설계에서는 FastAPI를 사용하고, 답변에는 gemini-3.5-flash, 임베딩에는 gemini-embedding-001을 사용해요.";
+      return {
+        text: implementationQuestion ? `${design} 현재 구현 여부를 확인하기 어려워요.` : design,
+        sourceIds: [id],
+      };
+    });
+    return HttpResponse.json<ChatResponse>({
+      state: "answered", coverage: implementationQuestion ? "partial" : "full", statements, hits,
+    });
   }),
   http.get<PathParams, DefaultBodyType, Schemas["ProjectRagSourceResponse"] | Schemas["ProjectRagSourceChanged"] | Problem>("*/api/project/source", ({ request }) => {
     const params = new URL(request.url).searchParams;

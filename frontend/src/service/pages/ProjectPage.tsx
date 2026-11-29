@@ -154,6 +154,9 @@ function ChatAnswer({ response }: { response: ChatResponse }) {
   const sources = new Map(response.hits.map((hit) => [hit.id, hit]));
   return (
     <>
+      {response.state === "answered" && response.coverage === "partial" && (
+        <p>질문의 일부만 문서에서 확인했어요.</p>
+      )}
       {statements.map(({ text, sourceIds }, index) => (
         <p key={index}>
           {text}

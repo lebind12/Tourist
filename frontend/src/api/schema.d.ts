@@ -362,6 +362,11 @@ export interface components {
         ProjectRagChatResponse: {
             /** @enum {string} */
             state: "answered" | "insufficient" | "unavailable";
+            /**
+             * @description Answer scope when state is answered. Older responses may omit it.
+             * @enum {string}
+             */
+            coverage?: "full" | "partial";
             /** @description Empty when no grounded answer can be shown. */
             statements: components["schemas"]["ProjectRagStatement"][];
             hits: components["schemas"]["ProjectRagHit"][];
@@ -950,6 +955,7 @@ export interface operations {
                     /**
                      * @example {
                      *       "state": "answered",
+                     *       "coverage": "full",
                      *       "statements": [
                      *         {
                      *           "text": "명절 예매 설계는 로그인보다 먼저 대기열에 입장하도록 정했어요.",

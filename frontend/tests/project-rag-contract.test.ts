@@ -114,14 +114,76 @@ function post(path: string, body: object) {
   });
 }
 
-it("keeps matching hits when answer generation fails", async () => {
-  const { data, response } = await api.POST("/project/chat", {
-    body: { question: "대기열 생성 장애", history: [] },
+it.each([
+  ["대기열 생성 장애", "unavailable"],
+  ["대기열 검증 장애", "unavailable"],
+  ["대기열 근거 부족", "insufficient"],
+])("keeps related documents for %s", async (question, state) => {
+  const response = await post("/project/chat", { question, history: [] });
+  await expectContract(response, "/project/chat", "post", 200);
+  const data = await response.json();
+  expect(data).toMatchObject({ state, statements: [], hits: [{ id: "queue-decision" }] });
+  expect(data).not.toHaveProperty("coverage");
+  const source = await fetch(`http://localhost/api${data.hits[0].url}`);
+  await expectContract(source, sourcePath, "get", 200);
+});
+
+it("returns a fully cited design answer and a partial follow-up about real operating effects", async () => {
+  const question = "왜 로그인 전에 줄을 서요?";
+  const first = await post("/project/chat", { question, history: [] });
+  await expectContract(first, "/project/chat", "post", 200);
+  const full = await first.json();
+  expect(full).toMatchObject({ state: "answered", coverage: "full" });
+  expect(full.statements[0].text).toContain("로그인 요청이 한꺼번에");
+  const reasonSources = full.statements[0].sourceIds.map((id: string) =>
+    full.hits.find((hit: { id: string }) => hit.id === id));
+  expect(reasonSources.map((hit: { heading: string }) => hit.heading)).toEqual(["줄과 로그인의 순서", "배경"]);
+  for (const hit of reasonSources) {
+    const url = new URL(hit.url, "http://localhost");
+    const source = await fetch(`http://localhost/api${url.pathname}${url.search}`);
+    await expectContract(source, sourcePath, "get", 200);
+    expect((await source.json()).sections).toContainEqual(expect.objectContaining({
+      id: url.searchParams.get("section"), heading: hit.heading,
+    }));
+  }
+
+  const followUp = "실제로 운영 효과도 확인했어?";
+  const { data: withoutHistory } = await api.POST("/project/chat", {
+    body: { question: followUp, history: [] },
   });
-  expect(response.status).toBe(200);
-  expect(data).toMatchObject({
-    state: "unavailable", statements: [], hits: [{ id: "queue-decision" }],
-  });
+  expect(withoutHistory?.state).toBe("insufficient");
+  const second = await post("/project/chat", { question: followUp, history: [
+    { role: "user", text: question },
+    { role: "assistant", text: full.statements[0].text },
+  ] });
+  await expectContract(second, "/project/chat", "post", 200);
+  const partial = await second.json();
+  expect(partial).toMatchObject({ state: "answered", coverage: "partial" });
+  expect(partial.statements[0].text).toContain("로그인하도록 설계");
+  expect(partial.statements[0].text).toContain("실제 운영 효과는 문서에서 확인하지 못했어요");
+
+  for (const reply of [full, partial]) {
+    expect(reply.statements.length).toBeGreaterThan(0);
+    for (const statement of reply.statements) {
+      expect(statement.sourceIds.length).toBeGreaterThan(0);
+      for (const id of statement.sourceIds) {
+        expect(reply.hits).toContainEqual(expect.objectContaining({ id }));
+      }
+    }
+  }
+});
+
+it("accepts legacy answers without coverage and rejects unknown coverage values", async () => {
+  const response = await post("/project/chat", { question: queueQuestion, history: [] });
+  const { state, statements, hits } = await response.json();
+  const validate = await responseValidator(contract, "/project/chat", "post", "200");
+  expect(validate({ state, statements, hits })).toBe(true);
+  expect(validate({ state, statements, hits, coverage: "full" })).toBe(true);
+  expect(validate({ state, statements, hits, coverage: "unknown" })).toBe(false);
+  expect(validate({ state, statements, hits, coverage: null })).toBe(false);
+  for (const state of ["insufficient", "unavailable"]) {
+    expect(validate({ state, statements: [], hits, coverage: "partial" })).toBe(false);
+  }
 });
 
 it("names the answer and embedding models supported by the cited section", async () => {

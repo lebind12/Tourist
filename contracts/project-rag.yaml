@@ -58,6 +58,7 @@ paths:
                 $ref: '#/components/schemas/ProjectRagChatResponse'
               example:
                 state: answered
+                coverage: full
                 statements:
                   - text: 명절 예매 설계는 로그인보다 먼저 대기열에 입장하도록 정했어요.
                     sourceIds: [queue-decision]
@@ -239,10 +240,23 @@ components:
     ProjectRagChatResponse:
       type: object
       required: [state, statements, hits]
+      not:
+        type: object
+        required: [state, coverage]
+        properties:
+          state:
+            type: string
+            enum: [insufficient, unavailable]
+          coverage: {}
+        additionalProperties: true
       properties:
         state:
           type: string
           enum: [answered, insufficient, unavailable]
+        coverage:
+          type: string
+          description: Answer scope when state is answered. Older responses may omit it.
+          enum: [full, partial]
         statements:
           type: array
           description: Empty when no grounded answer can be shown.
