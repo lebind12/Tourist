@@ -15,6 +15,7 @@ from .generate.calendar import DEFAULT_HOLIDAYS, load_holidays
 from .generate.inventory import generate_inventory
 from .generate.reviews import generate_reviews
 from .http import PublicApi, PublicApiError
+from .load.cache import publish_cache
 from .load.db import DbSettings
 from .load.lodging import load_lodging
 from .load.member import load_member
@@ -196,6 +197,14 @@ def transport(start: str, coordinates: Annotated[list[Path], typer.Option()], da
         show_stats(normalize_timetables(raw, output / "stations.jsonl", output, day))
     except (OSError, ValueError) as error:
         raise typer.BadParameter(str(error)) from None
+
+
+@app.command("publish-cache")
+def publish_cached_reference(data_dir: Path = DATA_DIR, raw_dir: Path | None = None, on: str | None = None):
+    """Add validated reference rows from an incomplete collection snapshot."""
+    with database_operation():
+        start = date.fromisoformat(on) if on else seoul_today()
+        show_stats(publish_cache(DbSettings.load(), data_dir / "normalized", raw_dir or data_dir / "raw", start))
 
 
 @app.command("load")

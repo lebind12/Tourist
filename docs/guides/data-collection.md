@@ -101,6 +101,14 @@ cp collector/scripts/dev.tourist.collect.plist "$agent"
 launchctl bootstrap "gui/$(id -u)" "$agent"
 ```
 
+### 운영 Supabase로 이어서 적재
+
+운영 배포에서는 기존 `dev.tourist.collect`의 원본과 한도 기록을 사용한다. 승인한 수집 코드를 고정한 디렉터리의 `daily-collect.sh`를 같은 에이전트에 연결한다. `TOURIST_COLLECTION_ROOT`에는 기존 수집 작업 공간을, `TOURIST_PUBLISH_ENV_FILE`에는 저장소 밖 권한 600 파일을 지정한다. 파일에는 `collector-runtime`의 DB 접속 변수와 세 스키마별 암호, `PGSSLMODE=verify-full`, Supabase CA를 가리키는 `PGSSLROOTCERT`를 넣는다.
+
+이 모드에서는 전국 수집 체크포인트를 유지하고 한도에 도달한 날에도 확보한 응답·정제본을 적재한다. 기존 Postgres 앱 역할의 스키마 범위로 쓰며, 같은 출처 키와 기존 상세를 보존한다. 실측 운행일의 TAGO 응답과 유효한 경로 형상이 있는 경우에만 운행을 추가한다. 서울 날짜 기준 당일과 다음 날의 기존 지도 경로를 조회하며 같은 요청의 응답이 캐시에 있으면 재사용한다.
+
+설정을 적용한 뒤 `launchctl kickstart "gui/$(id -u)/dev.tourist.collect"`로 한 번 실행한다. 기존 일지의 `Production cache publication` 건수와 공개 검색을 확인하고, 같은 입력으로 재실행했을 때 신규 행이 0인지 확인한다. Mac 에이전트가 운영 적재를 맡는 동안 AKS의 `collector-daily`와 `collector-roll`은 중지 상태로 둔다. `daily roll`은 요일 패턴으로 시연 운행과 재고를 만들기 때문에 운영 TAGO 시간표에 연결하지 않는다.
+
 예약을 해제하려면 아래 명령을 실행한다. 수집 장부와 완료 표시는 작업 공간의 데이터 디렉터리에 남는다.
 
 ```sh

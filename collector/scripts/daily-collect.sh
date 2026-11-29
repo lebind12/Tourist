@@ -5,7 +5,9 @@ umask 077
 export TZ=Asia/Seoul
 export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin"
 
-root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
+implementation="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
+root="${TOURIST_COLLECTION_ROOT:-$implementation}"
+publish_env="${TOURIST_PUBLISH_ENV_FILE:-}"
 collector="$root/collector"
 data="$collector/data"
 state="$data/state"
@@ -158,6 +160,10 @@ main() {
     run_step 16-osm "${cli[@]}" shapes download-osm
     run_step 17-shapes "${cli[@]}" shapes build
 
+    if [[ -n "$publish_env" ]]; then
+        return
+    fi
+
     run_step 18-database start_database
     run_step 19-load "${cli[@]}" load all
     run_step 20-generate "${cli[@]}" generate
@@ -166,8 +172,18 @@ main() {
     printf '%s DONE national collection, load and inventory\n' "$(timestamp)"
 }
 
+run_collection() {
+    if [[ -z "$publish_env" ]]; then
+        main
+        return
+    fi
+    (main)
+    PYTHONPATH="$implementation/collector/src" "$collector/.venv/bin/python" \
+        "$implementation/collector/scripts/publish-collected.py" "$data" "$publish_env"
+}
+
 # Keep the pipeline's status and wait for the redacted log to flush before exiting.
 set +e
-(set -e; main) 2>&1 | redact | tee -a "$log"
+(set -e; run_collection) 2>&1 | redact | tee -a "$log"
 pipeline_status=$?
 exit "$((pipeline_status != 0))"

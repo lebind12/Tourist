@@ -24,10 +24,13 @@ def _timestamp(raw) -> datetime:
     raise ValueError("Invalid TAGO timestamp length")
 
 
-def normalize_timetables(raw: Path, stations: Path, output: Path, start: date) -> dict[str, int]:
-    available = {(row["kind"], row["source_id"]) for row in read_jsonl(stations)}
-    stats = Counter(written=0)
-    patterns = defaultdict(set)
+TIMETABLE_COLUMNS = (
+    "kind", "train_or_bus_type", "number", "from_station", "to_station",
+    "depart_time", "arrive_time", "base_fare",
+)
+
+
+def dated_timetables(raw: Path, available, start: date, stats: Counter):
     for kind, fields in FIELDS.items():
         operation, dep_id, arr_id, dep_time, arr_time, number, vehicle, fare = fields
         for params, payload in response_records(raw / f"tago_{kind}", operation):
@@ -56,10 +59,17 @@ def normalize_timetables(raw: Path, stations: Path, output: Path, start: date) -
                     continue
                 key = (kind, vehicle_type, code, source_id, destination_id,
                        depart.time().isoformat(), arrive.time().isoformat(), base_fare)
-                patterns[key].add(service_day.isoweekday())
-    columns = ("kind", "train_or_bus_type", "number", "from_station", "to_station",
-               "depart_time", "arrive_time", "base_fare")
-    rows = ({**dict(zip(columns, key, strict=True)), "operating_days": sorted(patterns[key])}
+                yield {**dict(zip(TIMETABLE_COLUMNS, key, strict=True)), "service_date": service_day}
+
+
+def normalize_timetables(raw: Path, stations: Path, output: Path, start: date) -> dict[str, int]:
+    available = {(row["kind"], row["source_id"]) for row in read_jsonl(stations)}
+    stats = Counter(written=0)
+    patterns = defaultdict(set)
+    for row in dated_timetables(raw, available, start, stats):
+        day = row.pop("service_date")
+        patterns[tuple(row[column] for column in TIMETABLE_COLUMNS)].add(day.isoweekday())
+    rows = ({**dict(zip(TIMETABLE_COLUMNS, key, strict=True)), "operating_days": sorted(patterns[key])}
             for key in sorted(patterns))
     write_jsonl(output / "timetables.jsonl", rows)
     stats["written"] = len(patterns)
