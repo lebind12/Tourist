@@ -231,18 +231,24 @@ def _sections(
     groups: list[tuple[str, list[str]]] = [(title, [])]
     ancestors: list[tuple[int, str]] = []
     seen_page_heading = False
+    page_heading = ""
     for level, text in blocks:
+        is_page_heading = level == 1 and not seen_page_heading
+        if is_page_heading:
+            seen_page_heading = True
+            if text != title:
+                page_heading = text
+
         if level and not is_devlog:
             while ancestors and ancestors[-1][0] >= level:
                 ancestors.pop()
             heading = " > ".join([name for _, name in ancestors] + [text])
             groups.append((heading, []))
-            if level == 1 and not seen_page_heading:
-                seen_page_heading = True
-            else:
+            if not is_page_heading or page_heading:
                 ancestors.append((level, text))
         elif level and CONVERSATION_HEADING.fullmatch(text):
-            groups.append((text, []))
+            heading = f"{page_heading} > {text}" if page_heading else text
+            groups.append((heading, []))
         elif not (level == 1 and len(groups) == 1):
             groups[-1][1].append(text)
 

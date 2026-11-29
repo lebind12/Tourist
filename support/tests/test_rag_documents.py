@@ -128,7 +128,11 @@ related: [metadata-only]
         "accepted",
     )
     decisions = document.sections
-    assert [section.heading for section in decisions] == ["결정", "결정", "결정 > 결정"]
+    assert [section.heading for section in decisions] == [
+        "공개 기록 > 결정",
+        "공개 기록 > 결정",
+        "공개 기록 > 결정 > 결정",
+    ]
     assert len({section.id for section in decisions}) == len(decisions) == 3
     assert decisions[1].text == "## 코드 속 제목"
     assert decisions[2].text == "셋째 결정"
@@ -223,12 +227,27 @@ def test_ordered_lists_keep_visible_positions_and_start(repo: Path):
     ]
 
 
-def test_groups_devlog_by_conversation_despite_subheadings_and_code(repo: Path):
+@pytest.mark.parametrize(
+    ("metadata_title", "heading_prefix"),
+    [
+        ("2026-11-30 개발 일지", ""),
+        ("Tourist 개발 일지", "2026-11-30 개발 일지 > "),
+    ],
+)
+def test_groups_devlog_by_conversation_despite_subheadings_and_code(
+    repo: Path,
+    metadata_title: str,
+    heading_prefix: str,
+):
     path = "docs/devlog/2026-11-30.md"
     write(
         repo,
         path,
-        """# 2026-11-30 개발 일지
+        f"""---
+title: {metadata_title}
+---
+
+# 2026-11-30 개발 일지
 
 ## 2026-11-30-T001
 
@@ -254,10 +273,10 @@ def test_groups_devlog_by_conversation_despite_subheadings_and_code(repo: Path):
     snapshot = commit(repo, path)
 
     (document,) = read_documents(repo, snapshot, [path])
-    assert document.title == "2026-11-30 개발 일지"
+    assert document.title == metadata_title
     assert document.kind == "devlog"
     first, second = document.sections
-    assert first.heading == "2026-11-30-T001"
+    assert first.heading == heading_prefix + "2026-11-30-T001"
     assert all(
         text in first.text
         for text in [
@@ -268,7 +287,7 @@ def test_groups_devlog_by_conversation_despite_subheadings_and_code(repo: Path):
             "## 2026-11-30-T999",
         ]
     )
-    assert second.heading == "2026-11-30-T002"
+    assert second.heading == heading_prefix + "2026-11-30-T002"
     assert second.text == "두 번째 요청"
 
 
