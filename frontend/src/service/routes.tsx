@@ -1,6 +1,6 @@
 import { CircleAlert, Compass } from "lucide-react";
 import { lazy, Suspense } from "react";
-import { BrowserRouter, Link, Route, Routes, useParams, useSearchParams } from "react-router";
+import { BrowserRouter, Link, Route, Routes, useLocation, useParams, useSearchParams } from "react-router";
 import { Button } from "../common/ui";
 import { App } from "./App";
 import { CartPage } from "./bookings/CartPage";
@@ -39,8 +39,11 @@ function CheckoutRouter() {
 
 function Home() {
   const [params] = useSearchParams();
+  const { key } = useLocation();
   if (!params.get("q") && !params.get("attractionId") && !params.get("lodgingId") && !params.get("routeId")) return <HomePage />;
-  return <Suspense fallback={<p className="service-map-loading" role="status">여행 지도를 준비하고 있어요.</p>}><MapPage /></Suspense>;
+  return <Suspense fallback={<p className="service-map-loading" role="status">여행 지도를 준비하고 있어요.</p>}>
+    <MapPage key={params.has("view") ? key : "map"} />
+  </Suspense>;
 }
 
 export function ServiceRoutes() {

@@ -1,4 +1,5 @@
 import { LockKeyhole } from "lucide-react";
+import { Fragment } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router";
 import { authSession } from "../../common/auth/session";
 import { Button } from "../../common/ui";
@@ -42,7 +43,7 @@ export function AccessPage({ destination, expired = false }: { destination?: str
 export function RequireMember({ name, children }: { name: string; children: React.ReactNode }) {
   const member = useMember();
   const status = useSessionStatus();
-  if (member) return children;
+  if (member) return <Fragment key={member.id}>{children}</Fragment>;
   if (status === "restoring") return <p className="service-loading" role="status">세션을 확인하는 중이에요.</p>;
   if (status === "unreachable") {
     return <section className="service-card service-problem">

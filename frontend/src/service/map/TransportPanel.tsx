@@ -77,13 +77,14 @@ function TripCard({ trip, date, passengers, cart, highlight }: {
   </article>;
 }
 
-export function TransportPanel({ close, onRoute, onHighlight, cart }: {
+export function TransportPanel({ close, onRoute, onHighlight, cart, initialDate, initialPassengers = 1 }: {
   close: () => void; onRoute: (result?: RouteSelection) => void; onHighlight: (active: boolean) => void; cart: MapCart;
+  initialDate?: string; initialPassengers?: number;
 }) {
   const [from, setFrom] = useState<Stop>();
   const [to, setTo] = useState<Stop>();
-  const [date, setDate] = useState(defaultVisit);
-  const [passengers, setPassengers] = useState(1);
+  const [date, setDate] = useState(() => initialDate ?? defaultVisit());
+  const [passengers, setPassengers] = useState(initialPassengers);
   const [results, setResults] = useState<{ items: Trip[]; date: string; passengers: number }>();
   const [error, setError] = useState("");
   const [waiting, setWaiting] = useState(false);

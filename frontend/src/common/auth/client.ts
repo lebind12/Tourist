@@ -9,26 +9,28 @@ async function isInvalidToken(response: Response) {
 
 export function createAuthedClient() {
   const client = createApiClient();
-  const retryRequests = new WeakMap<Request, Request>();
+  const retryRequests = new WeakMap<Request, { request: Request; memberId?: string }>();
   client.use({
     onRequest({ request }) {
       const token = authSession.getAccessToken();
       if (token) request.headers.set("Authorization", "Bearer " + token);
-      retryRequests.set(request, request.clone());
+      retryRequests.set(request, { request: request.clone(), memberId: authSession.getMember()?.id });
       return request;
     },
     async onResponse({ request, response, options }) {
       const retry = retryRequests.get(request);
       if (!retry || !(await isInvalidToken(response))) return;
+      const belongsToCurrentMember = () => retry.memberId === undefined || retry.memberId === authSession.getMember()?.id;
+      if (!belongsToCurrentMember() || retry.request.signal.aborted) return;
 
       const current = authSession.getAccessToken();
       const token = current && request.headers.get("Authorization") !== "Bearer " + current
         ? current
         : (await authSession.refresh())?.accessToken;
-      if (!token) return;
-      retry.headers.set("Authorization", "Bearer " + token);
+      if (!token || !belongsToCurrentMember() || retry.request.signal.aborted) return;
+      retry.request.headers.set("Authorization", "Bearer " + token);
       const { fetch: fetchFn } = options;
-      return fetchFn(retry);
+      return fetchFn(retry.request);
     },
   });
   return client;

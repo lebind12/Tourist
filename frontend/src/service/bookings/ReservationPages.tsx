@@ -8,7 +8,7 @@ import { CapacityNotice, type RunRequest } from "./booking-retry";
 import { BookingMap, type MapMark } from "./BookingMap";
 import { CancellationDialog } from "./CancellationDialog";
 import {
-  bookingApi, bookingKinds, clockLabel, dateLabel, findReservation, requestData, reservationPath, useBookingData, won, type Cancellation, type Reservation,
+  bookingApi, bookingKinds, clockLabel, dateLabel, findReservation, requestData, reservationPath, useBookingData, won, type Reservation,
 } from "./data";
 
 const icons = { LODGING: BedDouble, TRANSPORT: TrainFront, HOLIDAY: TicketCheck };
@@ -33,7 +33,9 @@ function ReservationList({ items }: { items: readonly Reservation[] }) {
   return <div className="reservation-list">{items.map((item) => {
     const Icon = icons[item.kind];
     return <article className="reservation-row" key={item.id}>
-      <div className="booking-date"><time dateTime={item.startsAt}><span>{dateLabel(item.startsAt)}</span><strong>{clockLabel(item.startsAt)}</strong></time></div>
+      <div className="booking-date">{item.startsAt
+        ? <time dateTime={item.startsAt}><span>{dateLabel(item.startsAt)}</span><strong>{clockLabel(item.startsAt)}</strong></time>
+        : <span>날짜 정보 없음</span>}</div>
       <div className="booking-summary">
         <small><Icon size={14} aria-hidden />{bookingKinds[item.kind]} <span>{item.id}</span></small>
         <h2>{item.title}</h2><p>{item.detail} · {item.party}</p>
@@ -52,6 +54,11 @@ function ReservationList({ items }: { items: readonly Reservation[] }) {
 
 export function ReservationsPage() {
   const { result, retry, retryAt } = useBookingData(loadReservations, BOOKING_POLL_MS);
+  const { cancelledReservations } = useService();
+  const upcoming = result.state === "ready" ? result.data.upcoming.filter((item) => !cancelledReservations?.has(item.id)) : [];
+  const past = result.state === "ready" ? result.data.past.map((item) => cancelledReservations?.get(item.id) ?? item) : [];
+  const pastIds = new Set(past.map((item) => item.id));
+  const recentlyCancelled = Array.from(cancelledReservations?.values() ?? []).filter((item) => !pastIds.has(item.id));
   return <section className="booking-page reservations-page">
     <Link to="/" className="booking-back service-text-link"><ArrowLeft size={16} aria-hidden /> 메인으로</Link>
     <h1>내 예약</h1>
@@ -59,8 +66,8 @@ export function ReservationsPage() {
       : result.state === "loading" ? <p role="status">예약 내역을 불러오고 있어요.</p>
       : result.state === "error" ? <p role="alert">{result.message} <Button variant="secondary" onClick={retry}>다시 시도</Button></p>
       : <Tabs label="예약 기간" tabs={[
-        { id: "upcoming", label: <>예정 <span>{result.data.upcoming.length}</span></>, content: <ReservationList items={result.data.upcoming} /> },
-        { id: "past", label: <>지난 <span>{result.data.past.length}</span></>, content: <ReservationList items={result.data.past} /> },
+        { id: "upcoming", label: <>예정 <span>{upcoming.length}</span></>, content: <ReservationList items={upcoming} /> },
+        { id: "past", label: <>지난 <span>{past.length + recentlyCancelled.length}</span></>, content: <ReservationList items={[...recentlyCancelled, ...past]} /> },
       ]} />}
   </section>;
 }
@@ -71,51 +78,46 @@ export function ReservationPage() {
 }
 
 function ReservationDetails({ id }: { id: string }) {
-  const { refreshNotifications } = useService();
+  const { cancelledReservations, recordCancellation } = useService();
   const load = useCallback(async (signal: AbortSignal, run: RunRequest) => {
     const response = await run(() => bookingApi.GET("/cart/reservations/{reservationId}", { params: { path: { reservationId: id } }, signal }));
     return requestData(response, response.response.status === 404 ? "예약을 찾을 수 없어요." : "예약을 불러오지 못했어요.");
   }, [id]);
-  const { result, update, retry, retryAt } = useBookingData(load, BOOKING_POLL_MS);
-  const [cancelling, setCancelling] = useState(false);
-  const [cancelled, setCancelled] = useState<Cancellation>();
+  const { result, retry, retryAt } = useBookingData(load, BOOKING_POLL_MS);
+  const [cancelling, setCancelling] = useState<Reservation>();
+  const reservation = cancelledReservations?.get(id) ?? (result.state === "ready" ? result.data : undefined);
   return <section className="booking-page reservation-detail">
     <Link to="/reservations" className="booking-back service-text-link"><ArrowLeft size={16} aria-hidden /> 내 예약으로</Link>
-    {retryAt !== undefined ? <CapacityNotice retryAt={retryAt} />
+    {reservation ? <ReservationSummary reservation={reservation} onCancel={() => setCancelling(reservation)} />
+      : retryAt !== undefined ? <CapacityNotice retryAt={retryAt} />
       : result.state === "loading" ? <h1 role="status">예약을 불러오고 있어요.</h1>
       : result.state === "error" ? <div className="booking-empty"><h1>{result.message}</h1>
         {!result.notFound && <Button variant="secondary" onClick={retry}>다시 시도</Button>}</div>
-      : <>
-        <ReservationSummary reservation={cancelled?.reservation ?? result.data} cancelled={cancelled} onCancel={() => setCancelling(true)} />
-        {cancelling && <CancellationDialog reservation={result.data} onClose={() => setCancelling(false)} onCancelled={(response) => {
-          refreshNotifications();
-          update(response.reservation);
-          setCancelled(response);
-          setCancelling(false);
-        }} />}
-      </>}
+      : null}
+    {cancelling && <CancellationDialog reservation={cancelling} onClose={() => setCancelling(undefined)} onCancelled={recordCancellation} />}
   </section>;
 }
 
-function ReservationSummary({ reservation, cancelled, onCancel }: {
-  reservation: Reservation; cancelled?: Cancellation; onCancel: () => void;
+function ReservationSummary({ reservation, onCancel }: {
+  reservation: Reservation; onCancel: () => void;
 }) {
   const Icon = icons[reservation.kind];
-  const mark: MapMark = reservation.kind === "LODGING" ? { id: "original", label: reservation.title, point: reservation.point }
-    : { id: "original", label: reservation.title, routeId: reservation.routeId };
+  const original = { id: "original", label: reservation.title };
+  const marks: MapMark[] = reservation.kind === "LODGING"
+    ? reservation.point?.length ? [{ ...original, point: reservation.point }] : []
+    : reservation.routeId ? [{ ...original, routeId: reservation.routeId }] : [];
   return <>
     <div className="detail-booking-heading">
       <div><small><Icon size={15} aria-hidden /> {bookingKinds[reservation.kind]} · {reservation.id}</small>
         <h1>{reservation.title}</h1></div><Badge kind={reservation.status} />
     </div>
-    {cancelled && <p className="cart-note" role="status">예약을 취소했어요. 환불 금액은 {won(cancelled.quote.refundAmount)}이에요.</p>}
     <div className="reservation-detail-grid">
       <section className="reservation-info">
         <h2>예약 정보</h2>
         <dl>
           <div><dt>예약 번호</dt><dd>{reservation.id}</dd></div>
-          <div><dt>{reservation.kind === "LODGING" ? "체크인" : "출발"}</dt><dd>{dateLabel(reservation.startsAt)} {clockLabel(reservation.startsAt)}</dd></div>
-          <div><dt>{reservation.kind === "LODGING" ? "체크아웃" : "도착"}</dt><dd>{dateLabel(reservation.endsAt)} {clockLabel(reservation.endsAt)}</dd></div>
+          <div><dt>{reservation.kind === "LODGING" ? "체크인" : "출발"}</dt><dd>{reservation.startsAt ? dateLabel(reservation.startsAt) + " " + clockLabel(reservation.startsAt) : "—"}</dd></div>
+          <div><dt>{reservation.kind === "LODGING" ? "체크아웃" : "도착"}</dt><dd>{reservation.endsAt ? dateLabel(reservation.endsAt) + " " + clockLabel(reservation.endsAt) : "—"}</dd></div>
           <div><dt>{reservation.kind === "LODGING" ? "객실" : "좌석"}</dt><dd>{reservation.detail}</dd></div>
           <div><dt>{reservation.kind === "LODGING" ? "인원" : "매수"}</dt><dd>{reservation.party}</dd></div>
           {reservation.paidAt && <div><dt>결제 시각</dt><dd>{dateLabel(reservation.paidAt)} {clockLabel(reservation.paidAt)}</dd></div>}
@@ -128,7 +130,7 @@ function ReservationSummary({ reservation, cancelled, onCancel }: {
         </div>
       </section>
       <section className="reservation-info"><h2><MapPin size={17} aria-hidden /> {reservation.kind === "LODGING" ? "숙소 위치" : "출발·도착 위치"}</h2>
-        <BookingMap marks={[mark]} title="예약 위치 지도" /></section>
+        <BookingMap marks={marks} title="예약 위치 지도" /></section>
     </div>
   </>;
 }

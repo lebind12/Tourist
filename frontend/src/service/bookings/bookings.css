@@ -81,12 +81,12 @@
 .reservation-info dd, .refund-calculation dd { margin: 0; text-align: right; }
 .reservation-info dd { text-align: left; font-weight: 700; }
 .reservation-detail-actions { margin-top: 10px; }
-.ui-dialog:has(.cancel-body) { width: min(526px, calc(100% - 32px)); max-width: none; }
-.ui-dialog:has(.cancel-body)::backdrop { background: #23383ac4; }
-.ui-dialog:has(.cancel-body) :is(.ui-frame-header,.ui-frame-footer) { padding-inline: 22px; }
-.ui-dialog:has(.cancel-body) .ui-frame-header { border: 0; }
-.ui-dialog:has(.cancel-body) .ui-frame-header h2 { color: var(--color-text); font-size: 23px; letter-spacing: -.045em; }
-.ui-dialog:has(.cancel-body) .ui-frame-body { padding: 0 22px 10px; }
+.ui-dialog:has(.cancel-body, .cancel-result) { width: min(526px, calc(100% - 32px)); max-width: none; }
+.ui-dialog:has(.cancel-body, .cancel-result)::backdrop { background: #23383ac4; }
+.ui-dialog:has(.cancel-body, .cancel-result) :is(.ui-frame-header,.ui-frame-footer) { padding-inline: 22px; }
+.ui-dialog:has(.cancel-body, .cancel-result) .ui-frame-header { border: 0; }
+.ui-dialog:has(.cancel-body, .cancel-result) .ui-frame-header h2 { color: var(--color-text); font-size: 23px; letter-spacing: -.045em; }
+.ui-dialog:has(.cancel-body, .cancel-result) .ui-frame-body { padding: 0 22px 10px; }
 .ui-dialog:has(.cancel-body) .ui-frame-footer { border: 0; background: var(--color-surface); }
 .cancel-body h3 { margin: 0; color: var(--color-accent-strong); font-size: 14px; }
 .cancel-body p { font-size: 13px; }
@@ -98,6 +98,13 @@
 .refund-calculation { margin: 12px 0 0; padding: 6px 9px; border: 1px solid #e1e9dc; border-radius: 8px; background: #edf2e8; font-size: 13px; font-variant-numeric: tabular-nums; }
 .refund-calculation div:last-child { border: none; font-weight: 850; }
 .cancel-actions { display: flex; justify-content: end; gap: 6px; }
+.cancel-result > p { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cancel-result .cancel-actions { margin-block: 16px 8px; flex-wrap: wrap; }
+.cancel-result .cancel-actions a { text-decoration: none; }
+.cancel-result .cancel-actions a[data-variant="primary"] { color: var(--color-action-text); }
+.cancel-alternatives { display: grid; gap: 8px; margin-top: 16px; }
+.cancel-alternatives > div { padding: 10px 12px; border: 1px solid var(--color-line); border-radius: 8px; }
+.cancel-alternatives h3 { margin: 0 0 4px; font-size: 14px; }
 .cancel-actions .ui-button[data-variant="danger"] { background: #aa483b; color: #fffdf7; }
 .cancel-actions .ui-button[data-variant="danger"]:hover { background: #8d392e; }
 @media (prefers-reduced-motion: reduce) { .cart-item[data-replaced="true"] { animation: none; outline: 2px solid #74ab97; outline-offset: -2px; } }
