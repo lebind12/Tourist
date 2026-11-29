@@ -68,7 +68,7 @@ class VertexEmbedder:
                 purpose
             ],
             output_dimensionality=EMBEDDING_DIMENSIONS,
-            auto_truncate=False,
+            auto_truncate=purpose == "document",
         )
         vectors = []
         for text in texts:

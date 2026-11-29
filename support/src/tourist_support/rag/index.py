@@ -19,7 +19,8 @@ from .models import (
 )
 
 # Bump when parsing, section IDs, or document embedding inputs change.
-SECTION_VERSION = 1
+SECTION_VERSION = 2
+EMBEDDING_CONTEXT_CHARS = 128
 
 
 def _commit(repo: Path, ref: str) -> str:
@@ -154,8 +155,11 @@ async def refresh_index(
         for document in documents:
             if not document.sections:
                 continue
+            # Keep the cited text first so any provider truncation reaches the context last.
             texts = [
-                f"{document.title}\n{section.heading}\n{section.text}"
+                f"{section.text}\n"
+                f"{document.title[:EMBEDDING_CONTEXT_CHARS]}\n"
+                f"{section.heading[:EMBEDDING_CONTEXT_CHARS]}"
                 for section in document.sections
             ]
             vectors = await embed(texts, "document")

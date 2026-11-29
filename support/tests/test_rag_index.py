@@ -158,6 +158,48 @@ def test_indexes_only_changed_regular_public_paths(repo, database_url):
     asyncio.run(run())
 
 
+def test_long_context_keeps_multilingual_section_first_and_source_complete(
+    repo, database_url
+):
+    title = "프로젝트 문서 " + "旅" * 1_500 + " TITLE-END"
+    heading = "예약과検索 " + "章" * 1_500 + " HEADING-END"
+    body = ("예약🧑🏽‍💻 漢字 café العربية हिन्दी |" * 100)[:1196].rstrip() + " 끝"
+    path = repo / "docs/adr" / "multilingual.md"
+    path.parent.mkdir(parents=True)
+    path.write_text(f"# {title}\n\n## {heading}\n\n{body}\n", encoding="utf-8")
+    sha = commit(repo)
+
+    async def run():
+        embed = RecordingEmbedder()
+        await refresh_index(repo, sha, database_url, embed)
+        assert len(embed.calls) == 1
+        text, title_context, heading_context = embed.calls[0].splitlines()
+        assert text == body
+        assert title_context.startswith("프로젝트 문서 ")
+        assert heading_context.startswith("예약과検索 ")
+        assert len(title_context) <= 128
+        assert len(heading_context) <= 128
+
+        connection = await asyncpg.connect(database_url)
+        try:
+            state, docs, chunks = await snapshot(connection)
+            assert state["section_version"] == 2
+            assert docs[0]["title"] == title
+            assert chunks[0]["heading"] == heading
+            assert chunks[0]["text"] == body
+
+            await connection.execute(
+                "UPDATE project_rag.index_state SET section_version = 1"
+            )
+            await refresh_index(repo, sha, database_url, embed)
+            assert len(embed.calls) == 2
+            assert await snapshot(connection) == (state, docs, chunks)
+        finally:
+            await connection.close()
+
+    asyncio.run(run())
+
+
 def test_failure_and_retry_keep_last_good_snapshot(repo, database_url):
     write(repo, "a.md", "alpha")
     write(repo, "b.md", "beta")
@@ -395,3 +437,4 @@ def test_vertex_embedder_uses_one_request_per_text_and_shared_vector_space():
         "RETRIEVAL_QUERY",
     ]
     assert {config.output_dimensionality for config in configs} == {768}
+    assert [config.auto_truncate for config in configs] == [True, True, False]
