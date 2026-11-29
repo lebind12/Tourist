@@ -25,7 +25,8 @@ const cartErrors: Partial<Record<Schemas["CartProblem"]["code"], string>> = {
   ITEM_NOT_FOUND: "장바구니 항목을 찾을 수 없어요. 목록을 다시 확인해 주세요.",
   RESERVATION_NOT_FOUND: "예약을 찾을 수 없어요. 내 예약 목록을 다시 확인해 주세요.",
   NOT_CANCELLABLE: "지금은 취소할 수 없는 예약이에요. 예약 상태를 확인해 주세요.",
-  TRANSPORT_NOT_READY: "교통 예매는 준비 중이에요.",
+  HOLIDAY_ONLY: "이 운행편은 명절 특별 예매에서만 예약할 수 있어요.",
+  BOOKING_ACTIVE: "이미 진행 중인 예약이 있어요. 현재 예약을 확인해 주세요.",
 };
 
 export function requestFailure({ error, response }: { error?: unknown; response: Response }, fallback: string) {

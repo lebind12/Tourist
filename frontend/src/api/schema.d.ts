@@ -280,7 +280,7 @@ export interface paths {
         get?: never;
         /**
          * Replace a cart item with the chosen alternative
-         * @description Past items can only be removed. An active lodging hold or a payment being checked also blocks replacement.
+         * @description Past items can only be removed. An active hold or a payment being checked also blocks replacement.
          */
         put: operations["replaceCartItem"];
         post?: never;
@@ -302,7 +302,7 @@ export interface paths {
         put?: never;
         /**
          * Start booking exactly one cart item
-         * @description Holds a lodging room. Returns 409 for sold-out rooms, past items, or unavailable transport booking.
+         * @description Holds a lodging room or starts transport seat selection. Returns 409 for sold-out or past items and holiday-only departures.
          */
         post: operations["startCartBooking"];
         delete?: never;
@@ -1049,6 +1049,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/transport/reservations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read a transport reservation */
+        get: operations["getTransportBooking"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/transport/reservations/{id}/seats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Hold all requested seats for the reservation */
+        put: operations["holdTransportSeats"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/transport/reservations/{id}/payment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Prepare a Toss order for held seats */
+        post: operations["prepareTransportPayment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/transport/payments/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm a Toss payment for held seats */
+        post: operations["confirmTransportPayment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/transport/payments/webhook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reconcile a payment against Toss */
+        post: operations["reconcileTransportPayment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/transport/stops": {
         parameters: {
             query?: never;
@@ -1111,6 +1196,23 @@ export interface paths {
         put?: never;
         /** Find up to three replacement departures in priority order */
         post: operations["findTransportAlternatives"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/transport/trips/{tripId}/seats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the vehicle layout and current seat states */
+        get: operations["getTransportSeatMap"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1433,13 +1535,13 @@ export interface components {
             demoCheckout?: boolean;
         };
         CartStartReady: {
-            /** @description Lodging reservation created by this start request. */
+            /** @description Reservation created by this start request. */
             reservationId: string;
             /**
              * Format: date-time
-             * @description When the lodging hold expires while payment is pending.
+             * @description When the hold expires. Omitted for transport until seats are selected.
              */
-            holdExpiresAt: string;
+            holdExpiresAt?: string;
         };
         CartLodgingReservation: {
             id: string;
@@ -1523,7 +1625,7 @@ export interface components {
          *       "type": "about:blank",
          *       "title": "Conflict",
          *       "status": 409,
-         *       "code": "TRANSPORT_NOT_READY"
+         *       "code": "HOLIDAY_ONLY"
          *     }
          */
         CartProblem: {
@@ -1531,7 +1633,7 @@ export interface components {
             title: string;
             status: number;
             /** @enum {string} */
-            code: "INVALID_TOKEN" | "INVALID_ITEM" | "DUPLICATE_ITEM" | "ITEM_NOT_FOUND" | "ITEM_IN_PAST" | "BOOKING_IN_PROGRESS" | "INVALID_PERIOD" | "RESERVATION_NOT_FOUND" | "NOT_CANCELLABLE" | "REFUND_FAILED" | "NOTIFICATION_NOT_FOUND" | "TRANSPORT_NOT_READY" | "SOLD_OUT" | "TOO_MANY_REQUESTS";
+            code: "INVALID_TOKEN" | "INVALID_ITEM" | "DUPLICATE_ITEM" | "ITEM_NOT_FOUND" | "ITEM_IN_PAST" | "BOOKING_IN_PROGRESS" | "INVALID_PERIOD" | "RESERVATION_NOT_FOUND" | "NOT_CANCELLABLE" | "REFUND_FAILED" | "NOTIFICATION_NOT_FOUND" | "HOLIDAY_ONLY" | "BOOKING_ACTIVE" | "SOLD_OUT" | "TOO_MANY_REQUESTS";
             detail?: string;
             alternatives?: components["schemas"]["LodgingAlternatives"] | components["schemas"]["TransportAlternatives"];
         };
@@ -2031,6 +2133,55 @@ export interface components {
             /** @enum {string} */
             code: "VALIDATION_FAILED" | "TOUR_ATTRACTION_NOT_FOUND";
         };
+        TransportBooking: {
+            id: string;
+            /** Format: uuid */
+            cartItemId: string;
+            /** @enum {string} */
+            status: "SEAT_SELECTION" | "PAYMENT_PENDING" | "CONFIRMING" | "CONFIRMED" | "EXPIRED" | "CANCELLED";
+            selection: components["schemas"]["TransportSelection"];
+            title: string;
+            detail: string;
+            routeId: string;
+            amount: number;
+            /** Format: date-time */
+            startsAt: string;
+            /** Format: date-time */
+            endsAt: string;
+            /** Format: date-time */
+            holdExpiresAt: string | null;
+            /** Format: date-time */
+            paidAt: string | null;
+            seats: components["schemas"]["TransportSeatReference"][];
+            /** @enum {string} */
+            mode: "RAIL" | "BUS";
+        };
+        TransportSeatReference: {
+            carNumber: number;
+            seatNumber: string;
+        };
+        TransportSeatRequest: {
+            seats: components["schemas"]["TransportSeatReference"][];
+        };
+        TransportPaymentEvent: {
+            /** @enum {string} */
+            eventType: "PAYMENT_STATUS_CHANGED";
+            data: {
+                orderId: string;
+            };
+        };
+        TransportWebhookReceipt: {
+            received: boolean;
+        };
+        TransportBookingProblem: {
+            type: string;
+            title: string;
+            status: number;
+            /** @enum {string} */
+            code: "INVALID_TOKEN" | "INVALID_SEATS" | "INVALID_PAYMENT_REQUEST" | "INVALID_WEBHOOK" | "AMOUNT_MISMATCH" | "RESERVATION_NOT_FOUND" | "BOOKING_ACTIVE" | "HOLIDAY_ONLY" | "SOLD_OUT" | "HOLD_EXPIRED" | "PAYMENT_DECLINED" | "PAYMENT_NOT_AVAILABLE" | "PAYMENT_UNKNOWN";
+            reservationId?: string;
+            alternatives?: components["schemas"]["TransportAlternatives"];
+        };
         TransportStop: {
             id: string;
             name: string;
@@ -2063,6 +2214,8 @@ export interface components {
             arrivalAt: string;
             minutes: number;
             grades: components["schemas"]["TransportGrade"][];
+            /** @description Open holiday event that handles booking for this departure, when applicable. */
+            holidayEventId?: string;
         };
         TransportTrips: {
             items: components["schemas"]["TransportTrip"][];
@@ -2084,6 +2237,48 @@ export interface components {
             /** @enum {string} */
             code: "INVALID_SEARCH" | "ROUTE_NOT_FOUND" | "INVALID_SELECTION";
             detail?: string;
+        };
+        TransportSeatMap: {
+            tripId: string;
+            layout: components["schemas"]["TransportSeatLayout"];
+            /** @description Match entries to the layout by car and seat number. Only seats with an available state can be selected. */
+            states: components["schemas"]["TransportSeatState"][];
+        };
+        TransportSeatLayout: {
+            /** @enum {string} */
+            direction: "forward" | "backward";
+            cars: components["schemas"]["TransportSeatCar"][];
+        };
+        TransportSeatCar: {
+            number: number;
+            /** @enum {string} */
+            class: "standard" | "first";
+            rows: components["schemas"]["TransportSeatRow"][];
+        };
+        TransportSeatRow: {
+            number: number;
+            /** @description Column before the aisle, or null for a row without an aisle. */
+            aisle_after: string | null;
+            seats: components["schemas"]["TransportLayoutSeat"][];
+        };
+        TransportLayoutSeat: {
+            number: string;
+            column: string;
+            window: boolean;
+        };
+        TransportSeatState: {
+            carNumber: number;
+            seatNumber: string;
+            /** @enum {string} */
+            status: "available" | "held" | "sold";
+        };
+        TransportSeatMapProblem: {
+            type: string;
+            title: string;
+            /** @enum {integer} */
+            status: 404;
+            /** @enum {string} */
+            code: "TRIP_NOT_FOUND";
         };
     };
     responses: {
@@ -7187,6 +7382,559 @@ export interface operations {
             400: components["responses"]["TourBadRequest"];
         };
     };
+    getTransportBooking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current reservation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "T-e882910f-4a40-4bfe-aaee-86c21797be47",
+                     *       "cartItemId": "9781c862-dbe7-4b80-b8e1-cc9f72222068",
+                     *       "status": "SEAT_SELECTION",
+                     *       "selection": {
+                     *         "tripId": "101",
+                     *         "date": "2027-01-29",
+                     *         "grade": "STANDARD",
+                     *         "passengers": 2
+                     *       },
+                     *       "title": "KTX 서울 → 부산",
+                     *       "detail": "일반실",
+                     *       "routeId": "1-2",
+                     *       "amount": 108800,
+                     *       "startsAt": "2027-01-29T01:00:00Z",
+                     *       "endsAt": "2027-01-29T03:30:00Z",
+                     *       "holdExpiresAt": null,
+                     *       "paidAt": null,
+                     *       "seats": [],
+                     *       "mode": "RAIL"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["TransportBooking"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "INVALID_TOKEN"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["TransportBookingProblem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "code": "RESERVATION_NOT_FOUND"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["TransportBookingProblem"];
+                };
+            };
+        };
+    };
+    holdTransportSeats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "seats": [
+                 *         {
+                 *           "carNumber": 1,
+                 *           "seatNumber": "1A"
+                 *         },
+                 *         {
+                 *           "carNumber": 1,
+                 *           "seatNumber": "1B"
+                 *         }
+                 *       ]
+                 *     }
+                 */
+                "application/json": components["schemas"]["TransportSeatRequest"];
+            };
+        };
+        responses: {
+            /** @description Seats held. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "T-e882910f-4a40-4bfe-aaee-86c21797be47",
+                     *       "cartItemId": "9781c862-dbe7-4b80-b8e1-cc9f72222068",
+                     *       "status": "PAYMENT_PENDING",
+                     *       "selection": {
+                     *         "tripId": "101",
+                     *         "date": "2027-01-29",
+                     *         "grade": "STANDARD",
+                     *         "passengers": 2
+                     *       },
+                     *       "title": "KTX 서울 → 부산",
+                     *       "detail": "일반실",
+                     *       "routeId": "1-2",
+                     *       "amount": 108800,
+                     *       "startsAt": "2027-01-29T01:00:00Z",
+                     *       "endsAt": "2027-01-29T03:30:00Z",
+                     *       "holdExpiresAt": "2027-01-28T03:05:00Z",
+                     *       "paidAt": null,
+                     *       "seats": [
+                     *         {
+                     *           "carNumber": 1,
+                     *           "seatNumber": "1A"
+                     *         },
+                     *         {
+                     *           "carNumber": 1,
+                     *           "seatNumber": "1B"
+                     *         }
+                     *       ],
+                     *       "mode": "RAIL"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["TransportBooking"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Bad Request",
+                     *       "status": 400,
+                     *       "code": "INVALID_SEATS"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["TransportBookingProblem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "INVALID_TOKEN"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["TransportBookingProblem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "code": "RESERVATION_NOT_FOUND"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["TransportBookingProblem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Conflict",
+                     *       "status": 409,
+                     *       "code": "SOLD_OUT"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["TransportBookingProblem"];
+                };
+            };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Gone",
+                     *       "status": 410,
+                     *       "code": "HOLD_EXPIRED"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["TransportBookingProblem"];
+                };
+            };
+        };
+    };
+    prepareTransportPayment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Provider order. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "orderId": "transport-T-e882910f-4a40-4bfe-aaee-86c21797be47",
+                     *       "amount": 108800,
+                     *       "orderName": "KTX 서울 → 부산",
+                     *       "customerKey": "cb45d737-b46a-4396-9c9c-20e9398a82df"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["LodgingPayment"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "INVALID_TOKEN"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["TransportBookingProblem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "code": "RESERVATION_NOT_FOUND"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["TransportBookingProblem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Conflict",
+                     *       "status": 409,
+                     *       "code": "HOLIDAY_ONLY"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["TransportBookingProblem"];
+                };
+            };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Gone",
+                     *       "status": 410,
+                     *       "code": "HOLD_EXPIRED"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["TransportBookingProblem"];
+                };
+            };
+        };
+    };
+    confirmTransportPayment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "paymentKey": "test-payment",
+                 *       "orderId": "transport-T-e882910f-4a40-4bfe-aaee-86c21797be47",
+                 *       "amount": 108800
+                 *     }
+                 */
+                "application/json": components["schemas"]["LodgingPaymentConfirmation"];
+            };
+        };
+        responses: {
+            /** @description Paid reservation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "T-e882910f-4a40-4bfe-aaee-86c21797be47",
+                     *       "cartItemId": "9781c862-dbe7-4b80-b8e1-cc9f72222068",
+                     *       "status": "CONFIRMED",
+                     *       "selection": {
+                     *         "tripId": "101",
+                     *         "date": "2027-01-29",
+                     *         "grade": "STANDARD",
+                     *         "passengers": 2
+                     *       },
+                     *       "title": "KTX 서울 → 부산",
+                     *       "detail": "일반실",
+                     *       "routeId": "1-2",
+                     *       "amount": 108800,
+                     *       "startsAt": "2027-01-29T01:00:00Z",
+                     *       "endsAt": "2027-01-29T03:30:00Z",
+                     *       "holdExpiresAt": "2027-01-28T03:05:00Z",
+                     *       "paidAt": "2027-01-28T03:01:00Z",
+                     *       "seats": [
+                     *         {
+                     *           "carNumber": 1,
+                     *           "seatNumber": "1A"
+                     *         },
+                     *         {
+                     *           "carNumber": 1,
+                     *           "seatNumber": "1B"
+                     *         }
+                     *       ],
+                     *       "mode": "RAIL"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["TransportBooking"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Bad Request",
+                     *       "status": 400,
+                     *       "code": "INVALID_PAYMENT_REQUEST"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["TransportBookingProblem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "INVALID_TOKEN"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["TransportBookingProblem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "code": "RESERVATION_NOT_FOUND"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["TransportBookingProblem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Conflict",
+                     *       "status": 409,
+                     *       "code": "HOLIDAY_ONLY"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["TransportBookingProblem"];
+                };
+            };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Gone",
+                     *       "status": 410,
+                     *       "code": "HOLD_EXPIRED"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["TransportBookingProblem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Service Unavailable",
+                     *       "status": 503,
+                     *       "code": "PAYMENT_UNKNOWN"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["TransportBookingProblem"];
+                };
+            };
+        };
+    };
+    reconcileTransportPayment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "eventType": "PAYMENT_STATUS_CHANGED",
+                 *       "data": {
+                 *         "orderId": "transport-T-e882910f-4a40-4bfe-aaee-86c21797be47"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["TransportPaymentEvent"];
+            };
+        };
+        responses: {
+            /** @description Webhook received. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "received": true
+                     *     }
+                     */
+                    "application/json": components["schemas"]["TransportWebhookReceipt"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Bad Request",
+                     *       "status": 400,
+                     *       "code": "INVALID_WEBHOOK"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["TransportBookingProblem"];
+                };
+            };
+        };
+    };
     searchTransportStops: {
         parameters: {
             query?: {
@@ -7221,6 +7969,23 @@ export interface operations {
                      *     }
                      */
                     "application/json": components["schemas"]["TransportStops"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Bad Request",
+                     *       "status": 400,
+                     *       "code": "INVALID_SEARCH"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["TransportProblem"];
                 };
             };
         };
@@ -7412,6 +8177,90 @@ export interface operations {
                      *     }
                      */
                     "application/problem+json": components["schemas"]["TransportProblem"];
+                };
+            };
+        };
+    };
+    getTransportSeatMap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tripId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Vehicle layout and current states for seats with inventory. */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "tripId": "101",
+                     *       "layout": {
+                     *         "direction": "forward",
+                     *         "cars": [
+                     *           {
+                     *             "number": 1,
+                     *             "class": "standard",
+                     *             "rows": [
+                     *               {
+                     *                 "number": 1,
+                     *                 "aisle_after": "A",
+                     *                 "seats": [
+                     *                   {
+                     *                     "number": "1A",
+                     *                     "column": "A",
+                     *                     "window": true
+                     *                   },
+                     *                   {
+                     *                     "number": "1B",
+                     *                     "column": "B",
+                     *                     "window": false
+                     *                   }
+                     *                 ]
+                     *               }
+                     *             ]
+                     *           }
+                     *         ]
+                     *       },
+                     *       "states": [
+                     *         {
+                     *           "carNumber": 1,
+                     *           "seatNumber": "1A",
+                     *           "status": "available"
+                     *         },
+                     *         {
+                     *           "carNumber": 1,
+                     *           "seatNumber": "1B",
+                     *           "status": "held"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["TransportSeatMap"];
+                };
+            };
+            /** @description The trip could not be found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "code": "TRIP_NOT_FOUND"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["TransportSeatMapProblem"];
                 };
             };
         };

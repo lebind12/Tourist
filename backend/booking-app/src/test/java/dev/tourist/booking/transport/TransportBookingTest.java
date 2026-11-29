@@ -45,6 +45,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 class TransportBookingTest extends PostgresIntegrationTest {
     private static final WireMockServer TOSS = new WireMockServer(options().dynamicPort());
     private static final OpenApiInteractionValidator TRANSPORT = contract("transport-booking.yaml");
+    private static final OpenApiInteractionValidator LOOKUP = contract("transport.yaml");
     private static final OpenApiInteractionValidator CART = contract("cart.yaml");
     static { TOSS.start(); }
 
@@ -164,8 +165,10 @@ class TransportBookingTest extends PostgresIntegrationTest {
         exchange(confirm(auth, order, 20000, "paid"), 200);
         TOSS.verify(1, postRequestedFor(urlEqualTo("/v1/payments/confirm")));
         assertThat(statuses()).containsExactly("sold", "sold");
-        assertThat(exchange(get("/cart/reservations").param("period", "UPCOMING").header("Authorization", auth), 200)
-                .path("items").get(0).path("kind").asString()).isEqualTo("TRANSPORT");
+        var confirmed = exchange(get("/cart/reservations").param("period", "UPCOMING").header("Authorization", auth), 200)
+                .path("items").get(0);
+        assertThat(confirmed.path("kind").asString()).isEqualTo("TRANSPORT");
+        assertThat(confirmed.path("detail").asString()).contains("1호차 1A", "1호차 1B");
         String cancellation = "/cart/reservations/" + id;
         assertThat(exchange(get(cancellation + "/cancellation-quote").header("Authorization", auth), 200)
                 .path("feeRate").asInt()).isZero();
@@ -246,6 +249,12 @@ class TransportBookingTest extends PostgresIntegrationTest {
         String booking = start(auth, item);
         installHolidayFixture();
         try {
+            var route = jdbc.sql("SELECT from_station_id, to_station_id FROM transport.timetable WHERE id=:id")
+                    .param("id", schedule).query((rs, row) -> List.of(
+                            Long.toString(rs.getLong(1)), Long.toString(rs.getLong(2)))).single();
+            var marked = exchange(get("/transport/trips").param("from", route.getFirst()).param("to", route.getLast())
+                    .param("date", day.toString()).param("passengers", "2"), 200);
+            assertThat(marked.path("items").get(0).path("holidayEventId").asString()).isEqualTo("transport-test");
             var response = exchange(post("/cart/items/{id}/start", item).header("Authorization", auth), 409);
             assertThat(response.path("code").asString()).isEqualTo("HOLIDAY_ONLY");
             assertThat(exchange(hold(auth, booking, "1B"), 409).path("code").asString()).isEqualTo("HOLIDAY_ONLY");
@@ -335,7 +344,8 @@ class TransportBookingTest extends PostgresIntegrationTest {
         assertThat(response.getStatus()).as(response.getContentAsString()).isEqualTo(expected);
         var inbound = exchange.getRequest();
         String path = inbound.getRequestURI();
-        var validator = path.startsWith("/transport/") ? TRANSPORT : path.startsWith("/cart/") ? CART : null;
+        var validator = path.startsWith("/transport/trips") ? LOOKUP
+                : path.startsWith("/transport/") ? TRANSPORT : path.startsWith("/cart/") ? CART : null;
         if (validator != null) {
             var body = SimpleResponse.Builder.status(expected).withContentType(response.getContentType())
                     .withBody(response.getContentAsByteArray()).build();

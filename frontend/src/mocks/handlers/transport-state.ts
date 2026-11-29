@@ -62,7 +62,7 @@ export function scheduledTrip(row: Timetable, date: string): Trip {
 export function ordinaryTrip(row: Timetable, date: string): Trip {
   const trip = scheduledTrip(row, date);
   if (isHolidayExclusive(row.id, date)) {
-    return { ...trip, grades: trip.grades.map((grade) => ({ ...grade, remaining: 0 })) };
+    return { ...trip, holidayEventId: "seollal", grades: trip.grades.map((grade) => ({ ...grade, remaining: 0 })) };
   }
   return trip;
 }

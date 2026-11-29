@@ -57,6 +57,7 @@ class TransportBookingStore {
     List<Reservation> list(UUID account, boolean past, Instant now) {
         return jdbc.sql(ROW + """
                 WHERE r.account_id=:account AND r.status IN ('CONFIRMING','CONFIRMED','EXPIRED','CANCELLED')
+                AND (r.status <> 'EXPIRED' OR r.hold_expires_at IS NOT NULL)
                 AND ((r.status IN ('CANCELLED','EXPIRED') OR r.starts_at<=:now) = :past)
                 ORDER BY r.starts_at, r.id
                 """).param("account", account).param("now", utc(now)).param("past", past)

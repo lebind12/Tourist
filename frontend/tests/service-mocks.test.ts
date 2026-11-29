@@ -115,11 +115,19 @@ it("returns station matches, grade fares, GeoJSON and the three alternative step
     url: "/transport/stops?q=부산",
   });
   expect(stops.items).toEqual(expect.arrayContaining([expect.objectContaining({ id: "busan" })]));
+  await call("transport", "/transport/stops", "get", 400, { url: "/transport/stops?mode=bad", code: "INVALID_SEARCH" });
   const trips = await call<Schemas["TransportTrips"]>("transport", "/transport/trips", "get", 200, {
     url: "/transport/trips?from=seoul&to=busan&date=2027-01-29&passengers=2",
   });
   expect(trips.items[0]).toMatchObject({ id: ride.tripId, grades: [{ code: "STANDARD" }, { code: "FIRST" }] });
   await call("transport", "/transport/trips", "get", 400, { code: "INVALID_SEARCH" });
+  const layout = await call<Schemas["TransportSeatMap"]>("transport", "/transport/trips/{tripId}/seats", "get", 200, {
+    url: "/transport/trips/ktx-107/seats",
+  });
+  expect(layout.layout.cars.map((car) => car.class)).toEqual(["standard", "first", "standard"]);
+  await call("transport", "/transport/trips/{tripId}/seats", "get", 404, {
+    url: "/transport/trips/unknown/seats", code: "TRIP_NOT_FOUND",
+  });
   const route = await call<Schemas["TransportRoute"]>("transport", "/transport/routes/{routeId}", "get", 200, {
     url: "/transport/routes/seoul-busan",
   });
@@ -174,7 +182,7 @@ it("isolates carts per account, reports current price, rejects duplicates and st
   expect(Object.keys(retry).sort()).toEqual(["holdExpiresAt", "reservationId"]);
   expect((await cart()).items).toHaveLength(2);
   const readyRide = await add({ kind: "TRANSPORT", selection: { ...ride, tripId: "ktx-107" } });
-  await call("cart", start, "post", 409, { token, url: items + "/" + readyRide.id + "/start", code: "TRANSPORT_NOT_READY" });
+  await call("cart", start, "post", 200, { token, url: items + "/" + readyRide.id + "/start" });
   const past = await add({ kind: "LODGING", selection: { ...stay, checkIn: "2027-01-19", checkOut: "2027-01-21" } });
   await call("cart", start, "post", 409, { token, url: items + "/" + past.id + "/start", code: "ITEM_IN_PAST" });
   await call("cart", item, "delete", 204, { token, url: items + "/" + first.id });

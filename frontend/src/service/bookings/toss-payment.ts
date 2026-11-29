@@ -51,7 +51,7 @@ export async function openTossPayment(id: string, payment: Schemas["LodgingPayme
   });
 }
 
-export function returnedPayment(query: URLSearchParams, reservation: Schemas["LodgingReservation"]): Schemas["LodgingPaymentConfirmation"] | undefined {
+export function returnedPayment(query: URLSearchParams, reservation: Pick<Schemas["LodgingReservation"], "id" | "amount">): Schemas["LodgingPaymentConfirmation"] | undefined {
   const paymentKey = query.get("paymentKey");
   const orderId = query.get("orderId");
   const amount = query.get("amount");

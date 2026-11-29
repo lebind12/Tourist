@@ -363,6 +363,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/TransportGrade"
+        holidayEventId:
+          type: string
+          minLength: 1
+          description: Open holiday event that handles booking for this departure, when applicable.
     TransportTrips:
       type: object
       additionalProperties: false

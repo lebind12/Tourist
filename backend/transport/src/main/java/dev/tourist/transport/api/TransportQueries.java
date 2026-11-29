@@ -1,5 +1,6 @@
 package dev.tourist.transport.api;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -46,7 +47,8 @@ public interface TransportQueries {
     record Grade(GradeCode code, String name, long fare, long remaining) {}
 
     record Trip(String id, String routeId, String vehicle, Mode mode, String from, String to,
-                OffsetDateTime departureAt, OffsetDateTime arrivalAt, long minutes, List<Grade> grades) {}
+                OffsetDateTime departureAt, OffsetDateTime arrivalAt, long minutes, List<Grade> grades,
+                @JsonInclude(JsonInclude.Include.NON_NULL) String holidayEventId) {}
 
     record LineString(String type, List<List<Double>> coordinates) {}
 

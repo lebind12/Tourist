@@ -56,10 +56,13 @@ export async function stopMatches(q: string, signal: AbortSignal, mode?: Stop["m
 
 export async function nearbyStops(stations: AttractionDetail["nearestStations"], signal: AbortSignal) {
   const nearest = stations.filter((station) => station.name?.trim()).slice(0, 3);
-  const matches = await Promise.all(nearest.map(async ({ name, kind }) => {
-    const stops = await stopMatches(name ?? "", signal, kind === "rail" ? "RAIL" : "BUS");
-    // The tourism and transport contracts use different identifiers.
-    return stops.find((stop) => stop.name === name) ?? stops[0];
+  const matches = await Promise.all(nearest.map(async ({ name, kind, sourceId }) => {
+    const mode = kind === "rail" ? "RAIL" : "BUS";
+    const sourceMatches = await stopMatches(sourceId, signal, mode);
+    if (sourceMatches.length === 1) return sourceMatches[0];
+    const names = await stopMatches(name ?? "", signal, mode);
+    const exact = names.filter((stop) => stop.name === name);
+    return exact.length === 1 ? exact[0] : names.length === 1 ? names[0] : undefined;
   }));
   return [...new Map(matches.flatMap((stop) => stop ? [[stop.id, stop] as const] : [])).values()];
 }

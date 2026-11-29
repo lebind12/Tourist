@@ -5,6 +5,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -17,6 +18,7 @@ import java.util.Locale;
 import java.util.Optional;
 
 import dev.tourist.transport.api.TransportQueries;
+import dev.tourist.transport.internal.booking.HolidayTripGate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import tools.jackson.databind.ObjectReader;
@@ -36,12 +38,14 @@ class JdbcTransportQueries implements TransportQueries {
     private final Clock clock;
     private final JsonMapper json;
     private final ObjectReader seatStates;
+    private final HolidayTripGate holiday;
 
-    JdbcTransportQueries(JdbcClient jdbc, Clock clock, JsonMapper json) {
+    JdbcTransportQueries(JdbcClient jdbc, Clock clock, JsonMapper json, HolidayTripGate holiday) {
         this.jdbc = jdbc;
         this.clock = clock;
         this.json = json;
         this.seatStates = json.readerForListOf(SeatState.class);
+        this.holiday = holiday;
     }
 
     @Override
@@ -65,14 +69,15 @@ class JdbcTransportQueries implements TransportQueries {
 
     @Override
     public Optional<List<Trip>> trips(long from, long to, LocalDate date) {
-        LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), SEOUL);
+        Instant time = clock.instant();
+        LocalDateTime now = LocalDateTime.ofInstant(time, SEOUL);
         if (!inSearchWindow(date, now.toLocalDate()) || from == to) return Optional.empty();
 
         boolean knownStops = jdbc.sql("SELECT count(*) = 2 FROM transport.station WHERE id IN (:from, :to)")
                 .param("from", from).param("to", to).query(Boolean.class).single();
         if (!knownStops) return Optional.empty();
 
-        return Optional.of(jdbc.sql("""
+        List<Trip> trips = jdbc.sql("""
                 WITH departures AS (
                     SELECT trip.id, trip.layout_code, t.kind, t.service_type, t.from_station_id, t.to_station_id,
                            t.depart_time, t.arrive_time, t.base_fare
@@ -97,7 +102,12 @@ class JdbcTransportQueries implements TransportQueries {
                 .param("weekday", date.getDayOfWeek().getValue()).param("limit", TRIP_LIMIT)
                 .query(rs -> {
                     return readTrips(rs, date);
-                }));
+                });
+        var events = holiday.eventsFor(trips.stream().map(trip -> Long.parseLong(trip.id())).toList(), time);
+        if (events.isEmpty()) return Optional.of(trips);
+        return Optional.of(trips.stream().map(trip -> new Trip(trip.id(), trip.routeId(), trip.vehicle(), trip.mode(),
+                trip.from(), trip.to(), trip.departureAt(), trip.arrivalAt(), trip.minutes(), trip.grades(),
+                events.get(Long.parseLong(trip.id())))).toList());
     }
 
     @Override
@@ -230,7 +240,7 @@ class JdbcTransportQueries implements TransportQueries {
                 if (arrival.isBefore(departure)) arrival = arrival.plusDays(1);
                 trip = new Trip(id, routeId(from, to), rs.getString("service_type"), mode(rs),
                         Long.toString(from), Long.toString(to), departure.toOffsetDateTime(), arrival.toOffsetDateTime(),
-                        Duration.between(departure, arrival).toMinutes(), new ArrayList<>());
+                        Duration.between(departure, arrival).toMinutes(), new ArrayList<>(), null);
                 trips.put(id, trip);
             }
             GradeCode code = grade(rs);

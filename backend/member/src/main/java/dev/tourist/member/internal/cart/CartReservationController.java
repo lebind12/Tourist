@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Stream;
+import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -50,7 +51,8 @@ class CartReservationController {
     Summary detail(@CurrentMember UUID account, @PathVariable("reservationId") String id) {
         if (id.startsWith("T-")) return transport.find(account, id)
                 .filter(booking -> booking.status() != TransportBookings.Status.SEAT_SELECTION
-                        && booking.status() != TransportBookings.Status.PAYMENT_PENDING)
+                        && booking.status() != TransportBookings.Status.PAYMENT_PENDING
+                        && (booking.status() != TransportBookings.Status.EXPIRED || booking.holdExpiresAt() != null))
                 .map(CartReservationController::view)
                 .orElseThrow(() -> new TransportBookings.Rejected("RESERVATION_NOT_FOUND"));
         return lodging.entry(account, id).map(CartReservationController::view)
@@ -121,7 +123,10 @@ class CartReservationController {
     private static TransportView view(TransportBookings.Reservation reservation) {
         String status = reservation.status() == TransportBookings.Status.CONFIRMING
                 ? "PAYMENT_CHECKING" : reservation.status().name();
-        return new TransportView(reservation.id(), "TRANSPORT", status, reservation.title(), reservation.detail(),
+        String seats = reservation.seats().stream().map(seat -> reservation.mode() == TransportQueries.Mode.BUS
+                ? seat.seatNumber() : seat.carNumber() + "호차 " + seat.seatNumber()).collect(Collectors.joining(", "));
+        String detail = seats.isEmpty() ? reservation.detail() : reservation.detail() + " · " + seats;
+        return new TransportView(reservation.id(), "TRANSPORT", status, reservation.title(), detail,
                 reservation.selection().passengers() + "명", reservation.startsAt(), reservation.endsAt(),
                 reservation.paidAt(), reservation.amount(), reservation.routeId(), reservation.selection());
     }

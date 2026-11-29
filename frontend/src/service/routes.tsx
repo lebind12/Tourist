@@ -1,6 +1,6 @@
 import { CircleAlert, Compass } from "lucide-react";
 import { lazy, Suspense } from "react";
-import { BrowserRouter, Link, Route, Routes, useSearchParams } from "react-router";
+import { BrowserRouter, Link, Route, Routes, useParams, useSearchParams } from "react-router";
 import { Button } from "../common/ui";
 import { App } from "./App";
 import { CartPage } from "./bookings/CartPage";
@@ -27,6 +27,15 @@ function ProblemPage({ server = false }: { server?: boolean }) {
 }
 
 const MapPage = lazy(() => import("./map/MapPage"));
+const TransportCheckoutPage = lazy(() => import("./bookings/TransportCheckoutPage"));
+
+function CheckoutRouter() {
+  const { reservationId = "" } = useParams();
+  if (!reservationId.startsWith("T-")) return <CheckoutPage />;
+  return <Suspense fallback={<p role="status">교통 예약을 불러오고 있어요.</p>}>
+    <TransportCheckoutPage key={reservationId} id={reservationId} />
+  </Suspense>;
+}
 
 function Home() {
   const [params] = useSearchParams();
@@ -43,7 +52,7 @@ export function ServiceRoutes() {
     <Route path="cart" element={<RequireMember name="장바구니"><CartPage /></RequireMember>} />
     <Route path="reservations" element={<RequireMember name="내 예약"><ReservationsPage /></RequireMember>} />
     <Route path="reservations/:reservationId" element={<RequireMember name="예약 상세"><ReservationPage /></RequireMember>} />
-    <Route path="reservations/:reservationId/checkout" element={<RequireMember name="숙소 예약"><CheckoutPage /></RequireMember>} />
+    <Route path="reservations/:reservationId/checkout" element={<RequireMember name="예약"><CheckoutRouter /></RequireMember>} />
     <Route path="expired" element={<AccessPage expired />} />
     <Route path="error" element={<ProblemPage server />} />
     <Route path="*" element={<ProblemPage />} />

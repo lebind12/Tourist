@@ -67,8 +67,10 @@ function TripCard({ trip, date, passengers, cart, highlight }: {
       </button>)}
     </div>
     <footer><span>{passengers}매 <strong>{grade ? won(grade.fare * passengers) : "—"}</strong></span>
-      <AddToPlan cart={cart} disabled={!grade || grade.remaining < passengers}
-        draft={grade && { kind: "TRANSPORT", selection: { tripId: trip.id, grade: grade.code, date, passengers } }} />
+      {trip.holidayEventId ? <a className="service-text-link" href={"/holiday/" + encodeURIComponent(trip.holidayEventId)}>
+        명절 특별 예매
+      </a> : <AddToPlan cart={cart} disabled={!grade || grade.remaining < passengers}
+        draft={grade && { kind: "TRANSPORT", selection: { tripId: trip.id, grade: grade.code, date, passengers } }} />}
     </footer>
   </article>;
 }
