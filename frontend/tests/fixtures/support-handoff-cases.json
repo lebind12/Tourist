@@ -60,5 +60,22 @@
   {"id":"cancel-target-booking-after-short-correction","text":"상담원 연결해 주세요. 아, 아니요, 제 예약을 취소할게요.","outcome":"handoff"},
   {"id":"cancel-named-handoff-request","text":"상담원 연결해 주세요. 연결 요청은 취소할게요. 제 예약만 확인해 주세요.","outcome":"lookup"},
   {"id":"new-lookup-does-not-scope-prior-cancellation","text":"상담원 연결해 주세요. 취소할게요. 제 예약을 확인해 주세요.","outcome":"lookup"},
-  {"id":"short-correction-then-current-request","text":"상담원 연결해 주세요. 아, 아니요, 지금은 직원에게 연결해 주시겠어요?","outcome":"handoff"}
+  {"id":"short-correction-then-current-request","text":"상담원 연결해 주세요. 아, 아니요, 지금은 직원에게 연결해 주시겠어요?","outcome":"handoff"},
+  {"id":"current-time-inside-unmarked-quote","text":"어제 이렇게 썼어요:\n예약이 안 보여서 지금은 상담원 연결해 주세요. 오늘은 제 예약만 확인해 주세요.","outcome":"lookup"},
+  {"id":"current-request-on-line-after-unmarked-quote","text":"어제 이렇게 썼어요: 예약 확인\n지금 상담원 연결해 주세요.","outcome":"handoff"},
+  {"id":"denies-intention-to-cancel-handoff","text":"상담원 연결해 주세요. 연결 요청은 취소할 생각이 없어요.","outcome":"handoff"},
+  {"id":"current-time-inside-marked-quote","text":"어제 이렇게 썼어요:\n“예약이 안 보여서 지금은 상담원 연결해 주세요.” 오늘은 제 예약만 확인해 주세요.","outcome":"lookup"},
+  {"id":"marked-quote-keeps-internal-current-line","text":"전에 말했어요: 「예약 확인\n지금 상담원 연결해 주세요」. 제 예약만 확인해 주세요.","outcome":"lookup"},
+  {"id":"current-request-on-line-after-marked-quote","text":"전에 말했어요: 「예약 확인」\n지금 상담원 연결해 주세요.","outcome":"handoff"},
+  {"id":"current-request-in-sentence-after-unmarked-quote","text":"전에 말했어요: 예약 확인. 지금 상담원 연결해 주세요.","outcome":"handoff"},
+  {"id":"current-request-after-comma-and-line-break","text":"어제 입력했어요:\n제 예약 확인,\n\t이제 직원에게 연결해 주시겠어요?","outcome":"handoff"},
+  {"id":"current-request-after-comma-with-bare-time","text":"어제 입력했어요: 제 예약 확인, 지금 상담원 연결해 주세요.","outcome":"handoff"},
+  {"id":"unmarked-quote-with-ambiguous-inline-time","text":"어제 이렇게 썼어요: 예약 확인 지금은 상담원 연결해 주세요.","outcome":"clarify"},
+  {"id":"quoted-current-time-without-present-request","text":"어제 적었어요:\n문제가 남아서 오늘은 직원에게 연결해 주세요.","outcome":"clarify"},
+  {"id":"affirms-intention-to-cancel-handoff","text":"상담원 연결해 주세요. 연결 요청은 취소할 생각이 있어요.","outcome":"clarify"},
+  {"id":"affirms-withdrawal-with-lookup","text":"상담원 연결해 주세요. 연결 요청은 철회하겠습니다. 제 예약만 확인해 주세요.","outcome":"lookup"},
+  {"id":"affirms-intention-to-withdraw-handoff","text":"상담원 연결해 주세요. 연결 요청을 철회할 의사가 있습니다. 제 예약만 확인해 주세요.","outcome":"lookup"},
+  {"id":"denies-intention-to-withdraw-handoff","text":"상담원 연결해 주세요. 연결 요청을 철회할 의사가 없습니다. 제 예약도 확인해 주세요.","outcome":"handoff"},
+  {"id":"quoted-withdrawal-keeps-request","text":"상담원 연결해 주세요. 어제는 이렇게 말했어요: ‘연결 요청은 취소할 생각이 있어요.’","outcome":"handoff"},
+  {"id":"ambiguous-cancellation-without-handoff","text":"상담원 연결 요청을 취소할까요?","outcome":"clarify"}
 ]
