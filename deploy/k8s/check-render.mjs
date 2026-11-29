@@ -26,6 +26,12 @@ for (const path of [
 
 assert.deepEqual(routes.filter(({ value }) => value === '/admin/support-traces'),
   [{ backend: 'support', type: 'PathPrefix', value: '/admin/support-traces' }]);
+const project = parse(readFileSync(new URL('../../contracts/project-rag.yaml', import.meta.url), 'utf8'));
+for (const path of Object.keys(project.paths)) {
+  const selected = routes.filter(({ type, value }) =>
+    path === value || (type === 'PathPrefix' && path.startsWith(value + '/')));
+  assert.deepEqual(selected.map(({ backend }) => backend), ['support'], path);
+}
 const queueRoute = get('HTTPRoute', 'queue-api');
 assert.ok(queueRoute.spec.rules[0].matches.some(({ method, path }) =>
   method === 'GET' && path.type === 'Exact' && path.value === '/admin/queue'));

@@ -1,0 +1,144 @@
+import { fileURLToPath } from "node:url";
+import createClient from "openapi-fetch";
+import { setupServer } from "msw/node";
+import { afterAll, beforeAll, expect, it } from "vitest";
+
+import type { paths } from "../src/api/schema";
+import { projectRagHandlers } from "../src/mocks/handlers/project-rag";
+import { responseValidator } from "./contract";
+
+const contract = fileURLToPath(new URL("../../contracts/project-rag.yaml", import.meta.url));
+const api = createClient<paths>({ baseUrl: "http://localhost/api", fetch: (request) => fetch(request) });
+const server = setupServer(...projectRagHandlers);
+
+beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
+afterAll(() => server.close());
+
+async function expectContract(response: Response, path: string, method: string, status: number) {
+  expect(response.status).toBe(status);
+  const validate = await responseValidator(contract, path, method, String(status));
+  expect(validate(await response.clone().json()), JSON.stringify(validate.errors)).toBe(true);
+}
+
+const queueQuestion = "명절에 접속자가 몰리면 어떻게 처리해?";
+const sourcePath = "/project/source";
+const queueSource = { path: "docs/adr/0008-holiday-queue.md", version: "a1", section: "decision" };
+
+it("opens the same section and excerpt from a search result", async () => {
+  const search = await post("/project/search", { query: "ADR 0008" });
+  await expectContract(search, "/project/search", "post", 200);
+  const { hits: [hit] } = await search.json();
+  expect(hit).toMatchObject({ title: "ADR 0008 · 명절 예매 대기열", heading: "결정" });
+  const url = new URL(hit.url, "http://localhost");
+  expect(url.pathname).toBe(sourcePath);
+  const response = await fetch(`http://localhost/api${url.pathname}${url.search}`);
+  await expectContract(response, sourcePath, "get", 200);
+  expect(await response.json()).toMatchObject({
+    title: hit.title,
+    sections: expect.arrayContaining([
+      expect.objectContaining({
+        id: url.searchParams.get("section"),
+        heading: hit.heading,
+        text: expect.stringContaining(hit.excerpt),
+      }),
+    ]),
+  });
+});
+
+it("uses previous turns for a follow-up and cites only hits from that response", async () => {
+  const first = await api.POST("/project/chat", { body: { question: queueQuestion, history: [] } });
+  expect(first.data?.state).toBe("answered");
+  const statement = first.data?.statements[0]?.text ?? "";
+  expect(statement).toContain("대기열");
+  const question = "그게 지금 구현됐어?";
+  const withoutHistory = await api.POST("/project/chat", { body: { question, history: [] } });
+  expect(withoutHistory.data?.state).toBe("insufficient");
+
+  const body = { question, history: [
+    { role: "user", text: queueQuestion },
+    { role: "assistant", text: statement },
+  ] } satisfies NonNullable<paths["/project/chat"]["post"]["requestBody"]>["content"]["application/json"];
+  const response = await post("/project/chat", body);
+  await expectContract(response, "/project/chat", "post", 200);
+  const { data } = await api.POST("/project/chat", { body });
+  expect(data?.state).toBe("answered");
+  expect(data?.statements[0].text).toContain("구현 여부");
+  const hits = data?.hits.map((hit) => hit.id);
+  expect(data?.statements.flatMap((item) => item.sourceIds)).toEqual(["queue-decision"]);
+  expect(hits).toContain("queue-decision");
+});
+
+it("returns an empty list for a query with no matching documents", async () => {
+  const { data } = await api.POST("/project/search", { body: { query: "해왕성" } });
+  expect(data).toEqual({ hits: [] });
+});
+
+it("supplies a working current link when a source has changed", async () => {
+  const response = await fetch(`http://localhost/api${sourcePath}?${new URLSearchParams({
+    ...queueSource, version: "a0",
+  })}`);
+  await expectContract(response, sourcePath, "get", 409);
+  const { latestUrl } = await response.json();
+  const latest = await fetch(`http://localhost/api${latestUrl}`);
+  await expectContract(latest, sourcePath, "get", 200);
+});
+
+it("returns 404 for an unpublished source", async () => {
+  const response = await fetch(`http://localhost/api${sourcePath}?${new URLSearchParams({
+    ...queueSource, path: "docs/conversations/private.md",
+  })}`);
+  await expectContract(response, sourcePath, "get", 404);
+});
+
+it("returns a retry time when the request is limited", async () => {
+  const response = await post("/project/search", { query: "호출 한도" });
+  await expectContract(response, "/project/search", "post", 429);
+  expect(response.headers.get("Retry-After")).toBe("30");
+});
+
+it("rejects whitespace-only questions", async () => {
+  const response = await post("/project/chat", { question: "   ", history: [] });
+  await expectContract(response, "/project/chat", "post", 422);
+});
+
+it("returns 503 when document search fails", async () => {
+  const response = await post("/project/search", { query: "검색 장애" });
+  await expectContract(response, "/project/search", "post", 503);
+});
+
+function post(path: string, body: object) {
+  return fetch(`http://localhost/api${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+it("keeps matching hits when answer generation fails", async () => {
+  const { data, response } = await api.POST("/project/chat", {
+    body: { question: "대기열 생성 장애", history: [] },
+  });
+  expect(response.status).toBe(200);
+  expect(data).toMatchObject({
+    state: "unavailable", statements: [], hits: [{ id: "queue-decision" }],
+  });
+});
+
+it("names the answer and embedding models supported by the cited section", async () => {
+  const { data } = await api.POST("/project/chat", {
+    body: { question: "ADR 0011에서 어떤 모델을 써?", history: [] },
+  });
+  expect(data?.state).toBe("answered");
+  const statement = data?.statements[0];
+  const citation = data?.hits.find((hit) => hit.id === statement?.sourceIds[0]);
+  expect(citation).toBeDefined();
+  const url = new URL(citation!.url, "http://localhost");
+  const source = await fetch(`http://localhost/api${url.pathname}${url.search}`);
+  await expectContract(source, sourcePath, "get", 200);
+  const { sections } = await source.json();
+  const section = sections.find((entry: { id: string }) => entry.id === url.searchParams.get("section"));
+  for (const model of ["gemini-3.5-flash", "gemini-embedding-001"]) {
+    expect(statement?.text).toContain(model);
+    expect(section?.text).toContain(model);
+  }
+});

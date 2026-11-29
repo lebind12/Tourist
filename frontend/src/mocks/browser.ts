@@ -1,6 +1,7 @@
 import { http, HttpResponse } from "msw";
 import { setupWorker } from "msw/browser";
 import { memberAuthHandlers } from "./handlers/member-auth";
+import { projectRagHandlers } from "./handlers/project-rag";
 import { systemHandlers } from "./handlers/system";
 import { cartHandlers, notificationHandlers } from "./handlers/cart";
 import { lodgingHandlers } from "./handlers/lodging";
@@ -20,7 +21,7 @@ const fullMocks = import.meta.env.VITE_USE_MOCK === "true";
 
 export const worker = setupWorker(
   ...(fullMocks ? [
-    ...refreshFailureHandlers, ...systemHandlers, ...memberAuthHandlers,
+    ...refreshFailureHandlers, ...systemHandlers, ...memberAuthHandlers, ...projectRagHandlers,
     ...tourHandlers, ...lodgingHandlers, ...cartHandlers, ...transportHandlers, ...notificationHandlers, ...holidayHandlers,
   ] : []),
   ...(usesMockSupport ? [...supportHandlers, ...adminHandlers, ...supportTraceHandlers] : []),

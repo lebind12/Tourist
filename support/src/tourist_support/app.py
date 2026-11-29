@@ -20,6 +20,7 @@ from .auth import JwksVerifier, Member, bearer
 from .conversations import Conversations, Reaction, SupportError
 from .loop_metrics import LoopMonitor
 from .metric_routes import router as metric_router
+from .project_rag.routes import router as project_rag_router
 from .rag import Rag
 from .regulations import load_company
 from .reservations import Reservations
@@ -176,6 +177,7 @@ def create_app(runtime: Runtime | None = None, *, model_factory=Vertex) -> FastA
         CORSMiddleware, allow_origins=list(set(app.state.trace_origins) | app.state.socket_origins), allow_methods=["GET", "POST", "PUT"],
         allow_headers=["Authorization", "Content-Type"],
     )
+    app.include_router(project_rag_router)
     app.include_router(trace_router)
     app.include_router(metric_router)
     app.include_router(socket_router(Participant, conversation_id))

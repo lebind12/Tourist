@@ -45,7 +45,9 @@ body { margin: 0; }
 .landing-search input::placeholder { color: #526b63; }
 .landing-search form > button { display: grid; place-items: center; width: 44px; height: 44px; cursor: pointer; border: 0; border-radius: 50%; color: #fff; background: var(--color-accent); }
 .landing-recommendations { display: flex; gap: 7px; justify-content: center; flex-wrap: wrap; margin-top: 14px; }
-.landing-recommendations button { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; border: 1px solid #759090; border-radius: 99px; padding: 8px 9px; color: #fff9ec; background: #203c45e0; font-size: 11px; font-weight: 800; white-space: nowrap; }
+.landing-recommendations button, .landing-project-link { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; border: 1px solid #759090; border-radius: 99px; padding: 8px 9px; color: #fff9ec; background: #203c45e0; font-size: 11px; font-weight: 800; white-space: nowrap; }
+.landing-project-link { margin-top: 10px; text-decoration: none; }
+.landing-project-link:hover { text-decoration: underline; text-underline-offset: 3px; }
 .landing-attribution { position: fixed; right: var(--service-gutter); bottom: 10px; background: #173740; color: #f4f8eb; border-radius: 5px; padding: 4px 6px; font-size: 10px; }
 .landing-video-control { position: fixed; right: calc(var(--service-gutter) + 57px); bottom: 41px; z-index: 2; }
 .service-chat-dock { display: grid; place-items: center; position: fixed; z-index: 7; bottom: 35px; right: var(--service-gutter); width: 49px; height: 49px; border: 1px solid #d7e4d7; border-radius: 50%; background: var(--color-surface); color: var(--color-accent-strong); box-shadow: var(--shadow-panel); }

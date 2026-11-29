@@ -1,0 +1,70 @@
+name: project-rag-index
+
+on:
+  push:
+  workflow_dispatch:
+    inputs:
+      full:
+        description: Rebuild all public project documents
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  sync:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    concurrency:
+      group: project-rag-index
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: refs/heads/${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: '0.13.10'
+          python-version: '3.12'
+      - run: uv sync --locked
+        working-directory: support
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        id: vertex
+        with:
+          workload_identity_provider: ${{ vars.PROJECT_RAG_VERTEX_WIF_PROVIDER }}
+          service_account: ${{ vars.PROJECT_RAG_VERTEX_SERVICE_ACCOUNT }}
+          project_id: ${{ vars.GOOGLE_CLOUD_PROJECT }}
+          export_environment_variables: false
+      - name: Sync the current default branch
+        working-directory: support
+        shell: bash
+        env:
+          PROJECT_RAG_INDEX_DATABASE_URL: ${{ secrets.PROJECT_RAG_INDEX_DATABASE_URL }}
+          GOOGLE_CLOUD_PROJECT: ${{ vars.GOOGLE_CLOUD_PROJECT }}
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ steps.vertex.outputs.credentials_file_path }}
+          PROJECT_RAG_EMBEDDING_MODEL: ${{ vars.PROJECT_RAG_EMBEDDING_MODEL || 'gemini-embedding-001' }}
+          PROJECT_RAG_EMBEDDING_LOCATION: ${{ vars.PROJECT_RAG_EMBEDDING_LOCATION || 'asia-northeast3' }}
+          INDEX_REMOTE_URL: ${{ github.server_url }}/${{ github.repository }}.git
+          INDEX_REF: ${{ github.ref }}
+          INDEX_FULL: ${{ inputs.full }}
+          INDEX_GIT_TOKEN: ${{ github.token }}
+          GIT_TERMINAL_PROMPT: '0'
+        run: |
+          # Give the indexer's fetch read access to this repository without storing credentials.
+          auth_header="$(printf 'x-access-token:%s' "$INDEX_GIT_TOKEN" | base64 -w0)"
+          echo "::add-mask::$auth_header"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="http.${INDEX_REMOTE_URL}.extraHeader"
+          export GIT_CONFIG_VALUE_0="Authorization: Basic $auth_header"
+          unset INDEX_GIT_TOKEN auth_header
+
+          args=(--repo .. --remote "$INDEX_REMOTE_URL" --ref "$INDEX_REF")
+          if [[ "$INDEX_FULL" == true ]]; then
+            args+=(--full)
+          fi
+          uv run --locked --no-sync python -m tourist_support.project_rag.index "${args[@]}"

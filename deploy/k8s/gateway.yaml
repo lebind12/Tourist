@@ -159,6 +159,7 @@ spec:
   rules:
     - matches:
         - path: {type: PathPrefix, value: /support}
+        - path: {type: PathPrefix, value: /project}
         - path: {type: PathPrefix, value: /admin/support}
         - path: {type: PathPrefix, value: /admin/support-traces}
         - path: {type: PathPrefix, value: /admin/bot-metrics}

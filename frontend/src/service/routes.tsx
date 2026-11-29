@@ -1,5 +1,5 @@
 import { CircleAlert, Compass } from "lucide-react";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useState } from "react";
 import { BrowserRouter, Link, Route, Routes, useLocation, useParams, useSearchParams } from "react-router";
 import { Button } from "../common/ui";
 import { App } from "./App";
@@ -9,6 +9,8 @@ import { ReservationPage, ReservationsPage } from "./bookings/ReservationPages";
 import { HomePage } from "./pages/HomePage";
 import { AccessPage, LoginPage, RequireMember } from "./pages/LoginPage";
 import { MePage } from "./pages/MePage";
+import { ProjectPage, type ChatExchange } from "./pages/ProjectPage";
+import { ProjectSourcePage } from "./pages/ProjectSourcePage";
 import { SignupPage } from "./pages/SignupPage";
 import { ShoreArt } from "./ui/ServiceBrand";
 import "./bookings/bookings.css";
@@ -47,11 +49,15 @@ function Home() {
 }
 
 export function ServiceRoutes() {
+  const [projectExchanges, setProjectExchanges] = useState<ChatExchange[]>([]);
+
   return <BrowserRouter><Routes><Route element={<App />}>
     <Route index element={<Home />} />
     <Route path="login" element={<LoginPage />} />
     <Route path="signup" element={<SignupPage />} />
     <Route path="me" element={<MePage />} />
+    <Route path="project" element={<ProjectPage exchanges={projectExchanges} setExchanges={setProjectExchanges} />} />
+    <Route path="project/source" element={<ProjectSourcePage />} />
     <Route path="cart" element={<RequireMember name="장바구니"><CartPage /></RequireMember>} />
     <Route path="reservations" element={<RequireMember name="내 예약"><ReservationsPage /></RequireMember>} />
     <Route path="reservations/:reservationId" element={<RequireMember name="예약 상세"><ReservationPage /></RequireMember>} />

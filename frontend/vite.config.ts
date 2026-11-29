@@ -42,6 +42,7 @@ export default defineConfig(({ mode, command, isPreview }) => {
   const env = loadEnv(mode, root, "VITE_");
   const traffic = command === "serve" && !isPreview && mode !== "production" && env.VITE_TRAFFIC_LOCAL_ADMIN === "true";
   const bookingTarget = env.VITE_API_PROXY_TARGET || (traffic ? "http://127.0.0.1:8080" : "http://localhost:8080");
+  const supportTarget = env.VITE_SUPPORT_PROXY_TARGET || "http://127.0.0.1:8197";
   const queueTarget = env.VITE_QUEUE_PROXY_TARGET || (traffic ? "http://127.0.0.1:8081" : "http://localhost:8081");
   if (traffic && (env.VITE_USE_MOCK === "true" || env.VITE_QUEUE_LOCAL_ADMIN === "true")) {
     throw new Error("Local traffic uses real admin login and real queue data");
@@ -61,8 +62,13 @@ export default defineConfig(({ mode, command, isPreview }) => {
       strictPort: true,
       fs: { allow: [searchForWorkspaceRoot(root), resolve(root, "../collector/sample/route_shapes.geojson")] },
       proxy: {
+        "^/api/project(?:/|\\?|$)": {
+          target: env.VITE_PROJECT_RAG_PROXY_TARGET || supportTarget,
+          changeOrigin: true,
+          rewrite,
+        },
         "^/api/(?:support/|admin/(?:support(?:/|$)|support-traces(?:/|\\?|$)|support-lab(?:/|$)|bot-metrics(?:\\?|$)))": {
-          target: env.VITE_SUPPORT_PROXY_TARGET || "http://127.0.0.1:8197",
+          target: supportTarget,
           changeOrigin: true,
           ws: true,
           rewrite,

@@ -1,7 +1,7 @@
 import { ArrowRight, Compass, Pause, Play, Search } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import { useRef, useState, type FormEvent } from "react";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { useMember } from "../session";
 import { useService } from "../state";
 
@@ -64,6 +64,7 @@ export function HomePage() {
       <div className="landing-recommendations" aria-label="추천 관광지">
         {recommendations.map(({ label, value }) => <button type="button" key={value} onClick={() => select(value)}><Compass size={13} aria-hidden />{label}</button>)}
       </div>
+      <Link to="/project" className="landing-project-link">프로젝트 문서 검색과 질문 <ArrowRight size={13} aria-hidden /></Link>
     </div>
     {!reduced && <button type="button" className="service-icon-button landing-video-control" aria-label={paused ? "영상 재생" : "영상 일시정지"}
       onClick={() => {
