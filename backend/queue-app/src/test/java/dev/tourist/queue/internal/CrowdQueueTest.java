@@ -35,12 +35,15 @@ import static org.mockito.Mockito.spy;
 
 @ActiveProfiles("local")
 @TestPropertySource(properties = {
-        "tourist.queue.monitor-event-id=demo",
+        "tourist.queue.monitor-event-id=" + CrowdQueueTest.HTTP_EVENT_ID,
+        "tourist.queue.events[0].id=" + CrowdQueueTest.HTTP_EVENT_ID,
         "tourist.queue.crowd-token=crowd-test-token",
         "tourist.queue.admin-token=crowd-admin-token"
 })
 class CrowdQueueTest extends QueueRedisTest {
 
+    static final String HTTP_EVENT_ID = "crowd-http";
+    private static final String HTTP_TICKETS = "/holiday/events/" + HTTP_EVENT_ID + "/queue-tickets";
     private static final String INTERNAL = "/internal/queue";
     private static final Duration TIMEOUT = Duration.ofSeconds(3);
 
@@ -68,7 +71,7 @@ class CrowdQueueTest extends QueueRedisTest {
 
     @Test
     void batchesAddSimulatedArrivalsAndRedeemOnlyReadyBots() throws Exception {
-        var spoof = request(POST, TICKETS, Map.of("X-Tourist-Actor", "bot"));
+        var spoof = request(POST, HTTP_TICKETS, Map.of("X-Tourist-Actor", "bot"));
         assertEquals(201, spoof.statusCode(), spoof.body());
         var actualTicket = JSON.readTree(spoof.body());
         long actual = actualTicket.get("sequence").asLong();
@@ -80,7 +83,7 @@ class CrowdQueueTest extends QueueRedisTest {
         assertEquals(actual + 1, joined.get(0).get("sequence").asLong());
         assertEquals(3, joined.size());
         var identities = redis.<String, String>opsForHash()
-                .multiGet(QueueStore.key("demo", "ticket_ids"),
+                .multiGet(QueueStore.key(HTTP_EVENT_ID, "ticket_ids"),
                         List.of(Long.toString(actual + 1), Long.toString(actual + 2), Long.toString(actual + 3)))
                 .block(TIMEOUT);
         assertNotNull(identities);
@@ -97,10 +100,10 @@ class CrowdQueueTest extends QueueRedisTest {
         assertEquals(1, waiting.get("actual").asInt());
         assertEquals(3, waiting.get("simulated").asInt());
 
-        var event = new QueueSettings.Event("demo", clock.instant().minusSeconds(60), 5, 2, QueueSettings.Status.OPEN);
+        var event = event(HTTP_EVENT_ID);
         assertEquals(2, store.advance(event, "test-crowd", clock.instant()).block(TIMEOUT));
         var publicClaim = Map.of("sequence", actual, "identity",
-                redis.opsForHash().get(QueueStore.key("demo", "ticket_ids"), Long.toString(actual)).block(TIMEOUT));
+                redis.opsForHash().get(QueueStore.key(HTTP_EVENT_ID, "ticket_ids"), Long.toString(actual)).block(TIMEOUT));
         String requestBody = JSON.writeValueAsString(
                 Map.of("tickets", List.of(publicClaim, joined.get(0), joined.get(0), joined.get(1))));
         var claims = post("/admissions", requestBody);
@@ -110,7 +113,7 @@ class CrowdQueueTest extends QueueRedisTest {
         assertEquals(1, issued.size());
         assertEquals(actual + 1, issued.get(0).get("sequence").asLong());
         var claimsSet = SignedJWT.parse(issued.get(0).get("token").asString()).getJWTClaimsSet();
-        assertEquals("demo", claimsSet.getStringClaim(EVENT_ID));
+        assertEquals(HTTP_EVENT_ID, claimsSet.getStringClaim(EVENT_ID));
         assertEquals(actual + 1, claimsSet.getLongClaim(SEQUENCE));
 
         var remaining = request(GET, INTERNAL + "/state", Map.of(
@@ -122,7 +125,7 @@ class CrowdQueueTest extends QueueRedisTest {
         assertEquals(issued, receipt.get("issued"));
         assertTrue(receipt.get("retryable").isEmpty());
         assertCounts(event, 1, 1, 1, 3);
-        var actualAdmission = TICKETS + "/" + actualTicket.get("id").asString() + "/admission";
+        var actualAdmission = HTTP_TICKETS + "/" + actualTicket.get("id").asString() + "/admission";
         assertContract(HOLIDAY, POST, actualAdmission, request(POST, actualAdmission), 200);
     }
 
