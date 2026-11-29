@@ -140,6 +140,22 @@ node --test frontend/e2e/transport-connected.pw.mjs
 
 이 주소를 사용할 때는 WireMock 3.13.2를 `--port 18368 --bind-address 127.0.0.1`로 시작한다. 예약 앱에는 위 프로필과 `--server.port=18169 --management.server.port=18170 --tourist.lodging.toss.base-url=http://127.0.0.1:18368 --tourist.lodging.toss.secret-key=wiremock-transport`를 전달한다. 프런트는 `cd frontend && VITE_USE_MOCK=false VITE_API_PROXY_TARGET=http://127.0.0.1:18169 npm run dev -- --host 127.0.0.1 --port 5268`로 시작한다.
 
+## 통합본 직접 확인
+
+[5268 통합 화면](http://127.0.0.1:5268/)에서 **체험 계정으로 시작**을 선택한다. 비밀번호 입력 없이 별도 회원을 만들 수 있다. 확인 서버는 토스 테스트 키로 기동하며 자동 시험은 로컬 WireMock을 사용한다.
+
+1. 해운대 지도에서 일반 교통을 장바구니에 담고 좌석을 홀드한다. 결제 확정 직전에 관리 포트의 소비자를 멈춘 뒤 토스 테스트 결제를 끝낸다. **내 예약 보기**에 반영 대기가 표시된다. 소비자를 다시 켜면 상세와 결제 알림이 갱신된다.
+2. 확정 상세에서 **예약 취소 → 예약 취소 확정**을 누른다. 영수증의 금액과 **교통편 다시 검색하기**로 열린 검색 폼을 확인한다. 지난 예약과 알림 종에서 취소 상태를 확인한다.
+3. 다른 운행편의 좌석을 먼저 홀드한 뒤 결제 없이 5분 기다린다. 알림 종의 만료 알림에서 예약 상세를 열고 **다시 찾기**로 이동한다.
+4. 해운대 주변 숙소의 미래 날짜를 예약하고 테스트 결제한다. 내 예약에서 취소하면 결과 창의 **날짜 바꿔 다시 찾기**, **주변 숙소 보기**, **홈으로**, **장바구니** 중에서 선택할 수 있다. 각 링크는 취소 결과 창에서 선택하므로 여러 링크는 별도 예약으로 확인한다.
+
+수동 확인에서 소비자를 멈추고 재개하는 명령은 다음과 같다.
+
+```sh
+curl -fsS -H 'Content-Type: application/json' -d '{"running":false}' http://127.0.0.1:18170/actuator/reservationconsumer
+curl -fsS -H 'Content-Type: application/json' -d '{"running":true}' http://127.0.0.1:18170/actuator/reservationconsumer
+```
+
 ## T08 접점
 
 일반 예매는 `TransportQueries` 운행편·좌석 조회와 `TransportBookings` 시작·조회·취소 인터페이스를 사용한다. `HolidayTripGate`는 `transport.holiday_event`와 `transport.holiday_event_route`의 행사와 출발일을 확인한다. 행사 대상 일반 예약은 장바구니 시작, 좌석 홀드, 결제 준비·승인에서 거절한다. T08은 교통 V4 행사 정의와 같은 `transport.seat_inventory`를 사용할 수 있다. 이미 V20 이상이 적용된 개발 DB에 V4를 처음 넣을 때는 Flyway 역순 적용을 허용하는 통합 절차가 필요하다.

@@ -52,7 +52,7 @@ async function browser(t) {
     const url = new URL(response.url());
     if (url.origin === origin && url.pathname.startsWith("/api/")) requests.push(response.status() + " " + url.pathname);
   });
-  await provideMapTiles(context);
+  await provideMapTiles(context, { live: false });
   const page = await context.newPage();
   context.setDefaultTimeout(20_000);
   return { context, page, requests };
@@ -197,6 +197,10 @@ test("uses real room, cart and reservation APIs through the provider return, rel
   const receipt = returning.getByRole("dialog", { name: "예약 취소 완료" });
   await receipt.getByText("₩" + quote.refundAmount.toLocaleString("ko-KR"), { exact: true }).last().waitFor();
   await capture(returning, "cancelled");
+  await receipt.getByRole("link", { name: "장바구니" }).click();
+  await returning.getByRole("heading", { name: "담은 일정이 없어요" }).waitFor();
+  await capture(returning, "05-cart");
+  await returning.goto("/reservations/" + approved.id);
   await waitForProjection(returning, member, "reservations",
     ({ id, status }) => id === approved.id && status === "CANCELLED", { period: "PAST" });
   const notice = await waitForProjection(returning, member, "notifications",
