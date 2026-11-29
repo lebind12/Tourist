@@ -3,6 +3,7 @@ import os
 from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass
+from functools import partial
 from http import HTTPStatus
 from pathlib import Path
 from typing import Annotated
@@ -14,6 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
+from .admin_routes import admin_router
 from .auth import JwksVerifier, Member, bearer
 from .conversations import Conversations, Reaction, SupportError
 from .loop_metrics import LoopMonitor
@@ -35,6 +37,14 @@ class Runtime:
     conversations: Conversations
     verify: Callable[[str], Awaitable[Member | None]]
     profile: Callable[[str], Awaitable[str]]
+    verify_admin: Callable[[str], Awaitable[Member | None]] | None = None
+
+    async def admin(self, token: str) -> Member | None:
+        if not token:
+            return None
+        verifier = self.verify_admin or self.verify
+        identity = await verifier(token)
+        return identity if identity and identity.role in {"DEMO", "OWNER"} else None
 
 
 @asynccontextmanager
@@ -72,7 +82,10 @@ async def service_lifespan(app: FastAPI):
 
         verifier = JwksVerifier(client, jwks)
         await verifier.warm()
-        app.state.runtime = Runtime(Conversations(store.pool, rag), verifier, profile)
+        app.state.runtime = Runtime(
+            Conversations(store.pool, rag), verifier, profile,
+            partial(verifier.verify_audience, audience="support-admin"),
+        )
         try:
             yield
         finally:
@@ -117,12 +130,23 @@ State = Annotated[Runtime, Depends(get_runtime)]
 
 async def require_member(request: Request, state: State) -> Member:
     token = bearer(request.headers)
-    if not token or (member := await state.verify(token)) is None:
+    if not token or (member := await state.verify(token)) is None or member.role is not None:
         raise SupportError(401, "INVALID_TOKEN")
     return member
 
 
 Identity = Annotated[Member, Depends(require_member)]
+
+
+async def require_participant(request: Request, state: State) -> Member:
+    token = bearer(request.headers)
+    participant = await state.admin(token) or (await state.verify(token) if token else None)
+    if participant is None:
+        raise SupportError(401, "INVALID_TOKEN")
+    return participant
+
+
+Participant = Annotated[Member, Depends(require_participant)]
 
 
 def conversation_id(value: str, *, missing: str = "CONVERSATION_NOT_FOUND") -> int:
@@ -153,7 +177,8 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
     )
     app.include_router(trace_router)
     app.include_router(metric_router)
-    app.include_router(socket_router(Identity, conversation_id))
+    app.include_router(socket_router(Participant, conversation_id))
+    app.include_router(admin_router(conversation_id, MessageDraft))
 
     @app.exception_handler(SupportError)
     async def handle_support_error(_, exc):

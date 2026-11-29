@@ -45,13 +45,13 @@ async def access(request: Request, *, lab: bool = False):
     if runtime is None:
         raise SupportError(503, "SUPPORT_UNAVAILABLE")
     token = bearer(request.headers)
-    member = await runtime.verify(token) if token else None
+    member = await runtime.admin(token)
     role = member.role if member else None
     local = (
         os.getenv("SUPPORT_LOCAL_LAB") == "1" and request.client and loopback(request.client.host)
         and loopback(request.url.hostname or "")
     )
-    if lab and local:
+    if lab and local and not token:
         origin = request.headers.get("origin")
         if origin and origin not in request.app.state.trace_origins:
             raise SupportError(403, "LAB_ACCESS_REQUIRED")

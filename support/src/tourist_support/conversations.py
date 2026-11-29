@@ -12,6 +12,7 @@ from .storage import turn_connection
 from .traces import Trace, scrub
 
 Reaction = Literal["LIKE", "DISLIKE"]
+ConversationStatus = Literal["BOT", "WAITING_AGENT", "ASSIGNED", "RESOLVED"]
 
 
 class Answerer(Protocol):
@@ -68,6 +69,18 @@ class Conversations:
             "SELECT * FROM support.conversation WHERE owner_id=$1 ORDER BY updated_at DESC, id DESC", owner,
         )
         return [conversation(row) for row in rows]
+
+    async def inbox(self, status: ConversationStatus | None) -> list[dict]:
+        rows = await self.pool.fetch(
+            """SELECT * FROM support.conversation WHERE $1::text IS NULL OR status=$1
+               ORDER BY updated_at DESC, id DESC""", status,
+        )
+        return [conversation(row) for row in rows]
+
+    async def inbox_thread(self, cid: int) -> dict:
+        async with self.pool.acquire() as conn, conn.transaction(isolation="repeatable_read", readonly=True):
+            row = await self._fetch(conn, cid)
+            return {"conversation": conversation(row), "messages": await self._history(conn, cid)}
 
     async def create(self, owner: UUID, customer: str, topic: str) -> dict:
         row = await self.pool.fetchrow(
@@ -189,11 +202,15 @@ class Conversations:
             await self._event(conn, row)
             return conversation(row)
 
-    async def reply(self, cid: int, agent_id: UUID, text: str) -> list[dict]:
+    async def reply(self, cid: int, agent_id: UUID, text: str) -> dict:
         async with self.pool.acquire() as conn, conn.transaction():
             row = await self._assigned(conn, cid, agent_id)
-            await self._append(conn, row, "AGENT", row["agent"], text)
-            return await self._history(conn, cid)
+            updated = await self._append(conn, row, "AGENT", row["agent"], text)
+            entry = await conn.fetchrow(
+                "SELECT * FROM support.message WHERE conversation_id=$1 AND position=$2",
+                cid, updated["message_count"],
+            )
+            return message(entry)
 
     async def _assigned(self, conn: Connection, cid: int, agent_id: UUID) -> Record:
         row = await self._fetch(conn, cid, lock=True)

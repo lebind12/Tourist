@@ -15,6 +15,7 @@ class Member:
     id: UUID
     token: str = field(repr=False)
     role: str | None = None
+    display_name: str | None = None
 
 
 def bearer(headers) -> str:
@@ -37,6 +38,9 @@ class JwksVerifier:
         self._lock = asyncio.Lock()
 
     async def __call__(self, token: str) -> Member | None:
+        return await self.verify_audience(token, audience=self.audience)
+
+    async def verify_audience(self, token: str, *, audience: str) -> Member | None:
         if not token or len(token) > 8192 or token.count(".") != 2:
             return None
         try:
@@ -50,11 +54,17 @@ class JwksVerifier:
                 return None
             claims = jwt.decode(
                 token, key=key, algorithms=["ES256"], issuer="tourist-member",
-                audience=self.audience, leeway=30,
+                audience=audience, leeway=30,
                 options={"require": ["iss", "aud", "sub", "exp", "iat", "jti"]},
             )
             UUID(claims["jti"])
-            return Member(UUID(claims["sub"]), token, claims.get("role"))
+            role, display_name = claims.get("role"), claims.get("display_name")
+            if audience == "support-admin" and (
+                role not in ("OWNER", "DEMO") or not isinstance(display_name, str)
+                or not display_name.strip() or len(display_name) > 40
+            ):
+                return None
+            return Member(UUID(claims["sub"]), token, role, display_name)
         except (jwt.InvalidTokenError, ValueError, TypeError, AttributeError):
             return None
 
