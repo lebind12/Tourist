@@ -86,6 +86,44 @@ test("project chat sends the previous exchange and keeps it through same-tab nav
   assert.equal(await chatLog.innerText(), "");
 });
 
+test("visitors can try a technology question, inspect its ADR, and ask why Spring Boot was chosen", async (t) => {
+  const { origin, context, page } = await openProjectBrowser(t, true);
+  await page.goto(origin);
+  await page.getByRole("link", { name: "프로젝트 문서 검색과 질문" }).click();
+  await openChat(page);
+
+  const overview = "이 프로젝트는 어떤 기술을 사용했어요?";
+  const input = page.getByRole("textbox", { name: "질문" });
+  await page.getByRole("button", { name: overview, exact: true }).click();
+  assert.equal(await input.inputValue(), overview);
+  await page.getByRole("button", { name: "질문 보내기" }).click();
+  const exchange = chatExchange(page, overview);
+  for (const technology of [/Java와 Spring Boot/, /FastAPI.*Gemini/, /React.*TypeScript.*Vite/]) {
+    await exchange.getByText(technology).filter({ visible: true }).waitFor();
+  }
+  const [sourcePage] = await Promise.all([
+    context.waitForEvent("page"),
+    exchange.getByRole("link", { name: /ADR 0012.*결정/ }).click(),
+  ]);
+  const decision = sourcePage.getByRole("heading", { name: "결정", exact: true });
+  await decision.waitFor();
+  assert.equal(await decision.getAttribute("aria-current"), "location");
+  await sourcePage.getByText(/React \+ TypeScript \+ Vite/).waitFor();
+  await sourcePage.close();
+
+  const scoped = "Spring Boot는 어디에 사용했어요?";
+  await submitQuestion(page, scoped);
+  await chatExchange(page, scoped).getByText(/예약·결제/).first().waitFor();
+  const followUp = "왜 그걸 선택했어요?";
+  await submitQuestion(page, followUp);
+  await chatExchange(page, followUp).getByText(/트랜잭션.*롤백.*복구.*테스트/).waitFor();
+
+  await page.getByRole("button", { name: "문서 검색" }).click();
+  await page.getByRole("searchbox", { name: "검색어" }).fill("기술 스택");
+  await page.getByRole("button", { name: "검색", exact: true }).click();
+  await page.getByRole("status").getByText("문서 구절 3건").waitFor();
+});
+
 test("support chat answers explicit design requests and shows related sources for effects alone", async (t) => {
   const { origin, page } = await openProjectBrowser(t, true);
   await page.goto(`${origin}/project`);
@@ -104,6 +142,44 @@ test("support chat answers explicit design requests and shows related sources fo
     await insufficient.getByRole("link", { name: /ADR 0011/ }).waitFor();
     assert.equal(await insufficient.getByText("질문의 일부만 문서에서 확인했어요.").count(), 0);
   }
+});
+
+test("the visitor's holiday booking conversation reaches rules, architecture, and queue details", async (t) => {
+  const { origin, context, page } = await openProjectBrowser(t, true);
+  await page.goto(`${origin}/project`);
+  await openChat(page);
+  await page.getByText(/목업.*미리 준비한/).waitFor();
+
+  await submitQuestion(page, "안녕");
+  await chatExchange(page, "안녕").getByText("이 질문에 답할 근거를 찾지 못했어요.").waitFor();
+
+  const rules = "명절관련 규정좀 설명해줘";
+  await submitQuestion(page, rules);
+  const rulesExchange = chatExchange(page, rules);
+  await rulesExchange.getByText(/대상 운행편.*전용/).filter({ visible: true }).waitFor();
+  await rulesExchange.getByRole("link", { name: /ADR 0004.*결정/ }).first().waitFor();
+  await rulesExchange.getByRole("link", { name: /ADR 0008.*결정/ }).first().waitFor();
+
+  const architecture = "명절 예매는 어떻게 설계했어?";
+  await submitQuestion(page, architecture);
+  const architectureExchange = chatExchange(page, architecture);
+  await architectureExchange.getByText(/명절 특별 예매.*일반 예약.*별도/).filter({ visible: true }).waitFor();
+  await architectureExchange.getByRole("link", { name: /ADR 0003.*결정/ }).first().waitFor();
+
+  const followUp = "설계는 어떻게 되어있는데?";
+  await submitQuestion(page, followUp);
+  const detailExchange = chatExchange(page, followUp);
+  await detailExchange.getByText(/번호표.*폴링.*입장권/).filter({ visible: true }).waitFor();
+  await detailExchange.getByText(/Redis.*pointer.*빈자리.*초당/).filter({ visible: true }).waitFor();
+  const [sourcePage] = await Promise.all([
+    context.waitForEvent("page"),
+    detailExchange.getByRole("link", { name: /ADR 0008.*결정/ }).first().click(),
+  ]);
+  const decision = sourcePage.getByRole("heading", { name: "결정", exact: true });
+  await decision.waitFor();
+  assert.equal(await decision.getAttribute("aria-current"), "location");
+  await sourcePage.getByText(/입장 제어.*`pointer`/).waitFor();
+  await sourcePage.close();
 });
 
 test("only partial answers show a coverage notice and each citation opens its own section", async (t) => {
@@ -138,6 +214,7 @@ test("only partial answers show a coverage notice and each citation opens its ow
 
   await page.goto(`${origin}/project`);
   await openChat(page);
+  assert.equal(await page.getByText(/목업.*미리 준비한/).count(), 0);
   for (const [question, answerText, coverage] of cases) {
     const exchange = chatExchange(page, question);
     await submitQuestion(page, question);

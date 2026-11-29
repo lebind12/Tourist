@@ -47,6 +47,8 @@ const actionStyle: CSSProperties = {
 };
 const documentList: CSSProperties = { listStyle: "none", padding: 0 };
 const documentItem: CSSProperties = { borderTop: "1px solid #c9d7e2", padding: "0.75rem 0" };
+const mockMode = import.meta.env.MODE !== "production" && import.meta.env.DEV && import.meta.env.VITE_USE_MOCK === "true";
+const exampleQuestions = ["이 프로젝트는 어떤 기술을 사용했어요?", "큐 설계는 어떻게 했어요?"];
 
 export function ProjectShell({ children }: { children: ReactNode }) {
   return <div style={frame}>{children}</div>;
@@ -125,7 +127,7 @@ function ProjectSearch() {
         <label htmlFor="project-query">검색어</label>
         <div style={{ display: "flex", gap: "0.5rem" }}>
           <input id="project-query" name="query" type="search" maxLength={1000}
-            placeholder="예: ADR 0008, 대기열" value={query}
+            placeholder="예: 기술 스택, 큐 설계" value={query}
             onChange={(event) => setQuery(event.target.value)} style={{ ...inputStyle, minWidth: 0 }} />
           <button type="submit" disabled={!query.trim()}
             style={{ ...actionStyle, flexShrink: 0, opacity: query.trim() ? 1 : 0.55 }}>검색</button>
@@ -184,6 +186,7 @@ function ProjectChat({ exchanges, setExchanges }: ProjectChatProps) {
   const [error, setError] = useState<string>();
   const canAsk = !pending && Boolean(question.trim());
   const current = useRef<AbortController>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
   useEffect(() => () => current.current?.abort(), []);
 
   function reset() {
@@ -238,6 +241,7 @@ function ProjectChat({ exchanges, setExchanges }: ProjectChatProps) {
 
   return (
     <>
+      {mockMode && <p>목업 모드에서는 예시 질문에 미리 준비한 답변을 보여줘요.</p>}
       <div role="log" aria-label="프로젝트 대화">
         {exchanges.map((exchange, index) => (
           <div key={index} style={documentItem}>
@@ -251,7 +255,7 @@ function ProjectChat({ exchanges, setExchanges }: ProjectChatProps) {
       {error && <p role="alert">{error}</p>}
       <form onSubmit={(event) => void ask(event)}>
         <label htmlFor="project-question">질문</label>
-        <textarea id="project-question" name="question" rows={2} maxLength={1000}
+        <textarea ref={input} id="project-question" name="question" rows={2} maxLength={1000}
           placeholder="예: 명절에 접속자가 몰리면 어떻게 처리해?"
           value={question} onChange={(event) => setQuestion(event.target.value)}
           disabled={Boolean(pending)} style={{ ...inputStyle, display: "block", resize: "vertical" }} />
@@ -261,6 +265,15 @@ function ProjectChat({ exchanges, setExchanges }: ProjectChatProps) {
           <button type="button" onClick={reset} style={actionStyle}>새 대화</button>
         </div>
       </form>
+      <div role="group" aria-label="예시 질문"
+        style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", marginTop: "0.75rem" }}>
+        {exampleQuestions.map((example) => (
+          <button key={example} type="button" disabled={Boolean(pending)} style={actionStyle} onClick={() => {
+            setQuestion(example);
+            input.current?.focus();
+          }}>{example}</button>
+        ))}
+      </div>
     </>
   );
 }

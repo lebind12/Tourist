@@ -318,3 +318,114 @@ it.each([
   expect(data).toMatchObject({ state: "insufficient", statements: [], hits: [{ id: "llm-decision" }] });
   expect(data).not.toHaveProperty("coverage");
 });
+
+const technologySources = [
+  { path: "docs/adr/0002-booking-backend-framework.md", technologies: ["Java", "Spring Boot"] },
+  { path: "docs/adr/0011-support-llm.md", technologies: ["FastAPI", "Vertex AI", "Gemini"] },
+  { path: "docs/adr/0012-frontend-apps.md", technologies: ["React", "TypeScript", "Vite"] },
+];
+
+it.each(["어떤 프레임워크를 사용했나요?", "이 프로젝트는 어떤 기술을 사용했어요?"])(
+  "answers the project overview with each ADR's decision for %s", async (question) => {
+    const result = await post("/project/chat", { question, history: [] });
+    await expectContract(result, "/project/chat", "post", 200);
+    const data: components["schemas"]["ProjectRagChatResponse"] = await result.json();
+    expect(data).toMatchObject({ state: "answered", coverage: "full" });
+    expect(data.statements).toHaveLength(3);
+    const answer = data.statements.map(({ text }) => text).join(" ");
+    expect([...new Intl.Segmenter("ko", { granularity: "sentence" }).segment(answer)]).toHaveLength(3);
+    expect(answer).toContain("설계");
+
+    for (const [index, { path, technologies }] of technologySources.entries()) {
+      const statement = data.statements[index];
+      expect(statement.sourceIds).toHaveLength(1);
+      const hit = data.hits.find(({ id }) => id === statement.sourceIds[0]);
+      const url = new URL(hit?.url ?? "", "http://localhost");
+      expect(url.searchParams.get("path")).toBe(path);
+      expect(url.searchParams.get("section")).toBe("decision");
+      const source = await fetch(`http://localhost/api${url.pathname}${url.search}`);
+      await expectContract(source, sourcePath, "get", 200);
+      const document: components["schemas"]["ProjectRagSourceResponse"] = await source.json();
+      const section = document.sections.find(({ id }) => id === "decision");
+      for (const technology of technologies) {
+        expect(statement.text).toContain(technology);
+        expect(section?.text.toLowerCase()).toContain(technology === "Vertex AI" ? "vertex" : technology.toLowerCase());
+      }
+    }
+  },
+);
+
+it.each([
+  ["예약·결제는 어떤 프레임워크를 사용했나요?", 0],
+  ["상담 서버는 어떤 기술을 사용했어요?", 1],
+  ["프론트엔드는 어떤 프레임워크를 써요?", 2],
+])("keeps scoped answers about %s focused", async (question, index) => {
+  const { data } = await api.POST("/project/chat", { body: { question, history: [] } });
+  const { path, technologies } = technologySources[index];
+  expect(data).toMatchObject({ state: "answered", coverage: "full" });
+  expect(data?.hits).toHaveLength(1);
+  expect(new URL(data?.hits[0].url ?? "", "http://localhost").searchParams.get("path")).toBe(path);
+  for (const technology of technologies) expect(data?.statements[0].text).toContain(technology);
+});
+
+it("cites the booking decision for a direct Spring Boot rationale and an immediate why follow-up", async () => {
+  const spring = "Spring Boot는 어디에 사용했어요?";
+  const first = await api.POST("/project/chat", { body: { question: spring, history: [] } });
+  expect(first.data?.statements[0]?.text).toContain("예약·결제");
+  const history = [
+    { role: "user", text: spring },
+    { role: "assistant", text: first.data?.statements[0].text ?? "" },
+  ] satisfies components["schemas"]["ProjectRagTurn"][];
+
+  for (const body of [
+    { question: "왜 Spring Boot를 선택했나요?", history: [] },
+    { question: "왜 그걸 선택했어요?", history },
+  ]) {
+    const { data } = await api.POST("/project/chat", { body });
+    expect(data).toMatchObject({ state: "answered", coverage: "full" });
+    expect(data?.statements[0].text).toMatch(/트랜잭션.*롤백.*복구.*테스트/);
+    expect(data?.statements[0].sourceIds).toEqual([data?.hits[0].id]);
+    const url = new URL(data?.hits[0].url ?? "", "http://localhost");
+    expect(url.searchParams.get("path")).toBe(technologySources[0].path);
+    expect(url.searchParams.get("section")).toBe("decision");
+  }
+  const { data } = await api.POST("/project/chat", { body: { question: "왜 그걸 선택했어요?", history: [] } });
+  expect(data?.state).toBe("insufficient");
+  const unrelated = await api.POST("/project/chat", { body: { question: "왜 바다가 파래요?", history } });
+  expect(unrelated.data?.state).toBe("insufficient");
+});
+
+it.each(["기술 스택", "프레임워크", "tech stack"])("returns the technology decisions in a manual search for %s", async (query) => {
+  const { data } = await api.POST("/project/search", { body: { query } });
+  expect(data?.hits.map(({ url }) => new URL(url, "http://localhost").searchParams.get("path")))
+    .toEqual(technologySources.map(({ path }) => path));
+});
+
+it.each(["큐 설계", "큐 설계는 어떻게 했어요?"])("answers %s from the holiday booking queue decision", async (question) => {
+  const { data } = await api.POST("/project/chat", { body: { question, history: [] } });
+  expect(data).toMatchObject({ state: "answered", coverage: "full" });
+  const text = data?.statements.map((statement) => statement.text).join(" ") ?? "";
+  expect(text).toMatch(/명절 예매.*번호표.*폴링.*입장권/);
+  expect(text).toMatch(/Redis.*pointer.*빈자리.*초당/);
+  expect([...new Intl.Segmenter("ko", { granularity: "sentence" }).segment(text)]).toHaveLength(3);
+  expect(data?.statements.flatMap((statement) => statement.sourceIds)).toEqual(Array(3).fill("queue-decision"));
+  const url = new URL(data?.hits[0].url ?? "", "http://localhost");
+  expect(Object.fromEntries(url.searchParams)).toMatchObject(queueSource);
+  const source = await fetch(`http://localhost/api${url.pathname}${url.search}`);
+  await expectContract(source, sourcePath, "get", 200);
+  expect((await source.json()).sections).toContainEqual(expect.objectContaining({
+    id: "decision", text: expect.stringMatching(/번호표.*폴링.*순번 계산.*Redis.*입장 제어.*`pointer`.*초당 최대/s),
+  }));
+});
+
+it("finds the holiday queue decision for a manual queue design search", async () => {
+  const { data } = await api.POST("/project/search", { body: { query: "큐 설계" } });
+  expect(data?.hits).toMatchObject([{ id: "queue-decision", heading: "결정" }]);
+});
+
+it.each(["메시지 큐 설계는 어떻게 했어요?", "메시지 대기열 설계는 어떻게 했어요?"])(
+  "does not describe holiday admissions as the design of a message queue for %s", async (question) => {
+    const { data } = await api.POST("/project/chat", { body: { question, history: [] } });
+    expect(data).toEqual({ state: "insufficient", statements: [], hits: [] });
+  },
+);
