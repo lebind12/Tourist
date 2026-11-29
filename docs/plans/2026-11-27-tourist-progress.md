@@ -30,7 +30,7 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 | T04 데이터 적재 | [t04-data](2026-11-29-t04-data.md) | `feat/t04-data` | 승인(직접 확인 보류) | 2026-11-29 | 해당 없음(화면 연결은 T02 Task 5) | 2026-11-29 (T017), 직접 확인 보류 |
 | T05 숙소 예약·결제 | [t05-lodging-booking](2026-11-29-t05-lodging-booking.md) | `feat/t05-lodging-booking` | 직접 사용 승인 대기 | 2026-11-29 | 2026-11-29 | – |
 | T06 교통 일반 예매 | [t06-transport](2026-11-29-t06-transport.md) | `feat/t06-transport` | 1단계 구현 중 | 2026-11-29 | 해당 없음(T02 화면 사용) | – |
-| T07 장바구니·이벤트·알림 | [t07-events-cart](2026-11-29-t07-events-cart.md) | `feat/t07-events` | 재검토 반영, 승인 대기 · 검토: With fixes(Sonnet, ctx_052dc57f31f1), 반영 커밋 `98f31b6` · 재검토: Yes(Sonnet, ctx_9b7ec2c5676a), Minor 반영 커밋 `a6780cb` | 2026-11-29 | 해당 없음 | – |
+| T07 장바구니·이벤트·알림 | [t07-events-cart](2026-11-29-t07-events-cart.md) | `feat/t07-events` | 알림 사용자 확인 완료 · 재검토 반영 · 검토: With fixes(Sonnet, ctx_052dc57f31f1), 반영 커밋 `98f31b6` · 재검토: Yes(Sonnet, ctx_9b7ec2c5676a), Minor 반영 커밋 `a6780cb` | 2026-11-29 | 해당 없음 | – |
 | T08 명절 대기열·예매 | [t08-holiday-queue](2026-11-29-t08-holiday-queue.md) | `feat/t08-holiday-queue` | 1단계 구현 중 | 2026-11-29 | 해당 없음(T02 화면 사용) | – |
 | T09 트래픽 생성기 | [t09-traffic](2026-11-29-t09-traffic.md) | `feat/t09-traffic` | 1단계 구현 중 | 2026-11-29 | 해당 없음 | – |
 | T10 상담 서버 | [t10-support](2026-11-29-t10-support.md) | `feat/t10-support` | 구현 중 | 2026-11-29 | 해당 없음(T02 화면 사용) | – |
