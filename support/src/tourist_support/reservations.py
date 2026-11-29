@@ -75,8 +75,11 @@ _inquiry_list_lead = re.compile(
     rf"(?={_inquiry_text}*{_policy['reservationInquiryCue']})"
     rf"({_inquiry_text}+)([{_inquiry_boundary}]+{_list_item_prefix.pattern}{_list_label})$"
 )
-_inquiry_quantity = re.compile(_policy["reservationInquiryCount"])
-_forward_inquiry_quantity = re.compile(_list_pointer + _inquiry_quantity.pattern)
+_included_inquiry_ids = rf"{_list_label}{RESERVATION_ID.pattern}(?:\s*{_list_joiner}\s*{_list_label}{RESERVATION_ID.pattern})*"
+_inquiry_target = re.compile(
+    rf"(?:({_list_pointer})?{_policy['reservationInquiryCount']}|({_forward_reservations.pattern}))"
+    rf"(?:\s*[(（]\s*({_included_inquiry_ids})(?:\s*포함)?\s*[)）])?{_policy['reservationInquiryTargetTopic']}"
+)
 _inquiry_numbers = _policy["reservationInquiryNumbers"]
 _exclusion_list_end = re.compile(
     rf"{_exclusion_object_tail}{_policy['lookupTargetSuffix']}\s*(?=[{_policy['sentencePunctuation']}\r\n]|$)"
@@ -236,17 +239,17 @@ def _inquiry_target_count(speech: str, start: int) -> int | None:
     if not header or _paragraph_opener.search(header[2]):
         return 0
     clause = header[1]
-    inline = list(RESERVATION_ID.finditer(clause))
-    if inline:
-        clause = clause[inline[-1].end():]
-    quantity = (_forward_inquiry_quantity if inline else _inquiry_quantity).search(clause)
-    if quantity:
-        numeral = quantity[1] or quantity[2]
-        count = _inquiry_numbers.get(numeral)
-        return count if count is not None else int(numeral)
-    if inline:
-        return int(_forward_reservations.search(clause) is not None)
-    return None
+    targets = list(_inquiry_target.finditer(clause))
+    target = next((entry for entry in targets if entry[1] or entry[4]), targets[0] if targets else None)
+    if not target:
+        return 0 if RESERVATION_ID.search(clause) else None
+    numeral = target[2] or target[3]
+    if not numeral:
+        preceding = list(RESERVATION_ID.finditer(clause, 0, target.start()))
+        return 1 if preceding and _list_connector.fullmatch(clause, preceding[-1].end(), target.start()) else None
+    count = _inquiry_numbers.get(numeral)
+    included = _mentioned_reservation_ids(target[5] or "")
+    return max(0, (count if count is not None else int(numeral)) - len(included))
 
 
 def _exclusion_lists(speech: str, predicate: re.Pattern[str]) -> list[_ReservationList]:
@@ -281,7 +284,8 @@ def _exclusion_lists(speech: str, predicate: re.Pattern[str]) -> list[_Reservati
                 or (previous_marker and prefix[1] and not _blank_line.search(boundary))
             )
             has_room = linked_inquiry_items if previous.remaining is None else previous.remaining > 0
-            adjacent = not instruction and not _paragraph_opener.search(boundary) and has_room
+            marked_continuation = previous.remaining and previous_marker and prefix[1] and not between
+            adjacent = not instruction and has_room and (marked_continuation or not _paragraph_opener.search(boundary))
         if adjacent:
             current = previous
             current.end = end

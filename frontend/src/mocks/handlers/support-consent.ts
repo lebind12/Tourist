@@ -54,8 +54,12 @@ const inquiryListLead = new RegExp(
   + `(?=${inquiryText}*${policy.reservationInquiryCue})`
   + `(${inquiryText}+)([${inquiryBoundary}]+${listItemPrefixPattern}${listLabel})$`,
 );
-const inquiryQuantity = new RegExp(policy.reservationInquiryCount);
-const forwardInquiryQuantity = new RegExp(policy.reservationListPointer + inquiryQuantity.source);
+const includedInquiryIds = `${listLabel}${reservationId.source}(?:\\s*${listJoiner}\\s*${listLabel}${reservationId.source})*`;
+const inquiryTarget = new RegExp(
+  `(?:(${policy.reservationListPointer})?${policy.reservationInquiryCount}|(${forwardReservations.source}))`
+  + `(?:\\s*[(（]\\s*(${includedInquiryIds})(?:\\s*포함)?\\s*[)）])?${policy.reservationInquiryTargetTopic}`,
+  "g",
+);
 const inquiryNumbers: Readonly<Record<string, number | undefined>> = policy.reservationInquiryNumbers;
 const exclusionListEnd = new RegExp(
   `^${exclusionObjectTail}${policy.lookupTargetSuffix}\\s*(?=[${policy.sentencePunctuation}\\r\\n]|$)`,
@@ -193,15 +197,16 @@ function inquiryTargetCount(speech: string, start: number): number | null {
   const header = inquiryListLead.exec(speech.slice(0, start));
   if (!header || paragraphOpener.test(header[2])) return 0;
   const clause = header[1];
-  const last = [...clause.matchAll(reservationIds)].at(-1);
-  const targetClause = last ? clause.slice(last.index + last[0].length) : clause;
-  const quantity = (last ? forwardInquiryQuantity : inquiryQuantity).exec(targetClause);
-  if (quantity) {
-    const numeral = quantity[1] ?? quantity[2];
-    return inquiryNumbers[numeral] ?? Number(numeral);
+  const targets = [...clause.matchAll(inquiryTarget)];
+  const target = targets.find((entry) => entry[1] || entry[4]) ?? targets[0];
+  if (!target) return reservationId.test(clause) ? 0 : null;
+  const numeral = target[2] ?? target[3];
+  if (!numeral) {
+    const preceding = [...clause.slice(0, target.index).matchAll(reservationIds)].at(-1);
+    return preceding && listConnector.test(clause.slice(preceding.index + preceding[0].length, target.index)) ? 1 : null;
   }
-  if (last) return forwardReservations.test(targetClause) ? 1 : 0;
-  return null;
+  const included = mentionedReservationIds(target[5] ?? "");
+  return Math.max(0, (inquiryNumbers[numeral] ?? Number(numeral)) - included.length);
 }
 
 function exclusionLists(speech: string, predicate: RegExp): ReservationList[] {
@@ -232,7 +237,8 @@ function exclusionLists(speech: string, predicate: RegExp): ReservationList[] {
       const linkedInquiryItems = listConnector.test(previousTail) || connector
         || (previousMarker && Boolean(prefix?.[1]) && !blankLine.test(boundary));
       const hasRoom = previous.remaining === null ? linkedInquiryItems : previous.remaining > 0;
-      adjacent = !instruction && !paragraphOpener.test(boundary) && hasRoom;
+      const markedContinuation = Boolean(previous.remaining && previousMarker && prefix?.[1] && !between);
+      adjacent = !instruction && hasRoom && (markedContinuation || !paragraphOpener.test(boundary));
     }
     const owner = header ? "exclusion" : inquiryCount === 0 ? "implicit" : "inquiry";
     const current: ReservationList = adjacent && previous ? previous : { start, end, owner, remaining: inquiryCount };
