@@ -95,6 +95,18 @@ class ReservationService implements LodgingBookings, ReviewReservations {
     }
 
     @Override
+    @Transactional
+    public void assertCartReplacementAllowed(UUID account, String id) {
+        store.find(id, true).filter(row -> row.account().equals(account)).ifPresent(row -> {
+            switch (row.reservation().status()) {
+                case PAYMENT_PENDING, CONFIRMING -> throw new Rejected(Reason.BOOKING_IN_PROGRESS);
+                case CONFIRMED, CANCELLED -> throw new Rejected(Reason.ALREADY_BOOKED);
+                case EXPIRED -> { }
+            }
+        });
+    }
+
+    @Override
     public Optional<Stay> findForReview(String id) {
         return store.find(id, true).map(row -> new Stay(row.account(), row.reservation().selection().property(),
                 row.reservation().selection().checkOut(), row.reservation().status() == Status.CONFIRMED));

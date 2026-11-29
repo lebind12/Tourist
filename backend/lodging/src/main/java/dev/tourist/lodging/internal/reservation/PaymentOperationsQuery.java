@@ -33,7 +33,7 @@ class PaymentOperationsQuery implements LodgingPaymentOperations {
         var unknown = jdbc.sql("""
                 SELECT id,amount,confirming_since FROM lodging.reservation
                 WHERE status='CONFIRMING' AND confirming_since<=:manualSince
-                ORDER BY confirming_since,id LIMIT 100
+                ORDER BY confirming_since,id
                 """).param("manualSince", utc(clock.instant().minusSeconds(1800)))
                 .query((rs, i) -> new Unknown("P-" + rs.getString("id"), rs.getString("id"), rs.getLong("amount"),
                         instant(rs, "confirming_since"), "토스 응답 확인 지연")).list();

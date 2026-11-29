@@ -3,6 +3,7 @@ package dev.tourist.lodging.internal.reservation;
 import dev.tourist.lodging.api.LodgingBookings.Status;
 import dev.tourist.lodging.api.LodgingReservations;
 import dev.tourist.lodging.internal.reservation.ReservationStore.Stored;
+import java.net.http.HttpRequest;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -42,23 +43,29 @@ class CancellationService implements LodgingReservations {
 
     @Override
     public Quote quote(UUID account, String id) {
-        return refund(confirmed(account, id, false));
+        return refund(confirmed(account, id, false), clock.instant());
     }
 
     @Override
     public Cancelled cancel(UUID account, String id) {
-        transaction.executeWithoutResult(status -> {
-            var stored = confirmed(account, id, true);
-            if (stored.cancellationQuoteAt() == null) {
-                // Keep the original quote across an ambiguous provider response and retries.
+        var attempt = transaction.execute(status -> {
+            var row = confirmed(account, id, true);
+            var now = clock.instant();
+            var quote = refund(row, now);
+            if (quote.refundAmount() == 0) return new RefundAttempt(quote, null);
+            var request = toss.prepareCancellation(row.paymentKey(), quote.refundAmount(), "cancel-" + id)
+                    .orElseThrow(() -> new Rejected(Reason.REFUND_FAILED));
+            if (row.cancellationQuoteAt() == null) {
+                // Persist the amount before dispatch. A lost response must reuse the same provider request.
                 jdbc.sql("UPDATE lodging.reservation SET cancellation_quote_at=:when WHERE id=:id")
-                        .param("when", utc(clock.instant())).param("id", id).update();
+                        .param("when", utc(now)).param("id", id).update();
             }
+            return new RefundAttempt(quote, request);
         });
         return transaction.execute(status -> {
             var row = confirmed(account, id, true);
-            var quote = refund(row);
-            if (quote.refundAmount() > 0) refundAtToss(row, quote);
+            var quote = attempt.quote();
+            if (attempt.request() != null) refundAtToss(row, quote, attempt.request());
             reservations.adjustInventory(row.reservation().selection(), 0, -1);
             var now = clock.instant();
             jdbc.sql("""
@@ -70,9 +77,10 @@ class CancellationService implements LodgingReservations {
         });
     }
 
-    private void refundAtToss(Stored row, Quote quote) {
-        if (!toss.configured() || row.paymentKey() == null) throw new Rejected(Reason.REFUND_FAILED);
-        var result = toss.cancel(row.paymentKey(), quote.refundAmount(), "cancel-" + quote.reservationId());
+    private record RefundAttempt(Quote quote, HttpRequest request) { }
+
+    private void refundAtToss(Stored row, Quote quote, HttpRequest request) {
+        var result = toss.cancel(request);
         if (refundMatches(row, quote, result)) return;
 
         // Confirmation by lookup also covers a successful refund whose response was lost.
@@ -96,9 +104,9 @@ class CancellationService implements LodgingReservations {
         return stored;
     }
 
-    private Quote refund(Stored stored) {
+    private Quote refund(Stored stored, Instant now) {
         var reservation = stored.reservation();
-        Instant quoteAt = stored.cancellationQuoteAt() == null ? clock.instant() : stored.cancellationQuoteAt();
+        Instant quoteAt = stored.cancellationQuoteAt() == null ? now : stored.cancellationQuoteAt();
         long days = ChronoUnit.DAYS.between(quoteAt.atZone(SEOUL).toLocalDate(), reservation.selection().checkIn());
         int percent = days >= 7 ? 100 : days >= 3 ? 70 : days >= 1 ? 50 : 0;
         long refund = reservation.amount() * percent / 100_000 * 1_000;

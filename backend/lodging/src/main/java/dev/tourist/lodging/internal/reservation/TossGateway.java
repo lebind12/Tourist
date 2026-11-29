@@ -1,6 +1,5 @@
 package dev.tourist.lodging.internal.reservation;
 
-import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -9,8 +8,11 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -58,32 +60,47 @@ class TossGateway {
                 return new Unavailable();
             }
         }
-        var result = send(uri("v1", "payments", "confirm"), Map.of("paymentKey", key, "orderId", order, "amount", amount), idempotency);
+        var result = send(request(uri("v1", "payments", "confirm"), timeout,
+                Map.of("paymentKey", key, "orderId", order, "amount", amount), idempotency));
         return drop ? new Unavailable() : result;
     }
 
-    Result lookup(String order) {
-        return send(uri("v1", "payments", "orders", order), null, null);
+    Result lookup(String order) { return lookup(order, timeout); }
+
+    Result lookup(String order, Duration budget) {
+        var limit = budget.compareTo(timeout) < 0 ? budget : timeout;
+        return send(request(uri("v1", "payments", "orders", order), limit, null, null));
     }
 
-    Result cancel(String key, long amount, String idempotency) {
-        return send(uri("v1", "payments", key, "cancel"), Map.of("cancelReason", "고객의 숙소 예약 취소",
-                "cancelAmount", amount), idempotency);
+    Optional<HttpRequest> prepareCancellation(String key, long amount, String idempotency) {
+        if (!configured() || key == null || key.isBlank()) return Optional.empty();
+        try {
+            return Optional.of(request(uri("v1", "payments", key, "cancel"), timeout,
+                    Map.of("cancelReason", "고객의 숙소 예약 취소", "cancelAmount", amount), idempotency));
+        } catch (IllegalArgumentException | JacksonException invalid) {
+            return Optional.empty();
+        }
     }
+
+    Result cancel(HttpRequest request) { return send(request); }
 
     private URI uri(String... segments) {
         return UriComponentsBuilder.fromUri(origin).pathSegment(segments).build().encode().toUri();
     }
 
-    private Result send(URI uri, Map<String, ?> payload, String idempotency) {
-        if (!configured()) return new Unavailable();
-        var request = HttpRequest.newBuilder(uri).header("Authorization", authorization).timeout(timeout);
+    private HttpRequest request(URI uri, Duration limit, Map<String, ?> payload, String idempotency) {
+        var request = HttpRequest.newBuilder(uri).header("Authorization", authorization).timeout(limit);
+        if (payload != null) {
+            request.header("Content-Type", "application/json").header("Idempotency-Key", idempotency)
+                    .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(payload)));
+        }
+        return request.build();
+    }
+
+    private Result send(HttpRequest request) {
+        var pending = client.sendAsync(request, HttpResponse.BodyHandlers.ofString());
         try {
-            if (payload != null) {
-                request.header("Content-Type", "application/json").header("Idempotency-Key", idempotency)
-                        .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(payload)));
-            }
-            var response = client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+            var response = pending.get(request.timeout().orElseThrow().toNanos(), TimeUnit.NANOSECONDS);
             int status = response.statusCode();
             if (status >= 500 || status < 200) return new Unavailable();
             var body = json.readTree(response.body());
@@ -96,8 +113,10 @@ class TossGateway {
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             return new Unavailable();
-        } catch (IOException | JacksonException unavailable) {
+        } catch (ExecutionException | TimeoutException | JacksonException unavailable) {
             return new Unavailable();
+        } finally {
+            if (!pending.isDone()) pending.cancel(true);
         }
     }
 

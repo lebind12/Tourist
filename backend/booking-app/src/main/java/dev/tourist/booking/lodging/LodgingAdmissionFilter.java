@@ -61,16 +61,15 @@ class LodgingAdmissionFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         Lane lane = classify(request.getMethod(), request.getServletPath());
-        if (lane == null || faults.current().disableAdmissionLimit()) {
+        if (lane == null) {
             chain.doFilter(request, response);
             return;
         }
 
-        int threshold = Math.max(1, (int) ((long) limit * lane.percent / 100));
-        boolean bot = "bot".equalsIgnoreCase(request.getHeader("X-Tourist-Actor"));
-        if (bot) threshold--;
+        if ("bot".equalsIgnoreCase(request.getHeader("X-Tourist-Actor"))) lane = Lane.BOT;
+        int threshold = lane == Lane.BOT ? threshold(Lane.BROWSE) - 1 : threshold(lane);
         if (!acquire(threshold)) {
-            rejected.get(bot ? Lane.BOT : lane).increment();
+            rejected.get(lane).increment();
             response.setStatus(429);
             response.setHeader(HttpHeaders.RETRY_AFTER, Integer.toString(retryAfter));
             response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
@@ -84,11 +83,15 @@ class LodgingAdmissionFilter extends OncePerRequestFilter {
         }
     }
 
+    private int threshold(Lane lane) {
+        return Math.max(1, (int) ((long) limit * lane.percent / 100));
+    }
+
     private boolean acquire(int threshold) {
         int current;
         do {
             current = inFlight.get();
-            if (current >= threshold) return false;
+            if (current >= threshold && !faults.current().disableAdmissionLimit()) return false;
         } while (!inFlight.compareAndSet(current, current + 1));
         return true;
     }

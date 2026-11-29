@@ -2,6 +2,9 @@ package dev.tourist.booking.lodging;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.http.Fault;
+import com.github.tomakehurst.wiremock.http.ResponseDefinition;
+import com.github.tomakehurst.wiremock.extension.ResponseDefinitionTransformerV2;
+import com.github.tomakehurst.wiremock.stubbing.ServeEvent;
 import dev.tourist.booking.PostgresIntegrationTest;
 import dev.tourist.lodging.api.LodgingFaultControls;
 import dev.tourist.lodging.api.LodgingPaymentOperations;
@@ -14,6 +17,10 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
@@ -27,6 +34,11 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.scheduling.TaskScheduler;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -37,6 +49,7 @@ import tools.jackson.databind.json.JsonMapper;
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -45,8 +58,11 @@ import static dev.tourist.booking.lodging.LodgingContractTest.checkResponse;
 @SpringBootTest(properties = {"tourist.lodging.hold-sweep-ms=3600000", "tourist.lodging.payment-sweep-ms=3600000"})
 @Import(PaymentFlowTest.TestTime.class)
 class PaymentFlowTest extends PostgresIntegrationTest {
-    private static final WireMockServer TOSS = new WireMockServer(options().dynamicPort());
-    private static final Instant BASE = Instant.parse("2027-01-26T03:00:00Z");
+    private static final String WAIT_FOR_TEST = "wait-for-test";
+    private static volatile CountDownLatch providerEntered;
+    private static volatile CountDownLatch releaseProvider;
+    private static final WireMockServer TOSS = new WireMockServer(options().dynamicPort().extensions(new ProviderGate()));
+    private static final Instant BASE = Instant.parse("2027-01-26T14:51:00Z");
     static { TOSS.start(); }
 
     @DynamicPropertySource
@@ -67,6 +83,7 @@ class PaymentFlowTest extends PostgresIntegrationTest {
     @Autowired LodgingPaymentOperations operations;
     @Autowired LodgingFaultControls faults;
     @Autowired ReservationEventConsumer projection;
+    @Autowired PlatformTransactionManager transactions;
 
     MockMvc mvc;
     String auth;
@@ -96,10 +113,12 @@ class PaymentFlowTest extends PostgresIntegrationTest {
                 VALUES(:property,'twin','트윈',2,110000) RETURNING id
                 """).param("property", property).query(Long.class).single();
         LocalDate day = LocalDate.of(2027, 2, 2);
-        jdbc.sql("INSERT INTO lodging.room_rate VALUES (:room,:day,110000)").param("room", room).param("day", day).update();
-        jdbc.sql("INSERT INTO lodging.room_inventory VALUES (:room,:day,1,0,0)").param("room", room).param("day", day).update();
+        for (var night : List.of(day, day.plusDays(1))) {
+            jdbc.sql("INSERT INTO lodging.room_rate VALUES (:room,:day,55000)").param("room", room).param("day", night).update();
+            jdbc.sql("INSERT INTO lodging.room_inventory VALUES (:room,:day,1,0,0)").param("room", room).param("day", night).update();
+        }
         var selection = Map.of("lodgingId", Long.toString(property), "roomId", Long.toString(room),
-                "checkIn", day.toString(), "checkOut", day.plusDays(1).toString(), "guests", 2);
+                "checkIn", day.toString(), "checkOut", day.plusDays(2).toString(), "guests", 2);
         var cart = mvc.perform(post("/cart/items").header("Authorization", auth).contentType("application/json")
                 .content(json.writeValueAsString(Map.of("kind", "LODGING", "selection", selection))))
                 .andReturn().getResponse();
@@ -178,13 +197,182 @@ class PaymentFlowTest extends PostgresIntegrationTest {
     }
 
     @Test
-    void expiryThatWinsPreventsAnyProviderApproval() throws Exception {
+    void approvalThatWinsKeepsAllNightsWhileTheExpirySweepRuns() throws Exception {
+        prepare(200);
+        clock.now.set(BASE.plusSeconds(599));
+        String endpoint = "/v1/payments/confirm";
+        blockProviderResponse();
+        TOSS.stubFor(com.github.tomakehurst.wiremock.client.WireMock.post(urlEqualTo(endpoint))
+                .willReturn(okJson(provider("before-expiry", "DONE")).withTransformers(WAIT_FOR_TEST)));
+        try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            var approval = workers.submit(() -> confirm("before-expiry", 110000, 200));
+            try {
+                assertThat(providerEntered.await(5, TimeUnit.SECONDS)).isTrue();
+                assertThat(status(id)).isEqualTo("CONFIRMING");
+                clock.now.set(BASE.plusSeconds(600));
+                workers.submit(this::expireHolds).get(2, TimeUnit.SECONDS);
+                assertThat(approval.isDone()).isFalse();
+                assertInventory(1, 0);
+            } finally {
+                releaseProvider.countDown();
+            }
+            assertThat(approval.get(5, TimeUnit.SECONDS).path("status").asString()).isEqualTo("CONFIRMED");
+        }
+        assertInventory(0, 1);
+        TOSS.verify(1, postRequestedFor(urlEqualTo(endpoint)));
+    }
+
+    @Test
+    void expiryThatWinsPreventsProviderApprovalWhileBothRequestsAreRunning() throws Exception {
         prepare(200);
         clock.now.set(BASE.plusSeconds(600));
-        assertThat(detail().path("status").asString()).isEqualTo("EXPIRED");
-        assertThat(confirm("late", 110000, 410).path("code").asString()).isEqualTo("HOLD_EXPIRED");
+        var locked = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            var inventoryLock = workers.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+                jdbc.sql("SELECT date FROM lodging.room_inventory WHERE room_type_id=:room FOR UPDATE")
+                        .param("room", room).query(LocalDate.class).list();
+                locked.countDown();
+                try {
+                    if (!release.await(8, TimeUnit.SECONDS)) throw new IllegalStateException("Inventory lock was not released");
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(interrupted);
+                }
+            }));
+            try {
+                assertThat(locked.await(5, TimeUnit.SECONDS)).isTrue();
+                var expiry = workers.submit(this::expireHolds);
+                await().until(() -> blockedQueries("UPDATE lodging.room_inventory") == 1);
+                var approval = workers.submit(() -> confirm("late", 110000, 410));
+                await().until(() -> blockedQueries("SELECT r.*") == 1);
+                release.countDown();
+                expiry.get(5, TimeUnit.SECONDS);
+                assertThat(approval.get(5, TimeUnit.SECONDS).path("code").asString()).isEqualTo("HOLD_EXPIRED");
+            } finally {
+                release.countDown();
+            }
+            inventoryLock.get(5, TimeUnit.SECONDS);
+        }
+        assertThat(status(id)).isEqualTo("EXPIRED");
         assertInventory(0, 0);
         TOSS.verify(0, postRequestedFor(urlEqualTo("/v1/payments/confirm")));
+    }
+
+    @Test
+    void expiresOtherHoldsWhileAReconciliationLookupWaitsOnTheProvider() throws Exception {
+        prepare(200);
+        TOSS.stubFor(com.github.tomakehurst.wiremock.client.WireMock.post(urlEqualTo("/v1/payments/confirm"))
+                .willReturn(serverError()));
+        confirm("slow-lookup", 110000, 503);
+        var other = "R-OTHER-" + UUID.randomUUID();
+        jdbc.sql("INSERT INTO lodging.room_rate VALUES (:room, '2027-02-05', 55000)").param("room", room).update();
+        jdbc.sql("INSERT INTO lodging.room_inventory VALUES (:room, '2027-02-05', 1, 1, 0)").param("room", room).update();
+        insertOutstanding(other, "PAYMENT_PENDING", LocalDate.of(2027, 2, 5));
+        clock.now.set(BASE.plusSeconds(620));
+        var path = "/v1/payments/orders/" + order;
+        blockProviderResponse();
+        TOSS.stubFor(com.github.tomakehurst.wiremock.client.WireMock.get(urlEqualTo(path))
+                .willReturn(serverError().withTransformers(WAIT_FOR_TEST)));
+
+        var sweep = schedule(payments, "reconcileDue", payments::reconcileDue);
+        try {
+            assertThat(providerEntered.await(5, TimeUnit.SECONDS)).isTrue();
+            schedule(context.getBean("holdExpiry"), "expireDue", this::expireHolds).get(2, TimeUnit.SECONDS);
+            assertThat(sweep.isDone()).isFalse();
+            assertThat(status(other)).isEqualTo("EXPIRED");
+            assertThat(jdbc.sql("SELECT held FROM lodging.room_inventory WHERE room_type_id=:room AND date='2027-02-05'")
+                    .param("room", room).query(Integer.class).single()).isZero();
+        } finally {
+            releaseProvider.countDown();
+        }
+        sweep.get(10, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void exposesAllManualCasesBeyondThePreviousHundredRowLimit() {
+        var ids = new java.util.ArrayList<String>();
+        for (int i = 0; i < 101; i++) {
+            String reference = "R-MANUAL-" + UUID.randomUUID();
+            ids.add(reference);
+            insertOutstanding(reference, "CONFIRMING", LocalDate.of(2027, 2, 5).plusDays(i));
+        }
+        clock.now.set(BASE.plusSeconds(1801));
+        try {
+            assertThat(operations.report().unknown().stream().map(LodgingPaymentOperations.Unknown::reservationId).toList())
+                    .containsAll(ids);
+        } finally {
+            jdbc.sql("DELETE FROM lodging.reservation WHERE account_id=:account AND id LIKE 'R-MANUAL-%'")
+                    .param("account", account).update();
+        }
+    }
+
+    @Test
+    void recomputesTheRefundAcrossMidnightWhenNoRequestCouldBeSent() throws Exception {
+        prepare(200);
+        TOSS.stubFor(com.github.tomakehurst.wiremock.client.WireMock.post(urlEqualTo("/v1/payments/confirm"))
+                .willReturn(okJson(provider("refund-preflight", "DONE"))));
+        confirm("refund-preflight", 110000, 200);
+        jdbc.sql("UPDATE lodging.reservation SET payment_key=NULL WHERE id=:id").param("id", id).update();
+        String cancellation = "/lodging/reservations/" + id + "/cancellation";
+        checkResponse(mvc, post(cancellation).header("Authorization", auth), 502);
+        clock.now.set(BASE.plusSeconds(541));
+        assertThat(refundQuote()).isEqualTo(77000);
+        TOSS.verify(0, postRequestedFor(urlMatching(".*/cancel")));
+    }
+
+    private long refundQuote() throws Exception {
+        var response = checkResponse(mvc, get("/lodging/reservations/" + id + "/cancellation-quote")
+                .header("Authorization", auth), 200).andReturn().getResponse();
+        return json.readTree(response.getContentAsByteArray()).path("refundAmount").asLong();
+    }
+
+    private void expireHolds() { ReflectionTestUtils.invokeMethod(context.getBean("holdExpiry"), "expireDue"); }
+
+    private java.util.concurrent.ScheduledFuture<?> schedule(Object bean, String method, Runnable task) {
+        var target = org.springframework.util.ReflectionUtils.findMethod(bean.getClass(), method);
+        var timer = target.getAnnotation(Scheduled.class).scheduler();
+        return context.getBean(timer.isEmpty() ? "taskScheduler" : timer, TaskScheduler.class).schedule(task, Instant.now());
+    }
+
+    private long blockedQueries(String prefix) {
+        return jdbc.sql("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type='Lock' AND query LIKE :prefix")
+                .param("prefix", prefix + "%").query(Long.class).single();
+    }
+
+    private String status(String reference) {
+        return jdbc.sql("SELECT status FROM lodging.reservation WHERE id=:id").param("id", reference).query(String.class).single();
+    }
+
+    private static void blockProviderResponse() {
+        providerEntered = new CountDownLatch(1);
+        releaseProvider = new CountDownLatch(1);
+    }
+
+    private static final class ProviderGate implements ResponseDefinitionTransformerV2 {
+        @Override public String getName() { return WAIT_FOR_TEST; }
+        @Override public boolean applyGlobally() { return false; }
+        @Override public ResponseDefinition transform(ServeEvent event) {
+            providerEntered.countDown();
+            try {
+                if (!releaseProvider.await(8, TimeUnit.SECONDS)) throw new IllegalStateException("Provider was not released");
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(interrupted);
+            }
+            return event.getResponseDefinition();
+        }
+    }
+
+    private void insertOutstanding(String reference, String state, LocalDate arrival) {
+        jdbc.sql("""
+                INSERT INTO lodging.reservation(id,account_id,lodging_id,room_type_id,check_in,check_out,guests,amount,
+                    status,hold_expires_at,payment_key,confirming_since,payment_check_after,created_at,updated_at)
+                VALUES(:id,:account,:property,:room,:arrival,:departure,2,110000,:status,
+                    '2027-01-26T03:10Z','test-key','2027-01-26T03:00Z','2027-01-30T03:00Z',
+                    '2027-01-26T03:00Z','2027-01-26T03:00Z')
+                """).param("id", reference).param("account", account).param("property", property).param("room", room)
+                .param("arrival", arrival).param("departure", arrival.plusDays(1)).param("status", state).update();
     }
 
     @Test
@@ -270,6 +458,8 @@ class PaymentFlowTest extends PostgresIntegrationTest {
         checkResponse(mvc, post(cancellation).header("Authorization", auth), 502);
         assertThat(detail().path("status").asString()).isEqualTo("CONFIRMED");
         assertInventory(0, 1);
+        clock.now.set(BASE.plusSeconds(541));
+        assertThat(refundQuote()).isEqualTo(110000);
         TOSS.stubFor(com.github.tomakehurst.wiremock.client.WireMock.post(urlEqualTo(tossCancel))
                 .withHeader("Idempotency-Key", equalTo("cancel-" + id))
                 .withRequestBody(matchingJsonPath("$.cancelAmount", equalTo("110000")))
@@ -339,9 +529,10 @@ class PaymentFlowTest extends PostgresIntegrationTest {
     }
 
     void assertInventory(int held, int sold) {
-        assertThat(jdbc.sql("SELECT held,sold FROM lodging.room_inventory WHERE room_type_id=:room")
-                .param("room", room).query((rs, n) -> java.util.List.of(rs.getInt(1), rs.getInt(2))).single())
-                .containsExactly(held, sold);
+        assertThat(jdbc.sql("""
+                SELECT held,sold FROM lodging.room_inventory WHERE room_type_id=:room AND date <= '2027-02-03' ORDER BY date
+                """).param("room", room).query((rs, n) -> List.of(rs.getInt(1), rs.getInt(2))).list())
+                .containsExactly(List.of(held, sold), List.of(held, sold));
     }
 
     @TestConfiguration

@@ -7,7 +7,6 @@ import java.time.ZoneOffset;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 import java.util.stream.IntStream;
 import java.nio.file.Path;
 import com.atlassian.oai.validator.OpenApiInteractionValidator;
@@ -75,11 +74,26 @@ class ReservationHoldTest extends PostgresIntegrationTest {
                 return hold(tokens[i]);
             })).toList();
             start.countDown();
-            var results = new java.util.ArrayList<Integer>();
-            for (Future<Integer> request : requests) results.add(request.get());
-            assertThat(results).containsOnly(201, 409).filteredOn(status -> status == 201).hasSize(1);
+            int success = 0;
+            for (var request : requests) {
+                var response = request.get();
+                if (response.getStatus() == 201) {
+                    success++;
+                } else {
+                    assertThat(response.getStatus()).isEqualTo(409);
+                    assertThat(response.getContentType()).startsWith("application/problem+json");
+                    var body = json.readTree(response.getContentAsByteArray());
+                    assertThat(body.path("code").asString()).isEqualTo("SOLD_OUT");
+                    assertThat(body.path("alternatives").path("items").isArray()).isTrue();
+                }
+            }
+            assertThat(success).isEqualTo(1);
         }
         assertThat(held()).containsExactly(1, 1);
+        assertThat(jdbc.sql("SELECT sold FROM lodging.room_inventory WHERE room_type_id=:room ORDER BY date")
+                .param("room", room).query(Integer.class).list()).containsExactly(0, 0);
+        assertThat(jdbc.sql("SELECT count(*) FROM lodging.reservation WHERE room_type_id=:room")
+                .param("room", room).query(Long.class).single()).isEqualTo(1);
     }
 
     @Test
@@ -138,7 +152,44 @@ class ReservationHoldTest extends PostgresIntegrationTest {
         assertThat(json.readTree(replaced.getContentAsByteArray()).path("past").asBoolean()).isTrue();
         var rejected = cart(post(path + "/start").header("Authorization", auth), 409);
         assertThat(json.readTree(rejected.getContentAsByteArray()).path("code").asString()).isEqualTo("ITEM_IN_PAST");
+        var rejectedChange = cart(put(path).header("Authorization", auth).contentType("application/json").content(draft), 409);
+        assertThat(json.readTree(rejectedChange.getContentAsByteArray()).path("code").asString()).isEqualTo("ITEM_IN_PAST");
+        var unchanged = cart(get("/cart/items").header("Authorization", auth), 200);
+        assertThat(json.readTree(unchanged.getContentAsByteArray()).path("items").get(0).path("selection").path("checkIn").asString())
+                .isEqualTo(from.minusDays(60).toString());
         cart(delete(path).header("Authorization", auth), 204);
+    }
+
+    @Test
+    void preservesAStartedReservationWhenTheDatesOrGuestCountAreEdited() throws Exception {
+        String auth = token();
+        String draft = "{\"kind\":\"LODGING\",\"selection\":" + selection() + "}";
+        var added = cart(post("/cart/items").header("Authorization", auth).contentType("application/json").content(draft), 201);
+        String path = "/cart/items/" + json.readTree(added.getContentAsByteArray()).path("id").asString();
+        var started = cart(post(path + "/start").header("Authorization", auth), 200);
+        String id = json.readTree(started.getContentAsByteArray()).path("reservationId").asString();
+
+        var edits = java.util.List.of(draft.replace(from.toString(), from.plusDays(1).toString()),
+                draft.replace("\"guests\":2", "\"guests\":1"));
+        for (String edit : edits) {
+            var rejected = cart(put(path).header("Authorization", auth).contentType("application/json").content(edit), 409);
+            assertThat(json.readTree(rejected.getContentAsByteArray()).path("code").asString()).isEqualTo("BOOKING_IN_PROGRESS");
+        }
+        jdbc.sql("""
+                UPDATE lodging.reservation SET status='CONFIRMING', payment_key='check',
+                    confirming_since=now(), payment_check_after=now()+interval '1 day' WHERE id=:id
+                """).param("id", id).update();
+        for (String edit : edits) {
+            var rejected = cart(put(path).header("Authorization", auth).contentType("application/json").content(edit), 409);
+            assertThat(json.readTree(rejected.getContentAsByteArray()).path("code").asString()).isEqualTo("BOOKING_IN_PROGRESS");
+        }
+        var retry = cart(post(path + "/start").header("Authorization", auth), 200);
+        assertThat(json.readTree(retry.getContentAsByteArray()).path("reservationId").asString()).isEqualTo(id);
+        var list = cart(get("/cart/items").header("Authorization", auth), 200);
+        var current = json.readTree(list.getContentAsByteArray()).path("items").get(0).path("selection");
+        assertThat(current.path("checkIn").asString()).isEqualTo(from.toString());
+        assertThat(current.path("guests").asInt()).isEqualTo(2);
+        assertThat(held()).containsExactly(1, 1);
     }
 
     private org.springframework.mock.web.MockHttpServletResponse cart(MockHttpServletRequestBuilder request, int status)
@@ -171,9 +222,9 @@ class ReservationHoldTest extends PostgresIntegrationTest {
                 """.formatted(lodging, room, from, to).strip();
     }
 
-    int hold(String auth) throws Exception {
+    org.springframework.mock.web.MockHttpServletResponse hold(String auth) throws Exception {
         return mvc.perform(post("/lodging/reservations").header("Authorization", auth)
-                .contentType("application/json").content(selection())).andReturn().getResponse().getStatus();
+                .contentType("application/json").content(selection())).andReturn().getResponse();
     }
 
     private java.util.List<Integer> held() {

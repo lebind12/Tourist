@@ -5,6 +5,7 @@ import dev.tourist.lodging.api.LodgingBookings.Status;
 import dev.tourist.lodging.api.LodgingFaultControls;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -13,6 +14,7 @@ import static dev.tourist.lodging.internal.reservation.PaymentState.Source;
 
 @Service
 public class PaymentService {
+    private static final Duration SWEEP_BUDGET = Duration.ofSeconds(10);
     private static final String ORDER_PREFIX = "lodging-";
     private final PaymentState state;
     private final TossGateway toss;
@@ -57,20 +59,26 @@ public class PaymentService {
 
     void webhook(String order) {
         String id = reservationId(order);
-        if (id != null) reconcile(id, Source.WEBHOOK, clock.instant());
+        if (id != null && toss.configured()) {
+            state.claimLookup(id, toss.approvalLeaseSeconds(0)).ifPresent(row ->
+                    state.reconcile(row, toss.lookup(orderId(id)), Source.WEBHOOK, clock.instant()));
+        }
     }
 
-    @Scheduled(fixedDelayString = "${tourist.lodging.payment-sweep-ms:60000}")
+    @Scheduled(fixedDelayString = "${tourist.lodging.payment-sweep-ms:60000}", scheduler = "lodgingPaymentScheduler")
     public void reconcileDue() {
         if (!toss.configured()) return;
         Instant now = clock.instant();
-        for (String id : state.due(now)) reconcile(id, Source.BATCH, now);
-    }
-
-    private void reconcile(String id, Source source, Instant at) {
-        if (!toss.configured()) return;
-        state.claimLookup(id, toss.approvalLeaseSeconds(0)).ifPresent(row ->
-                state.reconcile(row, toss.lookup(orderId(id)), source, at));
+        long deadline = System.nanoTime() + SWEEP_BUDGET.toNanos();
+        for (String id : state.due(now)) {
+            if (deadline - System.nanoTime() <= 0) return;
+            var attempt = state.claimLookup(id, toss.approvalLeaseSeconds(0));
+            if (attempt.isEmpty()) continue;
+            long left = deadline - System.nanoTime();
+            if (left <= 0) return;
+            var result = toss.lookup(orderId(id), Duration.ofNanos(left));
+            state.reconcile(attempt.get(), result, Source.BATCH, now);
+        }
     }
 
     static String orderId(String id) { return ORDER_PREFIX + id; }
