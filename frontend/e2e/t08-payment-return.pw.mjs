@@ -150,6 +150,10 @@ test("holiday payment return preserves the original order across browser and aut
         },
       });
       await page.goto(callback());
+      if (lose === "before-request") {
+        await heading(page, pending);
+        await page.reload();
+      }
       await heading(page, confirmed);
       assert.equal(status, "CONFIRMED");
       assert.deepEqual(reads, [lose === "before-request" ? "PAYMENT_PENDING" : "CONFIRMED"]);
@@ -242,6 +246,48 @@ test("holiday payment return preserves the original order across browser and aut
     });
   }
 
+  for (const recorded of [false, true]) {
+    await t.test(`unversioned submitted order with ${recorded ? "saved refusal" : "unknown result"} does not retry its old key`, async (scope) => {
+      const { page, calls } = await setup(scope, {
+        stored: { phase: "submitted", paymentKey: approval.paymentKey },
+        lookup: () => ({ ...reservation("PAYMENT_PENDING"), headers: recorded ? { "X-Transport-Payment-Result": "PAYMENT_DECLINED" } : {} }),
+      });
+      await page.goto(callback());
+      await heading(page, recorded ? "결제가 거절됐어요" : "이전 결제 결과를 확인하지 못했어요");
+      await page.getByRole("button", { name: "다른 결제수단으로 다시 시도" }).waitFor();
+      assert.equal(calls.length, 0);
+    });
+  }
+
+  await t.test("a fast device clock does not turn an active hold into an expired receipt on reload", async (scope) => {
+    const { page, calls } = await setup(scope, {
+      stored: { phase: "declined", paymentKey: approval.paymentKey },
+      lookup: () => reservation("PAYMENT_PENDING"),
+    });
+    await page.clock.setFixedTime(new Date(Date.now() + 300_000));
+    await page.goto(callback());
+    await heading(page, "결제가 거절됐어요");
+    await page.reload();
+    await heading(page, "결제가 거절됐어요");
+    await page.getByRole("button", { name: "다른 결제수단으로 다시 시도" }).waitFor();
+    assert.equal(calls.length, 0);
+  });
+
+  for (const terminal of ["CONFIRMED", "PAYMENT_PENDING"]) {
+    await t.test(`a prior expired receipt is rechecked against ${terminal}`, async (scope) => {
+      const { page, calls } = await setup(scope, {
+        stored: { phase: "settled", result: "expired" },
+        lookup: () => reservation(terminal),
+      });
+      await page.goto(path);
+      await page.evaluate((holidayHold) => history.replaceState({ holidayHold }, ""), hold);
+      await page.reload();
+      await heading(page, terminal === "CONFIRMED" ? confirmed : "내 예약에서 결제 결과를 확인해 주세요");
+      assert.equal(await page.getByRole("button", { name: "다른 결제수단으로 다시 시도" }).count(), 0);
+      assert.equal(calls.length, 0);
+    });
+  }
+
   for (const terminal of ["CONFIRMED", "EXPIRED"]) {
     await t.test(`revisited decline waits for lookup and displays ${terminal}`, async (scope) => {
       let reads = 0;
@@ -261,11 +307,30 @@ test("holiday payment return preserves the original order across browser and aut
   await t.test("a stale pending snapshot cannot reopen an expired hold", async (scope) => {
     const { page, calls } = await setup(scope, {
       stored: { phase: "declined", paymentKey: approval.paymentKey },
-      lookup: () => ({ json: { ...reservation("PAYMENT_PENDING").json, holdExpiresAt: "2020-01-01T00:00:00Z" } }),
+      lookup: () => ({ ...reservation("PAYMENT_PENDING"), headers: { "X-Transport-Hold-Elapsed": "true" } }),
     });
+    await page.clock.setFixedTime(new Date(Date.now() - 300_000));
     await page.goto(callback());
     await heading(page, "예매 시간이 지났어요");
+    await page.reload();
+    await heading(page, "예매 시간이 지났어요");
     assert.equal(await page.getByRole("button", { name: "다른 결제수단으로 다시 시도" }).count(), 0);
+    assert.equal(calls.length, 0);
+  });
+
+  await t.test("server preparation can reject a hold that expired after lookup", async (scope) => {
+    const { page, calls } = await setup(scope, {
+      stored: { phase: "checking" },
+      lookup: () => reservation("PAYMENT_PENDING"),
+    });
+    await page.route(`**/api/holiday/events/${event}/trips/11/hold/${hold}/payment`, (route) => {
+      assert.equal(route.request().headers().authorization, "Bearer owner");
+      return route.fulfill({ status: 410, json: { code: "HOLD_EXPIRED" } });
+    });
+    await page.clock.setFixedTime(new Date(Date.now() - 300_000));
+    await page.goto(callback());
+    await page.getByRole("button", { name: "다른 결제수단으로 다시 시도" }).click();
+    await heading(page, "예매 시간이 지났어요");
     assert.equal(calls.length, 0);
   });
 

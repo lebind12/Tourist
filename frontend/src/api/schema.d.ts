@@ -8078,6 +8078,8 @@ export interface operations {
             /** @description Current reservation. */
             200: {
                 headers: {
+                    /** @description Present when a payment-pending hold has elapsed according to the booking server clock. */
+                    "X-Transport-Hold-Elapsed"?: boolean;
                     /** @description Recorded rejection for the supplied payment key. Omitted when no rejection is recorded. */
                     "X-Transport-Payment-Result"?: "PAYMENT_DECLINED" | "HOLD_EXPIRED";
                     [name: string]: unknown;

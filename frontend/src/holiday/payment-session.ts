@@ -14,7 +14,7 @@ type PreparedCheckout = Order & {
 type CheckoutDetails = Omit<PreparedCheckout, "memberId">;
 type PendingCheckout = CheckoutDetails & (
   | { memberId: string | null; phase: "prepared" }
-  | { memberId: string; phase: "submitted"; paymentKey: string }
+  | { memberId: string; phase: "submitted"; paymentKey: string; submissionVersion: 1 }
   | { memberId: string | null; phase: "checking"; paymentKey?: string; closed?: true }
 );
 
@@ -60,7 +60,10 @@ export function readCheckout(eventId: string, holdId: string): Checkout | undefi
       const details = { ...order, tripId: value.tripId, windowId: value.windowId, admission: value.admission, previousKey };
       if (phase === "prepared") return { ...details, memberId, phase };
       const paymentKey = "paymentKey" in value && typeof value.paymentKey === "string" ? value.paymentKey : undefined;
-      if (phase === "submitted" && memberId && paymentKey) return { ...details, memberId, phase, paymentKey };
+      if (phase === "submitted" && memberId && paymentKey
+        && "submissionVersion" in value && value.submissionVersion === 1) {
+        return { ...details, memberId, phase, paymentKey, submissionVersion: 1 };
+      }
       if (phase === "declined" && memberId && paymentKey) return { ...details, memberId, phase, paymentKey };
       if (phase === "retryable" && memberId) return { ...details, memberId, phase, paymentKey };
       if (phase === "checking" || phase === "submitted") return { ...details, memberId, phase: "checking", paymentKey, closed: "closed" in value && value.closed === true ? true : undefined };

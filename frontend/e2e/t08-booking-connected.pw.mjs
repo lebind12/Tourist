@@ -23,7 +23,7 @@ test("live seats preserve the old hold across refresh and paid seats return queu
   const failure = process.env.TOURIST_E2E_HOLIDAY_APPROVAL_FAILURE;
   const declined = failure === "decline-pending" || failure === "decline-confirming";
   const upgrading = failure?.startsWith("upgrade-");
-  const recordedDecline = declined || failure === "upgrade-recorded";
+  const recordedDecline = declined || failure?.endsWith("-recorded");
   const provider = await localProvider(Number(process.env.TOURIST_E2E_HOLIDAY_TOSS_PORT ?? 19086), failure);
   t.after(() => provider.server.close());
   const cacheDir = await mkdtemp(join(tmpdir(), "tourist-t08-vite-"));
@@ -162,14 +162,21 @@ test("live seats preserve the old hold across refresh and paid seats return queu
       assert.equal(prior.status(), 409);
       assert.equal((await prior.json()).code, "PAYMENT_DECLINED");
     }
-    await page.addInitScript(({ eventId, holdId, hasKey }) => {
-      if (!location.pathname.endsWith("/payment-return") || sessionStorage.getItem("legacy-checkout-seeded")) return;
+    await page.addInitScript(({ eventId, holdId, hasKey, phase, fastClock }) => {
+      if (!location.pathname.endsWith("/payment-return")) return;
+      if (fastClock) {
+        const deviceNow = Date.now;
+        Date.now = () => deviceNow() + 300_000;
+      }
+      if (sessionStorage.getItem("legacy-checkout-seeded")) return;
       const key = `tourist-holiday-payment:${eventId}:${holdId}`;
       const checkout = JSON.parse(sessionStorage.getItem(key));
-      sessionStorage.setItem(key, JSON.stringify({ ...checkout, phase: "checking",
+      sessionStorage.setItem(key, JSON.stringify({ ...checkout, phase,
         paymentKey: hasKey ? `local-${holdId}` : undefined }));
       sessionStorage.setItem("legacy-checkout-seeded", "1");
-    }, { eventId, holdId: newHold.id, hasKey: failure !== "upgrade-keyless" });
+    }, { eventId, holdId: newHold.id, hasKey: failure !== "upgrade-keyless",
+      phase: failure.startsWith("upgrade-submitted-") ? "submitted" : "checking",
+      fastClock: failure === "upgrade-submitted-recorded" });
   }
   const requests = [];
   let firstApproval;
@@ -349,7 +356,7 @@ function subject(bearer) {
 
 async function localProvider(port, failure) {
   const approvals = [];
-  const decline = ["decline-pending", "decline-confirming", "upgrade-recorded"].includes(failure);
+  const decline = ["decline-pending", "decline-confirming"].includes(failure) || failure?.endsWith("-recorded");
   const { promise: declineStarted, resolve: startDecline } = Promise.withResolvers();
   const { promise: declineReleased, resolve: finishDecline } = Promise.withResolvers();
   const server = httpServer(async (request, response) => {

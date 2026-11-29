@@ -845,6 +845,33 @@ class TransportBookingTest extends PostgresIntegrationTest {
         TOSS.verify(2, postRequestedFor(urlEqualTo(keyPath)));
     }
 
+    @Test
+    void holidayLookupReportsOnlyElapsedPaymentPendingHoldWithoutWriting() throws Exception {
+        installHolidayFixture();
+        String auth = token();
+        String pass = admission(14, clock.instant().plusSeconds(600));
+        String id = holidayHoldId(trip, auth, pass, "elapsed");
+        var lookup = get("/transport/reservations/{id}", id).header("Authorization", auth);
+        assertThat(mvc.perform(lookup).andReturn().getResponse().getHeader("X-Transport-Hold-Elapsed")).isNull();
+        jdbc.sql("UPDATE transport.reservation SET hold_expires_at=:past WHERE id=:id")
+                .param("past", OffsetDateTime.ofInstant(clock.instant().minusSeconds(1), ZoneOffset.UTC))
+                .param("id", id).update();
+
+        var elapsed = mvc.perform(lookup).andReturn().getResponse();
+        assertThat(elapsed.getStatus()).isEqualTo(200);
+        assertThat(elapsed.getHeader("X-Transport-Hold-Elapsed")).isEqualTo("true");
+        assertThat(json.readTree(elapsed.getContentAsString()).path("status").asString()).isEqualTo("PAYMENT_PENDING");
+        assertThat(jdbc.sql("SELECT status FROM transport.reservation WHERE id=:id").param("id", id)
+                .query(String.class).single()).isEqualTo("PAYMENT_PENDING");
+        var prepare = holiday(post(trips() + "/" + trip + "/hold/" + id + "/payment"), auth, pass, "elapsed");
+        assertThat(exchange(prepare, 410).path("code").asString()).isEqualTo("HOLD_EXPIRED");
+
+        jdbc.sql("UPDATE transport.reservation SET status='CONFIRMING',payment_check_after=:after WHERE id=:id")
+                .param("after", OffsetDateTime.ofInstant(clock.instant().plusSeconds(60), ZoneOffset.UTC))
+                .param("id", id).update();
+        assertThat(mvc.perform(lookup).andReturn().getResponse().getHeader("X-Transport-Hold-Elapsed")).isNull();
+    }
+
     private String trips() {
         return "/holiday/events/" + holidayEvent + "/trips";
     }

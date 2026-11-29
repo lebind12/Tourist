@@ -48,6 +48,7 @@ class TransportBookingController {
         if (paymentKey != null && !paymentKey.isBlank() && paymentKey.length() <= 200) {
             payments.recordedDecline(id, paymentKey).ifPresent(result -> response.header("X-Transport-Payment-Result", result));
         }
+        if (bookings.holdElapsed(booking)) response.header("X-Transport-Hold-Elapsed", "true");
         return response.body(booking);
     }
 

@@ -92,7 +92,7 @@ export default function PaymentReturn({ eventId }: { eventId: string }) {
         return;
       }
 
-      if (order.phase === "settled") {
+      if (order.phase === "settled" && order.result !== "expired") {
         finish(order, member.id, order.result);
         return;
       }
@@ -121,12 +121,17 @@ export default function PaymentReturn({ eventId }: { eventId: string }) {
           return;
         }
         const recorded = response.headers.get("X-Transport-Payment-Result");
-        const expiresAt = data.holdExpiresAt ? Date.parse(data.holdExpiresAt) : NaN;
-        if (recorded === "HOLD_EXPIRED" || (order.phase === "checking" && order.closed) || expiresAt <= Date.now()) {
-          finish(order, member.id, "expired");
+        if (recorded === "HOLD_EXPIRED" || (order.phase === "checking" && order.closed)
+          || response.headers.get("X-Transport-Hold-Elapsed") === "true") {
+          setResult("expired");
           return;
         }
-        if (!Number.isFinite(expiresAt)) {
+        if (order.phase === "settled") {
+          // Earlier versions discarded the admission credentials when saving an expired receipt.
+          setResult("legacy");
+          return;
+        }
+        if (!data.holdExpiresAt) {
           schedule(() => run(order));
           return;
         }
@@ -142,8 +147,10 @@ export default function PaymentReturn({ eventId }: { eventId: string }) {
       }
 
       if (!approval) return;
-      // A retry only follows an owner lookup that still shows PAYMENT_PENDING.
-      const submitted = { ...order, memberId: member.id, phase: "submitted", paymentKey: approval.paymentKey } satisfies Checkout;
+      // Only submissions created by this flow may retry the same key after an ambiguous response.
+      const submitted = {
+        ...order, memberId: member.id, phase: "submitted", paymentKey: approval.paymentKey, submissionVersion: 1,
+      } satisfies Checkout;
       storeCheckout(submitted);
       setResult("working");
 

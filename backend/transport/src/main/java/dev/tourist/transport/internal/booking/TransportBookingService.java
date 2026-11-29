@@ -121,6 +121,15 @@ class TransportBookingService implements TransportBookings {
                 expireIfDue(row, clock.instant()) ? store.find(id, false).orElseThrow().reservation() : row.reservation()));
     }
 
+    boolean holdElapsed(Reservation reservation) {
+        return holdElapsed(reservation, clock.instant());
+    }
+
+    private static boolean holdElapsed(Reservation reservation, Instant now) {
+        return reservation.status() == Status.PAYMENT_PENDING && reservation.holdExpiresAt() != null
+                && !reservation.holdExpiresAt().isAfter(now);
+    }
+
     @Override
     public void abandonSelection(UUID account, String id) {
         tx.executeWithoutResult(status -> store.find(id, true).filter(row -> row.account().equals(account)).ifPresent(row -> {
@@ -146,7 +155,7 @@ class TransportBookingService implements TransportBookings {
     }
 
     boolean expireIfDue(Stored row, Instant now) {
-        if (row.reservation().status() != Status.PAYMENT_PENDING || row.reservation().holdExpiresAt().isAfter(now)) return false;
+        if (!holdElapsed(row.reservation(), now)) return false;
         expire(row, now, false);
         return true;
     }

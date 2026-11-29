@@ -29,6 +29,10 @@ paths:
         "200":
           description: Current reservation.
           headers:
+            X-Transport-Hold-Elapsed:
+              description: Present when a payment-pending hold has elapsed according to the booking server clock.
+              schema:
+                type: boolean
             X-Transport-Payment-Result:
               description: Recorded rejection for the supplied payment key. Omitted when no rejection is recorded.
               schema:
