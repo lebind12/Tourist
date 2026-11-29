@@ -8,12 +8,13 @@ from tourist_crowd.generator import Crowd, Limits, QueueClient, queue_origin, qu
 
 
 class QueueDouble:
-    def __init__(self, waiting=0, accepted=()):
+    def __init__(self, waiting=0, accepted=(), retry_once=()):
         self.waiting = waiting
         self.pointer = 100
         self.tail = 100
         self.requests = []
         self.accepted = iter(accepted)
+        self.retry_once = set(retry_once)
 
     def handle(self, request):
         body = json.loads(request.content) if request.content else None
@@ -28,12 +29,23 @@ class QueueDouble:
             first = self.tail + 1
             self.tail += accepted
             self.waiting += accepted
-            return httpx.Response(200, json={"first": first if accepted else 0, "count": accepted})
+            return httpx.Response(200, json={"tickets": [self.ticket(sequence) for sequence in range(first, first + accepted)]})
         if path.endswith("/admissions"):
-            return httpx.Response(200, json={
-                "issued": [{"sequence": sequence, "token": "pass"} for sequence in body["sequences"]],
-            })
+            issued = []
+            retryable = []
+            for ticket in body["tickets"]:
+                sequence = ticket["sequence"]
+                if sequence in self.retry_once:
+                    self.retry_once.remove(sequence)
+                    retryable.append(ticket)
+                else:
+                    issued.append({"sequence": sequence, "token": "pass"})
+            return httpx.Response(200, json={"issued": issued, "retryable": retryable})
         raise AssertionError(request.url)
+
+    @staticmethod
+    def ticket(sequence):
+        return {"sequence": sequence, "identity": f"opaque-{sequence}-identity"}
 
 
 class CrowdTest(unittest.IsolatedAsyncioTestCase):
@@ -104,9 +116,27 @@ class CrowdTest(unittest.IsolatedAsyncioTestCase):
             queue.waiting = 2
             await crowd.tick()
         batches = [body for _, path, body in queue.requests if path.endswith("/admissions")]
-        self.assertEqual([{"sequences": [102, 103]}], batches)
+        self.assertEqual([{"tickets": [queue.ticket(102), queue.ticket(103)]}], batches)
         self.assertEqual(2, crowd.metrics.admitted)
         self.assertEqual(1, crowd.metrics.abandoned)
+
+    async def test_partial_signing_failure_retries_the_original_ticket_without_another_draw(self):
+        queue = QueueDouble(accepted=(2, 0, 0), retry_once=(102,))
+        draws = iter([.9, .9])
+        async with self.client(queue) as client:
+            crowd = Crowd(QueueClient(client), Limits(2, 2, .1), random=lambda: next(draws))
+            await crowd.tick()
+            queue.pointer = 102
+            queue.waiting = 0
+            await crowd.tick()
+            self.assertEqual((1, 0), (crowd.metrics.admitted, crowd.metrics.expired))
+            await crowd.tick()
+            await crowd.tick()
+        batches = [body for _, path, body in queue.requests if path.endswith("/admissions")]
+        self.assertEqual([
+            {"tickets": [queue.ticket(101), queue.ticket(102)]}, {"tickets": [queue.ticket(102)]},
+        ], batches)
+        self.assertEqual((2, 0, 0), (crowd.metrics.admitted, crowd.metrics.expired, crowd.metrics.abandoned))
 
     async def test_cancellation_stops_further_requests(self):
         queue = QueueDouble()

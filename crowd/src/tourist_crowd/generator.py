@@ -1,7 +1,7 @@
 import asyncio
 import random as randomness
-from collections import deque
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
+from heapq import heappop, heappush
 from urllib.parse import urlsplit
 
 import httpx
@@ -59,6 +59,12 @@ class Metrics:
     expired: int = 0
 
 
+@dataclass(frozen=True, order=True)
+class Ticket:
+    sequence: int
+    identity: str
+
+
 class QueueClient:
     def __init__(self, client: httpx.AsyncClient):
         self._client = client
@@ -81,14 +87,15 @@ class QueueClient:
         data = response.raise_for_status().json()
         return data["waiting"], data["pointer"]
 
-    async def join(self, count: int, *, opening: bool) -> range:
+    async def join(self, count: int, *, opening: bool) -> list[Ticket]:
         response = await self._client.post(INTERNAL_PATH + "/arrivals", json={"count": count, "opening": opening})
         data = response.raise_for_status().json()
-        return range(data["first"], data["first"] + data["count"])
+        return [Ticket(**ticket) for ticket in data["tickets"]]
 
-    async def admit(self, sequences: list[int]) -> int:
-        response = await self._client.post(INTERNAL_PATH + "/admissions", json={"sequences": sequences})
-        return len(response.raise_for_status().json()["issued"])
+    async def admit(self, tickets: list[Ticket]) -> tuple[int, list[Ticket]]:
+        response = await self._client.post(INTERNAL_PATH + "/admissions", json={"tickets": [asdict(t) for t in tickets]})
+        data = response.raise_for_status().json()
+        return len(data["issued"]), [Ticket(**ticket) for ticket in data["retryable"]]
 
 
 class Crowd:
@@ -96,7 +103,8 @@ class Crowd:
         self.queue = queue
         self.limits = limits
         self.metrics = Metrics()
-        self._waiting: deque[int] = deque()
+        self._waiting: list[Ticket] = []
+        self._retryable: list[Ticket] = []
         self._opening_pending = limits.opening
         self._random = random
         self._sleep = sleep
@@ -104,15 +112,19 @@ class Crowd:
     async def tick(self) -> None:
         waiting, pointer = await self.queue.state()
         self.metrics.waiting = waiting
-        ready = []
-        while self._waiting and self._waiting[0] <= pointer and len(ready) < MAX_ADMISSIONS_PER_TICK:
-            ready.append(self._waiting.popleft())
-        claims = [sequence for sequence in ready if self._random() >= self.limits.abandonment_rate]
-        self.metrics.abandoned += len(ready) - len(claims)
+        claims = self._retryable
+        for _ in range(MAX_ADMISSIONS_PER_TICK - len(claims)):
+            if not self._waiting or self._waiting[0].sequence > pointer:
+                break
+            ticket = heappop(self._waiting)
+            if self._random() >= self.limits.abandonment_rate:
+                claims.append(ticket)
+            else:
+                self.metrics.abandoned += 1
         if claims:
-            admitted = await self.queue.admit(claims)
+            admitted, self._retryable = await self.queue.admit(claims)
             self.metrics.admitted += admitted
-            self.metrics.expired += len(claims) - admitted
+            self.metrics.expired += len(claims) - admitted - len(self._retryable)
 
         if self.limits.opening and not self._opening_pending:
             return
@@ -121,7 +133,8 @@ class Crowd:
             self._opening_pending = False
             return
         joined = await self.queue.join(count, opening=self.limits.opening)
-        self._waiting.extend(joined)
+        for ticket in joined:
+            heappush(self._waiting, ticket)
         self.metrics.introduced += len(joined)
         self.metrics.waiting += len(joined)
         if joined:

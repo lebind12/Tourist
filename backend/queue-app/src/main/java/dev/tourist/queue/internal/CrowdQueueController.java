@@ -5,10 +5,12 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import java.util.stream.Stream;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
@@ -29,6 +31,7 @@ import static java.time.temporal.ChronoUnit.SECONDS;
 @RequestMapping(CrowdBoundary.INTERNAL)
 final class CrowdQueueController {
 
+    private static final Logger LOG = LoggerFactory.getLogger(CrowdQueueController.class);
     private static final int MAX_WAITING = 1500;
     private static final int MAX_ARRIVALS = 45;
     private static final int MAX_CLAIMS = 100;
@@ -74,35 +77,75 @@ final class CrowdQueueController {
                 .flatMap(identity -> execute(JOIN,
                         List.of("last_seq", "waiting_bot", "actors", "stats", "crowd_tick", "ticket_ids"),
                         List.of(Integer.toString(request.count()), identity)))
-                .map(row -> new Joined((long) row.get(0), (long) row.get(1)));
+                .map(rows -> new Joined(((List<?>) rows).stream().map(row -> {
+                    var fields = (List<?>) row;
+                    return new Ticket((long) fields.get(0), fields.get(1).toString());
+                }).toList()));
     }
 
     @PostMapping("/admissions")
     Mono<Admissions> admit(@RequestBody AdmissionRequest request) {
-        var sequences = request.sequences();
-        if (sequences == null || sequences.isEmpty() || sequences.size() > MAX_CLAIMS
-                || sequences.stream().anyMatch(sequence -> sequence == null || sequence < 1)) {
+        var tickets = request.tickets();
+        if (tickets == null || tickets.isEmpty() || tickets.size() > MAX_CLAIMS
+                || tickets.stream().anyMatch(ticket -> ticket == null || !ticket.valid())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
+        requireOpenEvent();
+        return Mono.fromSupplier(() -> prepare(tickets)).subscribeOn(Schedulers.boundedElastic())
+                .flatMap(this::commit);
+    }
+
+    private void requireOpenEvent() {
         var event = catalog.availableEvent(eventId);
         if (event == null || event.status() == QueueSettings.Status.CLOSED) {
             throw new ResponseStatusException(HttpStatus.GONE);
         }
-        Instant now = clock.instant();
-        Instant expiresAt = now.truncatedTo(SECONDS).plus(LIFETIME);
-        var arguments = Stream.concat(Stream.of(Long.toString(now.toEpochMilli()), Long.toString(expiresAt.toEpochMilli())),
-                sequences.stream().map(sequence -> Long.toString(sequence))).toList();
-        return execute(ADMIT, List.of("pointer", "pending", "active", "stats", "ticket_ids", "actors"), arguments)
-                .publishOn(Schedulers.boundedElastic())
-                .map(rows -> new Admissions(((List<?>) rows).stream()
-                        .map(row -> issue((List<?>) row, now)).toList()));
     }
 
-    private Issued issue(List<?> row, Instant now) {
-        long sequence = (long) row.get(0);
-        Instant expiresAt = Instant.ofEpochMilli((long) row.get(1));
-        var ticket = new QueueTicketCodec.Ticket(sequence, now, 0, row.get(2).toString());
-        return new Issued(sequence, issuer.issue(eventId, ticket, expiresAt), expiresAt);
+    private PreparedBatch prepare(List<Ticket> tickets) {
+        Instant now = clock.instant();
+        Instant expiresAt = now.truncatedTo(SECONDS).plus(LIFETIME);
+        var claims = tickets.stream().distinct().map(ticket -> new PreparedClaim(ticket, sign(ticket, now, expiresAt))).toList();
+        return new PreparedBatch(expiresAt, claims);
+    }
+
+    private Mono<Admissions> commit(PreparedBatch batch) {
+        requireOpenEvent();
+        var arguments = new ArrayList<String>();
+        arguments.add(Long.toString(clock.millis()));
+        arguments.add(Long.toString(batch.expiresAt().toEpochMilli()));
+        for (var claim : batch.claims()) {
+            arguments.add(Long.toString(claim.ticket().sequence()));
+            arguments.add(claim.ticket().identity());
+            arguments.add(claim.pass() == null ? "0" : "1");
+        }
+        return execute(ADMIT, List.of("pointer", "pending", "active", "stats", "ticket_ids", "actors"), arguments)
+                .map(results -> admissions(batch.claims(), results));
+    }
+
+    private Issued sign(Ticket ticket, Instant now, Instant expiresAt) {
+        try {
+            var signedTicket = new QueueTicketCodec.Ticket(ticket.sequence(), now, 0, ticket.identity());
+            return new Issued(ticket.sequence(), issuer.issue(eventId, signedTicket, expiresAt), expiresAt);
+        } catch (IllegalStateException failure) {
+            LOG.warn("Could not sign crowd admission for {} at sequence {}: {}",
+                    eventId, ticket.sequence(), failure.getMessage());
+            return null;
+        }
+    }
+
+    private static Admissions admissions(List<PreparedClaim> claims, List<?> results) {
+        var issued = new ArrayList<Issued>();
+        var retryable = new ArrayList<Ticket>();
+        for (int index = 0; index < claims.size(); index++) {
+            long result = (long) results.get(index);
+            if (result == 1) {
+                issued.add(claims.get(index).pass());
+            } else if (result == 2) {
+                retryable.add(claims.get(index).ticket());
+            }
+        }
+        return new Admissions(issued, retryable);
     }
 
     private Mono<List> execute(RedisScript<List> script, List<String> suffixes, List<String> arguments) {
@@ -119,9 +162,16 @@ final class CrowdQueueController {
     }
 
     record ArrivalRequest(int count, boolean opening) {}
-    record AdmissionRequest(List<Long> sequences) {}
+    record AdmissionRequest(List<Ticket> tickets) {}
     record State(long waiting, long pointer) {}
-    record Joined(long first, long count) {}
+    record Ticket(long sequence, String identity) {
+        boolean valid() {
+            return sequence > 0 && identity != null && !identity.isBlank() && identity.length() <= 64;
+        }
+    }
+    record Joined(List<Ticket> tickets) {}
     record Issued(long sequence, String token, Instant expiresAt) {}
-    record Admissions(List<Issued> issued) {}
+    record Admissions(List<Issued> issued, List<Ticket> retryable) {}
+    private record PreparedClaim(Ticket ticket, Issued pass) {}
+    private record PreparedBatch(Instant expiresAt, List<PreparedClaim> claims) {}
 }
