@@ -29,6 +29,10 @@ VITE_USE_MOCK=true npm run dev
 
 [전후 캡처와 시연 장면](../docs/changes/2026-11-29-T077-t05-checkout.md)
 
+## 숙소 예약·결제 연결 모드
+
+부산 표본을 넣은 로컬 Compose, booking-app과 토스 테스트 환경을 연결한다. 5191번 프런트 실행 명령, 승인 응답 유실·홀드 만료·429를 확인하는 방법과 WireMock 시험은 [직접 사용 안내](../docs/changes/2026-11-29-T082-t05-connected.md)에 있다.
+
 ## 시연 규칙
 
 - **장바구니**에서 해운대 물결호텔 디럭스 트윈과 KTX 08:00 일반실로 마감과 대안을 확인한다. 일반 교통편으로는 모레 날짜의 KTX 08:00을 고른다. 같은 선택을 지도에서 다시 누르면 장바구니에서 빠진다. 장바구니에서 **[데모] 다음 예약 실패시키기**를 켜면 다음 예약 시작 한 번에 마감을 재현한다. 지난 날짜 항목은 담을 수 있고 예약 시작은 막힌다.
@@ -53,4 +57,4 @@ npm run typecheck && npm test && npm run build && npm run contracts:lint
 node --test --test-concurrency=1 frontend/e2e/*.pw.mjs
 ```
 
-`TOURIST_E2E_CAPTURES`에 출력 디렉터리를 지정하면 시연 장면을 PNG로 저장한다. [승인 목업 장면과 최종 캡처](../docs/changes/2026-11-29-T005-t02-final.md)
+일반 지도 시험은 로컬 스타일과 평평한 고도 타일을 써서 줌·경로·조작을 검증한다. `TOURIST_E2E_CAPTURES`에 출력 디렉터리를 지정하면 실제 지도 소스로 시연 장면을 PNG로 저장한다. 실제 서버를 쓰는 숙소 연결 시험은 안내대로 `TOURIST_CONNECTED_URL`을 지정해 실행한다. [승인 목업 장면과 최종 캡처](../docs/changes/2026-11-29-T005-t02-final.md)

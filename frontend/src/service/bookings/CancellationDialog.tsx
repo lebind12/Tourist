@@ -1,31 +1,35 @@
 import { useCallback, useState } from "react";
 import { Button, Modal } from "../../common/ui";
+import { CapacityNotice, retryAtCapacity, useRequestScope, type RunRequest } from "./booking-retry";
 import { bookingApi, RequestFailure, requestData, useBookingData, won, type Cancellation, type Reservation } from "./data";
 
 export function CancellationDialog({ reservation, onClose, onCancelled }: {
   reservation: Reservation; onClose: () => void; onCancelled: (result: Cancellation) => void;
 }) {
-  const load = useCallback(async (signal: AbortSignal) => requestData(
-    await bookingApi.GET("/cart/reservations/{reservationId}/cancellation-quote", {
+  const load = useCallback(async (signal: AbortSignal, run: RunRequest) => requestData(
+    await run(() => bookingApi.GET("/cart/reservations/{reservationId}/cancellation-quote", {
       params: { path: { reservationId: reservation.id } }, signal,
-    }), "환불 금액을 불러오지 못했어요.",
+    })), "환불 금액을 불러오지 못했어요.",
   ), [reservation.id]);
-  const { result, retry } = useBookingData(load);
+  const { result, retry, retryAt } = useBookingData(load);
+  const scope = useRequestScope();
+  const [cancelRetryAt, setCancelRetryAt] = useState<number>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
 
   async function confirm() {
     setPending(true);
     setError("");
+    const { signal } = scope.current;
     try {
-      const data = requestData(await bookingApi.POST("/cart/reservations/{reservationId}/cancellation", {
-        params: { path: { reservationId: reservation.id } },
-      }), "예약을 취소하지 못했어요.");
-      onCancelled(data);
+      const data = requestData(await retryAtCapacity(() => bookingApi.POST("/cart/reservations/{reservationId}/cancellation", {
+        params: { path: { reservationId: reservation.id } }, signal,
+      }), signal, setCancelRetryAt), "예약을 취소하지 못했어요.");
+      if (!signal.aborted) onCancelled(data);
     } catch (failure) {
-      setError(failure instanceof RequestFailure ? failure.message : "예약을 취소하지 못했어요. 다시 시도해 주세요.");
+      if (!signal.aborted) setError(failure instanceof RequestFailure ? failure.message : "예약을 취소하지 못했어요. 다시 시도해 주세요.");
     } finally {
-      setPending(false);
+      if (!signal.aborted) setPending(false);
     }
   }
 
@@ -36,7 +40,9 @@ export function CancellationDialog({ reservation, onClose, onCancelled }: {
   </div>}>
     <div className="cancel-body">
       <p><strong>{reservation.title}</strong> <small>{reservation.id}</small></p>
-      {result.state === "loading" && <p role="status">환불 금액을 확인하고 있어요.</p>}
+      {retryAt !== undefined ? <CapacityNotice retryAt={retryAt} compact />
+        : result.state === "loading" && <p role="status">환불 금액을 확인하고 있어요.</p>}
+      {cancelRetryAt !== undefined && <CapacityNotice retryAt={cancelRetryAt} compact />}
       {result.state === "error" && <p role="alert">{result.message} <Button variant="text" onClick={retry}>다시 시도</Button></p>}
       {result.state === "ready" && <>
         <div className="cancel-rule"><h3>{result.data.policy.article}</h3><small>데모 서비스용 가상 규정</small></div>

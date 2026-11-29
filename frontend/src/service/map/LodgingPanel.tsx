@@ -1,7 +1,9 @@
 import { ArrowLeft, BedDouble, CalendarDays, MapPin, SlidersHorizontal } from "lucide-react";
 import { useCallback, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { seoulCalendarDay } from "../../common/seoul-date";
 import { Badge, EmptyImage, Panel, PhotoSlider, Tabs } from "../../common/ui";
-import { bookingApi, requestData, shortDate, useBookingData, won } from "../bookings/data";
+import { CapacityNotice, retryAtCapacity, useRequestScope, type RunRequest } from "../bookings/booking-retry";
+import { bookingApi, RequestFailure, requestData, shortDate, useBookingData, won } from "../bookings/data";
 import { useMember } from "../session";
 import { useService } from "../state";
 import { stayDetail, stayReviews } from "./api";
@@ -94,8 +96,8 @@ function StayCard({ property, active, onHover, onSelect }: {
 }
 
 export type LodgingPanelProps = {
-  name: string; filters: StayFilters; onFilter: (value: StayFilters) => void; items: Stay[];
-  result: { loading?: boolean; error?: string; total: number }; retry: () => void; pageSize: number;
+  name: string; attractionId?: string; filters: StayFilters; onFilter: (value: StayFilters) => void; items: Stay[];
+  result: { retryAt?: number; loading?: boolean; error?: string; total: number }; retry: () => void; pageSize: number;
   hovered?: string; selected?: string; onSelect: (id?: string) => void; onHover: (id?: string) => void; close: () => void; cart: MapCart;
 };
 export function LodgingPanel(props: LodgingPanelProps) {
@@ -113,7 +115,8 @@ export function LodgingPanel(props: LodgingPanelProps) {
     <div hidden={Boolean(selected)}>
       <StayFiltersForm values={filters} onChange={onFilter} />
       <div className="map-stay-list">
-        {result.loading && <p role="status">숙소를 불러오는 중이에요.</p>}
+        {result.retryAt !== undefined ? <CapacityNotice compact retryAt={result.retryAt} />
+          : result.loading && <p role="status">숙소를 불러오는 중이에요.</p>}
         {result.error && <p role="status">{result.error} <button className="service-text-link" onClick={props.retry}>다시 시도</button></p>}
         {!result.loading && !result.error && <p className="map-result-count">숙소 {result.total}곳</p>}
         {!items.length && !result.loading && !result.error && <p>조건에 맞는 숙소가 없어요.</p>}
@@ -125,18 +128,18 @@ export function LodgingPanel(props: LodgingPanelProps) {
         </nav>}
       </div>
     </div>
-    {selected && <StayDetails key={selected} id={selected} filters={filters} cart={props.cart} />}
+    {selected && <StayDetails key={selected} id={selected} attractionId={props.attractionId} filters={filters} cart={props.cart} />}
   </Panel>;
 }
 
-function StayDetails({ id, filters, cart }: { id: string; filters: StayFilters; cart: MapCart }) {
+function StayDetails({ id, attractionId, filters, cart }: { id: string; attractionId?: string; filters: StayFilters; cart: MapCart }) {
   const [dates, setDates] = useState<StayDates>(() => {
     const checkIn = filters.checkIn || defaultVisit();
     return { checkIn, checkOut: filters.checkOut || dateOffset(checkIn, 2), guests: filters.guests };
   });
   const [roomId, setRoomId] = useState<string>();
-  const load = useCallback((signal: AbortSignal) => stayDetail(id, dates, signal), [id, dates]);
-  const { result, retry } = useBookingData(load);
+  const load = useCallback((signal: AbortSignal, run: RunRequest) => stayDetail(id, dates, signal, run, attractionId), [id, dates, attractionId]);
+  const { result, retry, retryAt } = useBookingData(load);
   const detail = result.state === "ready" ? result.data : undefined;
   const rooms = detail?.rooms ?? [];
   const room = rooms.find((entry) => entry.id === roomId) ?? rooms[0];
@@ -144,7 +147,8 @@ function StayDetails({ id, filters, cart }: { id: string; filters: StayFilters; 
     ? { kind: "LODGING" as const, selection: { lodgingId: id, roomId: room.id, ...dates } } : undefined;
   return <div className="map-stay-detail-view">
     <div className="map-stay-detail-scroll">
-      {result.state === "loading" && <p className="map-panel-message" role="status">숙소를 불러오는 중이에요.</p>}
+      {retryAt !== undefined ? <CapacityNotice compact retryAt={retryAt} />
+        : result.state === "loading" && <p className="map-panel-message" role="status">숙소를 불러오는 중이에요.</p>}
       {result.state === "error" && <p className="map-panel-message" role="status">{result.message} <button type="button" onClick={retry}>다시 시도</button></p>}
       {detail && <div className="map-stay-detail">
         <PhotoSlider photos={detail.photos.map(({ url, alt }) => ({ src: url, alt }))} label="유형 예시 사진" />
@@ -155,6 +159,7 @@ function StayDetails({ id, filters, cart }: { id: string; filters: StayFilters; 
           { id: "info", label: "숙소 정보", content: <section>
             <h3>숙소 소개</h3><p>{detail.description}</p>
             <h3>객실 종류</h3>
+            {!rooms.length && <p>선택한 인원과 날짜에 맞는 객실이 없어요.</p>}
             <div className="map-rooms">{rooms.map((entry) => <button key={entry.id} type="button" aria-pressed={entry.id === room?.id}
               onClick={() => setRoomId(entry.id)}><strong>{entry.name}</strong><span>{won(entry.nightlyPrice)} <small>/ 1박</small></span>
               <small>최대 {entry.capacity}명</small></button>)}</div>
@@ -162,9 +167,13 @@ function StayDetails({ id, filters, cart }: { id: string; filters: StayFilters; 
           </section> },
           { id: "reviews", label: "리뷰", content: <StayReviewList id={id} /> },
           { id: "checkin", label: "체크인", content: <section>
-            <h3>입실과 퇴실</h3><dl className="map-checkin-times"><div><dt>체크인</dt><dd>{detail.checkIn.from}부터</dd></div>
-            <div><dt>체크아웃</dt><dd>{detail.checkIn.checkOutBy}까지</dd></div></dl><p>{detail.checkIn.instructions}</p>
-            <h3>주차와 이용 수칙</h3><p>{detail.checkIn.parking}</p>
+            <h3>입실과 퇴실</h3>
+            {detail.checkIn.from.trim() || detail.checkIn.checkOutBy.trim() ? <dl className="map-checkin-times">
+              {detail.checkIn.from.trim() && <div><dt>체크인</dt><dd>{detail.checkIn.from}부터</dd></div>}
+              {detail.checkIn.checkOutBy.trim() && <div><dt>체크아웃</dt><dd>{detail.checkIn.checkOutBy}까지</dd></div>}
+            </dl> : <p>입실·퇴실 시간은 숙소에 문의해 주세요.</p>}
+            <p>{detail.checkIn.instructions.trim() || "체크인 방법은 숙소에 문의해 주세요."}</p>
+            <h3>주차와 이용 수칙</h3><p>{detail.checkIn.parking.trim() || "주차와 이용 수칙은 숙소에 문의해 주세요."}</p>
             <h3>취소·환불</h3><p>{detail.cancellationSummary}</p>
           </section> },
         ]} />
@@ -184,14 +193,15 @@ function StayDetails({ id, filters, cart }: { id: string; filters: StayFilters; 
 }
 
 function StayReviewList({ id }: { id: string }) {
-  const load = useCallback((signal: AbortSignal) => stayReviews(id, signal), [id]);
-  const { result, retry } = useBookingData(load);
+  const load = useCallback((signal: AbortSignal, run: RunRequest) => stayReviews(id, signal, run), [id]);
+  const { result, retry, retryAt } = useBookingData(load);
   const member = useMember();
   const { openLogin } = useService();
   const [editing, setEditing] = useState(false);
   const [sort, setSort] = useState<"latest" | "rating">("latest");
   const [handled, setHandled] = useState<string[]>([]);
   const [notice, setNotice] = useState("");
+  if (retryAt !== undefined) return <CapacityNotice compact retryAt={retryAt} />;
   if (result.state === "loading") return <p role="status">리뷰를 불러오는 중이에요.</p>;
   if (result.state === "error") return <p role="status">{result.message} <button type="button" onClick={retry}>다시 시도</button></p>;
   const { items, summary } = result.data;
@@ -221,17 +231,20 @@ function StayReviewList({ id }: { id: string }) {
 }
 
 function ReviewForm({ id, handled, onSaved }: { id: string; handled: string[]; onSaved: (reservationId: string) => void }) {
-  const load = useCallback(async (signal: AbortSignal) => {
-    const { items } = requestData(await bookingApi.GET("/cart/reservations", { params: { query: { period: "PAST" } }, signal }),
+  const load = useCallback(async (signal: AbortSignal, run: RunRequest) => {
+    const { items } = requestData(await run(() => bookingApi.GET("/cart/reservations", { params: { query: { period: "PAST" } }, signal })),
       "이용 완료 예약을 확인하지 못했어요.");
+    const today = seoulCalendarDay();
     return items.filter((item) => item.kind === "LODGING" && item.selection.lodgingId === id
-      && item.status === "CONFIRMED" && Date.parse(item.endsAt) <= Date.now());
+      && item.status === "CONFIRMED" && item.selection.checkOut < today);
   }, [id]);
-  const { result, retry } = useBookingData(load);
+  const { result, retry, retryAt } = useBookingData(load);
   const [reservation, setReservation] = useState("");
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);
+  const [submitRetryAt, setSubmitRetryAt] = useState<number>();
+  const scope = useRequestScope();
   const [message, setMessage] = useState("");
   const [duplicates, setDuplicates] = useState<string[]>([]);
   const eligible = result.state === "ready"
@@ -242,10 +255,12 @@ function ReviewForm({ id, handled, onSaved }: { id: string; handled: string[]; o
     event.preventDefault();
     if (busy || !reservationId || !comment.trim()) return;
     setBusy(true); setMessage("");
+    const { signal } = scope.current;
     try {
-      const result = await bookingApi.POST("/lodging/properties/{lodgingId}/reviews", {
-        params: { path: { lodgingId: id } }, body: { reservationId, rating, comment: comment.trim() },
-      });
+      const result = await retryAtCapacity(() => bookingApi.POST("/lodging/properties/{lodgingId}/reviews", {
+        params: { path: { lodgingId: id } }, body: { reservationId, rating, comment: comment.trim() }, signal,
+      }), signal, setSubmitRetryAt);
+      if (signal.aborted) return;
       if (result.response.status === 409) {
         setDuplicates([...duplicates, reservationId]);
         setMessage("이 예약의 리뷰는 이미 등록됐어요.");
@@ -255,18 +270,20 @@ function ReviewForm({ id, handled, onSaved }: { id: string; handled: string[]; o
         requestData(result, "리뷰를 등록하지 못했어요.");
         onSaved(reservationId);
       }
-    } catch {
-      setMessage("리뷰를 등록하지 못했어요. 다시 시도해 주세요.");
+    } catch (error) {
+      if (!signal.aborted) setMessage(error instanceof RequestFailure ? error.message : "리뷰를 등록하지 못했어요. 다시 시도해 주세요.");
     } finally {
-      setBusy(false);
+      if (!signal.aborted) setBusy(false);
     }
   }
 
   return <div className="map-review-form">
     {message && <p role="status">{message}</p>}
-    {result.state === "loading" && <p role="status">이용 완료 예약을 확인하고 있어요.</p>}
+    {retryAt !== undefined ? <CapacityNotice compact retryAt={retryAt} />
+      : result.state === "loading" && <p role="status">이용 완료 예약을 확인하고 있어요.</p>}
+    {submitRetryAt !== undefined && <CapacityNotice compact retryAt={submitRetryAt} />}
     {result.state === "error" && <p role="status">{result.message} <button type="button" onClick={retry}>다시 시도</button></p>}
-    {result.state === "ready" && !eligible.length && <p>이 숙소에서 리뷰를 쓸 수 있는 예약이 없어요.</p>}
+    {result.state === "ready" && !eligible.length && <p>체크아웃 다음 날부터 리뷰를 쓸 수 있어요. 이 숙소에서 지금 리뷰를 쓸 수 있는 예약이 없어요.</p>}
     {!!eligible.length && <form onSubmit={(event) => { void submit(event); }}>
       <label>이용 완료 예약<select aria-label="이용 완료 예약" value={reservationId} onChange={(event) => setReservation(event.target.value)}>
         {eligible.map((item) => <option key={item.id} value={item.id}>{item.id} · {item.startsAt.slice(0, 10)}</option>)}

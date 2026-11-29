@@ -1,0 +1,22 @@
+server:
+  address: 127.0.0.1
+  port: 18085
+
+management:
+  server:
+    address: 127.0.0.1
+    port: 18086
+  endpoints:
+    web:
+      exposure:
+        include: health,lodgingfaults
+
+tourist:
+  lodging:
+    concurrency-limit: 1
+    retry-after-seconds: 2
+    fault-controls-enabled: true
+    payment-sweep-ms: 1000
+    toss:
+      base-url: http://127.0.0.1:18087
+      secret-key: wiremock-lodging

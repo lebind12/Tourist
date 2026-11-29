@@ -96,18 +96,19 @@ export function stayDates(query: URLSearchParams): StayDates | null {
 
 export function propertyCard(property: Property, center: number[], dates: StayDates): Card {
   const { id, name, type, point, photos, rooms } = property;
-  const nightlyPrice = Math.min(...rooms.filter((room) => room.capacity >= dates.guests).map((room) => room.nightlyPrice));
+  const eligible = rooms.filter((room) => room.capacity >= dates.guests);
+  const nightlyPrice = eligible.length ? Math.min(...eligible.map((room) => room.nightlyPrice)) : 0;
   const nights = dates.checkIn && dates.checkOut ? daysBetween(dates.checkIn, dates.checkOut) : null;
   return {
     id, name, type, point, distanceMeters: distanceMeters(point, center), nightlyPrice, nights,
-    totalPrice: nights === null ? null : nightlyPrice * nights, photo: photos[0] ?? null,
+    totalPrice: nights === null || !eligible.length ? null : nightlyPrice * nights, photo: photos[0] ?? null,
   };
 }
 
-export function propertyDetail(property: Property, dates: StayDates): Schemas["LodgingDetail"] {
+export function propertyDetail(property: Property, dates: StayDates, center?: number[]): Schemas["LodgingDetail"] {
   const card = propertyCard(property, attractions.get(property.attractionId) ?? property.point, dates);
   return {
-    ...card, photos: property.photos, facilities: property.facilities,
+    ...card, distanceMeters: center && distanceMeters(property.point, center), photos: property.photos, facilities: property.facilities,
     description: property.attractionId === "haeundae"
       ? "해운대 해수욕장 가까이에 있는 가상 숙소입니다." : "감천문화마을 가까이에 있는 가상 숙소입니다.",
     rooms: property.rooms.filter((room) => room.capacity >= dates.guests).map((room) => ({
@@ -157,10 +158,11 @@ export function lodgingAlternatives(selection: Schemas["LodgingSelection"]): Sch
       .map((room) => ({
         selection: { ...selection, lodgingId: other.id, roomId: room.id },
         distance: distanceMeters(property.point, other.point),
-      })));
+        priceGap: Math.abs(room.nightlyPrice * daysBetween(selection.checkIn, selection.checkOut) - originalPrice),
+      }))).filter(({ priceGap }) => priceGap * 10 <= originalPrice * 3);
   const near = nearbyRooms.filter((candidate) => candidate.distance <= 1000);
   const nearby = (near.length ? near : nearbyRooms).sort((a, b) =>
-    Math.abs(roomOffer(a.selection).price - originalPrice) - Math.abs(roomOffer(b.selection).price - originalPrice)
+    a.priceGap - b.priceGap
       || a.distance - b.distance)[0];
   function option(step: Schemas["LodgingAlternative"]["step"], next: Schemas["LodgingSelection"]): Schemas["LodgingAlternative"] {
     const { title, detail, price, point } = roomOffer(next);

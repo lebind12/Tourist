@@ -1,0 +1,185 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: tourist-envoy
+spec:
+  controllerName: gateway.envoyproxy.io/gatewayclass-controller
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata:
+  namespace: tourist
+  name: tourist
+spec:
+  provider:
+    type: Kubernetes
+    kubernetes:
+      envoyDeployment:
+        replicas: 2
+        container:
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {memory: 384Mi}
+        pod:
+          nodeSelector:
+            tourist.dev/pool: services
+          topologySpreadConstraints:
+            - maxSkew: 1
+              topologyKey: kubernetes.io/hostname
+              whenUnsatisfiable: DoNotSchedule
+              labelSelector:
+                matchLabels:
+                  gateway.envoyproxy.io/owning-gateway-name: tourist
+                  gateway.envoyproxy.io/owning-gateway-namespace: tourist
+      envoyService:
+        type: LoadBalancer
+        annotations:
+          service.beta.kubernetes.io/azure-load-balancer-resource-group: tourist-example-rg
+          service.beta.kubernetes.io/azure-pip-name: tourist-example-ingress
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  namespace: tourist
+  name: tourist
+spec:
+  gatewayClassName: tourist-envoy
+  infrastructure:
+    parametersRef:
+      group: gateway.envoyproxy.io
+      kind: EnvoyProxy
+      name: tourist
+  listeners:
+    - name: http
+      hostname: tourist-example.koreacentral.cloudapp.azure.com
+      port: 80
+      protocol: HTTP
+      allowedRoutes:
+        namespaces:
+          from: Same
+    - name: https
+      hostname: tourist-example.koreacentral.cloudapp.azure.com
+      port: 443
+      protocol: HTTPS
+      allowedRoutes:
+        namespaces:
+          from: Same
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: tourist-api-tls
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  namespace: tourist
+  name: letsencrypt
+spec:
+  acme:
+    email: replace-before-deploy@example.invalid
+    server: https://acme-v02.api.letsencrypt.org/directory
+    privateKeySecretRef:
+      name: tourist-acme
+    solvers:
+      - http01:
+          gatewayHTTPRoute:
+            parentRefs:
+              - name: tourist
+                namespace: tourist
+                kind: Gateway
+                sectionName: http
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  namespace: tourist
+  name: tourist-api
+spec:
+  dnsNames:
+    - tourist-example.koreacentral.cloudapp.azure.com
+  secretName: tourist-api-tls
+  issuerRef:
+    name: letsencrypt
+    kind: Issuer
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  namespace: tourist
+  name: redirect-https
+spec:
+  parentRefs:
+    - name: tourist
+      sectionName: http
+  rules:
+    - filters:
+        - type: RequestRedirect
+          requestRedirect:
+            scheme: https
+            statusCode: 308
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  namespace: tourist
+  name: booking-api
+spec:
+  parentRefs:
+    - name: tourist
+      sectionName: https
+  rules:
+    - matches:
+        - path: {type: Exact, value: /system/ping}
+        - path: {type: PathPrefix, value: /member}
+        - path: {type: PathPrefix, value: /tour}
+        - path: {type: PathPrefix, value: /lodging}
+        - path: {type: PathPrefix, value: /transport}
+        - path: {type: PathPrefix, value: /cart}
+        - path: {type: PathPrefix, value: /admin/auth}
+        - path: {type: PathPrefix, value: /admin/payments}
+        - path: {type: PathPrefix, value: /admin/events}
+        - path: {type: Exact, value: /holiday/events}
+        - path:
+            type: RegularExpression
+            value: '^/holiday/events/[^/]+(/trips(/.*)?)?/?$'
+      backendRefs:
+        - name: booking-app
+          port: 8080
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  namespace: tourist
+  name: queue-api
+spec:
+  parentRefs:
+    - name: tourist
+      sectionName: https
+  rules:
+    - matches:
+        - path: {type: PathPrefix, value: /admin/queue}
+        - path: {type: Exact, value: /holiday/.well-known/jwks.json}
+        - path:
+            type: RegularExpression
+            value: '^/holiday/events/[^/]+/queue-tickets(/.*)?$'
+      backendRefs:
+        - name: queue-app
+          port: 8081
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  namespace: tourist
+  name: support-api
+spec:
+  parentRefs:
+    - name: tourist
+      sectionName: https
+  rules:
+    - matches:
+        - path: {type: PathPrefix, value: /support}
+        - path: {type: PathPrefix, value: /admin/support}
+        - path: {type: PathPrefix, value: /admin/bot-metrics}
+      backendRefs:
+        - name: support
+          port: 8000

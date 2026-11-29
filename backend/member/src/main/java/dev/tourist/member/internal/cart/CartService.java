@@ -12,7 +12,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
-import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
@@ -57,7 +56,7 @@ class CartService {
         var item = cart.lock(account, id).orElseThrow(() -> new Rejected("ITEM_NOT_FOUND"));
         if (item.draft().from().isBefore(LocalDate.now(clock.withZone(SEOUL)))
                 || describe(item).map(View::past).orElse(false)) throw new Rejected("ITEM_IN_PAST");
-        // Keep the active checkout attached to the original dates and guest count.
+        // Keep the active checkout attached to the original dates and guest count. T07 replaces the status lookup.
         if (item.activeReservation() != null) {
             var status = lodging.status(account, item.activeReservation()).orElse(null);
             if (status == LodgingBookings.Status.PAYMENT_PENDING || status == LodgingBookings.Status.CONFIRMING) {
@@ -89,6 +88,7 @@ class CartService {
         return new Started(hold.id(), hold.holdExpiresAt());
     }
 
+    // T07 replaces this process-local event listener with an outbox consumer.
     @Async
     @TransactionalEventListener
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -96,6 +96,7 @@ class CartService {
         cart.unlink(release.reservationId());
     }
 
+    // T07 replaces this process-local event listener with an outbox consumer.
     @Async
     @TransactionalEventListener
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -105,6 +106,7 @@ class CartService {
 
     private boolean alreadyPaid(UUID account, Item item) {
         if (item.activeReservation() == null) return false;
+        // T07 replaces this synchronous lookup with the reservation projection.
         var status = lodging.status(account, item.activeReservation()).orElse(null);
         return status == LodgingBookings.Status.CONFIRMED || status == LodgingBookings.Status.CANCELLED;
     }

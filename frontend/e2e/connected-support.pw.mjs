@@ -54,7 +54,8 @@ test("connected support sends the 1042 conversation through both apps", {
   const messagesPath = `**/api/support/conversations/${id}/messages`;
   let droppedRefresh = false;
   let failRefresh = true;
-  await member.route(messagesPath, async (route) => {
+  // In connected mode the service worker passes the request on to the real API.
+  await context.route(messagesPath, async (route) => {
     const response = await route.fetch();
     if (failRefresh && (await response.text()).includes(reply)) {
       droppedRefresh = true;
