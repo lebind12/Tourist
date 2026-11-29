@@ -24,8 +24,15 @@ function Brand() {
   return <a href="/" className="holiday-brand" aria-label="Tourist 서비스 메인으로"><span><LightIcon name="waves" size={20} /></span><strong>Tourist</strong><small>데모 서비스</small></a>;
 }
 
+function currentEventId() {
+  const segment = /^\/holiday\/([^/]+)/.exec(window.location.pathname)?.[1];
+  if (!segment) return "seollal";
+  try { return decodeURIComponent(segment); }
+  catch { return segment; }
+}
+
 export function HolidayApp() {
-  const eventId = /^\/holiday\/([^/]+)/.exec(window.location.pathname)?.[1] ?? "seollal";
+  const eventId = currentEventId();
   const waitingKey = "tourist-queue-" + eventId;
   const [resource, setResource] = useState<EventResource>({ kind: "loading" });
   const [version, setVersion] = useState(0);

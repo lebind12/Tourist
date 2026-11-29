@@ -6,7 +6,6 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -26,10 +25,6 @@ public class HolidayTripGate {
 
     HolidayTripGate(JdbcClient jdbc) {
         this.jdbc = jdbc;
-    }
-
-    boolean requiresHolidayBooking(long trip, Instant now) {
-        return eventsFor(List.of(trip), now).containsKey(trip);
     }
 
     public Map<Long, String> eventsFor(Collection<Long> trips, Instant now) {

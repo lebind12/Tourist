@@ -1140,6 +1140,7 @@ components:
         title: Conflict
         status: 409
         code: HOLIDAY_ONLY
+        holidayEventId: seollal
       required:
         - type
         - title
@@ -1175,6 +1176,10 @@ components:
             - TOO_MANY_REQUESTS
         detail:
           type: string
+        holidayEventId:
+          type: string
+          minLength: 1
+          description: The event blocking ordinary booking, if known for HOLIDAY_ONLY.
         alternatives:
           anyOf:
             - $ref: ./lodging.yaml#/components/schemas/LodgingAlternatives

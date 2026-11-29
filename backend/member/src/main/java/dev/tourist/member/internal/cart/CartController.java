@@ -62,6 +62,11 @@ class CartController {
             body.put("alternatives", Map.of("items", cart.alternatives(failure.transportSelection)));
             return response(status, body);
         }
+        if (failure.holidayEventId != null) {
+            var body = body(status, failure.getMessage());
+            body.put("holidayEventId", failure.holidayEventId);
+            return response(status, body);
+        }
         return problem(status, failure.getMessage());
     }
 

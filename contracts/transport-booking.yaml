@@ -247,6 +247,7 @@ paths:
                 title: Conflict
                 status: 409
                 code: HOLIDAY_ONLY
+                holidayEventId: seollal
         "410":
           description: Gone
           content:
@@ -576,5 +577,9 @@ components:
         reservationId:
           type: string
           minLength: 1
+        holidayEventId:
+          type: string
+          minLength: 1
+          description: The event blocking ordinary booking, if known for HOLIDAY_ONLY.
         alternatives:
           $ref: ./transport.yaml#/components/schemas/TransportAlternatives

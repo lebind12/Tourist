@@ -1,5 +1,5 @@
 import { atSeoul, isDate, isInteger, isString, shiftDate, type Schemas } from "./mock-http";
-import { isHolidayExclusive } from "./holiday-calendar";
+import { holidayEventForTrip } from "./holiday-calendar";
 import routeShapes from "../../../../collector/sample/route_shapes.geojson?raw";
 
 type Grade = Schemas["TransportGrade"];
@@ -62,8 +62,9 @@ export function scheduledTrip(row: Timetable, date: string): Trip {
 
 export function ordinaryTrip(row: Timetable, date: string): Trip {
   const trip = scheduledTrip(row, date);
-  if (isHolidayExclusive(row.id, date)) {
-    return { ...trip, holidayEventId: "seollal", grades: trip.grades.map((grade) => ({ ...grade, remaining: 0 })) };
+  const holidayEventId = holidayEventForTrip(row.id, date);
+  if (holidayEventId) {
+    return { ...trip, holidayEventId, grades: trip.grades.map((grade) => ({ ...grade, remaining: 0 })) };
   }
   return trip;
 }

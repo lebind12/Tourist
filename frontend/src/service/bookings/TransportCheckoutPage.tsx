@@ -6,7 +6,7 @@ import { SeatMap } from "../../holiday/SeatMap";
 import type { Coach } from "../../holiday/data";
 import { CheckoutSteps } from "./CheckoutSteps";
 import { HoldClock, PaymentWindow, type DemoOutcome } from "./CheckoutPage";
-import { bookingApi, checkoutPath, clockLabel, dateLabel, requestData, requestFailure, reservationPath, transportApi, useBookingData, won } from "./data";
+import { bookingApi, checkoutPath, clockLabel, holidayOnlyHref, dateLabel, requestData, requestFailure, reservationPath, transportApi, useBookingData, won } from "./data";
 import { openTossPayment, returnedPayment } from "./toss-payment";
 import "../../holiday/booking.css";
 
@@ -91,7 +91,7 @@ export default function TransportCheckoutPage({ id }: { id: string }) {
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
-  const [holidayOnly, setHolidayOnly] = useState(false);
+  const [holidayHref, setHolidayHref] = useState<string>();
   const [revision, setRevision] = useState(0);
   const [alternatives, setAlternatives] = useState<Schemas["TransportAlternative"][]>();
   const [paymentFailed, setPaymentFailed] = useState(false);
@@ -191,7 +191,7 @@ export default function TransportCheckoutPage({ id }: { id: string }) {
     const { signal } = controller;
     setBusy(true);
     setError("");
-    setHolidayOnly(false);
+    setHolidayHref(undefined);
     void operation(signal).catch((failure: unknown) => {
       if (!signal.aborted) setError(failure instanceof Error ? failure.message : "요청을 완료하지 못했어요.");
     }).finally(() => { if (!signal.aborted) setBusy(false); });
@@ -220,7 +220,7 @@ export default function TransportCheckoutPage({ id }: { id: string }) {
         setError("다른 사람이 먼저 선택한 좌석이 있어요. 좌석을 다시 골라 주세요.");
         return;
       }
-      if (result.error?.code === "HOLIDAY_ONLY") setHolidayOnly(true);
+      setHolidayHref(holidayOnlyHref(result.error));
       if (result.error?.code === "HOLD_EXPIRED") { setBooking(await read(id, signal)); return; }
       setAlternatives(undefined);
       setBooking(requestData(result, "좌석을 확보하지 못했어요."));
@@ -231,7 +231,7 @@ export default function TransportCheckoutPage({ id }: { id: string }) {
     act(async (signal) => {
       const result = await bookingApi.POST("/transport/reservations/{id}/payment", { params: { path: { id } }, signal });
       if (signal.aborted) return;
-      if (result.error?.code === "HOLIDAY_ONLY") setHolidayOnly(true);
+      setHolidayHref(holidayOnlyHref(result.error));
       if (result.error?.code === "HOLD_EXPIRED") { setBooking(await read(id, signal)); return; }
       const order = requestData(result, "결제를 준비하지 못했어요.");
       if (order.demo) setPayment(order);
@@ -261,7 +261,7 @@ export default function TransportCheckoutPage({ id }: { id: string }) {
       }
       const result = await bookingApi.POST("/cart/items/{itemId}/start", { params: { path: { itemId } }, signal });
       if (signal.aborted) return;
-      if (result.error?.code === "HOLIDAY_ONLY") setHolidayOnly(true);
+      setHolidayHref(holidayOnlyHref(result.error));
       if (result.error?.code === "SOLD_OUT") {
         setAlternatives(result.error.alternatives?.items.filter(
           (option): option is Schemas["TransportAlternative"] => "tripId" in option.selection,
@@ -280,7 +280,7 @@ export default function TransportCheckoutPage({ id }: { id: string }) {
     <div className={booking.status === "SEAT_SELECTION" ? undefined : "checkout-grid"}>
       <section className="checkout-body">
         {error && <p role="alert">{error}</p>}
-        {holidayOnly && <a className="service-text-link" href="/holiday/seollal">명절 특별 예매 보기</a>}
+        {holidayHref && <a className="service-text-link" href={holidayHref}>명절 특별 예매 보기</a>}
         {booking.status === "SEAT_SELECTION" && <>
           <p>{booking.title} · {booking.detail} · {dateLabel(booking.startsAt)} {clockLabel(booking.startsAt)}</p>
           <SeatPicker key={revision} booking={booking} busy={busy} onHold={hold} />

@@ -135,6 +135,7 @@ class TransportBookingController {
                     HttpStatus.CONFLICT;
             default -> HttpStatus.BAD_REQUEST;
         };
+        if (failure.holidayEventId() != null) return problem(status, code, Map.of("holidayEventId", failure.holidayEventId()));
         return problem(status, code, failure.reservationId() == null ? Map.of()
                 : Map.of("reservationId", failure.reservationId()));
     }

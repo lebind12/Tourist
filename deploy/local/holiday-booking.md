@@ -21,6 +21,6 @@ TOURIST_E2E_HOLIDAY_EVENT=t08-paid-local \
 
 브라우저는 첫 입장권으로 좌석을 홀드한 뒤 새로고침하고, 새 번호표와 같은 회원으로 입장해 이전 좌석이 그대로 잡혀 있는지 확인한다. 새 좌석을 홀드하고 로컬 결제 API를 두 번 호출한다. 정원 2 기준으로 두 입장권이 발급되면 빈자리는 0이다. 넘겨받기 직후 1, 결제 뒤 2로 돌아오고 대역은 승인 요청 한 건을 받는다. 동일한 DB와 Redis로 다시 실행할 때는 좌석과 입장 상태가 남으므로 새로운 시연용 환경을 사용한다.
 
-수동 좌석 확인은 `VITE_USE_MOCK=false VITE_HOLIDAY_BOOKING=true npm --prefix frontend run dev -- --host 127.0.0.1 --port 5187`로 시작한다. `http://127.0.0.1:5187/holiday/t08-paid-local`에서 줄 서기, 입장, 로그인, 운행편·좌석 선택을 할 수 있다. 이 화면의 결제 버튼은 안내를 표시한다. 서버 결제 검증은 위 Playwright 시험이 HTTP로 수행한다.
+수동 좌석 확인은 `VITE_USE_MOCK=false VITE_HOLIDAY_BOOKING=true npm --prefix frontend run dev -- --host 127.0.0.1 --port 5187`로 시작한다. `http://127.0.0.1:5187/holiday/t08-paid-local`에서 줄 서기, 입장, 로그인, 운행편·좌석 선택을 할 수 있다. 연결 모드의 **결제하기**는 예약 앱에서 결제를 준비한 뒤 토스 테스트 결제창을 연다. 토스 테스트 클라이언트 키(`VITE_TOSS_CLIENT_KEY`)와 시크릿 키(`TOSS_SECRET_KEY`)를 [명절 직접 사용 가이드](../../docs/guides/2026-11-29-t08-holiday-local.md#로컬에서-다시-실행)에 따라 설정한다. 목업 모드에서는 결제 안내를 표시한다. 위 Playwright 시험은 브라우저의 SDK와 승인 응답을 대역으로 바꿔 실제 예약 앱과의 결제 흐름을 검증한다.
 
 예약 앱은 입장 종료 이벤트를 교통 아웃박스에 기록하고 별도 Kafka 토픽 `tourist.holiday.admission.v1`으로 보낸다. 큐 앱은 행사와 순번에서 교환 영수증을 찾고 현재 영수증의 입장권 ID를 확인한다. Redis는 영수증이 일치할 때만 active에서 제거한다. 결제 완료 입장 반환은 만료 통계에 포함되지 않는다.

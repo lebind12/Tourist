@@ -102,7 +102,7 @@ class CartService {
                 cart.link(account, id, booking.id());
                 return new Started(booking.id(), booking.holdExpiresAt());
             } catch (TransportBookings.Rejected rejected) {
-                throw new Rejected(rejected.getMessage(), selection);
+                throw new Rejected(rejected.getMessage(), selection, rejected.holidayEventId());
             }
         }
         LodgingBookings.Reservation hold;
@@ -186,10 +186,12 @@ class CartService {
 
     static final class Rejected extends RuntimeException {
         final TransportQueries.Selection transportSelection;
-        Rejected(String code) { this(code, null); }
-        Rejected(String code, TransportQueries.Selection transportSelection) {
+        final String holidayEventId;
+        Rejected(String code) { this(code, null, null); }
+        Rejected(String code, TransportQueries.Selection transportSelection, String holidayEventId) {
             super(code);
             this.transportSelection = transportSelection;
+            this.holidayEventId = holidayEventId;
         }
     }
 }

@@ -13,6 +13,7 @@ export function problem(status: keyof typeof titles, code: string, detail?: stri
   headers?: HeadersInit;
   alternatives?: Schemas["CartProblem"]["alternatives"];
   reservationId?: string;
+  holidayEventId?: Schemas["CartProblem"]["holidayEventId"];
 }) {
   const { headers: extraHeaders, ...fields } = options ?? {};
   const headers = new Headers(extraHeaders);

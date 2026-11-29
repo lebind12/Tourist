@@ -478,7 +478,10 @@ class TransportBookingTest extends PostgresIntegrationTest {
             assertThat(marked.path("items").get(0).path("holidayEventId").asString()).isEqualTo(holidayEvent);
             var response = exchange(post("/cart/items/{id}/start", item).header("Authorization", auth), 409);
             assertThat(response.path("code").asString()).isEqualTo("HOLIDAY_ONLY");
-            assertThat(exchange(hold(auth, booking, "1B"), 409).path("code").asString()).isEqualTo("HOLIDAY_ONLY");
+            assertThat(response.path("holidayEventId").asString()).isEqualTo(holidayEvent);
+            var held = exchange(hold(auth, booking, "1B"), 409);
+            assertThat(held.path("code").asString()).isEqualTo("HOLIDAY_ONLY");
+            assertThat(held.path("holidayEventId").asString()).isEqualTo(holidayEvent);
             assertThat(statuses()).containsExactly("available", "available");
         } finally {
             jdbc.sql("DELETE FROM transport.holiday_event_route WHERE event_id=:event").param("event", holidayEvent).update();

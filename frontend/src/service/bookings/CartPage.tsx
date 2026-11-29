@@ -7,7 +7,7 @@ import { CapacityNotice, retryAtCapacity, useRequestScope, type RunRequest } fro
 import { BookingMap, type MapMark } from "./BookingMap";
 import { CheckoutSteps } from "./CheckoutSteps";
 import {
-  bookingApi, checkoutPath, clockLabel, RequestFailure, requestFailure, requestData, shortDate, useBookingData, won,
+  bookingApi, checkoutPath, clockLabel, holidayOnlyHref, RequestFailure, requestFailure, requestData, shortDate, useBookingData, won,
   type CartDraft, type CartItem,
 } from "./data";
 
@@ -115,7 +115,7 @@ export function CartPage() {
   const [pending, setPending] = useState(false);
   const [recent, setRecent] = useState<string>();
   const [error, setError] = useState("");
-  const [holidayOnly, setHolidayOnly] = useState(false);
+  const [holidayHref, setHolidayHref] = useState<string>();
   useEffect(() => {
     if (!recent) return;
     const timer = window.setTimeout(() => setRecent(undefined), 2400);
@@ -136,7 +136,7 @@ export function CartPage() {
     const { signal } = scope.current;
     setPending(true);
     setError("");
-    setHolidayOnly(false);
+    setHolidayHref(undefined);
     try { await work(); }
     catch (failure) {
       if (!signal.aborted) setError(failure instanceof RequestFailure ? failure.message : "요청을 처리하지 못했어요. 다시 시도해 주세요.");
@@ -161,7 +161,7 @@ export function CartPage() {
         params: { path: { itemId: item.id }, query: demo ? { demo } : undefined }, signal,
       }), signal, setRetryAt);
       if (signal.aborted) return;
-      if (response.error?.code === "HOLIDAY_ONLY") setHolidayOnly(true);
+      setHolidayHref(holidayOnlyHref(response.error));
       if (response.error?.code === "SOLD_OUT" && response.error.alternatives) {
         const { items } = response.error.alternatives;
         const result: SoldOut = item.kind === "LODGING"
@@ -220,7 +220,7 @@ export function CartPage() {
         </select>
       </label>}
       {error && <p className="booking-error" role="alert">{error}</p>}
-      {holidayOnly && <a className="service-text-link" href="/holiday/seollal">명절 특별 예매 보기</a>}
+      {holidayHref && <a className="service-text-link" href={holidayHref}>명절 특별 예매 보기</a>}
       {!items.length && <div className="booking-empty"><h2>담은 일정이 없어요</h2><p>가고 싶은 곳의 숙소나 교통편을 찾아보세요.</p></div>}
       <div className="cart-items">{items.map((item) => <ItemRow key={item.id} item={item} flow={flow} pending={pending}
         latest={recent === item.id} start={() => start(item)} remove={() => remove(item)} replace={(draft) => replace(item, draft)} />)}</div>

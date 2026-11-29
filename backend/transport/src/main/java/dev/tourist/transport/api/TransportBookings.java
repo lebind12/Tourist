@@ -36,14 +36,28 @@ public interface TransportBookings {
 
     final class Rejected extends RuntimeException {
         private final String reservationId;
+        private final String holidayEventId;
 
         public Rejected(String code) {
             this(code, null);
         }
 
         public Rejected(String code, String reservationId) {
+            this(code, reservationId, null);
+        }
+
+        private Rejected(String code, String reservationId, String holidayEventId) {
             super(code);
             this.reservationId = reservationId;
+            this.holidayEventId = holidayEventId;
+        }
+
+        public static Rejected holidayOnly(String eventId) {
+            return new Rejected("HOLIDAY_ONLY", null, eventId);
+        }
+
+        public String holidayEventId() {
+            return holidayEventId;
         }
 
         public String reservationId() {

@@ -1,6 +1,6 @@
 import { http, HttpResponse, type HttpResponseResolver } from "msw";
 import { readMemberCarts, updateMemberCart, type CartState } from "./cart-state";
-import { isHolidayExclusive } from "./holiday-calendar";
+import { holidayEventForTrip } from "./holiday-calendar";
 import { isInteger, isString, mockMember, problem, requestObject, today, type Schemas } from "./mock-http";
 import { stopsById, timetable, transportAlternatives, tripOffer } from "./transport-state";
 
@@ -113,7 +113,8 @@ export const transportCheckoutHandlers = [
     if (!row) return problem(404, "RESERVATION_NOT_FOUND");
     const { booking } = row;
     const { tripId, date, grade, passengers } = booking.selection;
-    if (isHolidayExclusive(tripId, date)) return problem(409, "HOLIDAY_ONLY");
+    const holidayEventId = holidayEventForTrip(tripId, date);
+    if (holidayEventId) return problem(409, "HOLIDAY_ONLY", undefined, { holidayEventId });
     if (!Array.isArray(body?.seats) || body.seats.length !== passengers) return problem(400, "INVALID_SEATS");
     const seats: Seat[] = [];
     for (const seat of body.seats as unknown[]) {

@@ -172,7 +172,8 @@ class TransportBookingService implements TransportBookings {
     }
 
     void requireOrdinary(long trip, Instant now) {
-        if (holiday.requiresHolidayBooking(trip, now)) throw new Rejected("HOLIDAY_ONLY");
+        String eventId = holiday.eventsFor(List.of(trip), now).get(trip);
+        if (eventId != null) throw Rejected.holidayOnly(eventId);
     }
 
     Stored owned(UUID account, String id, boolean lock) {

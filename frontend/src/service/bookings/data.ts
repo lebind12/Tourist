@@ -32,6 +32,14 @@ const cartErrors: Partial<Record<Schemas["CartProblem"]["code"], string>> = {
   BOOKING_ACTIVE: "이미 진행 중인 예약이 있어요. 현재 예약을 확인해 주세요.",
 };
 
+export function holidayOnlyHref(problem?: Pick<Schemas["CartProblem"], "code" | "holidayEventId">
+  | Pick<Schemas["TransportBookingProblem"], "code" | "holidayEventId">) {
+  if (problem?.code !== "HOLIDAY_ONLY") return;
+  const id = problem.holidayEventId;
+  if (typeof id !== "string" || !id.trim() || id === "." || id === "..") return;
+  return "/holiday/" + encodeURIComponent(id);
+}
+
 export function requestFailure({ error, response }: { error?: unknown; response: Response }, fallback: string) {
   if (response.status === 429) return new RequestFailure(429, "예약 요청이 몰리고 있어요. 잠시 뒤 다시 시도해 주세요.");
   const code = error && typeof error === "object" && "code" in error ? error.code : undefined;

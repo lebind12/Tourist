@@ -1772,7 +1772,8 @@ export interface components {
          *       "type": "about:blank",
          *       "title": "Conflict",
          *       "status": 409,
-         *       "code": "HOLIDAY_ONLY"
+         *       "code": "HOLIDAY_ONLY",
+         *       "holidayEventId": "seollal"
          *     }
          */
         CartProblem: {
@@ -1782,6 +1783,8 @@ export interface components {
             /** @enum {string} */
             code: "INVALID_TOKEN" | "INVALID_ITEM" | "DUPLICATE_ITEM" | "ITEM_NOT_FOUND" | "ITEM_IN_PAST" | "BOOKING_IN_PROGRESS" | "INVALID_PERIOD" | "RESERVATION_NOT_FOUND" | "RESERVATION_SYNCING" | "NOT_CANCELLABLE" | "REFUND_FAILED" | "NOTIFICATION_NOT_FOUND" | "HOLIDAY_ONLY" | "BOOKING_ACTIVE" | "SOLD_OUT" | "TOO_MANY_REQUESTS";
             detail?: string;
+            /** @description The event blocking ordinary booking, if known for HOLIDAY_ONLY. */
+            holidayEventId?: string;
             alternatives?: components["schemas"]["LodgingAlternatives"] | components["schemas"]["TransportAlternatives"];
         };
         LodgingSelection: {
@@ -2412,6 +2415,8 @@ export interface components {
             /** @enum {string} */
             code: "INVALID_TOKEN" | "INVALID_SEATS" | "INVALID_PAYMENT_REQUEST" | "INVALID_WEBHOOK" | "AMOUNT_MISMATCH" | "RESERVATION_NOT_FOUND" | "BOOKING_ACTIVE" | "HOLIDAY_ONLY" | "SOLD_OUT" | "HOLD_EXPIRED" | "PAYMENT_DECLINED" | "PAYMENT_NOT_AVAILABLE" | "PAYMENT_UNKNOWN";
             reservationId?: string;
+            /** @description The event blocking ordinary booking, if known for HOLIDAY_ONLY. */
+            holidayEventId?: string;
             alternatives?: components["schemas"]["TransportAlternatives"];
         };
         TransportStop: {
@@ -8425,7 +8430,8 @@ export interface operations {
                      *       "type": "about:blank",
                      *       "title": "Conflict",
                      *       "status": 409,
-                     *       "code": "HOLIDAY_ONLY"
+                     *       "code": "HOLIDAY_ONLY",
+                     *       "holidayEventId": "seollal"
                      *     }
                      */
                     "application/problem+json": components["schemas"]["TransportBookingProblem"];

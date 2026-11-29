@@ -6,7 +6,7 @@ import { demoRoomSoldOut, lodgingAlternatives } from "./lodging-state";
 import { checkouts, holdLodging } from "./lodging-checkout-state";
 import { mockMember, noContent, problem, requestObject, type Schemas } from "./mock-http";
 import { demoTrainSoldOut, transportAlternatives, tripOffer } from "./transport-state";
-import { isHolidayExclusive } from "./holiday-calendar";
+import { holidayEventForTrip } from "./holiday-calendar";
 import { startTransport } from "./transport-checkout";
 
 export { resetCartMock } from "./cart-state";
@@ -100,9 +100,8 @@ export const cartHandlers = [
     const item = own(state.items, String(params.itemId));
     if (!item) return problem(404, "ITEM_NOT_FOUND");
     if (currentItem(item).past) return problem(409, "ITEM_IN_PAST");
-    if (item.kind === "TRANSPORT" && isHolidayExclusive(item.selection.tripId, item.selection.date)) {
-      return problem(409, "HOLIDAY_ONLY");
-    }
+    const holidayEventId = item.kind === "TRANSPORT" && holidayEventForTrip(item.selection.tripId, item.selection.date);
+    if (holidayEventId) return problem(409, "HOLIDAY_ONLY", undefined, { holidayEventId });
     const demo = new URL(request.url).searchParams.get("demo");
     const alternatives = soldOut(state, item, demo === "fail-next");
     if (alternatives) return problem(409, "SOLD_OUT", undefined, { alternatives });

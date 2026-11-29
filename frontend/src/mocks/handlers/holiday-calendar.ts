@@ -21,7 +21,7 @@ export function previewStatus(now = Date.now()) {
   return now < Date.parse(atSeoul(shiftDate(previewServiceDate, 6), "00:00")) ? "OPEN" : "CLOSED";
 }
 
-export function isHolidayExclusive(tripId: string, date: string) {
-  return holidayTripDate(tripId) === date
-    || (previewStatus() === "OPEN" && holidayTripDate(tripId, previewServiceDate) === date);
+export function holidayEventForTrip(tripId: string, date: string) {
+  if (holidayTripDate(tripId) === date) return "seollal";
+  if (previewStatus() === "OPEN" && holidayTripDate(tripId, previewServiceDate) === date) return "seollal-preview";
 }
