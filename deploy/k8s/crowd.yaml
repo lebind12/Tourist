@@ -69,10 +69,10 @@ spec:
             requests: {cpu: 100m, memory: 128Mi}
             limits: {memory: 256Mi}
           readinessProbe:
-            tcpSocket: {port: http}
+            httpGet: {path: /ready, port: http}
             periodSeconds: 5
           livenessProbe:
-            tcpSocket: {port: http}
+            httpGet: {path: /ready, port: http}
             periodSeconds: 10
       volumes:
         - name: state

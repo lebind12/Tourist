@@ -37,9 +37,11 @@ Terraform은 각 풀의 업그레이드 서지를 1대로 잡는다. 풀을 하�
 | Redis | 1 / 1 | 100m | 256 / 512 MiB | |
 | Alloy | 1 / 1 | 100m | 192 / 512 MiB | |
 | collector 작업 두 개 동시 실행 시 | 0 / 2 | 100m | 256 / 768 MiB | |
-| **서비스 풀 합계** | **8 / 16** | **950m / 2,200m** | **2,112 / 5,696 MiB 요청** | |
+| Strimzi entity operator의 Topic Operator | 1 / 1 | 100m | 256 / 512 MiB | |
+| Argo CD 전체 배치 예산 | 1세트 | 500m | 1,024 MiB 예산 | |
+| **서비스 풀 합계** | | **1,550m / 2,800m** | **3,392 / 6,976 MiB** | |
 
-Kafka는 데이터 풀에서 300m, 1 GiB를 요청하고 힙은 512 MiB로 제한한다. 합계에는 운영자·DaemonSet, 일회성 상담 Job, Pod 교체 중 임시 복제본이 빠져 있다. 부하 시험 전에 노드의 allocatable과 실제 요청 합계에 이 비용을 더해 배치 여유를 확인한다. 두 JVM의 HPA는 CPU 요청의 70%인 각각 140m·105m를 목표로 한다. T13에서는 부하 VM과 Bsv2 노드의 남은 CPU 크레딧도 기록한다.
+Kafka는 데이터 풀에서 300m, 1 GiB를 요청하고 힙은 512 MiB로 제한한다. Argo CD의 500m·1GiB는 용량 계획용 여유분이다. 실제 요청은 적용한 Argo CD 매니페스트와 대조한다. Strimzi·Envoy·cert-manager 컨트롤러, DaemonSet, 일회성 상담 Job, 임시 교체 복제본을 별도로 더한다. 부하 시험 전에 노드의 allocatable과 실제 요청 합계에 이 비용을 더해 배치 여유를 확인한다. 두 JVM의 HPA는 CPU 요청의 70%인 각각 140m·105m를 목표로 한다. T13에서는 부하 VM과 Bsv2 노드의 남은 CPU 크레딧도 기록한다.
 
 ## 2. 클러스터 구성
 
@@ -85,9 +87,14 @@ kubectl -n tourist get secret tourist-acme-contact -o jsonpath='{.data.ACME_EMAI
 Pod별 키는 [매니페스트의 Secret 계약](../../deploy/k8s/README.md#secret-계약)을 참고한다. 저장소 루트의 `/Users/woolee/Tourist/.env`와 `/Users/woolee/Tourist/.service_account.json`은 경로로 참조한다. 필요한 키만 Git 밖의 서비스별 환경 파일 또는 비밀 저장소에서 넘기고, 파일 권한은 600으로 제한한다. 쓰기 전에 현재 Kubernetes 컨텍스트와 네임스페이스를 확인하며 셸 추적을 끈다.
 
 ```sh
-kubectl -n tourist create secret generic booking-db \
-  --from-env-file="$TOURIST_SECRET_DIR/booking-db.env" --dry-run=client -o yaml |
-  kubectl apply --server-side -f -
+(
+  set -euo pipefail
+  for secret in booking-db booking-payment queue-runtime crowd-runtime support-runtime support-migrator collector-runtime alloy-grafana; do
+    kubectl -n tourist create secret generic "$secret" \
+      --from-env-file="$TOURIST_SECRET_DIR/$secret.env" --dry-run=client -o yaml |
+      kubectl apply --server-side -f -
+  done
+)
 kubectl -n tourist create secret generic support-vertex \
   --from-file=service-account.json=/Users/woolee/Tourist/.service_account.json \
   --dry-run=client -o yaml | kubectl apply --server-side -f -
@@ -96,9 +103,13 @@ kubectl -n tourist create configmap supabase-ca \
   kubectl apply --server-side -f -
 ```
 
-나머지 환경 파일 기반 Secret도 같은 방법으로 적용한다. booking과 queue의 서명 키를 따로 만들고, queue 입장권에는 32바이트 이상의 별도 Base64 비밀을 생성한다. 아래 파일은 Secret에만 넣는다.
+환경 파일마다 [Secret 표](../../deploy/k8s/README.md#secret-계약)에 적힌 키를 채운다. booking과 queue의 서명 키를 따로 만들고, queue 입장권에는 32바이트 이상의 별도 Base64 비밀을 생성한다. 아래 파일은 Secret에만 넣는다.
 
 ```sh
+kubectl -n tourist create secret generic booking-jwt \
+  --from-file="private.pem=$TOURIST_SECRET_DIR/booking-private.pem" \
+  --from-file="kid=$TOURIST_SECRET_DIR/booking-kid" --dry-run=client -o yaml |
+  kubectl apply --server-side -f -
 kubectl -n tourist create secret generic queue-signing \
   --from-file="private.pem=$TOURIST_SECRET_DIR/queue-private.pem" \
   --from-file="public.pem=$TOURIST_SECRET_DIR/queue-public.pem" \
@@ -106,15 +117,35 @@ kubectl -n tourist create secret generic queue-signing \
   kubectl apply --server-side -f -
 ```
 
-`queue-kid`는 개행 없이 저장한다. queue-app은 `queue-runtime`의 `TOURIST_QUEUE_TICKET_SECRET`과 `queue-signing`의 두 PEM 파일을 읽는다. booking은 `http://queue-app:8081/holiday/.well-known/jwks.json`에서 입장권 공개 키를 읽는다. queue-app의 관리자 검증에 쓸 반대 방향 주소는 `http://booking-app:8080/member/.well-known/jwks.json`이다. queue-app의 `TOURIST_QUEUE_ADMIN_JWKS_URL`은 관리 토큰의 서명과 `aud=support-admin`을 검증하는 데 쓴다. 외부의 `GET /admin/queue`는 T09 계약에 따라 crowd가 받아 같은 JWT를 검증하고 서비스 토큰으로 queue-app의 내부 관제를 호출한다. `/admin/traffic`도 crowd로 전달한다.
+`queue-kid`는 개행 없이 저장한다. queue-app은 `queue-runtime`의 `TOURIST_QUEUE_TICKET_SECRET`과 `queue-signing`의 두 PEM 파일을 읽는다. booking은 `http://queue-app:8081/holiday/.well-known/jwks.json`에서 입장권 공개 키를 읽는다. queue-app의 관리자 검증에 쓸 반대 방향 주소는 `http://booking-app:8080/member/.well-known/jwks.json`이다. queue-app의 `TOURIST_QUEUE_ADMIN_JWKS_URL`은 관리 토큰의 서명과 `aud=support-admin`을 검증하는 데 쓴다. Gateway는 외부 `GET /admin/queue`를 queue-app에 직접 전달한다. crowd가 받는 공개 경로는 `/admin/traffic`이다.
 
-`booking-admin.env`에 운영자 암호 `TOURIST_ADMIN_OWNER_PASSWORD`와 `TOURIST_ADMIN_TRUSTED_PROXIES`를 넣는다. 첫 동기화 전에는 프록시 목록을 빈 값으로 넣을 수 있다. Gateway가 만든 실제 Envoy Pod의 주소를 읽고 booking-app에 보이는 TCP 피어와 대조한다.
+queue-app의 `TOURIST_QUEUE_ADMIN_JWKS_URL`과 crowd의 `CROWD_JWKS_URL`을 booking Service의 같은 JWKS 주소로 설정한다. 배포할 이미지에서 관리 JWT 검증 규칙을 확인한다.
 
-```sh
-kubectl get pods -A -l 'gateway.envoyproxy.io/owning-gateway-name=tourist,gateway.envoyproxy.io/owning-gateway-namespace=tourist' -o wide
+- ES256 서명과 `kid`를 요구한다. 발급자는 `tourist-member`, 대상은 `support-admin`, `sub`·`jti`는 UUID, `role`은 `DEMO` 또는 `OWNER`다.
+- `exp`·`iat`를 요구한다. `iat`는 현재보다 최대 30초 뒤까지, `exp-iat`는 최대 15분이다. 표시용 클레임은 선택이다.
+- JWKS 캐시는 10분이다. 새 `kid`는 30초 최소 간격으로 즉시 갱신하고, 조회 실패 후 재시도는 10초 이내에 허용한다. 검증에 필요한 JWKS를 얻지 못하면 `503 UPSTREAM_UNAVAILABLE`, 토큰이 틀리면 `401`이다. 운영 JWKS 주소가 로컬 기본값이면 앱 시작이 실패해야 한다.
+
+권한 600인 `booking-admin.env`에는 `TOURIST_ADMIN_OWNER_PASSWORD`를 넣는다. 다음 명령은 Terraform 출력으로 대상 AKS를 찾고 실제 Pod CIDR을 `TOURIST_ADMIN_TRUSTED_PROXIES`에 넣는다. 클러스터를 재생성한 뒤에도 같은 명령을 실행한다.
+
+```bash
+(
+  set -euo pipefail
+  group=$(terraform -chdir=infra/azure output -raw resource_group_name)
+  cluster=$(terraform -chdir=infra/azure output -raw cluster_name)
+  pod_cidrs=$(az aks show --resource-group "$group" --name "$cluster" \
+    --query "join(',', networkProfile.podCidrs || [networkProfile.podCidr])" --output tsv)
+  if [[ -z "$pod_cidrs" || "$pod_cidrs" == None ]]; then
+    printf '%s\n' 'AKS did not return a Pod CIDR.' >&2
+    exit 1
+  fi
+  kubectl -n tourist create secret generic booking-admin \
+    --from-env-file="$TOURIST_SECRET_DIR/booking-admin.env" \
+    --from-literal="TOURIST_ADMIN_TRUSTED_PROXIES=$pod_cidrs" --dry-run=client -o yaml |
+    kubectl apply --server-side -f -
+)
 ```
 
-목록에는 프록시 Pod 주소만 쉼표로 구분해 넣는다(IPv4 `/32`, IPv6 `/128`). Envoy가 실제 직전 피어를 `X-Forwarded-For` 끝에 붙이는지 확인한다. Vercel 송신 IP, 노드·Pod 전체 CIDR, LoadBalancer 공개 IP는 목록에서 제외한다. Envoy 교체 전후로 주소를 다시 확인하고 사라진 주소를 즉시 제거한다. Secret을 적용한 뒤 booking-app을 재시작하고 운영자 로그인과 프록시 경유 요청의 제한을 확인한다. Vercel 경유 시 Azure에 보이는 첫 신뢰 외부 피어가 Vercel일 수 있다.
+booking-app의 Ingress NetworkPolicy는 Envoy 및 같은 Namespace의 queue·crowd·support Pod에만 8080을 연다. Envoy의 `X-Forwarded-For` 끝에 실제 직전 피어가 붙는지 확인한다. 이 신뢰 범위에는 허용된 내부 앱도 들어간다. Vercel 경유 요청에서 외부 피어는 Vercel 송신 IP일 수 있다.
 
 `crowd-runtime.env`에는 두 Pod가 공유하는 별도의 랜덤 서비스 토큰 `TOURIST_QUEUE_CROWD_TOKEN`을 넣는다. crowd 배치 뒤 `crowd-state`에 UID/GID 10001이 쓸 수 있는지 확인한다. 관제 및 생성 API는 운영자와 데모 JWT로, queue 내부 경로는 서비스 토큰과 bot 헤더로 확인한다. 외부 Gateway에서는 내부 경로가 연결되지 않는다.
 
@@ -131,7 +162,7 @@ kubectl apply --server-side -n argocd \
 kubectl wait --timeout=5m -n argocd deployment/argocd-server --for=condition=Available
 ```
 
-Argo CD는 클러스터 내부에서 접근한다. [Supabase 초기화](#6-supabase-도쿄와-초기-마이그레이션), Secret·CA, `site.env`, 태그 PR 병합이 끝난 뒤 `kubectl apply --server-side -f deploy/argocd/tourist.yaml`을 실행한다. Application은 `main`의 `deploy/k8s`를 자동 동기화한다. Kafka, Redis, Alloy, 프록시 2개와 `tourist-api` 인증서, booking·queue 준비 상태를 확인한다. 상담은 마이그레이션과 규정 적재 뒤 활성화한다. `kubectl -n tourist get kafkatopic`에서 예약·입장 토픽 3개가 모두 Ready인지 확인한다. 세 토픽은 로컬 Kafka 4.1.2와 같은 파티션 3개, 복제 1개, 보존 7일과 크기 제한 없음으로 설정했다. 디스크 사용량을 점검하고 T13 발행량에 맞춰 용량 또는 보존을 함께 검토한다. [Argo CD 설치 안내](https://argo-cd.readthedocs.io/en/stable/getting_started/)
+Argo CD는 클러스터 내부에서 접근한다. [Supabase 초기화](#6-supabase-도쿄와-초기-마이그레이션), Secret·CA, `site.env`, 태그 PR 병합이 끝난 뒤 `kubectl apply --server-side -f deploy/argocd/tourist.yaml`을 실행한다. Application은 `main`의 `deploy/k8s`를 자동 동기화한다. Kafka, Redis, Alloy, 프록시 2개와 `tourist-api` 인증서, booking·queue 준비 상태를 확인한다. 상담은 마이그레이션과 규정 적재 뒤 활성화한다. `kubectl -n tourist get kafkatopic`에서 예약·입장 토픽 3개가 모두 Ready인지 확인한다. 세 토픽은 로컬 Kafka 4.1.2와 같은 파티션 3개, 복제 1개, 시간 보존 7일로 설정했다. 운영에서는 각 파티션에 512 MiB 크기 상한도 적용한다. 디스크 사용량을 점검하고 T13 발행량에 맞춰 용량 또는 보존을 함께 검토한다. [Argo CD 설치 안내](https://argo-cd.readthedocs.io/en/stable/getting_started/)
 
 ## 5. Vercel 프로젝트
 
@@ -141,8 +172,9 @@ Root Directory는 `frontend`, Framework는 Vite, 빌드는 `npm run build`, 출�
 |---|---|
 | `TOURIST_API_HOST` | Azure `api_host` FQDN. 스킴·포트·경로 없이 설정한다. |
 | `VITE_SUPPORT_SOCKET_URL` | `https://<api_host>/`. 프런트엔드가 `wss://`로 바꿔 Azure에 직접 연결한다. |
-| `VITE_HOLIDAY_BOOKING` | `true`. 실제 좌석과 결제 코드를 빌드에 포함한다. |
 | `VITE_TOSS_CLIENT_KEY` | 토스 테스트 클라이언트 키. |
+
+T08의 좌석·결제 화면은 프로덕션 빌드에 포함된다.
 
 `support-runtime`의 `SUPPORT_SOCKET_ORIGINS`에는 브라우저 출처(예: `https://<project>.vercel.app`)를 경로와 끝 슬래시 없이 쓴다. 연결을 허용할 Preview 출처는 목록에 쉼표로 추가한다. 토스 콘솔에는 `https://<api_host>/lodging/payments/webhook`와 `https://<api_host>/transport/payments/webhook`를 등록한다. 서버 테스트 시크릿 키는 `booking-payment`에 둔다.
 
@@ -184,25 +216,39 @@ SELECT 'transport', installed_rank, version, success FROM transport.flyway_schem
 ORDER BY schema_name, installed_rank;
 ```
 
-`member`에서 V7과 V20–V22가 V30보다 먼저 있고 모든 행의 `success`가 참인지 확인한다. 각 스키마의 버전을 전체 병합 커밋의 SQL 파일 목록과 대조한다. 서울과 도쿄 간 DB 왕복 지연은 T13에서 측정한다. 세션 풀러는 booking HPA 최대 4×4 연결에 support 4, 마이그레이션과 collector 동시 실행을 더해 확인한다. 각 역할의 풀 한도와 전체 DB 연결 한도를 함께 본다.
+`member`에서 V7과 V20–V22가 V30보다 먼저 있고 모든 행의 `success`가 참인지 확인한다. 각 스키마의 버전을 전체 병합 커밋의 SQL 파일 목록과 대조한다. 서울과 도쿄 간 DB 왕복 지연은 T13에서 측정한다. 역할별 세션 풀러 한도와 전체 DB 연결 한도를 아래 배치 상한과 대조한다.
+
+| 소비자 | 연결 예산 |
+|---|---:|
+| booking 런타임 HPA 최대 4 Pod × 4 | 16 |
+| support 1 Pod × (요청 4 + readiness 1) | 5 |
+| collector CronJob 두 개 × 1 | 2 |
+| **상시 서비스와 예약 작업** | **23** |
+| 마이그레이션 또는 규정 적재 Job | **순차 실행으로 1 추가** |
+
+Flyway 연결은 새 booking Pod의 시작 중 런타임 풀과 겹칠 수 있다. 자동 확장, 롤링 교체, 운영 접속 여유도 별도로 확보한다.
 
 ### 상담 마이그레이션과 규정 적재
 
 아래 Job은 T10의 `support/README.md` 배포 계약을 사용한다.
 
 1. `support-migrator`에 `SUPPORT_MIGRATION_DATABASE_URL`을 넣는다. URL의 역할은 `tourist_migrator.<project-ref>`다. `support-runtime`의 `SUPPORT_DATABASE_URL`은 `support_app.<project-ref>`로 접속한다. Python URL에 `sslmode=verify-full&sslrootcert=/run/ca/supabase/ca.crt`를 쓰고 예약 문자(예: 암호 속 `@`)는 URL 인코딩한다.
-2. 마이그레이션과 규정 적재는 수동 Job이다. GitOps로 동기화된 Deployment의 support 이미지 태그를 가져와 템플릿의 `bootstrap` 태그를 바꿔 첫 Job을 실행한다. DDL Job에는 Vertex 키가 필요 없고 규정 Job에는 DDL 계정이 필요 없다.
+2. 승인된 support 이미지의 전체 SHA를 `SUPPORT_IMAGE_SHA`로 설정한다. 첫 배포에는 GitOps가 가리킬 SHA를, 업그레이드에는 태그 PR의 새 SHA를 사용한다. 아래 명령은 마이그레이션이 성공한 다음에 규정을 적재한다.
 
-```sh
-support_image=$(kubectl -n tourist get deploy support -o jsonpath='{.spec.template.spec.containers[0].image}')
-case "$support_image" in
-  ""|*:bootstrap) printf '%s\n' 'Sync the published support image first.' >&2; exit 1 ;;
-esac
-for job in support-migrate support-regulations; do
-  kubectl set image --local -f "deploy/k8s/jobs/$job.yaml" "support=$support_image" -o yaml |
-    kubectl create -f - || break
-  kubectl -n tourist wait --for=condition=complete "job/$job" --timeout=10m || break
-done
+```bash
+(
+  set -euo pipefail
+  if [[ ! "${SUPPORT_IMAGE_SHA:-}" =~ ^[0-9a-f]{40}$ ]]; then
+    printf '%s\n' 'Set SUPPORT_IMAGE_SHA to the approved full commit SHA.' >&2
+    exit 1
+  fi
+  for job in support-migrate support-regulations; do
+    kubectl set image --local -f "deploy/k8s/jobs/$job.yaml" \
+      "support=ghcr.io/lebind12/tourist-support:$SUPPORT_IMAGE_SHA" -o yaml |
+      kubectl create -f -
+    kubectl -n tourist wait --for=condition=complete "job/$job" --timeout=10m
+  done
+)
 ```
 
 3. 각각의 Job 상태와 로그를 보고 모두 완료됐는지 확인한다. 규정 적재 로그의 활성 버전과 조항 수를 확인한다. 재시도 시 실패 이유를 해결하고 해당 Job의 로그를 보관한 뒤 그 Job만 지우고 다시 만든다. 초기 스키마의 소유권과 런타임 권한을 관리자 연결에서 확인한다.
@@ -214,7 +260,7 @@ SELECT nspowner::regrole AS owner,
 FROM pg_namespace WHERE nspname = 'support';
 ```
 
-소유자는 `tourist_migrator`, 결과는 각각 참과 거짓이어야 한다. 이후 릴리스에서 스키마나 규정이 바뀌면 태그 PR을 병합하기 전에 새 SHA 이미지로 해당 Job을 다시 실행한다. 위 조건을 확인한 뒤 `deploy/k8s/apps.yaml`에서 상담 Deployment의 `replicas`를 1로 바꿔 동기화한다. `/health`는 생존 상태를 보고하고, `/ready`는 DB 연결과 테이블 접근을 확인한다. 준비 상태가 된 뒤 상담 대화 생성과 정책 질의로 Vertex 연결을 확인한다.
+소유자는 `tourist_migrator`, 결과는 각각 참과 거짓이어야 한다. 이후 릴리스에서 스키마나 규정이 바뀌면 태그 PR을 병합하기 전에 새 SHA 이미지로 해당 Job을 다시 실행한다. 위 조건을 확인한 뒤 `deploy/k8s/apps.yaml`에서 상담 Deployment의 `replicas`를 1로 바꿔 동기화한다. `/health`는 생존 상태를 보고하고, `/ready`는 전용 DB 연결에서 2초 안에 테이블 접근을 확인한다. Kubernetes 프로브는 3초에 종료한다. 준비 상태가 된 뒤 상담 대화 생성과 정책 질의로 Vertex 연결을 확인한다.
 
 ## 7. 수집기 활성화
 
@@ -222,12 +268,15 @@ FROM pg_namespace WHERE nspname = 'support';
 2. 적재에 쓴 `normalized/attractions.jsonl`을 `collector-data` PVC의 `/app/data/normalized/attractions.jsonl`에 복사한다. 필요하면 같은 PVC를 `/app/data`에 마운트한 임시 Pod(UID/GID 10001, `fsGroup: 10001`, `tar`가 있는 이미지)를 만들어 `kubectl cp`한다. 그 UID에서 파일이 읽히고 `/app/data/state`가 쓰이는지 확인한다. 임시 Pod는 수동 Job 전에 정리한다.
 3. `collector-runtime`의 공공데이터 키·풀러 호스트·프로젝트 접미사·스키마 계정 암호를 확인한다. 두 CronJob에서 수동 Job을 각각 만들고 하나씩 완료를 확인한다.
 
-```sh
-for cron in collector-daily collector-roll; do
-  job="$cron-check-$(date +%s)"
-  kubectl -n tourist create job "$job" --from="cronjob/$cron" || break
-  kubectl -n tourist wait --for=condition=complete "job/$job" --timeout=60m || break
-done
+```bash
+(
+  set -euo pipefail
+  for cron in collector-daily collector-roll; do
+    job="$cron-check-$(date +%s)"
+    kubectl -n tourist create job "$job" --from="cronjob/$cron"
+    kubectl -n tourist wait --for=condition=complete "job/$job" --timeout=60m
+  done
+)
 ```
 
 4. 두 Job의 종료 상태와 데이터 갱신 결과가 맞으면 Git의 `deploy/k8s/collector.yaml`에서 각각 `suspend: false`로 바꾸고 동기화한다. Argo CD의 self-heal이 수동 패치를 되돌린다.
@@ -258,8 +307,19 @@ pg_restore --list "$BACKUP_DIR/tourist-service.dump" > "$BACKUP_DIR/tourist-serv
 ```
 
 DB 역할·비밀번호·확장 생성은 백업과 분리한다. 복원 리허설은 별도 빈 DB에 pgvector와 `bootstrap.sql`을 적용하고 TOC 목록에서 이미 생성된 네 스키마의 `SCHEMA` 항목을 제외한 뒤 `pg_restore --dbname=postgres --no-owner --no-acl --use-list="$RESTORE_LIST" --exit-on-error "$BACKUP_DIR/tourist-service.dump"`로 실행한다. 복원 접속은 대상 DB의 `tourist_migrator.<project-ref>`로 하며, 다른 DB에 연결하지 않았는지 확인한 뒤 실행한다. 복원 대상 DB에서 Flyway 이력, 객체 소유권·앱 권한, 주요 테이블 건수를 검증한다. 기존 Supabase를 그대로 재사용할 때는 덤프를 복원하지 않고 기존 이력을 확인한다.
-3. collector와 crowd를 멈춰 PVC에 쓰기를 마치면 수집기 활성화 절차의 임시 Pod로 `normalized/`와 `state/`를 반출한다. crowd의 실행 기록, 필요한 Redis 대기열·Kafka 상태와 ACME 계정 Secret도 같은 보호 수준으로 별도 보관한다.
-4. Terraform 상태의 대상 구독·그룹을 먼저 확인한다. 클러스터 상태와 별도의 예산 상태가 맞는지 확인한 뒤 T16에서 승인한 계획만 적용한다.
+3. `kubectl -n argocd delete application tourist --cascade=orphan --ignore-not-found --wait=true`로 자동 동기화를 멈춘다. collector CronJob을 중지하고 실행 중인 Job을 마친다. crowd 실행을 중지한 뒤 Deployment를 0으로 줄인다. PVC에 쓰기를 마치면 수집기 활성화 절차의 임시 Pod로 `normalized/`와 `state/`를 반출한다. crowd의 실행 기록, 필요한 Redis 대기열·Kafka 상태와 ACME 계정 Secret도 같은 보호 수준으로 별도 보관한다.
+4. 현재 Kubernetes 컨텍스트와 Azure 구독을 확인한다. 자동 동기화가 중지된 것을 확인하고 Gateway를 삭제한다. 이후 Envoy LoadBalancer Service가 사라지고 Azure에서 공개 IP의 연결이 비워질 때까지 기다린다.
+
+```sh
+kubectl -n tourist delete gateway tourist --ignore-not-found --wait=true
+kubectl get service -A \
+  -l 'gateway.envoyproxy.io/owning-gateway-name=tourist,gateway.envoyproxy.io/owning-gateway-namespace=tourist'
+az network public-ip show --resource-group "$AZURE_RESOURCE_GROUP" \
+  --name "$INGRESS_IP_NAME" --query ipConfiguration.id --output tsv
+```
+
+Envoy의 LoadBalancer Service 행과 공개 IP의 연결 ID가 모두 없어야 한다. 남아 있으면 Gateway 컨트롤러의 정리 상태를 확인하고 두 조회를 반복한다.
+5. Terraform 상태의 대상 구독·그룹과 별도 예산 상태를 확인한다. T16에서 승인한 파괴 계획을 적용한다. Terraform은 AKS를 지운 뒤 공개 IP를 지운다.
 
 ```sh
 terraform -chdir=infra/azure init -backend-config=state.tfbackend
@@ -278,4 +338,11 @@ terraform -chdir=infra/azure apply "$TOURIST_WORK_DIR/recreate.tfplan"
 terraform -chdir=infra/azure output api_host
 ```
 
-새 IPv4와 FQDN을 확인하고 운영자, Secret·CA와 Issuer, Argo CD를 순서대로 복원한다. Supabase가 휴면 상태면 다시 켠 뒤 스키마를 확인한다. collector 입력과 상태를 복원한 다음 수동 Job, TLS, 예약·상담·관리 시나리오를 확인한다. Azure Cost Management와 `tourist-credit-guard`에서 미사용 VM·디스크·IP 비용을 확인한다.
+### 재생성 확인표
+
+- [ ] Terraform 출력의 IPv4, FQDN, 리소스 그룹, IP 이름을 기록한다. 기존 `site.env`와 Vercel 호스트에 바뀐 값이 있으면 갱신한다.
+- [ ] 새 AKS 컨텍스트에서 운영자, Secret·CA와 Issuer를 복원한다. [Secret 생성 명령](#3-secret과-공개-ca)으로 새 Pod CIDR을 반영한다. ACME 계정을 복원할 경우 Issuer보다 먼저 넣는다.
+- [ ] Supabase 이력과 정책 버전을 확인한다. DB를 복원했거나 새 이미지에 적용할 마이그레이션이 있으면 앱을 올리기 전에 승인 이미지로 상담 Job을 실행한다.
+- [ ] Argo CD Application을 적용하기 전에 Git의 support 복제본과 collector 일정 상태를 확인한다. 볼륨을 복원해야 하면 해당 워크로드를 0개 또는 중지 상태로 먼저 동기화하고, 복원 후 활성화 커밋을 적용한다.
+- [ ] collector·crowd 볼륨과 필요한 Redis·Kafka 상태를 복원한다. Job·토픽·PVC·Pod 준비 상태, TLS와 예약·상담·관리 시나리오를 확인한다. 이후 Vercel 일반 배포로 복귀한다.
+- [ ] Azure Cost Management와 `tourist-credit-guard`에서 남은 VM·디스크·IP 비용을 확인한다.

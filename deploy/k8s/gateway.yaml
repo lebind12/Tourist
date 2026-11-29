@@ -137,6 +137,8 @@ spec:
       sectionName: https
   rules:
     - matches:
+        - method: GET
+          path: {type: Exact, value: /admin/queue}
         - path: {type: Exact, value: /holiday/.well-known/jwks.json}
         - path:
             type: RegularExpression
@@ -176,8 +178,6 @@ spec:
   rules:
     - matches:
         - path: {type: PathPrefix, value: /admin/traffic}
-        - method: GET
-          path: {type: Exact, value: /admin/queue}
       backendRefs:
         - name: crowd
           port: 18082

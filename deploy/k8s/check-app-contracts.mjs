@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse, parseAllDocuments } from 'yaml';
+import { checkNetworkPolicy } from './check-network-policy.mjs';
 
 const [, , eventsRoot, holidayRoot, supportRoot, crowdRoot] = process.argv;
 assert.ok(eventsRoot && holidayRoot && supportRoot && crowdRoot,
@@ -11,14 +12,19 @@ const resources = parseAllDocuments(readFileSync(0, 'utf8')).map((doc) => {
   assert.deepEqual(doc.errors, []);
   return doc.toJSON();
 }).filter(Boolean);
+checkNetworkPolicy(resources);
 const get = (kind, name) => {
   const resource = resources.find((object) => object.kind === kind && object.metadata.name === name);
   assert.ok(resource, `${kind}/${name}`);
   return resource;
 };
 const read = (root, path) => readFileSync(resolve(root, path), 'utf8');
-const env = (app) => Object.fromEntries(get('Deployment', app).spec.template.spec.containers[0].env
-  .map(({ name, ...setting }) => [name, setting]));
+const podFor = (app) => get('Deployment', app).spec.template.spec;
+const env = (app) => {
+  const entries = podFor(app).containers[0].env.map(({ name, ...setting }) => [name, setting]);
+  assert.equal(new Set(entries.map(([name]) => name)).size, entries.length, `Duplicate environment name in ${app}`);
+  return Object.fromEntries(entries);
+};
 const secret = (name, key) => ({ valueFrom: { secretKeyRef: { name, key } } });
 
 const bookingConfig = 'backend/booking-app/src/main/resources/application.yaml';
@@ -50,7 +56,8 @@ const localCompose = parse(read(holidayRoot, 'deploy/local/compose.yaml'));
 const localKafka = localCompose.services.kafka.environment;
 const retentionMs = Number(localKafka.KAFKA_LOG_RETENTION_MS ??
   Number(localKafka.KAFKA_LOG_RETENTION_MINUTES ?? Number(localKafka.KAFKA_LOG_RETENTION_HOURS ?? 168) * 60) * 60_000);
-const retentionBytes = Number(localKafka.KAFKA_LOG_RETENTION_BYTES ?? -1);
+const brokerCap = get('Kafka', 'tourist').spec.kafka.config['log.retention.bytes'];
+assert.equal(brokerCap, 512 * 1024 ** 2);
 assert.deepEqual(resources.filter(({ kind }) => kind === 'KafkaTopic').map(({ metadata }) => metadata.name).sort(),
   topics.sort());
 for (const topic of topics) {
@@ -59,7 +66,7 @@ for (const topic of topics) {
   assert.equal(spec.partitions, partitions, topic);
   assert.equal(spec.replicas, replicas, topic);
   assert.equal(spec.config['retention.ms'], retentionMs, topic);
-  assert.equal(spec.config['retention.bytes'], retentionBytes, topic);
+  assert.equal(spec.config['retention.bytes'], brokerCap, topic);
 }
 assert.equal(get('Kafka', 'tourist').spec.kafka.config['auto.create.topics.enable'], false);
 
@@ -112,7 +119,9 @@ assert.equal(support.SUPPORT_DB_POOL_MAX.value, '4');
 const supportContainer = get('Deployment', 'support').spec.template.spec.containers[0];
 assert.match(supportSource, /@app.get\("\/ready"\)/);
 assert.equal(supportContainer.readinessProbe.httpGet.path, '/ready');
-assert.ok(supportContainer.readinessProbe.timeoutSeconds > 2);
+const readyTimeout = Number(supportSource.match(/^READY_TIMEOUT = (\d+)$/m)?.[1]);
+assert.ok(readyTimeout > 0 && supportContainer.readinessProbe.timeoutSeconds > readyTimeout);
+assert.match(supportSource, /create_pool\(dsn, min_size=0, max_size=1, command_timeout=READY_TIMEOUT\)/);
 assert.equal(supportContainer.livenessProbe.httpGet.path, '/health');
 assert.equal(supportContainer.envFrom, undefined);
 assert.equal(support.SUPPORT_MIGRATION_DATABASE_URL, undefined);
@@ -157,14 +166,112 @@ assert.deepEqual(queue.TOURIST_QUEUE_CROWD_TOKEN, secret('crowd-runtime', 'TOURI
 assert.deepEqual(crowd.TOURIST_QUEUE_CROWD_TOKEN, queue.TOURIST_QUEUE_CROWD_TOKEN);
 assert.equal(crowd.CROWD_PUBLIC_TOKEN, undefined);
 assert.equal(crowd.CROWD_ADMIN_TOKEN, undefined);
-
-const guide = read(fileURLToPath(new URL('../..', import.meta.url)), 'docs/guides/deploy.md');
-for (const [root, path, name] of [
-  [holidayRoot, 'frontend/src/holiday/HolidayApp.tsx', 'VITE_HOLIDAY_BOOKING'],
-  [supportRoot, 'frontend/src/service/support/api.ts', 'VITE_SUPPORT_SOCKET_URL'],
-]) {
-  assert.ok(read(root, path).includes(name), name);
-  assert.ok(guide.includes(name), name);
+const crowdApi = read(crowdRoot, 'crowd/src/tourist_crowd/api.py');
+for (const probe of ['readinessProbe', 'livenessProbe']) {
+  const path = podFor('crowd').containers[0][probe].httpGet.path;
+  assert.ok(crowdApi.includes(`Route("${path}",`), path);
 }
 
-console.log('Rendered deploy settings match the reservation, holiday, admin, support, crowd and Vite source contracts.');
+const repo = fileURLToPath(new URL('../..', import.meta.url));
+const guide = read(repo, 'docs/guides/deploy.md');
+const secretTable = read(repo, 'deploy/k8s/README.md').split('## Secret 계약')[1];
+const secretKeys = new Map();
+for (const line of secretTable.split('\n')) {
+  const columns = line.split('|');
+  if (columns.length !== 4) continue;
+  const names = [...columns[1].matchAll(/`([a-z0-9-]+)`/g)];
+  const keys = [...columns[2].matchAll(/`([A-Z][A-Z0-9_]+|[a-z][a-z.-]+)`/g)].map((match) => match[1]);
+  for (const [, name] of names) secretKeys.set(name, keys);
+}
+const created = [...guide.matchAll(/kubectl -n tourist create secret generic ([a-z0-9-]+)/g)]
+  .map(([, name]) => name);
+const envFileList = guide.match(/for secret in ([^;\n]+); do/)[1].trim().split(/\s+/);
+assert.deepEqual([...new Set([...created, ...envFileList])].sort(),
+  [...secretKeys.keys()].filter((name) => !['tourist-acme', 'tourist-api-tls'].includes(name)).sort(),
+  'Secret names in the deploy guide and README');
+assert.deepEqual(secretKeys.get('booking-db')?.sort(), [
+  'BOOKING_APP_PASSWORD', 'SPRING_DATASOURCE_URL', 'SPRING_DATASOURCE_USERNAME',
+  'TOURIST_MIGRATION_URL', 'TOURIST_MIGRATION_USERNAME', 'TOURIST_MIGRATOR_PASSWORD',
+].sort());
+assert.deepEqual(secretKeys.get('booking-payment'), ['TOSS_SECRET_KEY']);
+assert.deepEqual(secretKeys.get('tourist-acme-contact'), ['ACME_EMAIL']);
+assert.match(guide, /create secret generic booking-admin[^|]+--from-literal="TOURIST_ADMIN_TRUSTED_PROXIES=\$pod_cidrs"/);
+assert.match(guide, /create secret generic tourist-acme-contact[^|]+--from-env-file="\$TOURIST_SECRET_DIR\/acme.env"/);
+for (const name of ['booking-jwt', 'queue-signing', 'support-vertex']) {
+  const command = guide.match(new RegExp(`kubectl -n tourist create secret generic ${name} [^|]+`))[0];
+  const files = [...command.matchAll(/--from-file="?([a-z.-]+)=/g)].map(([, key]) => key);
+  assert.deepEqual(files.sort(), [...secretKeys.get(name)].sort(), name);
+}
+
+for (const [app, config] of [['booking-app', bookingSource], ['queue-app', queueSource]]) {
+  const pod = podFor(app);
+  const [container] = pod.containers;
+  const settings = env(app);
+  const imported = (container.envFrom ?? []).flatMap(({ secretRef }) => {
+    assert.ok(!secretRef.optional, secretRef.name);
+    return secretKeys.get(secretRef.name) ?? [];
+  });
+  const emptyDefaults = [...config.matchAll(/\$\{([A-Z][A-Z0-9_]*):?\}/g)].map(([, name]) => name);
+  for (const name of emptyDefaults.filter((name) => name !== 'TOURIST_QUEUE_LOCAL_ADMIN_TOKEN')) {
+    const setting = settings[name];
+    assert.ok(imported.includes(name) || setting?.value?.trim() ||
+      (setting?.valueFrom?.secretKeyRef && !setting.valueFrom.secretKeyRef.optional),
+    `${app} has no required value source for ${name}`);
+  }
+  for (const name of emptyDefaults.filter((name) => name.endsWith('_KEY_PATH'))) {
+    const path = settings[name].value;
+    const mount = container.volumeMounts.find(({ mountPath }) => path.startsWith(mountPath + '/'));
+    assert.ok(mount?.readOnly, name);
+    const volume = pod.volumes.find(({ name }) => name === mount.name);
+    assert.ok(volume.secret.items.some(({ path: item }) => path === mount.mountPath + '/' + item), name);
+  }
+}
+
+assert.deepEqual(podFor('booking-app').containers[0].envFrom.map(({ secretRef }) => secretRef.name).sort(),
+  ['booking-db', 'booking-payment']);
+
+const workloads = [
+  ...resources.filter(({ kind }) => ['Deployment', 'StatefulSet', 'CronJob'].includes(kind)),
+  ...['support-migrate', 'support-regulations'].map((name) =>
+    parse(readFileSync(new URL(`jobs/${name}.yaml`, import.meta.url), 'utf8'))),
+];
+const seen = new Set(['tourist-acme-contact', 'tourist-acme', 'tourist-api-tls']);
+for (const resource of workloads) {
+  const spec = resource.spec.jobTemplate?.spec ?? resource.spec;
+  const pod = spec.template.spec;
+  const refs = [
+    ...pod.containers.flatMap(({ env = [], envFrom = [] }) => [
+      ...env.flatMap(({ valueFrom }) => valueFrom?.secretKeyRef ? [valueFrom.secretKeyRef] : []),
+      ...envFrom.flatMap(({ secretRef }) => secretRef ? [secretRef] : []),
+    ]),
+    ...(pod.volumes ?? []).flatMap(({ secret }) => secret ?
+      (secret.items ?? []).map(({ key }) => ({ name: secret.secretName, key })) : []),
+  ];
+  for (const { name, key } of refs) {
+    assert.ok(secretKeys.has(name), name);
+    if (key) assert.ok(secretKeys.get(name).includes(key), `${name}/${key}`);
+    seen.add(name);
+  }
+}
+assert.deepEqual([...seen].sort(), [...secretKeys.keys()].sort());
+
+const regulationPod = workloads.find(({ metadata }) => metadata.name === 'support-regulations').spec.template.spec;
+const supportVertexPath = '/run/keys/vertex/service-account.json';
+for (const pod of [regulationPod, podFor('support')]) {
+  const [container] = pod.containers;
+  assert.ok(container.env.some(({ name, value }) =>
+    name === 'GOOGLE_APPLICATION_CREDENTIALS' && value === supportVertexPath));
+  const mount = container.volumeMounts.find(({ mountPath }) => supportVertexPath.startsWith(mountPath + '/'));
+  assert.ok(mount?.readOnly);
+  const vertex = pod.volumes.find(({ name }) => name === mount.name);
+  assert.equal(vertex.secret.secretName, 'support-vertex');
+  assert.ok(vertex.secret.items.some(({ key, path }) =>
+    key === 'service-account.json' && mount.mountPath + '/' + path === supportVertexPath));
+}
+const supportFrontend = read(supportRoot, 'frontend/src/service/support/api.ts');
+assert.ok(supportFrontend.includes('VITE_SUPPORT_SOCKET_URL'));
+assert.ok(guide.includes('VITE_SUPPORT_SOCKET_URL'));
+const holidayFrontend = read(holidayRoot, 'frontend/src/holiday/HolidayApp.tsx');
+assert.match(holidayFrontend, /^const Booking = lazy\(\(\) => import\("\.\/Booking"\)\);$/m);
+
+console.log('Rendered deploy settings match required values, network flows, Secret creation and app source contracts.');

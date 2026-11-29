@@ -6,14 +6,14 @@
 
 `deploy/k8s/test-alloy.sh`는 로컬 Docker 이미지로 Alloy를 기동한다. 네트워크 없이 내부 루프백의 모의 OTLP 서버에만 전송해 준비 상태와 인증 헤더 가림, 로그·메트릭·추적 전달을 검증한다. 로컬에 `python:3.12-slim-bookworm`이 없으면 `ALLOY_TEST_PYTHON_IMAGE`로 Python 3이 있는 로컬 이미지를 지정한다.
 
-기능 브랜치까지 병합한 뒤에는 렌더 설정을 앱 소스와 대조한다. 분리된 작업 트리에서는 각 위치를 같은 순서로 지정한다.
+기능 브랜치까지 병합한 뒤에는 `validate.sh`가 현재 체크아웃의 앱 소스를 대조한다. 분리된 작업 트리의 경우 루트 네 곳을 같은 순서로 지정한다.
 
 ```sh
-kubectl kustomize deploy/k8s |
-  node deploy/k8s/check-app-contracts.mjs "$EVENTS_ROOT" "$HOLIDAY_ROOT" "$SUPPORT_ROOT" "$CROWD_ROOT"
+TOURIST_CROWD_SMOKE_IMAGE=tourist-crowd:local \
+  deploy/k8s/validate.sh "$EVENTS_ROOT" "$HOLIDAY_ROOT" "$SUPPORT_ROOT" "$CROWD_ROOT"
 ```
 
-병합한 체크아웃에서는 네 인수에 모두 `.`을 지정한다.
+기동 시험은 로컬 Docker의 이미지에서 Kubernetes와 같은 UID·GID·fsGroup과 setgid 상태 볼륨을 재현한다. 이미지 태그는 기본적으로 렌더된 crowd 이미지를 쓰며, 시험 중에는 이미지를 내려받지 않는다. Docker나 이미지가 없는 환경에서는 `TOURIST_SKIP_CROWD_SMOKE=1`로 스키마와 설정 검사를 실행할 수 있다.
 
 ## 배포 단위
 
@@ -28,7 +28,7 @@ kubectl kustomize deploy/k8s |
 | Gateway | Envoy 프록시 두 개가 Terraform의 고정 공개 IP를 공유한다. Gateway API와 cert-manager HTTP-01로 TLS를 처리한다. |
 | Alloy | 단일 수집기가 추적 단위로 오류·1초 초과·기본 10%를 선택한다. T13에서는 설정을 100으로 올린다. |
 
-T09 트래픽 생성기는 별도 Deployment와 ClusterIP Service를 쓴다. 한 복제본이 실행 기록과 잠금을 `crowd-state` PVC에 보관한다. Envoy는 관리자 트래픽과 관제를 crowd에 전달한다. queue-app의 내부 경로에는 Gateway 규칙이 없다.
+T09 트래픽 생성기는 별도 Deployment와 ClusterIP Service를 쓴다. 한 복제본이 실행 기록과 잠금을 `crowd-state` PVC에 보관한다. Envoy는 `/admin/traffic`을 crowd에, 외부 `GET /admin/queue`를 queue-app에 전달한다. queue-app의 내부 경로에는 Gateway 규칙이 없다.
 
 PVC는 클러스터의 기본 StorageClass를 사용한다. [수집기 활성화 점검](../../docs/guides/deploy.md#7-수집기-활성화)을 마친 뒤 일정을 켠다.
 
@@ -40,7 +40,7 @@ PVC는 클러스터의 기본 StorageClass를 사용한다. [수집기 활성화
 |---|---|
 | `booking-db` | booking-app. `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `BOOKING_APP_PASSWORD`, `TOURIST_MIGRATION_URL`, `TOURIST_MIGRATION_USERNAME`, `TOURIST_MIGRATOR_PASSWORD` |
 | `booking-jwt` | booking-app. `private.pem`, `kid` |
-| `booking-admin` | booking-app. `TOURIST_ADMIN_OWNER_PASSWORD`, `TOURIST_ADMIN_TRUSTED_PROXIES` (Envoy 프록시 Pod 주소만) |
+| `booking-admin` | booking-app. `TOURIST_ADMIN_OWNER_PASSWORD`, `TOURIST_ADMIN_TRUSTED_PROXIES` (AKS Pod CIDR) |
 | `booking-payment` | booking-app. `TOSS_SECRET_KEY` |
 | `queue-runtime` | queue-app. `TOURIST_QUEUE_TICKET_SECRET` (32바이트 이상, Base64). |
 | `queue-signing` | queue-app. `private.pem`, `public.pem`, `kid` |
@@ -50,6 +50,7 @@ PVC는 클러스터의 기본 StorageClass를 사용한다. [수집기 활성화
 | `support-vertex` | support. `service-account.json` |
 | `collector-runtime` | collector. `DATA_GO_KR_SERVICE_KEY`, `TOURIST_PG_HOST`, `TOURIST_PG_PORT`, `TOURIST_PG_DATABASE`, `TOURIST_DB_ROLE_SUFFIX`, `MEMBER_APP_PASSWORD`, `LODGING_APP_PASSWORD`, `TRANSPORT_APP_PASSWORD` |
 | `alloy-grafana` | Alloy. `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`에 Grafana 표준 OTLP 설정 한 세트를 넣는다. |
+| `tourist-acme-contact` | Issuer의 ACME 계정 연락처 `ACME_EMAIL`. |
 | `tourist-acme`, `tourist-api-tls` | cert-manager가 관리하는 ACME 계정과 TLS 인증서. |
 
 공개 인증서인 Supabase 루트 CA는 `supabase-ca` ConfigMap의 `ca.crt`로 제공한다. booking-app, support, 상담 Job 및 두 collector 작업이 `/run/ca/supabase/ca.crt`에서 읽는다.

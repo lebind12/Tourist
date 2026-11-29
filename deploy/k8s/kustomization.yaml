@@ -3,6 +3,7 @@ kind: Kustomization
 resources:
   - namespace.yaml
   - apps.yaml
+  - booking-ingress.yaml
   - crowd.yaml
   - collector.yaml
   - kafka.yaml

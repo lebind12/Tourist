@@ -14,9 +14,9 @@ for (const path of [
   ...Object.keys(holiday.paths), '/holiday/.well-known/jwks.json', '/admin/events', '/admin/events/{eventId}', '/admin/queue',
 ]) {
   const concretePath = path.replaceAll(/\{[^}]+\}/g, 'test-id');
-  const expected = concretePath === '/admin/queue'
-    ? 'crowd'
-    : /\/queue-tickets(?:\/|$)|\/jwks\.json$/.test(concretePath) ? 'queue-app' : 'booking-app';
+  const expected = /\/queue-tickets(?:\/|$)|\/jwks\.json$|^\/admin\/queue$/.test(concretePath)
+    ? 'queue-app'
+    : 'booking-app';
   const selected = routes.filter(({ type, value }) => {
     if (type === 'RegularExpression') return new RegExp(value).test(concretePath);
     return concretePath === value || (type === 'PathPrefix' && concretePath.startsWith(value + '/'));
@@ -26,6 +26,9 @@ for (const path of [
 
 assert.deepEqual(routes.filter(({ value }) => value === '/admin/support-traces'),
   [{ backend: 'support', type: 'PathPrefix', value: '/admin/support-traces' }]);
+const queueRoute = get('HTTPRoute', 'queue-api');
+assert.ok(queueRoute.spec.rules[0].matches.some(({ method, path }) =>
+  method === 'GET' && path.type === 'Exact' && path.value === '/admin/queue'));
 assert.deepEqual(routes.filter(({ value }) => value === '/admin/traffic'),
   [{ backend: 'crowd', type: 'PathPrefix', value: '/admin/traffic' }]);
 assert.ok(routes.every(({ value }) => value !== '/admin/support-lab' && !value.startsWith('/internal/')));
@@ -63,6 +66,7 @@ assert.deepEqual(kafka.networkPolicyPeers.map(({ podSelector }) => podSelector.m
 assert.equal(get('KafkaNodePool', 'broker').spec.storage.class, undefined);
 const crowd = get('Deployment', 'crowd');
 assert.equal(crowd.spec.replicas, 1);
+assert.equal(crowd.spec.template.spec.initContainers, undefined);
 assert.equal(crowd.spec.strategy.type, 'Recreate');
 assert.equal(crowd.spec.template.spec.securityContext.fsGroup, 10001);
 assert.equal(get('Service', 'crowd').spec.type, 'ClusterIP');

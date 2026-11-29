@@ -11,6 +11,8 @@ resource "azurerm_kubernetes_cluster" "tourist" {
   sku_tier            = "Free"
   kubernetes_version  = var.kubernetes_version
 
+  depends_on = [azurerm_public_ip.ingress]
+
   default_node_pool {
     name                         = "system"
     vm_size                      = var.system_node_vm_size

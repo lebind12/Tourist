@@ -1,0 +1,28 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  namespace: tourist
+  name: booking-app
+spec:
+  podSelector:
+    matchLabels:
+      app: booking-app
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - key: app
+                operator: In
+                values: [queue-app, crowd, support]
+        - namespaceSelector:
+            matchExpressions:
+              - key: kubernetes.io/metadata.name
+                operator: In
+                values: [tourist, envoy-gateway-system]
+          podSelector:
+            matchLabels:
+              gateway.envoyproxy.io/owning-gateway-name: tourist
+              gateway.envoyproxy.io/owning-gateway-namespace: tourist
+      ports:
+        - {protocol: TCP, port: 8080}
