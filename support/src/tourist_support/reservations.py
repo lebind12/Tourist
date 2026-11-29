@@ -49,6 +49,8 @@ _exclusion_particles = _policy["reservationExclusionParticles"]
 _list_connector = re.compile(rf"{_exclusion_particles}\s*{_list_joiner}(?:\s*{_list_joiner})*\s*")
 _exclusion_list_gap = re.compile(rf"(?:(?:도)?\s+|{_list_connector.pattern}){_list_label}")
 _list_item_prefix = re.compile(rf"\s*({_list_marker})?(?:{_list_joiner}\s*)*{_policy['lookupTargetPrefix']}")
+_blank_line = re.compile(r"\n[^\S\n]*\n")
+_paragraph_opener = re.compile(rf"{_blank_line.pattern}\s*(?:{_list_marker})?{_list_joiner}")
 _list_item_continuation = re.compile(rf"(?:{_list_connector.pattern}|(?:도)?\s*)")
 _list_item_end = re.compile(rf"{_policy['lookupTargetSuffix']}\s*[.!。！]?\s*")
 _exclusion_object_tail = _policy["reservationExclusionQuantity"] + _exclusion_particles + _policy["reservationExclusionModifiers"]
@@ -59,8 +61,10 @@ _exclusion_instruction = re.compile(
 _mixed_exclusion = re.compile(
     rf"{_exclusion_object_tail}{_policy['reservationExclusionStem']}", re.IGNORECASE
 )
+_list_pointer = _policy["reservationListPointer"]
+_forward_reservations = re.compile(_list_pointer + _policy["reservationExclusionListHeader"])
 _exclusion_list_lead = re.compile(
-    rf"{_policy['reservationExclusionListHeader']}{_exclusion_command}"
+    rf"{_forward_reservations.pattern}{_exclusion_command}"
     rf"{_policy['reservationExclusionListLead']}(?:{_list_marker})?{_list_label}$"
 )
 _inquiry_boundary = rf"{_policy['sentencePunctuation']}:：;；？\r\n"
@@ -69,11 +73,11 @@ _inquiry_list_lead = re.compile(
     rf"(?:^|[{_inquiry_boundary}])"
     rf"(?={_inquiry_text}*{_policy['reservationInquiryTopic']})"
     rf"(?={_inquiry_text}*{_policy['reservationInquiryCue']})"
-    rf"({_inquiry_text}+)[{_inquiry_boundary}]+{_list_item_prefix.pattern}{_list_label}$"
+    rf"({_inquiry_text}+)([{_inquiry_boundary}]+{_list_item_prefix.pattern}{_list_label})$"
 )
 _inquiry_quantity = re.compile(_policy["reservationInquiryCount"])
+_forward_inquiry_quantity = re.compile(_list_pointer + _inquiry_quantity.pattern)
 _inquiry_numbers = _policy["reservationInquiryNumbers"]
-_forward_reservations = re.compile(_policy["reservationExclusionListHeader"])
 _exclusion_list_end = re.compile(
     rf"{_exclusion_object_tail}{_policy['lookupTargetSuffix']}\s*(?=[{_policy['sentencePunctuation']}\r\n]|$)"
 )
@@ -229,16 +233,19 @@ class _ReservationList:
 
 def _inquiry_target_count(speech: str, start: int) -> int | None:
     header = _inquiry_list_lead.search(speech, 0, start)
-    if not header:
+    if not header or _paragraph_opener.search(header[2]):
         return 0
     clause = header[1]
     inline = list(RESERVATION_ID.finditer(clause))
-    quantity = _inquiry_quantity.search(clause)
-    if quantity:
-        count = _inquiry_numbers.get(quantity[1])
-        return max(0, (count if count is not None else int(quantity[1])) - len(inline))
     if inline:
-        return int(_forward_reservations.search(clause, inline[-1].end()) is not None)
+        clause = clause[inline[-1].end():]
+    quantity = (_forward_inquiry_quantity if inline else _inquiry_quantity).search(clause)
+    if quantity:
+        numeral = quantity[1] or quantity[2]
+        count = _inquiry_numbers.get(numeral)
+        return count if count is not None else int(numeral)
+    if inline:
+        return int(_forward_reservations.search(clause) is not None)
     return None
 
 
@@ -268,9 +275,13 @@ def _exclusion_lists(speech: str, predicate: re.Pattern[str]) -> list[_Reservati
             and next_item_start is not None and next_item_start <= line_start and (not between or connector)
         )
         if adjacent and previous.owner == "inquiry":
-            linked_inquiry_items = _list_connector.fullmatch(previous_tail) or connector or (previous_marker and prefix[1])
+            boundary = speech[next_item_start - 1:start]
+            linked_inquiry_items = (
+                _list_connector.fullmatch(previous_tail) or connector
+                or (previous_marker and prefix[1] and not _blank_line.search(boundary))
+            )
             has_room = linked_inquiry_items if previous.remaining is None else previous.remaining > 0
-            adjacent = not instruction and (not gap or connector) and has_room
+            adjacent = not instruction and not _paragraph_opener.search(boundary) and has_room
         if adjacent:
             current = previous
             current.end = end

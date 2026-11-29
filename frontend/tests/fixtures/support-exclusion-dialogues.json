@@ -1288,5 +1288,17 @@
       {"approve":10,"card":"R-2233"},
       {"approve":10}
     ]
+  },
+  {
+    "id": "exclusion-paragraph-opening-after-general-fee-question",
+    "steps": [
+      {"text":"예약을 두 건 취소하면 수수료가 달라지나요?\n\n그리고\nR-2294\n그리고 R-2234 두 예약은 제외해 주세요.","reply":"clarify","excluded":["R-2234","R-2294"]},
+      {"text":"제 예약 R-2294를 조회해 주세요.","reply":"denied"},
+      {"text":"제 예약 R-2234를 조회해 주세요.","reply":"denied"},
+      {"text":"다른 제 예약을 조회해 주세요.","reply":"clarify"},
+      {"text":"제 예약 R-2233을 조회해 주세요.","consent":"R-2233"},
+      {"approve":4,"card":"R-2233"},
+      {"approve":4}
+    ]
   }
 ]

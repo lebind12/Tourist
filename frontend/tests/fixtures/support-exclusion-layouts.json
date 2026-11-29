@@ -26,17 +26,29 @@
     {"inquiry": ["R-2285", "R-2234"], "excluded": ["R-2294"]},
     {"inquiry": ["R-2285", "R-2234"], "excluded": ["R-2294", "R-222"]}
   ],
+  "scopeBoundaries": {
+    "paragraph-connector": "\n\n그리고\n",
+    "spaced-paragraph-connector": "\n \t\n 그리고 \t\n"
+  },
   "inquiryLayouts": {
     "1": {
       "inline": "{first}의 취소 수수료는 얼마인가요?",
-      "target-row": "다음 예약의 취소 수수료가 궁금합니다.\n{first}"
+      "target-row": "다음 예약의 취소 수수료가 궁금합니다.\n{first}",
+      "policy-count": "예약을 두 건 취소하면 {first}의 취소 수수료가 달라지나요?",
+      "policy-genitive-count": "두 예약의 취소 여부에 따라 {first}의 수수료가 달라지나요?",
+      "policy-count-noun": "두 건의 예약을 취소하면 {first}의 취소 수수료가 달라지나요?"
     },
     "2": {
       "inline": "{first}와 {second}의 취소 수수료는 얼마인가요?",
       "partial-inline": "{first}와 아래 예약의 취소 수수료가 궁금합니다.\n{second}",
+      "partial-inline-count": "{first}와 아래 한 예약의 취소 수수료가 궁금합니다.\n{second}",
       "bulleted": "다음 두 예약의 취소 수수료가 궁금합니다.\n- {first}\n- {second}",
       "leading": "다음 두 예약의 취소 수수료가 궁금합니다.\n{first}\n그리고 {second}",
-      "connector-row": "다음 두 예약의 취소 수수료가 궁금합니다.\n{first}\n 그리고 \n{second}"
+      "connector-row": "다음 두 예약의 취소 수수료가 궁금합니다.\n{first}\n 그리고 \n{second}",
+      "bulleted-with-blank": "다음 두 예약의 취소 수수료가 궁금합니다.\n- {first}\n\n- {second}",
+      "numbered-with-blank": "다음 2건의 예약에 대한 수수료를 알려 주세요.\n1. {first}\n \t\n2. {second}",
+      "count-after-noun": "다음 예약 두 건의 취소 수수료가 궁금합니다.\n{first}\n\n{second}",
+      "policy-count": "예약을 세 건 취소하면 {first}와 {second}의 취소 수수료가 달라지나요?"
     }
   },
   "exclusionLayouts": {

@@ -316,6 +316,21 @@ test("excluded reservations stay blocked and an allowed number completes the nex
       text: "다음 두 예약의 취소 수수료가 궁금합니다.\n- R-3401\n- R-2234\n그리고 R-222만 제외해 주세요.",
       inquiry: ["R-3401", "R-2234"], excluded: ["R-222"], separate: "R-2233",
     },
+    {
+      name: "paragraph-opening-connector",
+      text: "다음 예약의 취소 수수료가 궁금합니다.\nR-2234\n\n그리고\nR-3401\n그리고 R-222 두 예약은 제외해 주세요.",
+      inquiry: ["R-2234"], excluded: ["R-3401", "R-222"], separate: "R-2233",
+    },
+    {
+      name: "cancellation-condition-quantity",
+      text: "예약을 두 건 취소하면 R-2234의 취소 수수료가 달라지나요?\n\nR-3401\n그리고 R-222 두 예약은 제외해 주세요.",
+      inquiry: ["R-2234"], excluded: ["R-3401", "R-222"], separate: "R-2233",
+    },
+    {
+      name: "inquiry-list-with-blank-line",
+      text: "다음 두 예약의 취소 수수료가 궁금합니다.\n- R-3401\n\n- R-2234\n그리고 R-222만 제외해 주세요.",
+      inquiry: ["R-3401", "R-2234"], excluded: ["R-222"], separate: "R-2233",
+    },
   ];
   for (const { name, text, inquiry, excluded, separate } of ownershipCases) {
     await t.test(name, async () => {

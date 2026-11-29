@@ -29,6 +29,8 @@ const listConnector = new RegExp(`^${listConnectorPattern}$`);
 const exclusionListGap = new RegExp(`^(?:(?:도)?\\s+|${listConnectorPattern})${listLabel}$`);
 const listItemPrefixPattern = `\\s*(${listMarker})?(?:${listJoiner}\\s*)*${policy.lookupTargetPrefix}`;
 const listItemPrefix = new RegExp(`^${listItemPrefixPattern}$`);
+const blankLine = /\n[^\S\n]*\n/;
+const paragraphOpener = new RegExp(`${blankLine.source}\\s*(?:${listMarker})?${listJoiner}`);
 const listItemContinuation = new RegExp(`^(?:${listConnectorPattern}|(?:도)?\\s*)$`);
 const listItemEnd = new RegExp(`^${policy.lookupTargetSuffix}\\s*[.!。！]?\\s*$`);
 const exclusionObjectTail = policy.reservationExclusionQuantity + exclusionParticles + policy.reservationExclusionModifiers;
@@ -39,8 +41,9 @@ const exclusionInstruction = new RegExp(
 const mixedExclusion = new RegExp(
   `^${exclusionObjectTail}${policy.reservationExclusionStem}`, "i",
 );
+const forwardReservations = new RegExp(policy.reservationListPointer + policy.reservationExclusionListHeader);
 const exclusionListLead = new RegExp(
-  `${policy.reservationExclusionListHeader}${exclusionCommand}`
+  `${forwardReservations.source}${exclusionCommand}`
   + `${policy.reservationExclusionListLead}(?:${listMarker})?${listLabel}$`,
 );
 const inquiryBoundary = `${policy.sentencePunctuation}:：;；？\\r\\n`;
@@ -49,11 +52,11 @@ const inquiryListLead = new RegExp(
   `(?:^|[${inquiryBoundary}])`
   + `(?=${inquiryText}*${policy.reservationInquiryTopic})`
   + `(?=${inquiryText}*${policy.reservationInquiryCue})`
-  + `(${inquiryText}+)[${inquiryBoundary}]+${listItemPrefixPattern}${listLabel}$`,
+  + `(${inquiryText}+)([${inquiryBoundary}]+${listItemPrefixPattern}${listLabel})$`,
 );
 const inquiryQuantity = new RegExp(policy.reservationInquiryCount);
+const forwardInquiryQuantity = new RegExp(policy.reservationListPointer + inquiryQuantity.source);
 const inquiryNumbers: Readonly<Record<string, number | undefined>> = policy.reservationInquiryNumbers;
-const forwardReservations = new RegExp(policy.reservationExclusionListHeader);
 const exclusionListEnd = new RegExp(
   `^${exclusionObjectTail}${policy.lookupTargetSuffix}\\s*(?=[${policy.sentencePunctuation}\\r\\n]|$)`,
 );
@@ -188,13 +191,16 @@ type ReservationList = ReservationListRange & { owner: ListOwner; remaining: num
 
 function inquiryTargetCount(speech: string, start: number): number | null {
   const header = inquiryListLead.exec(speech.slice(0, start));
-  if (!header) return 0;
+  if (!header || paragraphOpener.test(header[2])) return 0;
   const clause = header[1];
-  const inline = [...clause.matchAll(reservationIds)];
-  const quantity = inquiryQuantity.exec(clause);
-  if (quantity) return Math.max(0, (inquiryNumbers[quantity[1]] ?? Number(quantity[1])) - inline.length);
-  const last = inline.at(-1);
-  if (last) return forwardReservations.test(clause.slice(last.index + last[0].length)) ? 1 : 0;
+  const last = [...clause.matchAll(reservationIds)].at(-1);
+  const targetClause = last ? clause.slice(last.index + last[0].length) : clause;
+  const quantity = (last ? forwardInquiryQuantity : inquiryQuantity).exec(targetClause);
+  if (quantity) {
+    const numeral = quantity[1] ?? quantity[2];
+    return inquiryNumbers[numeral] ?? Number(numeral);
+  }
+  if (last) return forwardReservations.test(targetClause) ? 1 : 0;
   return null;
 }
 
@@ -221,10 +227,12 @@ function exclusionLists(speech: string, predicate: RegExp): ReservationList[] {
     const connector = Boolean(between) && listConnector.test(between);
     let adjacent = Boolean(prefix) && !header && inquiryCount === 0 && eligible
       && nextItemStart !== undefined && nextItemStart <= lineStart && (!between || connector);
-    if (adjacent && previous?.owner === "inquiry") {
-      const linkedInquiryItems = listConnector.test(previousTail) || connector || (previousMarker && Boolean(prefix?.[1]));
+    if (adjacent && previous?.owner === "inquiry" && nextItemStart !== undefined) {
+      const boundary = speech.slice(nextItemStart - 1, start);
+      const linkedInquiryItems = listConnector.test(previousTail) || connector
+        || (previousMarker && Boolean(prefix?.[1]) && !blankLine.test(boundary));
       const hasRoom = previous.remaining === null ? linkedInquiryItems : previous.remaining > 0;
-      adjacent = !instruction && (!gap || connector) && hasRoom;
+      adjacent = !instruction && !paragraphOpener.test(boundary) && hasRoom;
     }
     const owner = header ? "exclusion" : inquiryCount === 0 ? "implicit" : "inquiry";
     const current: ReservationList = adjacent && previous ? previous : { start, end, owner, remaining: inquiryCount };

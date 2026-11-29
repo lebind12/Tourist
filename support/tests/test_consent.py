@@ -293,7 +293,10 @@ def exclusion_layout_dialogues():
         inquiry, excluded = scope["inquiry"], scope["excluded"]
         for inquiry_form, inquiry_layout in layouts["inquiryLayouts"][str(len(inquiry))].items():
             for exclusion_form, exclusion_layout in layouts["exclusionLayouts"][str(len(excluded))].items():
-                for boundary_name, boundary in layouts["boundaries"].items():
+                boundaries = dict(layouts["boundaries"])
+                if not exclusion_layout.startswith("그리고"):
+                    boundaries.update(layouts["scopeBoundaries"])
+                for boundary_name, boundary in boundaries.items():
                     inquiry_text = inquiry_layout.format(**dict(zip(("first", "second"), inquiry)))
                     exclusion_text = exclusion_layout.format(**dict(zip(("first", "second"), excluded)))
                     name = f"exclusion-scope-{len(inquiry)}-{len(excluded)}-{inquiry_form}-{exclusion_form}-{boundary_name}"

@@ -312,7 +312,8 @@ function exclusionLayoutDialogues() {
     const exclusionForms = excluded.length === 1 ? exclusionLayouts.exclusionLayouts[1] : exclusionLayouts.exclusionLayouts[2];
     for (const [inquiryForm, inquiryLayout] of Object.entries(inquiryForms)) {
       for (const [exclusionForm, exclusionLayout] of Object.entries(exclusionForms)) {
-        for (const [boundaryName, boundary] of Object.entries(boundaries)) {
+        const scopeBoundaries = exclusionLayout.startsWith("그리고") ? boundaries : { ...boundaries, ...exclusionLayouts.scopeBoundaries };
+        for (const [boundaryName, boundary] of Object.entries(scopeBoundaries)) {
           const message = render(inquiryLayout, inquiry) + boundary + render(exclusionLayout, excluded);
           const name = `exclusion-scope-${inquiry.length}-${excluded.length}-${inquiryForm}-${exclusionForm}-${boundaryName}`;
           cases.push(exclusionDialogue(name, message, inquiry, excluded));
@@ -340,7 +341,8 @@ function exclusionDialogue(id: string, text: string, inquiry: string[], excluded
   return { id, steps };
 }
 
-it.each([...exclusionDialogues, ...exclusionLayoutDialogues()])("keeps exclusion scope across dialogue $id", async ({ steps }) => {
+it.each([...exclusionDialogues, ...exclusionLayoutDialogues()].map(({ id, steps }) => [id, steps] as const))(
+  "keeps exclusion scope across dialogue %s", async (_id, steps) => {
   const booking = vi.spyOn(cart, "cartState");
   try {
     const token = await trial();
