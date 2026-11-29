@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { retryAtCapacity, type RunRequest } from "./booking-retry";
 import { createApiClient } from "../../api/client";
-import { pollBooking } from "../booking-poll";
+import { BOOKING_POLL_MS, pollBooking } from "../booking-poll";
 import type { components } from "../../api/schema";
 import { createAuthedClient } from "../../common/auth/client";
 
@@ -17,7 +17,7 @@ export const bookingApi = createAuthedClient();
 export const transportApi = createApiClient();
 
 export class RequestFailure extends Error {
-  constructor(readonly status: number, message: string) { super(message); }
+  constructor(readonly status: number, message: string, readonly code?: string) { super(message); }
 }
 
 const cartErrors: Partial<Record<Schemas["CartProblem"]["code"], string>> = {
@@ -37,7 +37,7 @@ export function requestFailure({ error, response }: { error?: unknown; response:
   const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
   const message = typeof code === "string" && Object.hasOwn(cartErrors, code)
     ? cartErrors[code as Schemas["CartProblem"]["code"]] : undefined;
-  return new RequestFailure(response.status, message ?? fallback);
+  return new RequestFailure(response.status, message ?? fallback, typeof code === "string" ? code : undefined);
 }
 
 export function requestData<T>(result: { data?: T; error?: unknown; response: Response }, message: string): T {
@@ -54,23 +54,40 @@ export function useBookingData<T>(load: (signal: AbortSignal, run: RunRequest) =
   const [result, setResult] = useState<Resource<T>>({ state: "loading" });
   const [retryAt, setRetryAt] = useState<number>();
   const [revision, setRevision] = useState(0);
+  const syncingSince = useRef<number | undefined>(undefined);
   useEffect(() => {
     let first = true;
     setResult({ state: "loading" });
     setRetryAt(undefined);
+    const syncingLong = () => syncingSince.current !== undefined
+      && Date.now() - syncingSince.current >= BOOKING_POLL_MS;
+    const nextInterval = interval === undefined ? undefined : () =>
+      syncingLong() ? Math.max(interval, 2 * BOOKING_POLL_MS) : interval;
     return pollBooking(async (signal) => {
       try {
         const data = await load(signal, (request) => retryAtCapacity(request, signal, setRetryAt));
-        if (!signal.aborted) setResult({ state: "ready", data });
+        if (!signal.aborted) {
+          syncingSince.current = undefined;
+          setResult({ state: "ready", data });
+        }
       } catch (error: unknown) {
-        if (!signal.aborted && first) setResult({ state: "error",
-          message: error instanceof RequestFailure ? error.message : "잠시 문제가 생겼어요. 다시 시도해 주세요.",
-          notFound: error instanceof RequestFailure && error.status === 404,
-        });
+        if (signal.aborted) return;
+        if (error instanceof RequestFailure && error.code === "RESERVATION_SYNCING") {
+          syncingSince.current ??= Date.now();
+          setResult({ state: "error", notFound: false, message: syncingLong()
+            ? "반영이 늦어지고 있어요. 잠시 뒤 다시 확인하거나 고객센터에 문의해 주세요."
+            : error.message });
+        } else if (first || syncingSince.current !== undefined) {
+          syncingSince.current = undefined;
+          setResult({ state: "error",
+            message: error instanceof RequestFailure ? error.message : "잠시 문제가 생겼어요. 다시 시도해 주세요.",
+            notFound: error instanceof RequestFailure && error.status === 404,
+          });
+        }
       } finally {
         first = false;
       }
-    }, interval);
+    }, nextInterval);
   }, [load, revision, interval]);
   return { result, retryAt, update: (data: T) => setResult({ state: "ready", data }), retry: () => setRevision((n) => n + 1) };
 }

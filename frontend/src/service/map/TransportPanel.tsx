@@ -1,6 +1,7 @@
 import { useIsPresent } from "motion/react";
 import { Search, TrainFront } from "lucide-react";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { seoulCalendarDay } from "../../common/seoul-date";
 import { Panel } from "../../common/ui";
 import { clockLabel, shortDate, won } from "../bookings/data";
 import { errorMessage, routeDetail, stopMatches, tripResults } from "./api";
@@ -55,10 +56,11 @@ function TripCard({ trip, date, passengers, cart, highlight }: {
   trip: Trip; date: string; passengers: number; cart: MapCart; highlight: (active: boolean) => void;
 }) {
   const [preferred, setPreferred] = useState<Trip["grades"][number]["code"]>();
+  const overnight = seoulCalendarDay(new Date(trip.arrivalAt)) > seoulCalendarDay(new Date(trip.departureAt));
   const grade = trip.grades.find(({ code }) => code === preferred) ?? trip.grades.find(({ remaining }) => remaining >= passengers) ?? trip.grades[0];
   return <article className="map-trip" onMouseEnter={() => highlight(true)} onMouseLeave={() => highlight(false)}
     onFocus={() => highlight(true)} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) highlight(false); }}>
-    <header><span>{trip.vehicle} <strong>{clockLabel(trip.departureAt)} → {clockLabel(trip.arrivalAt)}</strong></span>
+    <header><span>{trip.vehicle} <strong>{clockLabel(trip.departureAt)} → {overnight ? "익일 " : ""}{clockLabel(trip.arrivalAt)}</strong></span>
       <small>{Math.floor(trip.minutes / 60)}시간 {trip.minutes % 60}분</small></header>
     <div className="map-trip-grades" role="group" aria-label="좌석 등급">
       {trip.grades.map((entry) => <button type="button" key={entry.code} aria-pressed={grade?.code === entry.code}
