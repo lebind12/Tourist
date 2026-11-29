@@ -11,6 +11,7 @@ import javax.sql.DataSource;
 
 import dev.tourist.shared.api.events.EventEnvelope;
 import dev.tourist.shared.api.events.JdbcEventConsumer;
+import dev.tourist.shared.api.events.KafkaEventSubscriber.InvalidEvent;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -104,14 +105,14 @@ public final class ReservationEventConsumer {
                                String display, boolean paymentFailed, Long revision, boolean snapshot) {
 
         private static LodgingView from(EventEnvelope event) {
-            if (event.schemaVersion() != 1) throw new IllegalArgumentException("Unsupported reservation event version");
+            if (event.schemaVersion() != 1) throw new InvalidEvent("unsupported_version");
             Status status = switch (event.type()) {
                 case "lodging.reservation.held" -> Status.PAYMENT_PENDING;
                 case "lodging.reservation.confirming" -> Status.CONFIRMING;
                 case "lodging.reservation.confirmed" -> Status.CONFIRMED;
                 case "lodging.reservation.expired" -> Status.EXPIRED;
                 case "lodging.reservation.cancelled" -> Status.CANCELLED;
-                default -> throw new IllegalArgumentException("Unsupported reservation event type");
+                default -> throw new InvalidEvent("unsupported_type");
             };
             var payload = event.payload();
             String title = text(payload, "title");
@@ -127,7 +128,7 @@ public final class ReservationEventConsumer {
                     || (!revision.isMissingNode() && (!revision.isIntegralNumber() || !revision.canConvertToLong()
                         || revision.longValue() < 1))
                     || (!snapshot.isMissingNode() && !snapshot.isBoolean())) {
-                throw new IllegalArgumentException("Invalid lodging reservation event payload");
+                throw new InvalidEvent("invalid_payload");
             }
             return new LodgingView(title, startsAt, endsAt, amount.longValue(), status,
                     display(payload.path("display")), paymentFailed.asBoolean(false),
@@ -147,7 +148,7 @@ public final class ReservationEventConsumer {
 
         private static String display(JsonNode source) {
             if (!source.isObject() && !source.isMissingNode()) {
-                throw new IllegalArgumentException("Expected reservation display object");
+                throw new InvalidEvent("invalid_payload");
             }
             var values = JSON.createObjectNode();
             for (String name : List.of("detail", "party", "paidAt", "point", "selection")) {
@@ -159,7 +160,7 @@ public final class ReservationEventConsumer {
         private static String text(JsonNode payload, String name) {
             var value = payload.path(name);
             if (!value.isString() || value.asString().isBlank()) {
-                throw new IllegalArgumentException("Expected reservation field " + name);
+                throw new InvalidEvent("invalid_payload");
             }
             return value.asString();
         }
@@ -168,7 +169,7 @@ public final class ReservationEventConsumer {
             try {
                 return Instant.parse(text(payload, name));
             } catch (DateTimeParseException invalid) {
-                throw new IllegalArgumentException("Expected ISO-8601 timestamp for " + name, invalid);
+                throw new InvalidEvent("invalid_payload");
             }
         }
     }

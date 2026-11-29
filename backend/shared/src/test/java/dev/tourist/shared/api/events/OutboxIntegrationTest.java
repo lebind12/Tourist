@@ -1,5 +1,9 @@
 package dev.tourist.shared.api.events;
 
+import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.api.trace.SpanContext;
+import io.opentelemetry.api.trace.TraceFlags;
+import io.opentelemetry.api.trace.TraceState;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -41,6 +45,8 @@ import static org.junit.jupiter.api.Assertions.*;
 class OutboxIntegrationTest {
     private static final Instant NOW = Instant.parse("2026-01-01T00:00:00Z");
     private static final UUID ACCOUNT = UUID.randomUUID();
+    private static final String TRACE_ID = "1234567890abcdef1234567890abcdef";
+    private static final String SPAN_ID = "1234567890abcdef";
     private static final String AGGREGATE = "R-001";
     private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer(
             DockerImageName.parse("pgvector/pgvector:0.8.7-pg17").asCompatibleSubstituteFor("postgres"));
@@ -105,10 +111,10 @@ class OutboxIntegrationTest {
     @Test
     void stateAndOutboxRollbackTogether() throws Exception {
         try (var connection = DATA_SOURCE.getConnection()) {
-            assertThrows(IllegalStateException.class, () -> OUTBOX.append(connection, event("held"), null));
+            assertThrows(IllegalStateException.class, () -> OUTBOX.append(connection, event("held"), EventTrace.NONE));
             connection.setAutoCommit(false);
             insertState(connection, AGGREGATE);
-            OUTBOX.append(connection, event("held"), null);
+            OUTBOX.append(connection, event("held"), EventTrace.NONE);
             connection.rollback();
         }
         assertEquals(0, count("state"));
@@ -120,8 +126,12 @@ class OutboxIntegrationTest {
     void concurrentRelaysSkipLockedHeadsAndRetainReservationOrder() throws Exception {
         var held = event("held");
         var confirmed = event("confirmed");
-        append(held, "trace-abc");
-        append(confirmed, null);
+        var context = SpanContext.create(TRACE_ID, SPAN_ID, TraceFlags.getSampled(),
+                TraceState.builder().put("tourist", "example").build());
+        try (var scope = Span.wrap(context).makeCurrent()) {
+            append(held, EventTrace.current());
+        }
+        append(confirmed, EventTrace.NONE);
         CountDownLatch sending = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         var firstRelay = relay((event, trace) -> {
@@ -147,17 +157,19 @@ class OutboxIntegrationTest {
         assertEquals(List.of(held, confirmed), records.stream().map(r -> EventJson.read(r.value())).toList());
         assertEquals(AGGREGATE, records.getFirst().key());
         assertEquals(records.getFirst().partition(), records.getLast().partition());
-        assertEquals("trace-abc", new String(records.getFirst().headers().lastHeader("traceparent").value(),
+        assertEquals("00-" + TRACE_ID + "-" + SPAN_ID + "-01", new String(records.getFirst().headers().lastHeader("traceparent").value(),
+                StandardCharsets.UTF_8));
+        assertEquals("tourist=example", new String(records.getFirst().headers().lastHeader("tracestate").value(),
                 StandardCharsets.UTF_8));
     }
 
     @Test
     void brokerOutageRetriesWithBackoffAndBlocksLaterEventsForTheSameReservation() throws Exception {
-        publisher.publish(event("warmup"), null);
+        publisher.publish(event("warmup"), EventTrace.NONE);
         var held = event("held");
         var confirmed = event("confirmed");
-        append(held, null);
-        append(confirmed, null);
+        append(held, EventTrace.NONE);
+        append(confirmed, EventTrace.NONE);
         var relay = relay(publisher);
         var docker = DockerClientFactory.instance().client();
         docker.pauseContainerCmd(KAFKA.getContainerId()).exec();
@@ -184,6 +196,31 @@ class OutboxIntegrationTest {
     }
 
     @Test
+    void aPublishFailureEndsTheCurrentBatchEvenWithOtherReservationsWaiting() throws Exception {
+        var first = event("held");
+        var second = new EventEnvelope(UUID.randomUUID(), first.type(), "R-002",
+                ACCOUNT, NOW, 1, first.payload());
+        append(first, EventTrace.NONE);
+        append(second, EventTrace.NONE);
+        var attempts = new ConcurrentLinkedQueue<String>();
+        var attempted = new CountDownLatch(1);
+        try (var executor = Executors.newSingleThreadScheduledExecutor()) {
+            var periodic = relay((event, trace) -> {
+                attempts.add(event.aggregateId());
+                attempted.countDown();
+                throw new OutboxRelay.PublishFailed(new IllegalStateException("Broker unavailable"));
+            }).schedule(executor, Duration.ofSeconds(1), 25, failure -> fail(failure));
+            try {
+                assertTrue(attempted.await(5, TimeUnit.SECONDS));
+                executor.submit(() -> {}).get(5, TimeUnit.SECONDS);
+                assertEquals(List.of(AGGREGATE), List.copyOf(attempts));
+            } finally {
+                periodic.cancel(true);
+            }
+        }
+    }
+
+    @Test
     void scheduledRelayDeliversARecordCommittedAfterItsFirstPoll() throws Exception {
         var failures = new ConcurrentLinkedQueue<Exception>();
         try (var executor = Executors.newSingleThreadScheduledExecutor()) {
@@ -191,7 +228,7 @@ class OutboxIntegrationTest {
             try {
                 executor.submit(() -> {}).get(5, TimeUnit.SECONDS);
                 var held = event("held");
-                append(held, null);
+                append(held, EventTrace.NONE);
                 var records = readUntil(observed -> !observed.isEmpty());
                 assertEquals(held, EventJson.read(records.getFirst().value()));
                 assertTrue(failures.isEmpty(), failures::toString);
@@ -220,13 +257,27 @@ class OutboxIntegrationTest {
     }
 
     @Test
+    void kafkaHandlerRestoresThePublishedTrace() throws Exception {
+        var held = event("held");
+        publisher.publish(held, new EventTrace("00-" + TRACE_ID + "-" + SPAN_ID + "-01", "tourist=example"));
+        try (var subscriber = new KafkaEventSubscriber(KAFKA.getBootstrapServers(), topic, "trace-" + UUID.randomUUID())) {
+            awaitOne(subscriber, event -> {
+                assertEquals(held, event);
+                assertEquals(TRACE_ID, Span.current().getSpanContext().getTraceId());
+                assertEquals("example", Span.current().getSpanContext().getTraceState().get("tourist"));
+            });
+        }
+        assertFalse(Span.current().getSpanContext().isValid());
+    }
+
+    @Test
     void kafkaOffsetWaitsForTheDatabaseCommitAndRedeliveryIsDeduplicated() throws Exception {
         String group = "member-test-" + UUID.randomUUID();
         var held = event("held");
         var confirmed = event("confirmed");
-        publisher.publish(held, null);
-        publisher.publish(held, null);
-        publisher.publish(confirmed, null);
+        publisher.publish(held, EventTrace.NONE);
+        publisher.publish(held, EventTrace.NONE);
+        publisher.publish(confirmed, EventTrace.NONE);
 
         try (var subscriber = new KafkaEventSubscriber(KAFKA.getBootstrapServers(), topic, group)) {
             assertThrows(SQLException.class, () -> awaitOne(subscriber, event -> {
@@ -269,7 +320,7 @@ class OutboxIntegrationTest {
         return new OutboxRelay(DATA_SOURCE, "test_events", send, clock, Duration.ofSeconds(1), Duration.ofMinutes(1));
     }
 
-    private void append(EventEnvelope event, String trace) throws Exception {
+    private void append(EventEnvelope event, EventTrace trace) throws Exception {
         try (var connection = DATA_SOURCE.getConnection()) {
             connection.setAutoCommit(false);
             OUTBOX.append(connection, event, trace);

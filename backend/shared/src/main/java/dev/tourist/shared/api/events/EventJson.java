@@ -19,4 +19,8 @@ public final class EventJson {
     public static EventEnvelope read(String json) {
         return Objects.requireNonNull(MAPPER.readValue(json, EventEnvelope.class), "Event envelope is required");
     }
+
+    static EventEnvelope read(byte[] json) {
+        return Objects.requireNonNull(MAPPER.readValue(json, EventEnvelope.class), "Event envelope is required");
+    }
 }

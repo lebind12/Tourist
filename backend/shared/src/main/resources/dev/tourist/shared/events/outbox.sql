@@ -4,6 +4,7 @@ CREATE TABLE ${schema}.outbox (
     aggregate_id text NOT NULL,
     envelope jsonb NOT NULL,
     traceparent text,
+    tracestate text,
     attempts integer NOT NULL DEFAULT 0 CHECK (attempts >= 0),
     next_attempt_at timestamptz NOT NULL DEFAULT '-infinity',
     sent_at timestamptz

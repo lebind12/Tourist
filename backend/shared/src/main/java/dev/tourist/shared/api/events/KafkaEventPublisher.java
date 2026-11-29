@@ -14,7 +14,6 @@ import org.apache.kafka.common.errors.InterruptException;
 import org.apache.kafka.common.serialization.StringSerializer;
 
 public final class KafkaEventPublisher implements OutboxRelay.Publisher, AutoCloseable {
-    public static final String TRACE_HEADER = "traceparent";
     private final KafkaProducer<String, String> producer;
     private final String topic;
 
@@ -33,10 +32,15 @@ public final class KafkaEventPublisher implements OutboxRelay.Publisher, AutoClo
     }
 
     @Override
-    public void publish(EventEnvelope event, String traceparent) throws InterruptedException {
+    public void publish(EventEnvelope event, EventTrace trace) throws InterruptedException {
         var record = new ProducerRecord<>(topic, event.aggregateId(), EventJson.write(event));
-        if (traceparent != null) record.headers().add(TRACE_HEADER, traceparent.getBytes(StandardCharsets.UTF_8));
-        try {
+        if (trace.traceparent() != null) {
+            record.headers().add(EventTrace.PARENT, trace.traceparent().getBytes(StandardCharsets.UTF_8));
+        }
+        if (trace.tracestate() != null) {
+            record.headers().add(EventTrace.STATE, trace.tracestate().getBytes(StandardCharsets.UTF_8));
+        }
+        try (var scope = trace.context().makeCurrent()) {
             awaitAcknowledgment(producer.send(record));
         } catch (InterruptException interrupted) {
             var failure = new InterruptedException(interrupted.getMessage());

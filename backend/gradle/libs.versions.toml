@@ -25,6 +25,7 @@ postgresql-jdbc = { module = "org.postgresql:postgresql" }
 jackson-databind = { module = "tools.jackson.core:jackson-databind" }
 micrometer-core = { module = "io.micrometer:micrometer-core" }
 kafka-clients = { module = "org.apache.kafka:kafka-clients" }
+opentelemetry-api = { module = "io.opentelemetry:opentelemetry-api" }
 testcontainers-kafka = { module = "org.testcontainers:testcontainers-kafka" }
 testcontainers-postgresql = { module = "org.testcontainers:testcontainers-postgresql" }
 swagger-validator-mockmvc = { module = "com.atlassian.oai:swagger-request-validator-mockmvc", version.ref = "swagger-validator" }

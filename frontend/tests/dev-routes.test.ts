@@ -8,7 +8,7 @@ let origin: string;
 beforeAll(async () => {
   server = await createServer({
     root: resolve(import.meta.dirname, ".."),
-    server: { host: "127.0.0.1", port: 0, hmr: false },
+    server: { host: "127.0.0.1", port: 0, strictPort: false, hmr: false },
     optimizeDeps: { noDiscovery: true, include: [] },
   });
   await server.listen();

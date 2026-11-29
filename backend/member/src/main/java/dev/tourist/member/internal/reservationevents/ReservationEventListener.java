@@ -1,6 +1,7 @@
 package dev.tourist.member.internal.reservationevents;
 
 import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.TimeGauge;
 import java.sql.SQLException;
@@ -14,6 +15,7 @@ import dev.tourist.shared.api.events.ReservationEventChannel;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.context.annotation.Profile;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -24,17 +26,22 @@ final class ReservationEventListener implements SmartLifecycle {
     private final ReservationEventConsumer projection;
     private final String bootstrapServers;
     private final Clock clock;
+    private final JdbcClient jdbc;
+    private final Counter quarantined;
     private final AtomicLong pending = new AtomicLong(-1);
     private final AtomicLong lastEventAgeMillis = new AtomicLong(-1);
     private volatile boolean running;
     private volatile KafkaEventSubscriber active;
     private Thread worker;
 
-    ReservationEventListener(ReservationEventConsumer projection, Clock clock, MeterRegistry meters,
+    ReservationEventListener(ReservationEventConsumer projection, Clock clock, MeterRegistry meters, JdbcClient jdbc,
                             @Value("${TOURIST_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}") String bootstrapServers) {
         this.projection = projection;
         this.bootstrapServers = bootstrapServers;
         this.clock = clock;
+        this.jdbc = jdbc;
+        quarantined = Counter.builder("tourist.member.reservation.events.quarantined")
+                .description("New reservation records durably quarantined").register(meters);
         Gauge.builder("tourist.member.reservation.events.pending", pending, AtomicLong::doubleValue)
                 .description("Uncommitted records in the assigned reservation topic partitions").register(meters);
         TimeGauge.builder("tourist.member.reservation.events.age", lastEventAgeMillis, TimeUnit.MILLISECONDS,
@@ -78,9 +85,11 @@ final class ReservationEventListener implements SmartLifecycle {
                     long nextSample = System.nanoTime();
                     while (running) {
                         subscriber.receiveOne(Duration.ofMillis(500), event -> {
-                            projection.consume(event);
-                            lastEventAgeMillis.set(Math.max(0, Duration.between(event.occurredAt(), clock.instant()).toMillis()));
-                        });
+                            if (projection.consume(event)) {
+                                lastEventAgeMillis.set(Math.max(0,
+                                        Duration.between(event.occurredAt(), clock.instant()).toMillis()));
+                            }
+                        }, this::quarantine);
                         long now = System.nanoTime();
                         if (now - nextSample >= 0) {
                             samplePending(subscriber);
@@ -103,6 +112,22 @@ final class ReservationEventListener implements SmartLifecycle {
             running = false;
         }
     }
+
+    private void quarantine(KafkaEventSubscriber.RejectedRecord record, KafkaEventSubscriber.InvalidEvent failure) {
+        int inserted = jdbc.sql("""
+                INSERT INTO member.dead_reservation_event
+                    (topic, partition_id, record_offset, event_key, event_value, reason)
+                VALUES (:topic, :partition, :offset, :key, :value, :reason)
+                ON CONFLICT (topic, partition_id, record_offset) DO NOTHING
+                """).param("topic", record.topic()).param("partition", record.partition())
+                .param("offset", record.offset()).param("key", record.key(), java.sql.Types.BINARY)
+                .param("value", record.value(), java.sql.Types.BINARY).param("reason", failure.getMessage()).update();
+        if (inserted == 0) return;
+        quarantined.increment();
+        LOG.log(System.Logger.Level.WARNING, "Quarantined Kafka reservation record {0}/{1}/{2} ({3})",
+                record.topic(), record.partition(), record.offset(), failure.getMessage());
+    }
+
     private void samplePending(KafkaEventSubscriber subscriber) {
         try {
             pending.set(subscriber.uncommittedCount(Duration.ofSeconds(1)));

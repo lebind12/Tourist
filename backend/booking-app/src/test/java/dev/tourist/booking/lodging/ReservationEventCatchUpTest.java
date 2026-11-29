@@ -1,6 +1,8 @@
 package dev.tourist.booking.lodging;
 
 import dev.tourist.booking.PostgresIntegrationTest;
+import dev.tourist.shared.api.events.EventEnvelope;
+import dev.tourist.shared.api.events.EventJson;
 import dev.tourist.shared.api.events.ReservationEventChannel;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
@@ -14,6 +16,9 @@ import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.clients.admin.NewTopic;
+import org.apache.kafka.clients.producer.KafkaProducer;
+import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.common.serialization.StringSerializer;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -69,8 +74,47 @@ class ReservationEventCatchUpTest extends PostgresIntegrationTest {
     }
 
     @Test
+    void invalidRecordsDoNotBlockTheNextEventInTheSamePartition() throws Exception {
+        consumer.start();
+        String reservation = "R-" + UUID.randomUUID();
+        var payload = json.createObjectNode().put("title", "격리 시험 숙소")
+                .put("startsAt", "2027-01-29T06:00:00Z").put("endsAt", "2027-01-31T02:00:00Z")
+                .put("amount", 120000).put("status", "CONFIRMED");
+        UUID account = UUID.randomUUID();
+        var invalid = new EventEnvelope(UUID.randomUUID(), "lodging.reservation.confirmed",
+                reservation, account, clock.instant(), 2, payload);
+        var valid = new EventEnvelope(invalid.eventId(), invalid.type(), reservation, account,
+                clock.instant(), 1, payload);
+        var raw = List.of("{bad json", EventJson.write(invalid), EventJson.write(valid));
+        var offsets = new ArrayList<Long>();
+        try (var producer = new KafkaProducer<>(Map.of("bootstrap.servers", KAFKA.getBootstrapServers()),
+                new StringSerializer(), new StringSerializer())) {
+            for (String value : raw) {
+                offsets.add(producer.send(new ProducerRecord<>(ReservationEventChannel.LODGING_TOPIC, 0, reservation, value))
+                        .get(10, TimeUnit.SECONDS).offset());
+            }
+        }
+        await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> assertThat(jdbc.sql("""
+                SELECT status FROM member.reservation_view WHERE reservation_id = :id
+                """).param("id", reservation).query(String.class).optional()).contains("CONFIRMED"));
+        var dead = jdbc.sql("""
+                SELECT convert_from(event_key, 'UTF8') AS key, convert_from(event_value, 'UTF8') AS value, reason
+                FROM member.dead_reservation_event WHERE topic = :topic
+                  AND partition_id = 0 AND record_offset IN (:offsets) ORDER BY record_offset
+                """).param("topic", ReservationEventChannel.LODGING_TOPIC).param("offsets", offsets)
+                .query().listOfRows();
+        assertThat(dead).containsExactly(
+                Map.of("key", reservation, "value", raw.get(0), "reason", "invalid_envelope"),
+                Map.of("key", reservation, "value", raw.get(1), "reason", "unsupported_version"));
+        assertThat(meters.get("tourist.member.reservation.events.quarantined").counter().count()).isEqualTo(2);
+        assertThat(jdbc.sql("SELECT count(*) FROM member.notification WHERE reservation_id = :id")
+                .param("id", reservation).query(Long.class).single()).isEqualTo(1);
+    }
+
+    @Test
     void restartedMemberConsumerCatchesUpTenRealReservationTransitions() throws Exception {
         consumer.stop();
+        relay.start();
         var mvc = MockMvcBuilders.webAppContextSetup(context).build();
         var signup = mvc.perform(post("/member/auth/trial")).andExpect(status().isCreated()).andReturn().getResponse();
         var session = json.readTree(signup.getContentAsByteArray());

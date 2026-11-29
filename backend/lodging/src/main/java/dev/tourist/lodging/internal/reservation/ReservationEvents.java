@@ -1,10 +1,10 @@
 package dev.tourist.lodging.internal.reservation;
 
 import dev.tourist.shared.api.events.EventEnvelope;
+import dev.tourist.shared.api.events.EventTrace;
 import dev.tourist.shared.api.events.JdbcOutbox;
 import java.time.Instant;
 import java.util.UUID;
-import org.slf4j.MDC;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -57,7 +57,7 @@ class ReservationEvents {
         var event = new EventEnvelope(UUID.randomUUID(), "lodging.reservation." + type, id,
                 row.account(), time, 1, payload);
         template.execute((ConnectionCallback<Void>) connection -> {
-            outbox.append(connection, event, MDC.get("traceparent"));
+            outbox.append(connection, event, EventTrace.current());
             return null;
         });
     }

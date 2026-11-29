@@ -7,6 +7,7 @@ dependencies {
     api(platform(libs.spring.boot.bom))
     api(libs.jackson.databind)
     implementation(libs.kafka.clients)
+    implementation(libs.opentelemetry.api)
     testImplementation(libs.postgresql.jdbc)
     testImplementation(libs.testcontainers.postgresql)
     testImplementation(libs.testcontainers.kafka)

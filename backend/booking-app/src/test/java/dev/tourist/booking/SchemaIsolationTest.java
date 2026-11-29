@@ -39,17 +39,20 @@ class SchemaIsolationTest extends PostgresIntegrationTest {
     }
 
     @Test
-    void flywayInstallsTourDataInEveryServerSchema() throws SQLException {
-        var migrations = Map.of("member", "6", "lodging", "6", "transport", "3");
+    void flywayInstallsExpectedMigrationsInEveryServerSchema() throws SQLException {
+        var migrations = Map.of("member", List.of("5", "6", "20", "21", "22"),
+                "lodging", List.of("6", "7", "8"), "transport", List.of("3"));
         try (var connection = connectAsMigrator(); var statement = connection.createStatement()) {
             for (var migration : migrations.entrySet()) {
-                try (var result = statement.executeQuery("select count(*) filter (where version = '"
-                        + migration.getValue() + "' and success), count(*) filter (where not success) from "
+                var installed = new java.util.HashSet<String>();
+                try (var result = statement.executeQuery("select version, success from "
                         + migration.getKey() + ".flyway_schema_history")) {
-                    assertTrue(result.next(), migration.getKey());
-                    assertEquals(1, result.getInt(1), migration.getKey() + " V" + migration.getValue());
-                    assertEquals(0, result.getInt(2), migration.getKey() + " migration failures");
+                    while (result.next()) {
+                        assertTrue(result.getBoolean("success"), migration.getKey() + " migration failures");
+                        installed.add(result.getString("version"));
+                    }
                 }
+                assertTrue(installed.containsAll(migration.getValue()), migration.getKey() + " " + installed);
             }
             for (String table : List.of("member.attraction", "lodging.room_inventory", "lodging.review",
                     "transport.seat_inventory")) {

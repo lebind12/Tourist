@@ -34,7 +34,8 @@ public final class OutboxRelay {
 
         String table = JdbcEvents.table(schema, "outbox");
         select = """
-                SELECT candidate.event_id, candidate.envelope, candidate.traceparent, candidate.attempts
+                SELECT candidate.event_id, candidate.envelope, candidate.traceparent, candidate.tracestate,
+                       candidate.attempts
                 FROM %1$s candidate
                 WHERE candidate.sent_at IS NULL AND candidate.next_attempt_at <= ?
                     AND NOT EXISTS (
@@ -61,7 +62,7 @@ public final class OutboxRelay {
         return executor.scheduleWithFixedDelay(() -> {
             try {
                 for (int index = 0; index < batchSize && !Thread.currentThread().isInterrupted(); index++) {
-                    if (relayOne() == Result.EMPTY) break;
+                    if (relayOne() != Result.PUBLISHED) break;
                 }
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
@@ -75,7 +76,7 @@ public final class OutboxRelay {
         var row = next(connection);
         if (row == null) return Result.EMPTY;
         try {
-            publisher.publish(row.event(), row.traceparent());
+            publisher.publish(row.event(), row.trace());
         } catch (PublishFailed failure) {
             try (var update = connection.prepareStatement(scheduleRetry)) {
                 update.setObject(1, JdbcEvents.timestamp(clock.instant().plusMillis(delay(row.attempts()))));
@@ -98,7 +99,8 @@ public final class OutboxRelay {
             query.setObject(1, JdbcEvents.timestamp(clock.instant()));
             try (var rows = query.executeQuery()) {
                 return rows.next() ? new Pending(rows.getObject("event_id", UUID.class),
-                        EventJson.read(rows.getString("envelope")), rows.getString("traceparent"),
+                        EventJson.read(rows.getString("envelope")),
+                        new EventTrace(rows.getString("traceparent"), rows.getString("tracestate")),
                         rows.getInt("attempts")) : null;
             }
         }
@@ -114,7 +116,7 @@ public final class OutboxRelay {
 
     @FunctionalInterface
     public interface Publisher {
-        void publish(EventEnvelope event, String traceparent) throws InterruptedException;
+        void publish(EventEnvelope event, EventTrace trace) throws InterruptedException;
     }
 
     public static final class PublishFailed extends RuntimeException {
@@ -123,6 +125,6 @@ public final class OutboxRelay {
         }
     }
 
-    private record Pending(UUID id, EventEnvelope event, String traceparent, int attempts) {
+    private record Pending(UUID id, EventEnvelope event, EventTrace trace, int attempts) {
     }
 }

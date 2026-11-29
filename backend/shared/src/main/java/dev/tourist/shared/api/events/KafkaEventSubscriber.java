@@ -1,20 +1,27 @@
 package dev.tourist.shared.api.events;
 
+import io.opentelemetry.api.GlobalOpenTelemetry;
+import io.opentelemetry.api.trace.SpanKind;
+import io.opentelemetry.api.trace.StatusCode;
+import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
 import org.apache.kafka.clients.consumer.CloseOptions;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.consumer.OffsetAndMetadata;
 import org.apache.kafka.common.TopicPartition;
-import org.apache.kafka.common.serialization.StringDeserializer;
+import org.apache.kafka.common.serialization.ByteArrayDeserializer;
+import tools.jackson.core.JacksonException;
 
 public final class KafkaEventSubscriber implements AutoCloseable {
-    private final KafkaConsumer<String, String> consumer;
+    private final KafkaConsumer<byte[], byte[]> consumer;
 
     public KafkaEventSubscriber(String bootstrapServers, String topic, String group) {
         consumer = new KafkaConsumer<>(Map.of(
@@ -26,23 +33,28 @@ public final class KafkaEventSubscriber implements AutoCloseable {
                 ConsumerConfig.MAX_POLL_RECORDS_CONFIG, 1,
                 ConsumerConfig.DEFAULT_API_TIMEOUT_MS_CONFIG, 5000,
                 ConsumerConfig.REQUEST_TIMEOUT_MS_CONFIG, 3000),
-                new StringDeserializer(), new StringDeserializer());
+                new ByteArrayDeserializer(), new ByteArrayDeserializer());
         consumer.subscribe(List.of(topic));
     }
 
     /** The handler returns after its transaction commits. Polling and closing use the same thread. */
     public boolean receiveOne(Duration timeout, Handler handler) throws SQLException {
+        return receiveOne(timeout, handler, (record, failure) -> { throw failure; });
+    }
+
+    public boolean receiveOne(Duration timeout, Handler handler, RejectionHandler rejected) throws SQLException {
         var records = consumer.poll(timeout);
         if (records.isEmpty()) return false;
 
         var record = records.iterator().next();
         var partition = new TopicPartition(record.topic(), record.partition());
         try {
-            var event = EventJson.read(record.value());
-            if (!event.aggregateId().equals(record.key())) {
-                throw new IllegalArgumentException("Kafka key does not match the aggregate ID");
+            try {
+                handle(record, handler);
+            } catch (InvalidEvent failure) {
+                rejected.accept(new RejectedRecord(record.topic(), record.partition(), record.offset(),
+                        record.key(), record.value()), failure);
             }
-            handler.accept(event);
             consumer.commitSync(Map.of(partition, new OffsetAndMetadata(record.offset() + 1)));
         } catch (SQLException | RuntimeException failure) {
             try {
@@ -53,6 +65,39 @@ public final class KafkaEventSubscriber implements AutoCloseable {
             throw failure;
         }
         return true;
+    }
+
+    private static void handle(ConsumerRecord<byte[], byte[]> record, Handler handler) throws SQLException {
+        var trace = new EventTrace(header(record, EventTrace.PARENT), header(record, EventTrace.STATE));
+        var span = GlobalOpenTelemetry.getTracer("dev.tourist.shared.events").spanBuilder("tourist.reservation.project")
+                .setParent(trace.context()).setSpanKind(SpanKind.CONSUMER).startSpan();
+        try (var scope = span.makeCurrent()) {
+            handler.accept(decode(record));
+        } catch (SQLException | RuntimeException failure) {
+            span.setStatus(StatusCode.ERROR);
+            throw failure;
+        } finally {
+            span.end();
+        }
+    }
+
+    private static String header(ConsumerRecord<byte[], byte[]> record, String name) {
+        var header = record.headers().lastHeader(name);
+        return header == null || header.value() == null ? null : new String(header.value(), StandardCharsets.UTF_8);
+    }
+
+    private static EventEnvelope decode(ConsumerRecord<byte[], byte[]> record) {
+        if (record.value() == null) throw new InvalidEvent("invalid_envelope");
+        EventEnvelope event;
+        try {
+            event = EventJson.read(record.value());
+        } catch (JacksonException | IllegalArgumentException | NullPointerException invalid) {
+            throw new InvalidEvent("invalid_envelope");
+        }
+        if (!Arrays.equals(event.aggregateId().getBytes(StandardCharsets.UTF_8), record.key())) {
+            throw new InvalidEvent("invalid_key");
+        }
+        return event;
     }
 
     public long uncommittedCount(Duration timeout) {
@@ -85,5 +130,18 @@ public final class KafkaEventSubscriber implements AutoCloseable {
     @FunctionalInterface
     public interface Handler {
         void accept(EventEnvelope event) throws SQLException;
+    }
+
+    @FunctionalInterface
+    public interface RejectionHandler {
+        void accept(RejectedRecord record, InvalidEvent failure) throws SQLException;
+    }
+
+    public record RejectedRecord(String topic, int partition, long offset, byte[] key, byte[] value) {}
+
+    public static final class InvalidEvent extends IllegalArgumentException {
+        public InvalidEvent(String reason) {
+            super(reason);
+        }
     }
 }

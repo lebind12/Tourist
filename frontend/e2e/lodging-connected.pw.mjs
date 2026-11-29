@@ -6,8 +6,8 @@ import { chromium } from "playwright";
 import { capture } from "./mock-browser.mjs";
 
 const service = process.env.TOURIST_CONNECTED_URL ?? "http://127.0.0.1:5186";
-const management = "http://127.0.0.1:18086";
-const provider = "http://127.0.0.1:18087";
+const management = process.env.TOURIST_CONNECTED_MANAGEMENT_URL ?? "http://127.0.0.1:18086";
+const provider = process.env.TOURIST_CONNECTED_PROVIDER_URL ?? "http://127.0.0.1:18087";
 const charges = "/v1/payments/confirm";
 const dateInSeoul = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" });
 const daysFromNow = (days) => dateInSeoul.format(Date.now() + days * 86_400_000);
@@ -21,6 +21,23 @@ async function post(url, body, expected) {
 
 function faults(body) { return post(management + "/actuator/lodgingfaults", body, 200); }
 function mapping(body) { return post(provider + "/__admin/mappings", body, 201); }
+
+async function waitForProjection(page, member, path, find, params) {
+  const deadline = Date.now() + 15_000;
+  while (true) {
+    const response = await page.request.get("/api/cart/" + path, {
+      params, headers: { Authorization: "Bearer " + member.accessToken },
+    });
+    if (response.status() !== 429) {
+      assert.ok(response.ok(), path + " HTTP " + response.status());
+      const result = (await response.json()).items.find(find);
+      if (result) return result;
+    }
+    assert.ok(Date.now() < deadline, path + "에 예약 이벤트가 반영돼야 합니다");
+    const retryAfter = Number(response.headers()["retry-after"]);
+    await delay(retryAfter > 0 ? retryAfter * 1000 : 200);
+  }
+}
 
 async function browser(t) {
   const browser = await chromium.launch();
@@ -37,9 +54,9 @@ async function browser(t) {
   return { context, page, requests };
 }
 
-function responseFor(page, method, path, status) {
+function responseFor(page, method, path, status, timeout) {
   return page.waitForResponse((response) =>
-    response.request().method() === method && response.status() === status && path(new URL(response.url())));
+    response.request().method() === method && response.status() === status && path(new URL(response.url())), { timeout });
 }
 
 async function trial(page) {
@@ -156,6 +173,8 @@ test("uses real room, cart and reservation APIs through the provider return, rel
   await returning.getByRole("heading", { name: "예약 완료" }).waitFor();
   await capture(returning, "booking-complete");
 
+  await waitForProjection(returning, member, "reservations",
+    ({ id, status }) => id === approved.id && status === "CONFIRMED", { period: "UPCOMING" });
   await returning.getByRole("link", { name: "내 예약 보기" }).click();
   await returning.getByRole("heading", { name: item.title, exact: true }).waitFor();
   const quoteReady = responseFor(returning, "GET", (url) => url.pathname.endsWith("/cancellation-quote"), 200);
@@ -173,10 +192,17 @@ test("uses real room, cart and reservation APIs through the provider return, rel
   await dialog.getByRole("button", { name: "예약 취소 확정" }).click();
   await returning.getByRole("status").filter({ hasText: "예약을 취소했어요. 환불 금액은" }).waitFor();
   await capture(returning, "cancelled");
-  const past = await returning.request.get("/api/cart/reservations", { params: { period: "PAST" },
-    headers: { Authorization: "Bearer " + member.accessToken } });
-  assert.ok(past.ok());
-  assert.equal((await past.json()).items.find(({ id }) => id === approved.id)?.status, "CANCELLED");
+  await waitForProjection(returning, member, "reservations",
+    ({ id, status }) => id === approved.id && status === "CANCELLED", { period: "PAST" });
+  const notice = await waitForProjection(returning, member, "notifications",
+    ({ kind, reservationId }) => kind === "CANCELLED" && reservationId === approved.id);
+  await returning.reload();
+  await returning.getByRole("button", { name: /^알림/ }).click();
+  const notified = returning.getByRole("region", { name: "알림 목록" })
+    .getByRole("link", { name: /예약이 취소됐어요/ });
+  const read = responseFor(returning, "PUT", (url) => url.pathname === "/api/cart/notifications/" + notice.id + "/read", 204);
+  await notified.click();
+  await read;
 });
 
 test("honors a real Retry-After and recovers a lost approval via lookup on the reloaded checkout", { timeout: 120_000 }, async (t) => {
@@ -186,13 +212,15 @@ test("honors a real Retry-After and recovers a lost approval via lookup on the r
   const { order, path } = await startAndPrepare(page, item);
   const payment = donePayment(order, "wiremock-" + randomUUID());
   await approveMapping(payment);
-  await faults({ approvalDelaySeconds: 5, dropApprovalResponse: true });
+  await faults({ approvalDelaySeconds: 12, dropApprovalResponse: true });
   t.after(() => faults({ approvalDelaySeconds: 0, dropApprovalResponse: false }));
 
   const map = await context.newPage();
   await seaMap(map);
   await map.getByRole("button", { name: "숙소 목록" }).click();
   await map.getByText(/^숙소 \d+곳$/).waitFor();
+  const hotels = map.getByRole("button", { name: "호텔", exact: true });
+  await hotels.click({ trial: true });
   await page.addInitScript(() => {
     const send = window.fetch;
     window.fetch = async (...args) => {
@@ -203,7 +231,7 @@ test("honors a real Retry-After and recovers a lost approval via lookup on the r
       return result;
     };
   });
-  const returned = responseFor(page, "POST", (url) => url.pathname === "/api/lodging/payments/confirm", 503);
+  const returned = responseFor(page, "POST", (url) => url.pathname === "/api/lodging/payments/confirm", 503, 35_000);
   await page.goto(providerReturn(path, payment));
   const deadline = Date.now() + 5000;
   while (true) {
@@ -216,7 +244,7 @@ test("honors a real Retry-After and recovers a lost approval via lookup on the r
   }
   const limited = responseFor(map, "GET", (url) => url.pathname === "/api/lodging/properties"
     && url.searchParams.get("type") === "HOTEL", 429);
-  const [rejected] = await Promise.all([limited, map.getByRole("button", { name: "호텔", exact: true }).click()]);
+  const [rejected] = await Promise.all([limited, hotels.click()]);
   assert.equal(rejected.headers()["retry-after"], "2");
   await map.getByRole("timer", { name: "다시 시도까지 남은 시간" }).waitFor();
   await capture(map, "retry-after");
