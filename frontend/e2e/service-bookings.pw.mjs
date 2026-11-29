@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { provideMapTiles } from "./fixtures/map-tiles.mjs";
 import { capture, mockBrowser } from "./mock-browser.mjs";
+
+async function bookingBrowser(t) {
+  const browser = await mockBrowser(t, { reducedMotion: "reduce" });
+  await provideMapTiles(browser.context);
+  return browser;
+}
 
 async function signIn(page, path) {
   await page.goto(path);
@@ -92,7 +99,7 @@ test("cart compares nearby alternatives, replaces one item and shows the booking
 });
 
 test("reservations reflect cancellation, preserve refund details and open from a notification", async (t) => {
-  const { page } = await mockBrowser(t);
+  const { page } = await bookingBrowser(t);
   await page.clock.setFixedTime(new Date("2027-01-26T12:00:00+09:00"));
   await signIn(page, "/reservations");
   const listed = page.getByRole("article").filter({ hasText: "R-2291" });
@@ -114,8 +121,10 @@ test("reservations reflect cancellation, preserve refund details and open from a
   await dialog.getByText("₩107,640", { exact: true }).waitFor();
   await capture(page, "a7-cancel-modal");
   await dialog.getByRole("button", { name: "예약 취소 확정" }).click();
-  await page.getByText("취소됨", { exact: true }).waitFor();
+  await page.getByRole("heading", { name: "예약 취소 완료" }).waitFor();
+  await page.getByText("₩107,640", { exact: true }).waitFor();
   await capture(page, "a7-cancelled");
+  await page.getByRole("dialog", { name: "예약 취소 완료" }).getByRole("button", { name: "닫기", exact: true }).click();
   const bell = page.getByRole("button", { name: /^알림/ });
   await bell.click();
   const notices = page.getByRole("region", { name: "알림 목록" });
@@ -127,4 +136,192 @@ test("reservations reflect cancellation, preserve refund details and open from a
   await bell.click();
   await notices.getByRole("button", { name: "모두 읽음" }).click();
   await page.getByRole("button", { name: "알림", exact: true }).waitFor();
+});
+
+for (const { id, destination, path } of [
+  { id: "R-2285", destination: "홈으로", path: "/" },
+  { id: "R-2287", destination: "장바구니", path: "/cart" },
+]) {
+  test(`cancellation for ${id} opens ${path} without restoring the cancellable detail on Back`, async (t) => {
+    const { page } = await bookingBrowser(t);
+    if (id === "R-2285") await page.addInitScript(() => {
+      const fetchRequest = window.fetch;
+      const lists = new Map();
+      window.fetch = async (input, options) => {
+        const url = new URL(input instanceof Request ? input.url : String(input), location.href);
+        const period = url.searchParams.get("period");
+        if (!url.pathname.endsWith("/cart/reservations") || !period) return fetchRequest(input, options);
+        if (lists.has(period)) return Response.json(lists.get(period));
+        const response = await fetchRequest(input, options);
+        if (response.ok) lists.set(period, await response.clone().json());
+        return response;
+      };
+    });
+    await signIn(page, "/reservations");
+    const row = page.getByRole("article").filter({ hasText: id });
+    await row.getByRole("link", { name: "상세 보기" }).click();
+    const cancel = page.getByRole("button", { name: "예약 취소", exact: true });
+    const completed = page.getByRole("dialog", { name: "예약 취소 완료" });
+
+    await cancel.click();
+    const dialog = page.getByRole("dialog", { name: "예약을 취소할까요?" });
+    await dialog.getByText("예상 환불 금액", { exact: true }).last().waitFor();
+    await dialog.getByRole("button", { name: "예약 유지" }).click();
+    assert.equal(await completed.count(), 0);
+    await capture(page, `${id}-before`);
+    await cancel.click();
+
+    let submits = 0;
+    page.on("request", (request) => {
+      if (request.method() === "POST" && request.url().endsWith("/cancellation")) submits++;
+    });
+    const outcome = page.waitForResponse((response) => response.url().endsWith("/cancellation"));
+    await dialog.getByRole("button", { name: "예약 취소 확정" }).dblclick();
+    const response = await outcome;
+    assert.equal(response.status(), 200);
+    const { quote, reservation } = await response.json();
+    await completed.waitFor();
+    await completed.getByText("₩" + quote.refundAmount.toLocaleString("ko-KR"), { exact: true }).last().waitFor();
+    await completed.getByText(id, { exact: true }).waitFor();
+    assert.ok(await completed.getByRole("link", { name: "장바구니", exact: true }).evaluate((link) => {
+      const { backgroundColor, color } = getComputedStyle(link);
+      return backgroundColor !== color;
+    }));
+    assert.equal(await cancel.count(), 0);
+    await page.waitForURL("/reservations/" + id);
+    await capture(page, `${id}-complete`);
+    if (id === "R-2287") {
+      const opened = page.context().waitForEvent("page");
+      await completed.getByRole("link", { name: "교통편 다시 검색하기" }).click({ button: "middle" });
+      const search = await opened;
+      const panel = search.getByRole("complementary", { name: /가는 교통편/ });
+      await panel.getByLabel("출발 날짜").waitFor();
+      assert.equal(await panel.getByLabel("출발 날짜").inputValue(), reservation.selection.date);
+      await capture(search, "cancellation-transport-search");
+      await search.close();
+    }
+    await completed.getByRole("link", { name: destination, exact: true }).click();
+    await page.waitForURL(path);
+    await capture(page, `${id}-destination`);
+    await page.goBack();
+    await page.waitForURL("/reservations");
+    await page.getByRole("tabpanel", { name: /예정/ }).getByRole("article").first().waitFor();
+    assert.equal(await row.filter({ visible: true }).count(), 0);
+    await page.getByRole("tab", { name: /지난/ }).click();
+    await row.getByRole("link", { name: "상세 보기" }).click();
+    await page.waitForURL("/reservations/" + id);
+    await page.locator(".reservation-detail").getByText("취소됨", { exact: true }).waitFor();
+    assert.equal(await cancel.count(), 0);
+    assert.equal(submits, 1);
+  });
+}
+
+test("a failed or unconfirmed cancellation keeps the confirmation open", async (t) => {
+  const { page } = await bookingBrowser(t);
+  await page.addInitScript(() => {
+    const fetchRequest = window.fetch;
+    let attempts = 0;
+    window.fetch = async (input, options) => {
+      const url = input instanceof Request ? input.url : String(input);
+      if (!url.endsWith("/cancellation")) return fetchRequest(input, options);
+      attempts++;
+      if (attempts === 1) {
+        await new Promise((resolve) => { window.finishCancellation = resolve; });
+        return Response.json({ code: "REFUND_FAILED" }, { status: 502 });
+      }
+      const reservation = await fetchRequest(new Request(url.replace(/\/cancellation$/, ""), { headers: input.headers }));
+      const quote = await fetchRequest(new Request(url + "-quote", { headers: input.headers }));
+      return Response.json({ reservation: await reservation.json(), quote: await quote.json() });
+    };
+  });
+  await signIn(page, "/reservations/R-2285");
+  await page.getByRole("button", { name: "예약 취소", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "예약을 취소할까요?" });
+  const confirm = dialog.getByRole("button", { name: "예약 취소 확정" });
+  await confirm.click();
+  await dialog.getByRole("status").filter({ hasText: "예약 취소 결과를 확인하고 있어요." }).waitFor();
+  assert.equal(await confirm.isDisabled(), true);
+  await page.waitForFunction(() => typeof window.finishCancellation === "function");
+  await page.evaluate(() => window.finishCancellation());
+  await dialog.getByRole("alert").filter({ hasText: "예약을 취소하지 못했어요." }).waitFor();
+  await confirm.click();
+  await dialog.getByRole("alert").filter({ hasText: "취소 결과를 확인하지 못했어요." }).waitFor();
+  assert.equal(await page.getByRole("heading", { name: "예약 취소 완료" }).count(), 0);
+});
+
+test("lodging cancellation links open distinct date and nearby searches", async (t) => {
+  const { page } = await bookingBrowser(t);
+  await page.clock.setFixedTime(new Date("2027-01-26T12:00:00+09:00"));
+  await page.addInitScript(() => {
+    const fetchRequest = window.fetch;
+    let original;
+    window.fetch = async (input, options) => {
+      const url = input instanceof Request ? input.url : String(input);
+      if (!url.endsWith("/cart/reservations/R-2285")) return fetchRequest(input, options);
+      if (original) return Response.json(original);
+      const response = await fetchRequest(input, options);
+      if (response.ok) original = await response.clone().json();
+      return response;
+    };
+  });
+  await signIn(page, "/reservations/R-2285");
+  await page.getByRole("button", { name: "예약 취소", exact: true }).click();
+  await page.getByRole("button", { name: "예약 취소 확정" }).click();
+  const receipt = page.getByRole("dialog", { name: "예약 취소 완료" });
+  const opened = page.context().waitForEvent("page");
+  await receipt.getByRole("link", { name: "주변 숙소 보기" }).click({ button: "middle" });
+  const nearby = await opened;
+  const results = nearby.getByRole("complementary", { name: /주변 숙소/ });
+  await results.getByRole("button", { name: /미포 해맞이 스테이/ }).waitFor();
+  await results.getByRole("button", { name: /01\/29–01\/31/ }).waitFor();
+  await capture(nearby, "cancellation-nearby-stays");
+  await nearby.close();
+  await receipt.getByRole("link", { name: "날짜 바꿔 다시 찾기" }).click();
+  const detail = page.getByRole("complementary", { name: "목록", exact: true });
+  await detail.getByRole("heading", { name: "해운대 물결호텔" }).waitFor();
+  const dates = detail.locator(".map-date-fields:visible");
+  const checkIn = dates.getByLabel("체크인", { exact: true });
+  const checkOut = dates.getByLabel("체크아웃", { exact: true });
+  assert.equal(await checkIn.inputValue(), "2027-01-29");
+  assert.equal(await checkOut.inputValue(), "2027-01-31");
+  await checkIn.fill("2027-02-01");
+  assert.equal(await checkOut.inputValue(), "2027-02-03");
+  await capture(page, "cancellation-new-dates");
+  await page.goBack();
+  await page.getByText("취소됨", { exact: true }).waitFor();
+  assert.equal(await page.getByRole("button", { name: "예약 취소", exact: true }).count(), 0);
+});
+
+test("a lodging receipt without dates or location opens an editable general stay search", async (t) => {
+  const { page } = await bookingBrowser(t);
+  await page.addInitScript(() => {
+    const fetchRequest = window.fetch;
+    window.fetch = async (input, options) => {
+      const response = await fetchRequest(input, options);
+      const url = input instanceof Request ? input.url : String(input);
+      if (!(url.endsWith("/cancellation") || url.endsWith("/cart/reservations/R-2285")) || !response.ok) return response;
+      const result = await response.json();
+      const reservation = result.reservation ?? result;
+      delete reservation.selection;
+      delete reservation.point;
+      delete reservation.startsAt;
+      delete reservation.endsAt;
+      return Response.json(result);
+    };
+  });
+  await signIn(page, "/reservations/R-2285");
+  await page.getByRole("button", { name: "예약 취소", exact: true }).click();
+  await page.getByRole("button", { name: "예약 취소 확정" }).click();
+  const receipt = page.getByRole("dialog", { name: "예약 취소 완료" });
+  await receipt.getByRole("link", { name: "날짜 바꿔 다시 찾기" }).click();
+  const stays = page.getByRole("complementary", { name: /주변 숙소/ });
+  const checkIn = stays.getByLabel("체크인", { exact: true });
+  await checkIn.waitFor();
+  assert.equal(await checkIn.inputValue(), "");
+  await checkIn.fill("2027-02-01");
+  assert.equal(await stays.getByLabel("체크아웃", { exact: true }).inputValue(), "2027-02-03");
+  await page.goBack();
+  await page.getByRole("link", { name: "내 예약으로" }).click();
+  await page.getByRole("tab", { name: /지난/ }).click();
+  await page.getByRole("article").filter({ hasText: "R-2285" }).getByText("취소됨", { exact: true }).waitFor();
 });

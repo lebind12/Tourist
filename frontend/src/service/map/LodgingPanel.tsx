@@ -16,8 +16,10 @@ const stayTypes = Object.keys(labels) as Stay["type"][];
 const defaultMin = 0;
 const defaultMax = 300000;
 
-function StayPeriod({ values, setValues, clear = false }: { values: StayDates; setValues: (value: StayDates) => void; clear?: boolean }) {
-  const [open, setOpen] = useState(false);
+function StayPeriod({ values, setValues, clear = false, initiallyOpen = false }: {
+  values: StayDates; setValues: (value: StayDates) => void; clear?: boolean; initiallyOpen?: boolean;
+}) {
+  const [open, setOpen] = useState(initiallyOpen);
   const { checkIn, checkOut, guests } = values;
   const nights = checkIn && checkOut ? Math.round((Date.parse(checkOut) - Date.parse(checkIn)) / 86400000) : 0;
   return <div className="map-stay-period">
@@ -44,12 +46,12 @@ function StayPeriod({ values, setValues, clear = false }: { values: StayDates; s
   </div>;
 }
 
-function StayFiltersForm({ values, onChange }: { values: StayFilters; onChange: (value: StayFilters) => void }) {
+function StayFiltersForm({ values, onChange, openDates }: { values: StayFilters; onChange: (value: StayFilters) => void; openDates?: boolean }) {
   const set = (changes: Partial<StayFilters>) => onChange({ ...values, ...changes, page: 1 });
   const min = values.minNightlyPrice ?? defaultMin;
   const max = values.maxNightlyPrice ?? defaultMax;
   return <div className="map-stay-filters">
-    <StayPeriod values={values} setValues={set} clear />
+    <StayPeriod values={values} setValues={set} clear initiallyOpen={openDates} />
     <fieldset className="map-price-filter">
       <legend><SlidersHorizontal size={12} aria-hidden /> 1박 가격대</legend>
       <output>{won(min)}–{max === defaultMax ? "전체" : won(max)}</output>
@@ -97,6 +99,7 @@ function StayCard({ property, active, onHover, onSelect }: {
 
 export type LodgingPanelProps = {
   name: string; attractionId?: string; filters: StayFilters; onFilter: (value: StayFilters) => void; items: Stay[];
+  openDates?: boolean;
   result: { retryAt?: number; loading?: boolean; error?: string; total: number }; retry: () => void; pageSize: number;
   hovered?: string; selected?: string; onSelect: (id?: string) => void; onHover: (id?: string) => void; close: () => void; cart: MapCart;
 };
@@ -113,7 +116,7 @@ export function LodgingPanel(props: LodgingPanelProps) {
     ? <button className="service-text-link" type="button" onClick={() => onSelect()}><ArrowLeft size={14} aria-hidden /> 목록</button>
     : <><small><BedDouble size={14} aria-hidden />{name}</small>주변 숙소</>} side="right" focusKey={selected ?? "list"} onClose={close}>
     <div hidden={Boolean(selected)}>
-      <StayFiltersForm values={filters} onChange={onFilter} />
+      <StayFiltersForm values={filters} onChange={onFilter} openDates={props.openDates && !selected} />
       <div className="map-stay-list">
         {result.retryAt !== undefined ? <CapacityNotice compact retryAt={result.retryAt} />
           : result.loading && <p role="status">숙소를 불러오는 중이에요.</p>}
@@ -128,11 +131,13 @@ export function LodgingPanel(props: LodgingPanelProps) {
         </nav>}
       </div>
     </div>
-    {selected && <StayDetails key={selected} id={selected} attractionId={props.attractionId} filters={filters} cart={props.cart} />}
+    {selected && <StayDetails key={selected} id={selected} attractionId={props.attractionId} filters={filters} cart={props.cart} openDates={props.openDates} />}
   </Panel>;
 }
 
-function StayDetails({ id, attractionId, filters, cart }: { id: string; attractionId?: string; filters: StayFilters; cart: MapCart }) {
+function StayDetails({ id, attractionId, filters, cart, openDates }: {
+  id: string; attractionId?: string; filters: StayFilters; cart: MapCart; openDates?: boolean;
+}) {
   const [dates, setDates] = useState<StayDates>(() => {
     const checkIn = filters.checkIn || defaultVisit();
     return { checkIn, checkOut: filters.checkOut || dateOffset(checkIn, 2), guests: filters.guests };
@@ -180,7 +185,7 @@ function StayDetails({ id, attractionId, filters, cart }: { id: string; attracti
       </div>}
     </div>
     <footer className="ui-frame-footer">
-      <StayPeriod values={dates} setValues={setDates} />
+      <StayPeriod values={dates} setValues={setDates} initiallyOpen={openDates} />
       <label className="map-room-select">객실<select aria-label="객실" value={room?.id ?? ""} disabled={!room}
         onChange={(event) => setRoomId(event.currentTarget.value)}>
         {!room && <option value="">선택 가능한 객실 없음</option>}

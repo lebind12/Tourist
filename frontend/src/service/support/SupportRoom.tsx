@@ -20,8 +20,9 @@ export function AgentAvatar({ name, tone = "mint" }: { name: string; tone?: "min
   return <span className="support-avatar" data-tone={tone} aria-hidden>{name.slice(0, 1)}</span>;
 }
 
-export function SupportRoom({ initial, memberId, onBack, onConversation, onCancelled }: {
-  initial: Conversation; memberId: string; onBack: () => void; onConversation: (state: Conversation) => void; onCancelled: () => void;
+export function SupportRoom({ initial, memberId, onBack, onConversation, onCancelled, onCancellationNavigate }: {
+  initial: Conversation; memberId: string; onBack: () => void; onConversation: (state: Conversation) => void;
+  onCancelled: (reservation: Reservation) => void; onCancellationNavigate: () => void;
 }) {
   const id = initial.id;
   const [snapshot, setSnapshot] = useState<Snapshot>({ conversation: initial, messages: [] });
@@ -190,10 +191,9 @@ export function SupportRoom({ initial, memberId, onBack, onConversation, onCance
         <button type="submit" aria-label="보내기" disabled={busy || !text.trim()}><Send size={17} aria-hidden /></button>
       </form>
     </div>}
-    {cancelling && <CancellationDialog reservation={cancelling} onClose={() => setCancelling(undefined)} onCancelled={() => {
-      setCancelling(undefined);
+    {cancelling && <CancellationDialog reservation={cancelling} onClose={() => setCancelling(undefined)} onNavigate={onCancellationNavigate} onCancelled={(reservation) => {
       setBookingVersion((version) => version + 1);
-      onCancelled();
+      onCancelled(reservation);
     }} />}
   </>;
 }

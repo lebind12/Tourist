@@ -175,7 +175,8 @@ test("uses real room, cart and reservation APIs through the provider return, rel
   await dialog.getByText("예상 환불 금액", { exact: true }).last().waitFor();
   await capture(returning, "refund-quote");
   await dialog.getByRole("button", { name: "예약 취소 확정" }).click();
-  await returning.getByRole("status").filter({ hasText: "예약을 취소했어요. 환불 금액은" }).waitFor();
+  const receipt = returning.getByRole("dialog", { name: "예약 취소 완료" });
+  await receipt.getByText("₩" + quote.refundAmount.toLocaleString("ko-KR"), { exact: true }).last().waitFor();
   await capture(returning, "cancelled");
   const past = await returning.request.get("/api/cart/reservations", { params: { period: "PAST" },
     headers: { Authorization: "Bearer " + member.accessToken } });

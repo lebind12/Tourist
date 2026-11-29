@@ -6,6 +6,7 @@ import { createApiClient } from "../api/client";
 import type { components } from "../api/schema";
 import { authSession } from "../common/auth/session";
 import { loginSpring } from "../common/design/motion";
+import type { Reservation } from "./bookings/data";
 import { AuthForm } from "./pages/AuthForm";
 import { useMember, useSessionStatus } from "./session";
 import type { ServiceContext } from "./state";
@@ -67,6 +68,7 @@ export function App() {
   const [hiddenHoliday, setHiddenHoliday] = useState(() => document.cookie.split("; ").includes(holidayCookie + "=1"));
   const [holiday, setHoliday] = useState<HolidayEvent>();
   const [revision, setRevision] = useState(0);
+  const [cancellations, setCancellations] = useState<{ memberId: string; reservations: Map<string, Reservation> }>();
   const home = location.pathname === "/";
   const map = home && ["q", "attractionId", "lodgingId", "routeId"].some((key) => new URLSearchParams(location.search).get(key));
   const holidayVisible = home && !map && !hiddenHoliday;
@@ -98,7 +100,21 @@ export function App() {
     requestAnimationFrame(() => opener?.focus());
   }
 
-  const context: ServiceContext = { openLogin, refreshNotifications: () => setRevision((value) => value + 1) };
+  function recordCancellation(reservation: Reservation) {
+    if (!member || authSession.getMember()?.id !== member.id) return;
+    setCancellations((previous) => {
+      const reservations = new Map(previous?.memberId === member.id ? previous.reservations : undefined);
+      reservations.set(reservation.id, reservation);
+      return { memberId: member.id, reservations };
+    });
+    setRevision((value) => value + 1);
+  }
+
+  const context: ServiceContext = {
+    openLogin,
+    cancelledReservations: cancellations?.memberId === member?.id ? cancellations?.reservations : undefined,
+    recordCancellation,
+  };
   const headerLogin = () => home ? openLogin() : navigate("/login", { state: { returnTo: location.pathname + location.search } });
   return <div className={"service-shell" + (map ? " service-map" : home ? " service-landing" : "")}>
     <ServiceHeader staticFrame={staticFrame} revision={revision} onLogin={headerLogin} />
@@ -107,7 +123,7 @@ export function App() {
       if (persist) document.cookie = holidayCookie + "=1; max-age=259200; path=/; SameSite=Lax";
       setHiddenHoliday(true);
     }} />}
-    {(home || (gated && member)) && <SupportWidget memberId={member?.id} requireLogin={openLogin} onCancelled={context.refreshNotifications} />}
+    {(home || (gated && member)) && <SupportWidget memberId={member?.id} requireLogin={openLogin} onCancelled={recordCancellation} />}
     {login && <LoginPanel intent={login} close={closeLogin} success={() => {
       const resume = login.resume;
       closeLogin();

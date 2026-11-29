@@ -82,6 +82,16 @@ export function dateOffset(date: string, days: number) {
 export function initialFilters(): StayFilters {
   return { checkIn: "", checkOut: "", guests: 1, sort: "DISTANCE", page: 1 };
 }
+export function searchDate(value: string | null) {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined;
+  const date = new Date(value + "T00:00:00Z");
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value ? value : undefined;
+}
+
+export function searchCount(value: string | null) {
+  const count = Number(value);
+  return Number.isSafeInteger(count) && count >= 1 && count <= 8 ? count : 1;
+}
 export function defaultVisit() { return dateOffset(seoulCalendarDay(), 1); }
 export function stayDates({ checkIn, checkOut, guests }: StayDates) {
   return { checkIn: checkIn || undefined, checkOut: checkOut || undefined, guests };
