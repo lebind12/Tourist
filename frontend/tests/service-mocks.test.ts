@@ -39,6 +39,7 @@ afterAll(async () => {
   await expectContractCoverage(["cart", "lodging", "transport"], [
     "cart /cart/items get 429",
     "cart /cart/reservations get 429",
+    "cart /cart/reservations/{reservationId} get 409", // Requires a delayed Kafka projection, covered in connected tests.
     "cart /cart/reservations/{reservationId} get 429",
     "cart /cart/reservations/{reservationId}/cancellation-quote get 429",
     "cart /cart/reservations/{reservationId}/cancellation post 429",
@@ -138,7 +139,11 @@ it("returns station matches, grade fares, GeoJSON and the three alternative step
     url: "/transport/routes/seoul-busan",
   });
   expect(route.geometry.type).toBe("LineString");
-  expect(route.approximate).toBe(true);
+  expect(route.approximate).toBe(false);
+  expect(route.geometry.coordinates.length).toBeGreaterThan(2);
+  await call("transport", "/transport/routes/{routeId}", "get", 404, {
+    url: "/transport/routes/yongsan-gwangju", code: "ROUTE_NOT_FOUND",
+  });
   await call("transport", "/transport/routes/{routeId}", "get", 404, {
     url: "/transport/routes/unknown", code: "ROUTE_NOT_FOUND",
   });

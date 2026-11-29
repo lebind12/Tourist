@@ -63,6 +63,27 @@ def test_timetables_derive_operating_days_from_calendar_responses(tmp_path):
     assert refreshed["rail"]["operating_days"] == [1]
 
 
+def test_normalization_keeps_a_full_day_trip_and_rejects_zero_duration(tmp_path, monkeypatch):
+    station_path = tmp_path / "stations.jsonl"
+    station_path.write_text(
+        '{"kind":"rail","source_id":"from"}\n{"kind":"rail","source_id":"to"}\n',
+        encoding="utf-8",
+    )
+    params = {"depPlandTime": START.isoformat(), "depPlaceId": "from", "arrPlaceId": "to"}
+    trip = {"depplandtime": 202611300900, "traingradename": "KTX", "adultcharge": 59800}
+    payload = {"response": {"body": {"items": {"item": [
+        dict(trip, trainno="zero", arrplandtime=202611300900),
+        dict(trip, trainno="full-day", arrplandtime=202612010900),
+    ]}}}}
+    monkeypatch.setattr("tourist_collector.normalize.timetables.response_records",
+                        lambda folder, operation: [(params, payload)] if folder.name == "tago_rail" else [])
+    stats = normalize_timetables(tmp_path, station_path, tmp_path, START)
+    assert stats == {"written": 1, "invalid": 1}
+    row, = read_jsonl(tmp_path / "timetables.jsonl")
+    assert row["number"] == "full-day"
+    assert row["depart_time"] == row["arrive_time"] == "09:00:00"
+
+
 def _test_routes(tmp_path):
     p = tmp_path / "routes.yaml"
     p.write_text("""rail:

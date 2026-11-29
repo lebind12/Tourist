@@ -41,6 +41,8 @@ import static com.atlassian.oai.validator.mockmvc.OpenApiValidationMatchers.open
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.endsWith;
+import static org.hamcrest.Matchers.greaterThan;
+import static org.hamcrest.Matchers.lessThan;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -243,19 +245,56 @@ class TransportContractTest extends PostgresIntegrationTest {
     }
 
     @Test
-    void looksUpTripRouteInBothDirectionsAndKeepsApproximation() throws Exception {
+    void looksUpSavedTripGeometryInBothDirections() throws Exception {
         String seoul = stopId("NAT010000");
         String busan = stopId("NAT014445");
+        String express = stopId("NAEK010");
+        String nopo = stopId("NAEK700");
         check(trips(MONDAY, "1"), 200)
                 .andExpect(jsonPath("$.items[0].routeId").value(routeId(seoul, busan)));
-        check(get("/transport/routes/{routeId}", routeId(seoul, busan)), 200)
-                .andExpect(jsonPath("$.approximate").value(true))
-                .andExpect(jsonPath("$.geometry.type").value("LineString"))
-                .andExpect(jsonPath("$.geometry.coordinates[0][0]").value(126.969468))
-                .andExpect(jsonPath("$.geometry.coordinates[1][0]").value(129.042895));
-        check(get("/transport/routes/{routeId}", routeId(busan, seoul)), 200)
-                .andExpect(jsonPath("$.geometry.coordinates[0][0]").value(129.042895));
+        for (String[] pair : new String[][] {{seoul, busan}, {busan, seoul}, {express, nopo}, {nopo, express}}) {
+            String id = routeId(pair[0], pair[1]);
+            boolean southbound = pair[0].equals(seoul) || pair[0].equals(express);
+            check(get("/transport/routes/{routeId}", id), 200)
+                    .andExpect(jsonPath("$.id").value(id))
+                    .andExpect(jsonPath("$.approximate").value(false))
+                    .andExpect(jsonPath("$.geometry.type").value("LineString"))
+                    .andExpect(jsonPath("$.geometry.coordinates.length()").value(greaterThan(2)))
+                    .andExpect(jsonPath("$.geometry.coordinates[0][1]").value(southbound ? greaterThan(37.0) : lessThan(36.0)));
+        }
         check(get("/transport/routes/unknown"), 404).andExpect(jsonPath("$.code").value("ROUTE_NOT_FOUND"));
+    }
+
+    @Test
+    @Transactional
+    void skipsAnOldStraightPlaceholderAndUsesAReverseShapeWhenAvailable() throws Exception {
+        String seoul = stopId("NAT010000");
+        String busan = stopId("NAT014445");
+        jdbc.sql("""
+                UPDATE transport.route_shape
+                SET approximate = true,
+                    geojson = '{"type":"LineString","coordinates":[[126.969468,37.557863],[129.042895,35.115242]]}'::jsonb
+                WHERE from_station_id = :from AND to_station_id = :to
+                """).param("from", Long.parseLong(seoul)).param("to", Long.parseLong(busan)).update();
+        check(get("/transport/routes/{routeId}", routeId(seoul, busan)), 200)
+                .andExpect(jsonPath("$.approximate").value(false))
+                .andExpect(jsonPath("$.geometry.coordinates[0][0]").value(lessThan(127.0)));
+        jdbc.sql("DELETE FROM transport.route_shape WHERE from_station_id = :from AND to_station_id = :to")
+                .param("from", Long.parseLong(busan)).param("to", Long.parseLong(seoul)).update();
+        check(get("/transport/routes/{routeId}", routeId(seoul, busan)), 404)
+                .andExpect(jsonPath("$.code").value("ROUTE_NOT_FOUND"));
+    }
+
+    @Test
+    @Transactional
+    void requiresAnIndependentlyRoutedRoadPathForTheReverseDirection() throws Exception {
+        String express = stopId("NAEK010");
+        String nopo = stopId("NAEK700");
+        jdbc.sql("DELETE FROM transport.route_shape WHERE from_station_id = :from AND to_station_id = :to")
+                .param("from", Long.parseLong(nopo)).param("to", Long.parseLong(express)).update();
+        check(get("/transport/routes/{routeId}", routeId(express, nopo)), 200);
+        check(get("/transport/routes/{routeId}", routeId(nopo, express)), 404)
+                .andExpect(jsonPath("$.code").value("ROUTE_NOT_FOUND"));
     }
 
     @Test

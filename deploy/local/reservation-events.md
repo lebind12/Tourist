@@ -16,7 +16,7 @@ docker compose -f deploy/local/compose.yaml --env-file deploy/local/.env up -d -
 ./deploy/local/init-reservation-topic.sh
 ```
 
-`tourist.lodging.reservation.v1`의 로컬 파티션은 3개이고 복제 계수는 1이다. 스크립트는 같은 토픽으로 다시 실행할 수 있다. 예약 번호를 Kafka 키로 쓰므로 운영 중인 토픽의 파티션 수를 바꾸면 기존 예약의 후속 이벤트가 다른 파티션으로 갈 수 있다.
+`tourist.lodging.reservation.v1`과 `tourist.transport.reservation.v1`의 로컬 파티션은 각각 3개이고 복제 계수는 1이다. 스크립트는 두 토픽을 확인하며 다시 실행할 수 있다. 예약 번호를 Kafka 키로 쓰므로 운영 중인 토픽의 파티션 수를 바꾸면 기존 예약의 후속 이벤트가 다른 파티션으로 갈 수 있다.
 
 예약 앱을 시작하는 터미널에서 `.env`를 읽은 뒤 다음 환경 변수를 설정하고, 기존 예약 앱 실행 명령을 사용한다.
 
@@ -25,21 +25,23 @@ export SPRING_PROFILES_ACTIVE=reservation-events
 export TOURIST_KAFKA_BOOTSTRAP_SERVERS="localhost:${TOURIST_KAFKA_PORT:-9092}"
 ```
 
-Compose 네트워크 내부에서 실행하는 앱은 `kafka:9092`를 사용한다. 예약 앱 배포에도 `reservation-events` 프로필을 켜야 아웃박스 전달기와 회원 소비자 그룹 `tourist-member-reservation-view-v1`이 시작된다. 표에 반영한 뒤 Kafka 위치를 기록한다. 이미 처리한 UUID를 다시 읽으면 표시 행과 알림은 그대로 유지된다.
+Compose 네트워크 내부에서 실행하는 앱은 `kafka:9092`를 사용한다. 예약 앱 배포에도 `reservation-events` 프로필을 켜야 아웃박스 전달기와 회원 소비자 그룹 `tourist-member-reservation-view-v1`이 시작된다. 회원 소비자는 한 그룹에서 두 토픽을 읽고 표시 행·장바구니·알림을 커밋한 뒤 Kafka 위치를 기록한다. 이미 처리한 UUID를 다시 읽으면 표시 행과 알림은 그대로 유지된다.
 
 ## v1 메시지
 
 Kafka 값은 UTF-8 JSON이다. 봉투 필드는 `eventId`와 `accountId`(UUID), `type`, `aggregateId`(예약 번호), `occurredAt`(ISO 8601), `schemaVersion`(1), `payload`이다. T11의 OpenTelemetry Java 에이전트가 HTTP 요청 스팬을 생성하고 들어오는 W3C 컨텍스트를 이어받는다. 예약 상태를 저장할 때 그 활성 스팬에서 `traceparent`와 선택적인 `tracestate`를 캡처한다. 전달기는 저장한 컨텍스트를 활성화해 Kafka로 보내고, 회원 소비자는 레코드 헤더를 표시 행 처리 스팬의 부모로 사용한다. 활성 스팬 없이 실행된 일괄 작업이나 계측을 끈 로컬 실행에서는 아웃박스의 추적 열이 비어 있을 수 있다. [T11 관측 계획](../../docs/plans/2026-11-29-t11-observability.md)
 
-| 이벤트 종류 | `payload.status` | 알림 |
-| --- | --- | --- |
-| `lodging.reservation.held` | `PAYMENT_PENDING` | 없음 |
-| `lodging.reservation.confirming` | `CONFIRMING` | 없음 |
-| `lodging.reservation.confirmed` | `CONFIRMED` | 결제 확정 |
-| `lodging.reservation.expired` | `EXPIRED` | 홀드 만료 또는 결제 실패 |
-| `lodging.reservation.cancelled` | `CANCELLED` | 취소 완료 |
+이벤트 종류는 숙소 `lodging.reservation.<이름>`과 일반 교통 `transport.reservation.<이름>`이다.
 
-`payload`에 `title`, `startsAt`, `endsAt`, 원 단위 정수 `amount`, `status`를 넣는다. 결제 실패로 만료된 예약은 `paymentFailed: true`를 추가한다. 상세 조회에 필요한 값은 `display`에 `detail`, `party`, `paidAt`, `point`, `selection`을 넣어 보낸다. 봉투의 데이터는 위 표시 필드와 식별자로 제한한다.
+| 이벤트 이름 | `payload.status` | 알림 |
+| --- | --- | --- |
+| `held` | `PAYMENT_PENDING` | 없음 |
+| `confirming` | `CONFIRMING` | 없음 |
+| `confirmed` | `CONFIRMED` | 결제 확정 |
+| `expired` | `EXPIRED` | 홀드 만료 또는 결제 실패 |
+| `cancelled` | `CANCELLED` | 취소 완료 |
+
+`payload`에 `title`, `startsAt`, `endsAt`, 원 단위 정수 `amount`, `status`를 넣는다. 결제 실패로 만료된 예약은 `paymentFailed: true`를 추가한다. 상세 조회의 `display`는 `detail`, `party`, `paidAt`, `selection`을 공유한다. 숙소는 좌표 `point`, 일반 교통은 `routeId`와 호차·좌석을 포함한 `detail`을 보낸다. 교통은 좌석을 홀드한 시점부터 이벤트를 쓴다. 결제사가 승인을 거절하고 아직 홀드가 유효하면 `held`로 돌아가며 재결제를 할 수 있다.
 
 ## 연결 화면에서 확인
 
@@ -79,7 +81,7 @@ cd backend && ./gradlew :booking-app:test --tests '*ReservationEventCatchUpTest'
 
 ## 격리 알림과 재처리
 
-봉투 파싱, 예약 번호 키, 지원 버전·종류, 필수 표시 값 검증에 실패한 레코드는 `member.dead_reservation_event`에 즉시 격리한다. NUL 같은 DB 저장 불가 값과 필드 검사 제약 위반도 회원 트랜잭션을 롤백한 뒤 격리한다. 원본 키와 값은 바이트로 보존한다. 격리가 저장되면 Kafka 위치를 기록하고 같은 파티션의 뒤 이벤트를 처리한다. DB 연결이나 격리 저장·커밋이 실패하면 위치를 유지해 다시 시도한다.
+봉투 파싱, 예약 번호 키, 토픽과 본문 종류의 일치, 지원 버전·종류, 필수 표시 값 검증에 실패한 레코드는 `member.dead_reservation_event`에 즉시 격리한다. NUL 같은 DB 저장 불가 값과 필드 검사 제약 위반도 회원 트랜잭션을 롤백한 뒤 격리한다. 원본 키와 값은 바이트로 보존한다. 격리가 저장되면 Kafka 위치를 기록하고 같은 파티션의 뒤 이벤트를 처리한다. DB 연결이나 격리 저장·커밋이 실패하면 위치를 유지해 다시 시도한다.
 
 새 격리마다 경고 로그에 토픽·파티션·오프셋과 사유 코드를 남긴다. 지표를 수집하는 환경에서 다음 조건을 운영 경보에 사용한다. 경보가 울리면 로그의 위치로 원본 행을 찾는다.
 
@@ -102,4 +104,31 @@ sum(increase(tourist_member_reservation_events_quarantined_total[5m])) > 0
 
 숙소 V7은 기존 예약의 표시 정보를 아웃박스에 한 번 기록한다. 이 데이터에도 기존 상태와 장바구니 정리는 적용하며, 과거 알림은 다시 만들지 않는다. 새 이벤트는 `payload.revision`으로 같은 예약의 변경 순서를 구분한다. 결제 거절 후 대기로 돌아가는 등 시간이 같을 수 있는 상태 변경도 최신 원본에 맞춰 적용한다. 결제가 끝난 항목은 이벤트가 도착할 때까지 장바구니에 잠시 남을 수 있다. 해당 항목의 재예약과 교체는 원본 예약 상태에 따라 거절된다.
 
-새 DB에서 Flyway를 실행하면 V6 다음에 V20 이상의 회원 마이그레이션이 적용된다. 1단계 브랜치에서 이미 회원 V20을 설치한 로컬 DB는 통합 브랜치의 첫 실행에 `TOURIST_MIGRATION_MEMBER_OUT_OF_ORDER=true`를 지정해 V6을 적용한다. 성공한 뒤 다음 실행부터 그 환경 변수를 해제한다. 두 업그레이드 경로는 `./gradlew :booking-app:test --tests '*ReservationMigrationTest'`로 확인할 수 있다.
+교통 V21은 이미 좌석을 홀드했거나 결제한 일반 교통 예약의 표시 정보를 아웃박스에 기록한다. 회원 키는 `(kind, reservation_id)`이고 쓰기·읽기에 계정 ID를 사용한다. 교통 백필은 기존 상태와 장바구니를 복구하며 과거 알림을 만들지 않는다. V22는 기존 동일 시각의 도착을 다음 날로 복원한다. 이후 수집은 소요 시간이 0인 원본을 제외하므로 시각이 같은 두 정류장의 운행은 정확히 24시간인 경우에만 저장된다. 좌석 선택만 하고 나간 예약은 백필 대상에서 제외한다.
+
+새 DB의 회원 마이그레이션은 V6·V7 → V20~V22 → V30 순서다. 회원 V20 이상 또는 main의 V30을 이미 적용한 로컬 DB는 최초 통합 기동에 `TOURIST_MIGRATION_MEMBER_OUT_OF_ORDER=true`를 지정해 빠진 하위 버전을 적용한다. 적용 뒤에는 환경 변수를 해제한다. 이미 적용한 버전의 SQL과 체크섬을 유지한다. `./gradlew :booking-app:test --tests '*ReservationMigrationTest'`에서 이전 회원·숙소·교통 데이터의 업그레이드를 확인한다.
+
+## 일반 교통 연결 시연
+
+1. PostgreSQL과 Kafka를 기동하고 두 토픽을 만든다. `reservation-events,reservation-events-demo` 프로필을 켠 예약 앱에서 Flyway를 실행하고 [부산 표본](../../docs/guides/data-collection.md)을 적재한다.
+2. 연결 프런트에 체험 계정으로 로그인한다. **교통편 검색 → 서울역 → 부산역 → 다음 월요일 → KTX 일반실 → 일정에 담기**를 선택한다. 장바구니의 **예약하기**에서 좌석을 고르고 결제한다. 결제 완료 뒤 **내 예약 보기**에서 노선, 좌석 및 결제 알림을 확인한다. 본인 예약의 표시가 지연되면 상세 API가 `409 RESERVATION_SYNCING`을 돌려주고 화면은 자동 갱신과 다시 시도를 안내한다.
+3. 위의 관리 명령으로 회원 소비자를 멈춘다. 상세의 **예약 취소**에서 환불 금액을 확인하고 취소한다. 취소 응답은 즉시 돌아오고 회원 API는 기존 상태를 유지한다. 소비자를 재개하고 상세를 새로고침하면 취소 상태와 취소 알림이 반영된다. 목록과 알림은 약 30초마다 갱신된다.
+4. 실제 테스트 결제창을 확인할 때 [T06 토스 테스트 설정](../../docs/changes/2026-11-29-T004-t06-checkout.md#연결-모드-실행과-직접-확인)을 사용한다. 로컬 WireMock 시험에서는 브라우저에 테스트 결제 복귀 URL을 입력하고, 승인과 환불을 WireMock에 보낸다.
+
+아래는 WireMock의 관리 API와 소비자 제어가 켜진 별도 시연용 DB에서 실행한다. 제어 API는 루프백에 띄운다. 루트와 `frontend`에서 각각 `npm ci`를 실행하고 루트에서 `npx playwright install chromium`으로 브라우저를 준비한다.
+
+```sh
+TOURIST_CONNECTED_URL=http://127.0.0.1:5267 \
+TOURIST_CONNECTED_MANAGEMENT_URL=http://127.0.0.1:18168 \
+TOURIST_CONNECTED_PROVIDER_URL=http://127.0.0.1:18367 \
+TOURIST_E2E_CAPTURES=/tmp/t06-t07-captures \
+node --test frontend/e2e/transport-connected.pw.mjs
+```
+
+이 주소를 사용할 때는 WireMock 3.13.2를 `--port 18367 --bind-address 127.0.0.1`로 시작한다. 예약 앱에는 위 프로필과 `--server.port=18167 --management.server.port=18168 --tourist.lodging.toss.base-url=http://127.0.0.1:18367 --tourist.lodging.toss.secret-key=wiremock-transport`를 전달한다. 프런트는 `cd frontend && VITE_USE_MOCK=false VITE_API_PROXY_TARGET=http://127.0.0.1:18167 npm run dev -- --host 127.0.0.1 --port 5267`로 시작한다.
+
+## T08 접점
+
+일반 예매는 `TransportQueries` 운행편·좌석 조회와 `TransportBookings` 시작·조회·취소 인터페이스를 사용한다. `HolidayTripGate`는 `transport.holiday_event`와 `transport.holiday_event_route`의 행사와 출발일을 확인한다. 행사 대상 일반 예약은 장바구니 시작, 좌석 홀드, 결제 준비·승인에서 거절한다. T08은 교통 V4 행사 정의와 같은 `transport.seat_inventory`를 사용할 수 있다. 이미 V20 이상이 적용된 개발 DB에 V4를 처음 넣을 때는 Flyway 역순 적용을 허용하는 통합 절차가 필요하다.
+
+일반 확정 메시지는 `tourist.transport.reservation.v1`의 `transport.reservation.confirmed`이다. 키 `aggregateId`는 `T-` 예약 번호, 재전달 중복 키는 `eventId` UUID, 예약별 순서는 `payload.revision`이다. 샘플 복원 메시지는 `payload.snapshot=true`로 표시한다. 명절 입장 종료는 T08 명절 예약 흐름에서 별도 이벤트로 정의한다.

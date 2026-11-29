@@ -92,9 +92,12 @@ class ReservationEventCatchUpTest extends PostgresIntegrationTest {
         var rejectedByDatabase = new EventEnvelope(valid.eventId(), valid.type(), reservation, account,
                 clock.instant(), 1, badDisplay);
         var raw = List.of("{bad json", EventJson.write(invalid), EventJson.write(rejectedByDatabase), EventJson.write(valid));
+        long mismatchedOffset;
         var offsets = new ArrayList<Long>();
         try (var producer = new KafkaProducer<>(Map.of("bootstrap.servers", KAFKA.getBootstrapServers()),
                 new StringSerializer(), new StringSerializer())) {
+            mismatchedOffset = producer.send(new ProducerRecord<>(ReservationEventChannel.TRANSPORT_TOPIC, 0,
+                    reservation, EventJson.write(valid))).get(10, TimeUnit.SECONDS).offset();
             for (String value : raw) {
                 offsets.add(producer.send(new ProducerRecord<>(ReservationEventChannel.LODGING_TOPIC, 0, reservation, value))
                         .get(10, TimeUnit.SECONDS).offset());
@@ -113,7 +116,13 @@ class ReservationEventCatchUpTest extends PostgresIntegrationTest {
                 Map.of("key", reservation, "value", raw.get(0), "reason", "invalid_envelope"),
                 Map.of("key", reservation, "value", raw.get(1), "reason", "unsupported_version"),
                 Map.of("key", reservation, "value", raw.get(2), "reason", "invalid_storage_value"));
-        assertThat(meters.get("tourist.member.reservation.events.quarantined").counter().count()).isEqualTo(3);
+        await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> {
+            assertThat(jdbc.sql("""
+                    SELECT reason FROM member.dead_reservation_event WHERE topic=:topic AND partition_id=0 AND record_offset=:offset
+                    """).param("topic", ReservationEventChannel.TRANSPORT_TOPIC).param("offset", mismatchedOffset)
+                    .query(String.class).optional()).contains("topic_type_mismatch");
+            assertThat(meters.get("tourist.member.reservation.events.quarantined").counter().count()).isEqualTo(4);
+        });
         assertThat(jdbc.sql("SELECT count(*) FROM member.notification WHERE reservation_id = :id")
                 .param("id", reservation).query(Long.class).single()).isEqualTo(1);
     }

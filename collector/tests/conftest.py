@@ -39,7 +39,7 @@ def postgres_port(tmp_path_factory):
                              connect_timeout=5) as conn:
             for schema in SCHEMAS:
                 directory = REPO / f"backend/{schema}/src/main/resources/db/migration/{schema}"
-                for file in sorted(directory.glob("V*.sql")):
+                for file in sorted(directory.glob("V*.sql"), key=lambda path: int(path.name[1:].split("__", 1)[0])):
                     conn.execute(file.read_text())
         yield port
     finally:

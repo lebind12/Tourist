@@ -47,6 +47,10 @@ public final class KafkaEventSubscriber implements AutoCloseable {
     }
 
     public boolean receiveOne(Duration timeout, Handler handler, RejectionHandler rejected) throws SQLException {
+        return receiveOne(timeout, (topic, event) -> handler.accept(event), rejected);
+    }
+
+    public boolean receiveOne(Duration timeout, RecordHandler handler, RejectionHandler rejected) throws SQLException {
         var records = consumer.poll(timeout);
         if (records.isEmpty()) return false;
 
@@ -71,12 +75,12 @@ public final class KafkaEventSubscriber implements AutoCloseable {
         return true;
     }
 
-    private static void handle(ConsumerRecord<byte[], byte[]> record, Handler handler) throws SQLException {
+    private static void handle(ConsumerRecord<byte[], byte[]> record, RecordHandler handler) throws SQLException {
         var trace = new EventTrace(header(record, EventTrace.PARENT), header(record, EventTrace.STATE));
         var span = GlobalOpenTelemetry.getTracer("dev.tourist.shared.events").spanBuilder("tourist.reservation.project")
                 .setParent(trace.context()).setSpanKind(SpanKind.CONSUMER).startSpan();
         try (var scope = span.makeCurrent()) {
-            handler.accept(decode(record));
+            handler.accept(record.topic(), decode(record));
         } catch (SQLException | RuntimeException failure) {
             span.setStatus(StatusCode.ERROR);
             throw failure;
@@ -134,6 +138,11 @@ public final class KafkaEventSubscriber implements AutoCloseable {
     @FunctionalInterface
     public interface Handler {
         void accept(EventEnvelope event) throws SQLException;
+    }
+
+    @FunctionalInterface
+    public interface RecordHandler {
+        void accept(String topic, EventEnvelope event) throws SQLException;
     }
 
     @FunctionalInterface

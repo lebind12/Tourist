@@ -122,6 +122,7 @@ paths:
     get:
       operationId: getTransportRoute
       summary: Read a route line for the map
+      description: The example shows the first four vertices of the saved rail path from Seoul to Busan.
       parameters:
         - name: routeId
           in: path
@@ -138,16 +139,16 @@ paths:
                 $ref: "#/components/schemas/TransportRoute"
               example:
                 id: seoul-busan
-                approximate: true
+                approximate: false
                 geometry:
                   type: LineString
                   coordinates:
-                    - - 126.9707
-                      - 37.5547
-                    - - 129.0413
-                      - 35.1152
+                    - [126.970946, 37.557629]
+                    - [126.970427, 37.556165]
+                    - [126.970468, 37.550744]
+                    - [126.971086, 37.547704]
         "404":
-          description: Not Found
+          description: Route geometry is unavailable. Straight-line placeholders count as missing paths.
           content:
             application/problem+json:
               schema:

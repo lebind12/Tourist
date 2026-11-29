@@ -121,8 +121,9 @@ class JdbcTransportQueries implements TransportQueries {
                 FROM (
                     SELECT geojson, approximate, from_station_id <> :from AS reverse
                     FROM transport.route_shape
-                    WHERE (from_station_id = :from AND to_station_id = :to)
-                       OR (from_station_id = :to AND to_station_id = :from)
+                    WHERE ((from_station_id = :from AND to_station_id = :to)
+                       OR (kind = 'rail' AND from_station_id = :to AND to_station_id = :from))
+                      AND NOT (approximate AND jsonb_array_length(geojson->'coordinates') = 2)
                     ORDER BY reverse
                     LIMIT 1
                 ) shape
@@ -235,9 +236,10 @@ class JdbcTransportQueries implements TransportQueries {
             if (trip == null) {
                 long from = rs.getLong("from_station_id");
                 long to = rs.getLong("to_station_id");
-                var departure = date.atTime(rs.getObject("depart_time", LocalTime.class)).atZone(SEOUL);
-                var arrival = date.atTime(rs.getObject("arrive_time", LocalTime.class)).atZone(SEOUL);
-                if (arrival.isBefore(departure)) arrival = arrival.plusDays(1);
+                var times = TripTimes.on(date, rs.getObject("depart_time", LocalTime.class),
+                        rs.getObject("arrive_time", LocalTime.class));
+                var departure = times.departure();
+                var arrival = times.arrival();
                 trip = new Trip(id, routeId(from, to), rs.getString("service_type"), mode(rs),
                         Long.toString(from), Long.toString(to), departure.toOffsetDateTime(), arrival.toOffsetDateTime(),
                         Duration.between(departure, arrival).toMinutes(), new ArrayList<>(), null);

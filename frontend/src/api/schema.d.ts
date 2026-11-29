@@ -1266,7 +1266,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read a route line for the map */
+        /**
+         * Read a route line for the map
+         * @description The example shows the first four vertices of the saved rail path from Seoul to Busan.
+         */
         get: operations["getTransportRoute"];
         put?: never;
         post?: never;
@@ -1735,7 +1738,7 @@ export interface components {
             title: string;
             status: number;
             /** @enum {string} */
-            code: "INVALID_TOKEN" | "INVALID_ITEM" | "DUPLICATE_ITEM" | "ITEM_NOT_FOUND" | "ITEM_IN_PAST" | "BOOKING_IN_PROGRESS" | "INVALID_PERIOD" | "RESERVATION_NOT_FOUND" | "NOT_CANCELLABLE" | "REFUND_FAILED" | "NOTIFICATION_NOT_FOUND" | "HOLIDAY_ONLY" | "BOOKING_ACTIVE" | "SOLD_OUT" | "TOO_MANY_REQUESTS";
+            code: "INVALID_TOKEN" | "INVALID_ITEM" | "DUPLICATE_ITEM" | "ITEM_NOT_FOUND" | "ITEM_IN_PAST" | "BOOKING_IN_PROGRESS" | "INVALID_PERIOD" | "RESERVATION_NOT_FOUND" | "RESERVATION_SYNCING" | "NOT_CANCELLABLE" | "REFUND_FAILED" | "NOTIFICATION_NOT_FOUND" | "HOLIDAY_ONLY" | "BOOKING_ACTIVE" | "SOLD_OUT" | "TOO_MANY_REQUESTS";
             detail?: string;
             alternatives?: components["schemas"]["LodgingAlternatives"] | components["schemas"]["TransportAlternatives"];
         };
@@ -4522,6 +4525,23 @@ export interface operations {
                      *       "title": "Not Found",
                      *       "status": 404,
                      *       "code": "RESERVATION_NOT_FOUND"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["CartProblem"];
+                };
+            };
+            /** @description The member owns a transport reservation whose state is still reaching the member view. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Conflict",
+                     *       "status": 409,
+                     *       "code": "RESERVATION_SYNCING"
                      *     }
                      */
                     "application/problem+json": components["schemas"]["CartProblem"];
@@ -8584,17 +8604,25 @@ export interface operations {
                     /**
                      * @example {
                      *       "id": "seoul-busan",
-                     *       "approximate": true,
+                     *       "approximate": false,
                      *       "geometry": {
                      *         "type": "LineString",
                      *         "coordinates": [
                      *           [
-                     *             126.9707,
-                     *             37.5547
+                     *             126.970946,
+                     *             37.557629
                      *           ],
                      *           [
-                     *             129.0413,
-                     *             35.1152
+                     *             126.970427,
+                     *             37.556165
+                     *           ],
+                     *           [
+                     *             126.970468,
+                     *             37.550744
+                     *           ],
+                     *           [
+                     *             126.971086,
+                     *             37.547704
                      *           ]
                      *         ]
                      *       }
@@ -8603,7 +8631,7 @@ export interface operations {
                     "application/json": components["schemas"]["TransportRoute"];
                 };
             };
-            /** @description Not Found */
+            /** @description Route geometry is unavailable. Straight-line placeholders count as missing paths. */
             404: {
                 headers: {
                     [name: string]: unknown;

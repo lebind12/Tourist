@@ -86,7 +86,10 @@ final class ReservationEventListener implements SmartLifecycle {
                     active = subscriber;
                     long nextSample = System.nanoTime();
                     while (running) {
-                        subscriber.receiveOne(Duration.ofMillis(500), event -> {
+                        subscriber.receiveOne(Duration.ofMillis(500), (topic, event) -> {
+                            if (!ReservationEventChannel.matches(topic, event.type())) {
+                                throw new KafkaEventSubscriber.InvalidEvent("topic_type_mismatch");
+                            }
                             if (projection.consume(event)) {
                                 lastEventAgeMillis.set(Math.max(0,
                                         Duration.between(event.occurredAt(), clock.instant()).toMillis()));

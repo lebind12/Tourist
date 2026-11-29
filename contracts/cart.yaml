@@ -449,6 +449,17 @@ paths:
                 title: Not Found
                 status: 404
                 code: RESERVATION_NOT_FOUND
+        "409":
+          description: The member owns a transport reservation whose state is still reaching the member view.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/CartProblem"
+              example:
+                type: about:blank
+                title: Conflict
+                status: 409
+                code: RESERVATION_SYNCING
         "429":
           $ref: "#/components/responses/CartBookingBusy"
   /cart/reservations/{reservationId}/cancellation-quote:
@@ -1154,6 +1165,7 @@ components:
             - BOOKING_IN_PROGRESS
             - INVALID_PERIOD
             - RESERVATION_NOT_FOUND
+            - RESERVATION_SYNCING
             - NOT_CANCELLABLE
             - REFUND_FAILED
             - NOTIFICATION_NOT_FOUND

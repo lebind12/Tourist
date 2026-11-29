@@ -44,8 +44,13 @@ class CartReservationController {
 
     @GetMapping("/reservations/{reservationId}")
     Summary detail(@CurrentMember UUID account, @PathVariable("reservationId") String id) {
-        return views.find(account, id, kind(id))
-                .orElseThrow(() -> new LodgingReservations.Rejected(LodgingReservations.Reason.RESERVATION_NOT_FOUND));
+        String kind = kind(id);
+        return views.find(account, id, kind).orElseGet(() -> {
+            if (kind.equals("TRANSPORT") && transport.find(account, id).filter(CartReservationController::visible).isPresent()) {
+                throw new TransportBookings.Rejected("RESERVATION_SYNCING");
+            }
+            throw new LodgingReservations.Rejected(LodgingReservations.Reason.RESERVATION_NOT_FOUND);
+        });
     }
 
     @GetMapping("/reservations/{reservationId}/cancellation-quote")
@@ -116,6 +121,14 @@ class CartReservationController {
         return new TransportView(reservation.id(), "TRANSPORT", status, reservation.title(), reservation.displayDetail(),
                 reservation.selection().passengers() + "명", reservation.startsAt(), reservation.endsAt(),
                 reservation.paidAt(), reservation.amount(), reservation.routeId(), reservation.selection());
+    }
+
+    private static boolean visible(TransportBookings.Reservation reservation) {
+        return switch (reservation.status()) {
+            case SEAT_SELECTION, PAYMENT_PENDING -> false;
+            case EXPIRED -> reservation.holdExpiresAt() != null;
+            case CONFIRMING, CONFIRMED, CANCELLED -> true;
+        };
     }
 
     private static String kind(String id) {

@@ -8,51 +8,50 @@ import dev.tourist.booking.PostgresIntegrationTest;
 import dev.tourist.shared.api.events.EventEnvelope;
 import dev.tourist.shared.api.events.EventJson;
 import dev.tourist.shared.api.events.ReservationEventChannel;
-import java.time.Duration;
-import java.util.Map;
-import java.util.concurrent.TimeUnit;
-import org.apache.kafka.clients.admin.Admin;
-import org.apache.kafka.clients.admin.NewTopic;
-import org.apache.kafka.clients.producer.KafkaProducer;
-import org.apache.kafka.clients.producer.ProducerRecord;
-import org.apache.kafka.common.serialization.StringSerializer;
-import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.context.SmartLifecycle;
-import org.springframework.test.context.ActiveProfiles;
-import org.testcontainers.kafka.KafkaContainer;
-import static org.awaitility.Awaitility.await;
-
 import java.nio.file.Path;
 import java.sql.DriverManager;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import org.apache.kafka.clients.admin.Admin;
+import org.apache.kafka.clients.admin.NewTopic;
+import org.apache.kafka.clients.producer.KafkaProducer;
+import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.common.serialization.StringSerializer;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.SmartLifecycle;
 import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.web.context.WebApplicationContext;
+import org.testcontainers.kafka.KafkaContainer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -250,6 +249,10 @@ class TransportBookingTest extends PostgresIntegrationTest {
             exchange(confirm(owner, order, 20000, "catch-up"), 503);
             assertThat(exchange(get("/cart/reservations").param("period", "UPCOMING")
                     .header("Authorization", owner), 200).path("items").size()).isZero();
+            assertThat(exchange(get(path).header("Authorization", owner), 409).path("code").asString())
+                    .isEqualTo("RESERVATION_SYNCING");
+            exchange(get(path).header("Authorization", other), 404);
+
 
             var checking = jdbc.sql("""
                     SELECT envelope::text FROM transport.outbox WHERE aggregate_id=:id ORDER BY sequence DESC LIMIT 1
@@ -335,6 +338,34 @@ class TransportBookingTest extends PostgresIntegrationTest {
         } finally {
             consumer.start();
         }
+    }
+
+    @Test
+    void equalClockTimesKeepTheNextDayArrivalThroughPaymentAndProjection() throws Exception {
+        jdbc.sql("UPDATE transport.timetable SET arrive_time=depart_time WHERE id=:schedule")
+                .param("schedule", schedule).update();
+        String auth = token();
+        var endpoints = jdbc.sql("SELECT from_station_id, to_station_id FROM transport.timetable WHERE id=:schedule")
+                .param("schedule", schedule).query((rs, row) -> List.of(rs.getString(1), rs.getString(2))).single();
+        var trips = exchange(get("/transport/trips").param("from", endpoints.getFirst()).param("to", endpoints.getLast())
+                .param("date", day.toString()).param("passengers", "2"), 200);
+        assertThat(trips.path("items").path(0).path("minutes").asLong()).isEqualTo(1440);
+
+        String id = start(auth);
+        var held = exchange(hold(auth, id, "1B"), 200);
+        var startsAt = Instant.parse(held.path("startsAt").asString());
+        assertThat(Instant.parse(held.path("endsAt").asString())).isEqualTo(startsAt.plus(Duration.ofDays(1)));
+
+        String order = exchange(post("/transport/reservations/{id}/payment", id).header("Authorization", auth), 200)
+                .path("orderId").asString();
+        TOSS.stubFor(com.github.tomakehurst.wiremock.client.WireMock.post(urlEqualTo("/v1/payments/confirm"))
+                .willReturn(okJson(payment(order, "overnight", "DONE", 20000))));
+        exchange(confirm(auth, order, 20000, "overnight"), 200);
+        await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
+            var detail = exchange(get("/cart/reservations/" + id).header("Authorization", auth), 200);
+            assertThat(detail.path("status").asString()).isEqualTo("CONFIRMED");
+            assertThat(Instant.parse(detail.path("endsAt").asString())).isEqualTo(startsAt.plus(Duration.ofDays(1)));
+        });
     }
 
     private static void publish(String topic, List<EventEnvelope> events) throws Exception {
