@@ -65,7 +65,7 @@ kubectl -n tourist create configmap supabase-ca \
 
 ## 4. GHCR와 Argo CD
 
-승인한 `main` 변경을 GitHub에 올린 뒤 이미지 워크플로가 성공하는지 확인한다. 첫 발행 뒤 네 패키지의 익명 읽기 권한을 확인한다. 워크플로는 전체 커밋 SHA 태그를 사용하며, 네 개가 성공하면 태그만 변경하는 PR을 연다. GitHub Actions에서 PR 생성 허용이 필요하다. 병합 전에 이미지 SHA가 배포할 소스를 가리키는지 확인한다.
+승인한 `main` 변경을 GitHub에 올린 뒤 이미지 워크플로가 성공하는지 확인한다. 첫 발행 뒤 네 패키지의 익명 읽기 권한을 확인한다. 워크플로는 전체 커밋 SHA 태그를 사용하며, 네 개가 성공하면 태그만 변경하는 PR을 연다. GitHub Actions에서 PR 생성 허용이 필요하다. 브랜치 생성 후 실패하면 기존 커밋을 재사용해 PR 열기를 다시 시도한다. 병합 전에 이미지 SHA가 배포할 소스를 가리키는지 확인한다.
 
 ```sh
 kubectl create namespace argocd

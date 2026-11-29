@@ -66,6 +66,9 @@ jobs:
   propose-gitops-tags:
     needs: image
     runs-on: ubuntu-latest
+    concurrency:
+      group: tourist-gitops-${{ github.sha }}
+      cancel-in-progress: false
     permissions:
       contents: write
       pull-requests: write
@@ -75,18 +78,4 @@ jobs:
       - name: Open a pull request with the published tags
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          branch="gitops/images-$GITHUB_SHA"
-          if [ "$(gh pr list --state all --head "$branch" --json number --jq length)" -ne 0 ]; then
-            exit 0
-          fi
-          node deploy/images/update-tags.mjs "$GITHUB_SHA"
-          git diff --check
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -- deploy/k8s/kustomization.yaml
-          git commit -m "chore(deploy): update images to $GITHUB_SHA"
-          git push origin "HEAD:refs/heads/$branch"
-          gh pr create --head "$branch" --base main \
-            --title "chore(deploy): update Tourist images" \
-            --body "Use the four GHCR images built from $GITHUB_SHA. Merging updates the Argo CD application."
+        run: deploy/images/propose-tags.sh

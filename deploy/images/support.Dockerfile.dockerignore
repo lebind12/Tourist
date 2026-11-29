@@ -3,3 +3,7 @@
 !uv.lock
 !src/
 !src/**
+!config/
+!config/**
+!regulations/
+!regulations/**

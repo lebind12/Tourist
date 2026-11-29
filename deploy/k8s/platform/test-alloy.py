@@ -3,7 +3,7 @@ import gzip
 from hashlib import sha256
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
-from queue import Queue
+from queue import Empty, Queue
 from socket import create_connection
 from threading import Thread
 from time import monotonic, sleep, time_ns
@@ -85,18 +85,22 @@ with ThreadingHTTPServer(("127.0.0.1", 4319), Sink) as sink:
     post("traces", {"resourceSpans": [{"scopeSpans": [{"spans": samples}]}]})
 
     received = defaultdict(bytes)
-    expected = {"/otlp/v1/logs", "/otlp/v1/metrics", "/otlp/v1/traces"}
+    expected = {
+        "/otlp/v1/logs": (b"offline-log",),
+        "/otlp/v1/metrics": (b"offline-metric",),
+        "/otlp/v1/traces": (b"offline-error", b"offline-slow", b"normal-"),
+    }
     deadline = monotonic() + 35
-    while received.keys() != expected:
-        path, authorization, body = requests.get(timeout=max(0, deadline - monotonic()))
+    while not all(all(marker in received[path] for marker in markers) for path, markers in expected.items()):
+        try:
+            path, authorization, body = requests.get(timeout=max(0, deadline - monotonic()))
+        except Empty as error:
+            raise AssertionError("Timed out waiting for the required OTLP payloads") from error
         assert path in expected
         assert authorization == f"Basic {mock_token}", "Unexpected local OTLP authorization header"
         received[path] += body
 
-    assert b"offline-log" in received["/otlp/v1/logs"]
-    assert b"offline-metric" in received["/otlp/v1/metrics"]
     traces = received["/otlp/v1/traces"]
-    assert b"offline-error" in traces and b"offline-slow" in traces
     assert 0 < traces.count(b"normal-") < len(normal)
 
 print("Alloy readiness HTTP 200; OTLP logs, metrics and sampled traces received; authorization redacted.")

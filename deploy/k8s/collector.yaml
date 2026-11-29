@@ -57,8 +57,8 @@ spec:
               args:
                 - |
                   result=0
-                  tourist-collector daily festival || result=$?
-                  tourist-collector daily crowd || result=$?
+                  opentelemetry-instrument tourist-collector daily festival || result=$?
+                  opentelemetry-instrument tourist-collector daily crowd || result=$?
                   exit "$result"
               envFrom:
                 - secretRef:
