@@ -1,0 +1,94 @@
+{
+  "source": "Playwright Chromium connected mode with booking-app, queue-app, Redis and PostgreSQL",
+  "commit": "25cb12fc6831b3478802157bea622d5af1c00a88",
+  "targets": [
+    {
+      "name": "b-event-countdown",
+      "type": "page",
+      "file": "b-event-countdown.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "capturedAt": "2026-11-29T02:00:48+00:00",
+      "status": "ok"
+    },
+    {
+      "name": "b-event-open",
+      "type": "page",
+      "file": "b-event-open.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "capturedAt": "2026-11-29T02:00:49+00:00",
+      "status": "ok"
+    },
+    {
+      "name": "b-queue",
+      "type": "page",
+      "file": "b-queue.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "capturedAt": "2026-11-29T02:00:50+00:00",
+      "status": "ok"
+    },
+    {
+      "name": "b-entered-login",
+      "type": "page",
+      "file": "b-entered-login.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "capturedAt": "2026-11-29T02:00:59+00:00",
+      "status": "ok"
+    },
+    {
+      "name": "c-events",
+      "type": "page",
+      "file": "c-events.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "capturedAt": "2026-11-29T02:00:49+00:00",
+      "status": "ok"
+    },
+    {
+      "name": "c-queue-with-self",
+      "type": "page",
+      "file": "c-queue-with-self.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "capturedAt": "2026-11-29T02:00:51+00:00",
+      "status": "ok"
+    },
+    {
+      "name": "b-signed-in",
+      "type": "page",
+      "file": "b-signed-in.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "capturedAt": "2026-11-29T02:00:59+00:00",
+      "status": "ok"
+    },
+    {
+      "name": "c-event-detail",
+      "type": "page",
+      "file": "c-event-detail.png",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "capturedAt": "2026-11-29T02:00:49+00:00",
+      "status": "ok"
+    }
+  ]
+}
