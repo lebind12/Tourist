@@ -17,7 +17,9 @@ export function localTraffic(bookingTarget: string, queueTarget: string): Plugin
   if (credentials.some((token) => !token || /[^\x21-\x7e]/.test(token)) || new Set(credentials).size !== credentials.length) {
     throw new Error("Set distinct server-side crowd and queue monitor credentials");
   }
-  const jwks = createRemoteJWKSet(new URL("/member/.well-known/jwks.json", booking), { timeoutDuration: 3000 });
+  const jwks = createRemoteJWKSet(new URL("/member/.well-known/jwks.json", booking), {
+    timeoutDuration: 3000, cacheMaxAge: 600_000, cooldownDuration: 30_000,
+  });
 
   async function roleOf(incoming: IncomingMessage) {
     const authorization = incoming.headersDistinct.authorization;
@@ -37,12 +39,12 @@ export function localTraffic(bookingTarget: string, queueTarget: string): Plugin
         issuer: "tourist-member",
         audience: "support-admin",
         requiredClaims: ["exp", "iat", "sub", "jti"],
-        maxTokenAge: "15m",
       });
-      const { role, sub, jti, display_name } = payload;
+      const { role, sub, jti, iat, exp } = payload;
       if ((role === "DEMO" || role === "OWNER")
         && sub && uuidPattern.test(sub) && jti && uuidPattern.test(jti)
-        && typeof display_name === "string" && display_name.trim() && display_name.length <= 40) return role;
+        && typeof iat === "number" && Number.isInteger(iat) && iat <= Date.now() / 1000 + 30
+        && typeof exp === "number" && Number.isInteger(exp) && exp > iat && exp - iat <= 900) return role;
     } catch (failure) {
       if (failure instanceof JwksUnavailable) return "unavailable";
     }
@@ -52,7 +54,7 @@ export function localTraffic(bookingTarget: string, queueTarget: string): Plugin
     const role = await roleOf(incoming);
     if (response.destroyed) return;
     if (role === "unavailable") {
-      problem(response, 502, "UPSTREAM_UNAVAILABLE", "Bad Gateway");
+      problem(response, 503, "UPSTREAM_UNAVAILABLE", "Service Unavailable");
       return;
     }
     if (!role) {

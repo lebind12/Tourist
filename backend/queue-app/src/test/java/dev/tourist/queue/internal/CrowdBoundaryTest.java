@@ -35,7 +35,7 @@ class CrowdBoundaryTest {
     }
 
     private static HttpStatus internal(MockEnvironment environment, String address, String token, String actor) {
-        var exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/internal/queue/monitor")
+        var exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/internal/queue/state")
                 .remoteAddress(new InetSocketAddress(address, 12345))
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                 .header("X-Tourist-Actor", actor)

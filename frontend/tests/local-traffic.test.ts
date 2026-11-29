@@ -23,11 +23,12 @@ async function listen(server: Server) {
   return `http://127.0.0.1:${address.port}`;
 }
 
-function session(role: string, audience = "support-admin", expiration = "15m") {
-  return new SignJWT({ role, display_name: "관리자" })
+function session(role: string, audience = "support-admin", lifetime = 900, skew = 0) {
+  const now = Math.floor(Date.now() / 1000);
+  return new SignJWT({ role })
     .setProtectedHeader({ alg: "ES256", kid: "local-test" })
     .setIssuer("tourist-member").setAudience(audience).setSubject(randomUUID())
-    .setJti(randomUUID()).setIssuedAt().setExpirationTime(expiration).sign(privateKey);
+    .setJti(randomUUID()).setIssuedAt(now + skew).setExpirationTime(now + lifetime).sign(privateKey);
 }
 
 beforeAll(async () => {
@@ -42,9 +43,13 @@ beforeAll(async () => {
     if (!upstreamHangs) req.on("end", () => res.writeHead(200, { "Content-Type": "application/json" }).end("{}"));
   });
   const upstream = await listen(service);
+  const queue = await listen(createServer((req, res) => {
+    routes.push({ method: req.method, path: req.url, authorization: req.headers.authorization });
+    res.writeHead(200, { "Content-Type": "application/json" }).end('{"waiting":{"actual":1,"simulated":0}}');
+  }));
   vi.stubEnv("VITE_TRAFFIC_LOCAL_ADMIN", "true");
   vi.stubEnv("VITE_API_PROXY_TARGET", booking);
-  vi.stubEnv("VITE_QUEUE_PROXY_TARGET", upstream);
+  vi.stubEnv("VITE_QUEUE_PROXY_TARGET", queue);
   vi.stubEnv("TOURIST_LOCAL_CROWD_URL", upstream);
   vi.stubEnv("CROWD_PUBLIC_TOKEN", "test-demo");
   vi.stubEnv("CROWD_ADMIN_TOKEN", "test-owner");
@@ -72,11 +77,11 @@ afterAll(async () => {
 const current = "/api/admin/traffic/runs/current";
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 
-it("reports an unavailable key server as a gateway error without challenging the session", async () => {
+it("returns 503 when booking keys are unavailable without challenging the session", async () => {
   jwksUnavailable = true;
   try {
     const response = await fetch(origin + current, { headers: auth(await session("OWNER")) });
-    expect(response.status).toBe(502);
+    expect(response.status).toBe(503);
     expect(response.headers.has("WWW-Authenticate")).toBe(false);
     expect(await response.json()).toMatchObject({ code: "UPSTREAM_UNAVAILABLE" });
     expect(routes).toHaveLength(0);
@@ -86,7 +91,7 @@ it("reports an unavailable key server as a gateway error without challenging the
 });
 
 it("routes verified admin sessions using only the upstream credential for their role", async () => {
-  const demo = auth(await session("DEMO"));
+  const demo = auth(await session("DEMO", "support-admin", 900, 29));
   const owner = auth(await session("OWNER"));
   expect((await fetch(origin + current, { headers: demo })).status).toBe(200);
   expect((await fetch(origin + "/api/admin/traffic/runs", { method: "POST", headers: owner, body: "{}" })).status).toBe(200);
@@ -112,7 +117,9 @@ it("rejects missing, internal, expired, and non-admin credentials before reachin
   const forgedPayload = Buffer.from(JSON.stringify({ role: "OWNER" })).toString("base64url");
   for (const headers of [
     {}, auth("test-owner"), auth(await session("OWNER", "member")),
-    auth(await session("OWNER", "support-admin", "1s ago")), auth(await session("MEMBER")),
+    auth(await session("OWNER", "support-admin", -1)), auth(await session("MEMBER")),
+    auth(await session("OWNER", "support-admin", 960)),
+    auth(await session("OWNER", "support-admin", 900, 45)),
     auth(`${header}.${forgedPayload}.${signature}`),
   ]) {
     const response = await fetch(origin + current, { headers });
@@ -145,9 +152,13 @@ it("returns a gateway error when the upstream hangs past the configured deadline
   }
 }, 12000);
 
-it("returns a gateway error when the upstream connection fails", async () => {
+it("still reads the monitor directly from queue-app when crowd is down", async () => {
   await new Promise<void>((done) => service.close(() => done()));
   const response = await fetch(origin + current, { headers: auth(await session("OWNER")) });
   expect(response.status).toBe(502);
   expect(await response.json()).toMatchObject({ code: "UPSTREAM_UNAVAILABLE" });
+  const queue = await fetch(origin + "/api/admin/queue", { headers: auth(await session("OWNER")) });
+  expect(queue.status).toBe(200);
+  expect(await queue.json()).toEqual({ waiting: { actual: 1, simulated: 0 } });
+  expect(routes.splice(0)).toEqual([{ method: "GET", path: "/admin/queue", authorization: "Bearer test-monitor" }]);
 });

@@ -40,7 +40,7 @@ def load() -> CrowdConfig:
     production = None
     if is_production:
         queue_origin = _service_origin("CROWD_QUEUE_INTERNAL_URL", queue_internal_url, "queue-app", 8081, INTERNAL_PATH)
-        jwks_url = os.environ.get("CROWD_JWKS_URL", f"http://booking-app:8080{JWKS_PATH}")
+        jwks_url = os.environ.get("CROWD_JWKS_URL", "")
         _service_origin("CROWD_JWKS_URL", jwks_url, "booking-app", 8080, JWKS_PATH)
         state_file = Path(os.environ.get("CROWD_STATE_FILE", ""))
         if not state_file.is_absolute() or not state_file.name:

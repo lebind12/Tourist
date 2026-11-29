@@ -324,13 +324,8 @@ def create_app(
         await public_role(request)
         return JSONResponse(await manager.stop(str(request.path_params["run_id"])), headers=cache_headers)
 
-    async def monitor(request: Request) -> JSONResponse:
-        await public_role(request)
-        assert production is not None
-        snapshot = await production.monitor(request.scope["query_string"])
-        if snapshot is None:
-            raise ApiError(503, "QUEUE_CATALOG_UNAVAILABLE")
-        return JSONResponse(snapshot, headers=cache_headers)
+    async def ready(_request: Request) -> JSONResponse:
+        return JSONResponse({"status": "ready"}, headers=cache_headers)
 
     async def problem(_request: Request, error: ApiError) -> JSONResponse:
         body = {"type": "about:blank", "title": HTTPStatus(error.status).phrase,
@@ -345,7 +340,7 @@ def create_app(
         )
 
     async def unavailable(request: Request, _error: UpstreamUnavailable) -> JSONResponse:
-        return await problem(request, ApiError(502, "UPSTREAM_UNAVAILABLE"))
+        return await problem(request, ApiError(503, "UPSTREAM_UNAVAILABLE"))
 
     @asynccontextmanager
     async def lifespan(_app):
@@ -363,9 +358,9 @@ def create_app(
         Route(RUNS, start, methods=["POST"]),
         Route(RUNS + "/current", current, methods=["GET"]),
         Route(RUNS + stop_path, stop, methods=["DELETE"]),
+        Route("/ready", ready, methods=["GET"]),
     ]
     if production is not None:
-        routes.append(Route("/admin/queue", monitor, methods=["GET"]))
         for route in routes:
             route.methods.discard("HEAD")
     app = Starlette(

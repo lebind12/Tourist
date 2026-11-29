@@ -1884,6 +1884,23 @@ export interface components {
         };
     };
     responses: {
+        /** @description Admin signing keys cannot be fetched. Retry the request. */
+        AdminSigningKeysUnavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "type": "about:blank",
+                 *       "title": "Service Unavailable",
+                 *       "status": 503,
+                 *       "code": "UPSTREAM_UNAVAILABLE"
+                 *     }
+                 */
+                "application/problem+json": components["schemas"]["AdminProblem"];
+            };
+        };
         /** @description An upstream service is unavailable. Retry the request. */
         AdminUpstreamUnavailable: {
             headers: {
@@ -2684,7 +2701,6 @@ export interface operations {
                     "application/problem+json": components["schemas"]["AdminProblem"];
                 };
             };
-            502: components["responses"]["AdminUpstreamUnavailable"];
             /** @description The queue event catalog has yet to load. Retry the request. */
             503: {
                 headers: {
@@ -3096,6 +3112,7 @@ export interface operations {
                 };
             };
             502: components["responses"]["AdminUpstreamUnavailable"];
+            503: components["responses"]["AdminSigningKeysUnavailable"];
         };
     };
     getAdminTrafficRun: {
@@ -3149,6 +3166,7 @@ export interface operations {
                 };
             };
             502: components["responses"]["AdminUpstreamUnavailable"];
+            503: components["responses"]["AdminSigningKeysUnavailable"];
         };
     };
     stopAdminTrafficRun: {
@@ -3218,6 +3236,7 @@ export interface operations {
                 };
             };
             502: components["responses"]["AdminUpstreamUnavailable"];
+            503: components["responses"]["AdminSigningKeysUnavailable"];
         };
     };
     listCartItems: {

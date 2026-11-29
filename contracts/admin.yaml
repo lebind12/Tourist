@@ -523,8 +523,6 @@ paths:
                 title: Unauthorized
                 status: 401
                 code: ADMIN_AUTH_REQUIRED
-        "502":
-          $ref: "#/components/responses/AdminUpstreamUnavailable"
         "503":
           description: The queue event catalog has yet to load. Retry the request.
           content:
@@ -808,6 +806,8 @@ paths:
                 code: TRAFFIC_COOLDOWN
         "502":
           $ref: "#/components/responses/AdminUpstreamUnavailable"
+        "503":
+          $ref: "#/components/responses/AdminSigningKeysUnavailable"
   /admin/traffic/runs/current:
     get:
       operationId: getAdminTrafficRun
@@ -845,6 +845,8 @@ paths:
                 code: ADMIN_AUTH_REQUIRED
         "502":
           $ref: "#/components/responses/AdminUpstreamUnavailable"
+        "503":
+          $ref: "#/components/responses/AdminSigningKeysUnavailable"
   /admin/traffic/runs/{runId}:
     delete:
       operationId: stopAdminTrafficRun
@@ -898,12 +900,25 @@ paths:
                 code: TRAFFIC_RUN_NOT_FOUND
         "502":
           $ref: "#/components/responses/AdminUpstreamUnavailable"
+        "503":
+          $ref: "#/components/responses/AdminSigningKeysUnavailable"
 components:
   securitySchemes:
     TouristAdminBearer:
       type: http
       scheme: bearer
   responses:
+    AdminSigningKeysUnavailable:
+      description: Admin signing keys cannot be fetched. Retry the request.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/AdminProblem"
+          example:
+            type: about:blank
+            title: Service Unavailable
+            status: 503
+            code: UPSTREAM_UNAVAILABLE
     AdminUpstreamUnavailable:
       description: An upstream service is unavailable. Retry the request.
       content:

@@ -14,6 +14,10 @@ from tourist_crowd.config import load
 def test_production_configuration_uses_named_in_cluster_services(monkeypatch):
     monkeypatch.setenv("CROWD_PROFILE", "production")
     monkeypatch.setenv("CROWD_STATE_FILE", "/var/lib/tourist-crowd/state/run.json")
+    monkeypatch.delenv("CROWD_JWKS_URL", raising=False)
+    with pytest.raises(ValueError, match="CROWD_JWKS_URL"):
+        load()
+    monkeypatch.setenv("CROWD_JWKS_URL", "http://booking-app:8080/member/.well-known/jwks.json")
     config = load()
     assert config.bind_host == "0.0.0.0"
     assert config.production is not None
@@ -48,26 +52,19 @@ def test_production_routes_verify_roles_and_admit_only_allowed_paths(tmp_path):
         jwk = jwt.algorithms.ECAlgorithm.to_jwk(key.public_key(), as_dict=True)
         jwk.update({"kid": "issuer-1", "alg": "ES256"})
         requests = []
-        monitor_failure = None
 
         def upstream(request):
             requests.append(request)
-            if request.url.host == "booking-app":
-                assert "Authorization" not in request.headers
-                return httpx.Response(200, json={"keys": [jwk]})
-            assert request.url.path == "/internal/queue/monitor"
-            assert request.headers["Authorization"] == "Bearer test-queue-service"
-            assert request.headers["X-Tourist-Actor"] == "bot"
-            if monitor_failure is not None:
-                return httpx.Response(503, json={"code": monitor_failure})
-            return httpx.Response(200, json={"waiting": {"simulated": 1, "actual": 0}})
+            assert request.url.host == "booking-app"
+            assert "Authorization" not in request.headers
+            return httpx.Response(200, json={"keys": [jwk]})
 
         now = int(time.time())
 
         def headers(*, signing_key=key, key_id="issuer-1", **overrides):
             claims = {
                 "iss": "tourist-member", "aud": "support-admin", "sub": str(uuid.uuid4()),
-                "jti": str(uuid.uuid4()), "iat": now, "exp": now + 900, "role": "DEMO", "display_name": "관리자",
+                "jti": str(uuid.uuid4()), "iat": now, "exp": now + 900, "role": "DEMO",
             } | overrides
             token = jwt.encode(claims, signing_key, algorithm="ES256", headers={"kid": key_id})
             return {"Authorization": f"Bearer {token}"}
@@ -76,7 +73,7 @@ def test_production_routes_verify_roles_and_admit_only_allowed_paths(tmp_path):
             await asyncio.Future()
 
         access = ProductionAccess(
-            "http://booking-app:8080/member/.well-known/jwks.json", "http://queue-app:8081", "test-queue-service",
+            "http://booking-app:8080/member/.well-known/jwks.json",
             transport=httpx.MockTransport(upstream),
         )
         manager = RunManager(generate, state_file=tmp_path / "run.json")
@@ -86,29 +83,22 @@ def test_production_routes_verify_roles_and_admit_only_allowed_paths(tmp_path):
         async with app.router.lifespan_context(app), httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1",
         ) as client:
-            for path in (current, "/admin/queue"):
-                assert (await client.get(path)).status_code == 401
+            assert (await client.get("/ready")).status_code == 200
+            assert (await client.get(current)).status_code == 401
+            assert (await client.get("/admin/queue")).status_code == 404
             assert not requests
             for credential in (
                 {"Authorization": "Bearer test-queue-service"}, headers(aud="member"), headers(role="MEMBER"),
                 headers(exp=now - 1), headers(signing_key=ec.generate_private_key(ec.SECP256R1())),
-                headers(key_id="unknown"),
+                headers(key_id="unknown"), headers(sub="bad"), headers(jti="bad"), headers(iat=now + 45),
+                headers(exp=now + 901), headers(iat=None), headers(exp=None),
             ):
                 assert (await client.get(current, headers=credential)).status_code == 401
             demo, owner = headers(), headers(role="OWNER")
             assert (await client.get(current, headers=demo)).status_code == 200
-            monitor = await client.get("/admin/queue?eventId=seollal%2Btest", headers=demo)
-            assert monitor.json()["waiting"]["simulated"] == 1
-            assert monitor.headers["Cache-Control"] == "no-store"
-            assert [request.url.host for request in requests] == ["booking-app", "queue-app"]
-            assert requests[-1].url.query == b"eventId=seollal%2Btest"
-            monitor_failure = "QUEUE_CATALOG_UNAVAILABLE"
-            assert (await client.get("/admin/queue", headers=demo)).json()["code"] == monitor_failure
-            monitor_failure = "OTHER"
-            unavailable = await client.get("/admin/queue", headers=demo)
-            assert unavailable.status_code == 502
-            assert unavailable.json()["code"] == "UPSTREAM_UNAVAILABLE"
-            for path in ("/admin/queue/", "/admin/traffic/other", "/internal/queue/state", current + "/"):
+            assert (await client.get(current, headers=headers(iat=now + 29))).status_code == 200
+            assert (await client.get(current, headers=headers(iat=now - 899, exp=now + 1))).status_code == 200
+            for path in ("/admin/queue", "/admin/queue/", "/admin/traffic/other", "/internal/queue/state", current + "/"):
                 assert (await client.get(path, headers=demo)).status_code == 404
             assert (await client.delete(runs + "/not-a-run-id", headers=owner)).status_code == 404
             assert (await client.head(current, headers=demo)).status_code == 405
@@ -120,7 +110,7 @@ def test_production_routes_verify_roles_and_admit_only_allowed_paths(tmp_path):
             assert stopped.json()["endReason"] == "MANUAL"
 
         unavailable_access = ProductionAccess(
-            "http://booking-app:8080/member/.well-known/jwks.json", "http://queue-app:8081", "test-queue-service",
+            "http://booking-app:8080/member/.well-known/jwks.json",
             transport=httpx.MockTransport(lambda _request: httpx.Response(503)),
         )
         unavailable_app = create_app(manager, production=unavailable_access)
@@ -128,8 +118,74 @@ def test_production_routes_verify_roles_and_admit_only_allowed_paths(tmp_path):
             transport=httpx.ASGITransport(app=unavailable_app), base_url="http://127.0.0.1",
         ) as client:
             response = await client.get(current, headers=owner)
-            assert response.status_code == 502
+            assert response.status_code == 503
             assert "WWW-Authenticate" not in response.headers
             assert response.json()["code"] == "UPSTREAM_UNAVAILABLE"
+
+    asyncio.run(scenario())
+
+
+def test_signing_key_rotation_cache_and_recovery():
+    from tourist_crowd.access import AdminRole, ProductionAccess, UpstreamUnavailable
+
+    async def scenario():
+        clock = 0.0
+        count = 0
+        outage = False
+        keys = {}
+
+        def token(kid):
+            private = ec.generate_private_key(ec.SECP256R1())
+            keys[kid] = jwt.algorithms.ECAlgorithm.to_jwk(private.public_key(), as_dict=True) | {"kid": kid}
+            now = int(time.time())
+            return jwt.encode(
+                {"iss": "tourist-member", "aud": "support-admin", "sub": str(uuid.uuid4()),
+                 "jti": str(uuid.uuid4()), "iat": now, "exp": now + 900, "role": "OWNER"},
+                private, algorithm="ES256", headers={"kid": kid},
+            )
+
+        original = token("original")
+        rotated = token("rotated")
+        future = token("future")
+        visible = ["original"]
+
+        def upstream(_request):
+            nonlocal count
+            count += 1
+            return httpx.Response(503) if outage else httpx.Response(200, json={"keys": [keys[kid] for kid in visible]})
+
+        access = ProductionAccess(
+            "http://booking-app:8080/member/.well-known/jwks.json",
+            transport=httpx.MockTransport(upstream), monotonic=lambda: clock,
+        )
+        try:
+            assert await access.role(original) == AdminRole.OWNER
+            visible.append("rotated")
+            assert await access.role(rotated) == AdminRole.OWNER
+            assert count == 2
+            assert await access.role(future) is None
+            assert count == 2
+            clock = 30
+            outage = True
+            with pytest.raises(UpstreamUnavailable):
+                await access.role(future)
+            assert await access.role(original) == AdminRole.OWNER
+            clock = 34
+            with pytest.raises(UpstreamUnavailable):
+                await access.role(future)
+            assert count == 3
+            clock = 35
+            outage = False
+            visible.append("future")
+            assert await access.role(future) == AdminRole.OWNER
+            assert count == 4
+            clock = 634
+            assert await access.role(original) == AdminRole.OWNER
+            assert count == 4
+            clock = 635
+            assert await access.role(original) == AdminRole.OWNER
+            assert count == 5
+        finally:
+            await access.close()
 
     asyncio.run(scenario())

@@ -7,8 +7,6 @@ from uuid import UUID
 import httpx
 import jwt
 
-from .generator import INTERNAL_PATH, QueueClient
-
 
 class AdminRole(StrEnum):
     DEMO = "DEMO"
@@ -20,14 +18,14 @@ class UpstreamUnavailable(Exception):
 
 
 class ProductionAccess:
-    def __init__(self, jwks_url: str, queue_origin: str, queue_token: str, *, transport=None):
+    def __init__(self, jwks_url: str, *, transport=None, monotonic=time.monotonic):
         self._jwks_url = jwks_url
         self._jwks = httpx.AsyncClient(trust_env=False, follow_redirects=False, timeout=3, transport=transport)
-        self._queue = QueueClient.connect(queue_origin, queue_token, transport=transport)
+        self._monotonic = monotonic
         self._keys: dict[str, jwt.PyJWK] = {}
         self._expires_at = 0.0
-        self._next_fetch = 0.0
-        self._fetch_failed = False
+        self._next_unknown_refresh = 0.0
+        self._retry_at = 0.0
         self._lock = asyncio.Lock()
 
     async def role(self, token: str) -> AdminRole | None:
@@ -43,39 +41,39 @@ class ProductionAccess:
                 return None
             claims = jwt.decode(
                 token, key, algorithms=["ES256"], issuer="tourist-member", audience="support-admin",
-                options={"require": ["exp", "iat", "sub", "jti", "role", "display_name"]},
+                options={"require": ["exp", "iat", "sub", "jti", "role"], "verify_iat": False},
             )
-            issued_at = claims["iat"]
-            if type(issued_at) is not int or time.time() - issued_at >= 900:
+            issued_at, expires_at = claims["iat"], claims["exp"]
+            if (type(issued_at) is not int or type(expires_at) is not int
+                    or issued_at > time.time() + 30 or not 0 < expires_at - issued_at <= 900):
                 return None
             if any(str(UUID(claims[name])) != claims[name].lower() for name in ("sub", "jti")):
                 return None
-            display = claims["display_name"]
-            if not isinstance(display, str) or not display.strip() or len(display) > 40:
-                return None
             return AdminRole(claims["role"])
-        except (jwt.InvalidTokenError, ValueError, TypeError, AttributeError):
+        except (jwt.InvalidTokenError, ValueError, TypeError, AttributeError, OverflowError):
             return None
 
     async def _key(self, kid: str) -> jwt.PyJWK | None:
-        if time.monotonic() < self._expires_at and kid in self._keys:
+        if self._monotonic() < self._expires_at and kid in self._keys:
             return self._keys[kid]
         async with self._lock:
-            now = time.monotonic()
-            if now < self._expires_at and kid in self._keys:
+            now = self._monotonic()
+            fresh = now < self._expires_at
+            if fresh and kid in self._keys:
                 return self._keys[kid]
-            if now < self._next_fetch:
-                if self._fetch_failed or now >= self._expires_at:
-                    raise UpstreamUnavailable
+            if now < self._retry_at:
+                raise UpstreamUnavailable
+            if fresh and now < self._next_unknown_refresh:
                 return None
-            self._next_fetch = now + 10
             try:
                 self._keys = await self._fetch_keys()
             except (httpx.HTTPError, TimeoutError, ValueError, TypeError, jwt.PyJWTError) as failure:
-                self._fetch_failed = True
+                self._retry_at = self._monotonic() + 5
                 raise UpstreamUnavailable from failure
-            self._fetch_failed = False
-            self._expires_at = time.monotonic() + 300
+            refreshed_at = self._monotonic()
+            self._expires_at = refreshed_at + 600
+            if fresh or kid not in self._keys:
+                self._next_unknown_refresh = refreshed_at + 30
             return self._keys.get(kid)
 
     async def _fetch_keys(self) -> dict[str, jwt.PyJWK]:
@@ -104,23 +102,5 @@ class ProductionAccess:
             raise ValueError("No ES256 verification keys in JWKS")
         return keys
 
-    async def monitor(self, query: bytes) -> dict | None:
-        try:
-            async with asyncio.timeout(3):
-                response = await self._queue.get(httpx.URL(INTERNAL_PATH + "/monitor", query=query or None))
-                if response.status_code == 503:
-                    problem = response.json()
-                    if isinstance(problem, dict) and problem.get("code") == "QUEUE_CATALOG_UNAVAILABLE":
-                        return None
-                body = response.raise_for_status().json()
-            if not isinstance(body, dict):
-                raise TypeError("Invalid queue monitor response")
-            return body
-        except (httpx.HTTPError, TimeoutError, ValueError, TypeError) as failure:
-            raise UpstreamUnavailable from failure
-
     async def close(self) -> None:
-        try:
-            await self._jwks.aclose()
-        finally:
-            await self._queue.aclose()
+        await self._jwks.aclose()

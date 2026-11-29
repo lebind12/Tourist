@@ -168,7 +168,9 @@ crowd는 `tourist` 네임스페이스에 별도 Deployment와 ClusterIP Service�
 복제본은 1개로 고정하고 교체 전략은 `Recreate`를 사용한다. 실행 잠금과 대기 기록을
 유지하려면 쓰기 가능한 영속 볼륨을 `/var/lib/tourist-crowd`에 마운트한다.
 Pod의 UID와 GID는 10001이고, 볼륨에서 해당 계정이 쓰기 가능한지 확인한다. crowd가
-그 아래 `state` 디렉터리를 권한 `0700`으로 만든다. 준비·생존 확인은 TCP 18082를 쓴다.
+그 아래 `state` 디렉터리를 권한 `0700`으로 만든다. HTTP 준비 확인은 Pod의
+`GET /ready` 포트 18082를 사용한다. 상태 파일 잠금을 얻은 프로세스가 응답하며,
+JWKS나 queue-app은 요청을 처리할 때 확인한다. Gateway에 준비 경로를 공개하지 않는다.
 
 | 대상 | 설정 | 값 또는 용도 |
 | --- | --- | --- |
@@ -176,13 +178,13 @@ Pod의 UID와 GID는 10001이고, 볼륨에서 해당 계정이 쓰기 가능한
 | crowd | `CROWD_PROFILE`, `CROWD_BIND_HOST` | `production`, `0.0.0.0`. 컨테이너 포트는 기본 18082다. |
 | crowd | `CROWD_STATE_FILE` | `/var/lib/tourist-crowd/state/run.json`. |
 | crowd | `CROWD_QUEUE_INTERNAL_URL` | `http://queue-app:8081/internal/queue`. `queue-app.tourist.svc.cluster.local`도 허용한다. |
-| crowd | `CROWD_JWKS_URL` | `http://booking-app:8080/member/.well-known/jwks.json`. `booking-app.tourist.svc.cluster.local`도 허용한다. |
+| crowd | `CROWD_JWKS_URL` | 필수. `http://booking-app:8080/member/.well-known/jwks.json`. `booking-app.tourist.svc.cluster.local`도 허용한다. |
 | crowd, queue-app | 제안 Secret `crowd-runtime`의 `TOURIST_QUEUE_CROWD_TOKEN` | 두 Pod에 동일한 임의의 서비스 토큰을 환경 변수로 주입한다. |
 | queue-app | `TOURIST_QUEUE_CROWD_REMOTE_ENABLED` | `true`이면 내부 경로에서 다른 Pod의 연결을 받는다. 이때도 서비스 토큰과 `X-Tourist-Actor: bot`이 필요하다. |
 | booking-app | `TOURIST_ADMIN_OWNER_PASSWORD` | 기존 관리자 로그인 계약의 운영자 비밀번호를 Secret에서 주입한다. |
 
 Gateway는 `POST /admin/auth/login`을 booking-app으로 보낸다. Vercel은 기존
-`/api/:path*` 재작성으로 Gateway에 전달한다. Gateway에서 아래 경로를 crowd
+`/api/:path*` 재작성으로 Gateway에 전달한다. Gateway에서 아래 경로를 표의
 Service로 연결하고 브라우저의 `Authorization` 헤더를 전달한다.
 
 | 메서드와 경로 | 대상 |
@@ -190,15 +192,28 @@ Service로 연결하고 브라우저의 `Authorization` 헤더를 전달한다.
 | `POST /admin/traffic/runs` | crowd의 실행 시작 |
 | `GET /admin/traffic/runs/current` | crowd의 실행 조회 |
 | `DELETE /admin/traffic/runs/{runId}` | crowd의 UUID 실행 중지 |
-| `GET /admin/queue` | crowd의 관제 조회. 기존 queue-app 대상 규칙을 이 경로에서 교체한다. |
+| `GET /admin/queue` | queue-app 8081에 직접 전달한다. queue-app이 관리자 JWT를 검증한다. |
 
 crowd는 예약 앱 공개 키로 관리자 JWT의 ES256 서명, 발급자 `tourist-member`,
-대상 `support-admin`, 만료와 계정 역할을 확인한다. `DEMO`는 프리셋과 대기 정책을
-따르고 `OWNER`는 세부 설정을 사용할 수 있다. 키 서버나 관제 서버가 일시
-응답하지 않으면 502 `UPSTREAM_UNAVAILABLE`을 반환한다. `CROWD_ADMIN_TOKEN`과
+대상 `support-admin`, UUID인 `sub`와 `jti`, 만료와 계정 역할을 확인한다.
+`iat`는 현재 시각에서 최대 30초 뒤까지 허용하고 발급 수명은 최대 15분이다.
+키는 10분 캐시한다. 미등록 `kid`는 30초 간격으로 재조회하며 실패한 조회는
+5초 뒤 재시도한다. 키를 가져오지 못해 검증할 수 없으면 503
+`UPSTREAM_UNAVAILABLE`을 반환한다. `DEMO`는 프리셋과 대기 정책을 따르고
+`OWNER`는 세부 설정을 사용할 수 있다. `CROWD_ADMIN_TOKEN`과
 `CROWD_PUBLIC_TOKEN`은 로컬 전용이다.
 
-crowd의 queue 요청은 Service 토큰을 사용한다. `/internal/queue/{state,arrivals,admissions,monitor}`는
-Gateway에 연결하지 않는다. NetworkPolicy에는 Gateway에서 crowd로 들어오는 18082와
+crowd는 가상 인원을 채우고 입장권을 처리하기 위해 Service 토큰으로
+`/internal/queue/{state,arrivals,admissions}`를 호출한다. 이 경로를 Gateway에
+연결하지 않는다. NetworkPolicy에는 Gateway에서 crowd로 들어오는 18082와
 crowd에서 queue-app 8081, booking-app 8080 및 클러스터 DNS로 나가는 연결을 허용한다.
 queue-app의 기존 공개 대기열 경로에도 해당 서비스의 기존 Gateway 규칙이 필요하다.
+
+로컬 Vite의 관제 요청도 queue-app으로 직접 전달한다. 개발 서버가 관리자 세션을
+검증한 뒤 기존 관제 토큰을 붙이므로 로컬에서는 T08 운영 인증 설정 없이 확인할 수 있다.
+
+이미지를 로컬에서 빌드한 뒤 PVC 권한과 HTTP 준비 상태를 재현할 수 있다.
+
+```sh
+python3 crowd/tests/pvc_startup.py tourist-crowd:local
+```

@@ -21,11 +21,17 @@ def state_file_for(port: str) -> Path:
 
 @contextmanager
 def own_state_file(path: Path):
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    directory = path.parent.lstat()
+    parent = path.parent
+    try:
+        parent.mkdir(mode=0o700, parents=True)
+    except FileExistsError:
+        pass
+    else:
+        os.chmod(parent, 0o700, follow_symlinks=False)
+    directory = parent.lstat()
     if (not stat.S_ISDIR(directory.st_mode) or directory.st_uid != os.getuid()
-            or stat.S_IMODE(directory.st_mode) != 0o700):
-        raise ValueError(f"Traffic state directory must be owned by the current user with mode 0700: {path.parent}")
+            or (directory.st_mode & 0o777) != 0o700):
+        raise ValueError(f"Traffic state directory must be owned by the current user with mode 0700: {parent}")
     lock_path = path.with_name(f"{path.name}.lock")
     with lock_path.open("a", encoding="utf-8") as lock:
         try:
@@ -71,7 +77,7 @@ def main() -> None:
         with own_state_file(state_file):
             manager = RunManager(generate, state_file=state_file, legacy_state_file=legacy_file,
                                  max_waiting=config.max_waiting)
-            access = ProductionAccess(production.jwks_url, origin, queue_token) if production is not None else None
+            access = ProductionAccess(production.jwks_url) if production is not None else None
             app = create_app(manager, admin_token=admin_token, public_token=public_token, production=access)
             uvicorn.run(app, host=config.bind_host, port=args.port, workers=1, proxy_headers=False)
     except (ValueError, OSError) as error:
