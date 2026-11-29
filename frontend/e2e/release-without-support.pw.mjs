@@ -22,7 +22,16 @@ test("built release keeps service and management entry points usable without sup
 
   await page.goto(origin);
   await page.getByRole("heading", { name: "어디로 떠나 볼까요?" }).waitFor();
+  const adminEntry = page.getByRole("link", { name: "관리자", exact: true });
+  assert.equal(await adminEntry.getAttribute("href"), "/admin");
   await capture(page, "home");
+  await adminEntry.focus();
+  await adminEntry.press("Enter");
+  await page.waitForURL("**/admin");
+  await page.getByRole("heading", { name: "관리자 로그인" }).waitFor();
+  assert.equal(await page.getByRole("navigation", { name: "관리 메뉴" }).count(), 0);
+  assert.equal((await page.request.get(new URL("/api/admin/payments", origin).href)).status(), 401);
+  await capture(page, "admin-login");
   assert.equal(await page.getByRole("button", { name: "상담 챗봇" }).count(), 0);
   assert.equal(await page.getByRole("link", { name: "프로젝트 문서 검색과 질문" }).count(), 0);
   await page.goto(new URL("/project/source?path=test", origin).href);

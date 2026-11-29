@@ -1,4 +1,4 @@
-import { ArrowLeft, ChevronDown, LogOut, ShoppingBag, TicketCheck, UserRound } from "lucide-react";
+import { ArrowLeft, ChevronDown, LogOut, ShieldCheck, ShoppingBag, TicketCheck, UserRound } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { authSession } from "../../common/auth/session";
@@ -6,7 +6,14 @@ import { useMember } from "../session";
 import { Notifications } from "./Notifications";
 import { ServiceBrand } from "./ServiceBrand";
 
-export function ServiceHeader({ staticFrame, revision, onLogin }: { staticFrame: boolean; revision: number; onLogin: () => void }) {
+type ServiceHeaderProps = {
+  staticFrame: boolean;
+  showAdmin: boolean;
+  revision: number;
+  onLogin: () => void;
+};
+
+export function ServiceHeader({ staticFrame, showAdmin, revision, onLogin }: ServiceHeaderProps) {
   const member = useMember();
   const [expanded, setExpanded] = useState(false);
   const [error, setError] = useState("");
@@ -32,6 +39,7 @@ export function ServiceHeader({ staticFrame, revision, onLogin }: { staticFrame:
     <ServiceBrand />
     {staticFrame ? <Link to="/" className="service-text-link"><ArrowLeft size={16} aria-hidden /> 메인으로</Link>
       : <div className="service-account-tools">
+        {showAdmin && <a className="service-text-link" href="/admin"><ShieldCheck size={15} aria-hidden /> 관리자</a>}
         <div className="service-account" ref={host} onKeyDown={(event) => {
           if (event.key === "Escape" && expanded) { setExpanded(false); toggle.current?.focus(); }
         }}>

@@ -17,6 +17,7 @@ body { margin: 0; }
 .service-icon-button { position: relative; min-width: 34px; min-height: 34px; border: 1px solid #d3ded2; border-radius: 8px; padding: 4px; background: var(--color-surface); }
 .service-icon-button:hover { background: var(--color-accent-soft); }
 .service-account-trigger, .service-text-link { padding: 4px 6px; border: 0; background: transparent; font-weight: 750 !important; font-size: 12px !important; text-decoration: none; }
+.service-account-tools > .service-text-link { min-height: 34px; white-space: nowrap; }
 .service-text-link:hover { text-decoration: underline; text-underline-offset: 3px; }
 .service-popover { position: absolute; top: calc(100% + 13px); right: 0; background: var(--color-surface); color: var(--color-text); border: 1px solid var(--color-line); border-radius: 12px; box-shadow: var(--shadow-panel); z-index: 6; }
 .account-popover { width: max-content; min-width: 176px; padding: 5px; }

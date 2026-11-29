@@ -118,7 +118,7 @@ export function App() {
   };
   const headerLogin = () => home ? openLogin() : navigate("/login", { state: { returnTo: location.pathname + location.search } });
   return <div className={"service-shell" + (map ? " service-map" : home ? " service-landing" : "")}>
-    <ServiceHeader staticFrame={staticFrame} revision={revision} onLogin={headerLogin} />
+    <ServiceHeader staticFrame={staticFrame} showAdmin={home && !map} revision={revision} onLogin={headerLogin} />
     <main className="service-content"><Outlet context={context} /></main>
     {holidayVisible && holiday && !login && <HolidayCard event={holiday} dismiss={(persist) => {
       if (persist) document.cookie = holidayCookie + "=1; max-age=259200; path=/; SameSite=Lax";
