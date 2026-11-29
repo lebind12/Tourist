@@ -79,8 +79,8 @@ test("cart compares nearby alternatives, replaces one item and shows the booking
   await candidates.first().click();
   await page.getByRole("status").filter({ hasText: "대안으로 바꿨어요" }).waitFor();
   await lodging.getByRole("button", { name: "예약하기" }).click();
-  await page.getByRole("heading", { name: "예약을 시작할 수 있어요" }).waitFor();
-  await page.getByRole("button", { name: "장바구니로 돌아가기" }).click();
+  await page.getByRole("heading", { name: "객실 확정" }).waitFor();
+  await page.getByRole("link", { name: "장바구니로 돌아가기" }).click();
   const transport = sections.filter({ hasText: "KTX 서울역" });
   await transport.getByRole("button", { name: "예약하기" }).click();
   await transport.getByRole("heading", { name: "방금 마감됐어요" }).waitFor();

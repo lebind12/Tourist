@@ -68,6 +68,13 @@ class JdbcTourQueries implements TourQueries {
                 .optional().map(this::detail);
     }
 
+    @Override
+    public Optional<Location> location(long id) {
+        return jdbc.sql("SELECT lng, lat FROM member.attraction WHERE id = :id")
+                .param("id", id)
+                .query((rs, row) -> new Location(rs.getDouble("lng"), rs.getDouble("lat"))).optional();
+    }
+
     private Detail detail(DetailBase base) {
         var attraction = base.attraction();
         long id = attraction.id();

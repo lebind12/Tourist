@@ -134,7 +134,6 @@ export function SignupPage() {
       <ol className="signup-steps" aria-label="회원가입 단계">
         {["약관 동의", "정보 입력", "환영"].map((label, index) => <li key={label} aria-current={step === index ? "step" : undefined}><span>{index + 1}</span>{label}</li>)}
       </ol>
-      {state?.upgrading === true && <p className="signup-trial-note">체험 계정 기록은 아직 옮겨지지 않아요(데모).</p>}
       {step === 0 ? <Terms onNext={() => setStep(1)} /> : <AccountDetails onSuccess={(newName) => { setName(newName); setStep(2); }} />}
     </div>
   </section>;

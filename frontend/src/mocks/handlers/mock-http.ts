@@ -6,13 +6,19 @@ export type Schemas = components["schemas"];
 
 const titles = {
   400: "Bad Request", 401: "Unauthorized", 403: "Forbidden", 404: "Not Found",
-  409: "Conflict", 410: "Gone", 429: "Too Many Requests",
+  409: "Conflict", 410: "Gone", 429: "Too Many Requests", 503: "Service Unavailable",
 };
 
-export function problem(status: keyof typeof titles, code: string, detail?: string) {
-  const headers = new Headers({ "Content-Type": "application/problem+json" });
+export function problem(status: keyof typeof titles, code: string, detail?: string, options?: {
+  headers?: HeadersInit;
+  alternatives?: Schemas["CartProblem"]["alternatives"];
+  reservationId?: string;
+}) {
+  const { headers: extraHeaders, ...fields } = options ?? {};
+  const headers = new Headers(extraHeaders);
+  headers.set("Content-Type", "application/problem+json");
   if (code === "INVALID_TOKEN") headers.set("WWW-Authenticate", 'Bearer error="invalid_token"');
-  return HttpResponse.json({ type: "about:blank", title: titles[status], status, code, detail }, { status, headers });
+  return HttpResponse.json({ type: "about:blank", title: titles[status], status, code, detail, ...fields }, { status, headers });
 }
 
 export const noContent = () => new HttpResponse(null, { status: 204 });

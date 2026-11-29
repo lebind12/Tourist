@@ -1,18 +1,25 @@
 import { ArrowLeft, BedDouble, CalendarDays, CircleAlert, ShoppingBag, TrainFront } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
+import type { components } from "../../api/schema";
 import { Button, Toast } from "../../common/ui";
+import { CapacityNotice, retryAtCapacity, useRequestScope } from "./booking-retry";
 import { BookingMap, type MapMark } from "./BookingMap";
+import { CheckoutSteps } from "./CheckoutSteps";
 import {
-  bookingApi, clockLabel, RequestFailure, requestFailure, requestData, shortDate, useBookingData, won, type CartDraft, type CartItem, type CartResult,
+  bookingApi, checkoutPath, clockLabel, RequestFailure, requestFailure, requestData, shortDate, useBookingData, won,
+  type CartDraft, type CartItem,
 } from "./data";
 
-type SoldOut = Extract<CartResult, { outcome: "SOLD_OUT" }>;
+type Schemas = components["schemas"];
+type SoldOut =
+  | { kind: "LODGING"; alternatives: Schemas["LodgingAlternatives"] }
+  | { kind: "TRANSPORT"; alternatives: Schemas["TransportAlternatives"] };
+type CheckoutDemo = "" | "short-hold" | "busy-once";
 type Candidate = { key: string; step: string; title: string; detail: string; price: number; draft: CartDraft; mark: MapMark };
 type Flow =
   | { state: "idle" }
-  | { state: "sold-out"; itemId: string; result: SoldOut }
-  | { state: "ready"; itemId: string; message: string };
+  | { state: "sold-out"; itemId: string; result: SoldOut };
 
 const steps = {
   SAME_PROPERTY: "같은 숙소 · 다른 객실", NEARBY_PROPERTY: "주변 · 비슷한 가격", NEARBY_TIME: "같은 구간 · 가까운 시간",
@@ -46,7 +53,7 @@ function CartAlternatives({ item, result, onChoose, busy }: {
   const original: MapMark = item.kind === "LODGING"
     ? { id: "original", label: item.title, point: item.point } : { id: "original", label: item.title, routeId: item.routeId };
   return <section className="cart-alternatives">
-    <header><CircleAlert size={19} aria-hidden /><div><h2>{result.message}</h2><p>다음 예약을 확인해 보세요.</p></div></header>
+    <header><CircleAlert size={19} aria-hidden /><div><h2>방금 마감됐어요</h2><p>다음 예약을 확인해 보세요.</p></div></header>
     {candidates.length ? <div className="alternative-columns">
       <ul>{candidates.map((candidate, index) => <li key={candidate.key} data-selected={selected === candidate.key}
         onPointerEnter={() => setSelected(candidate.key)} onPointerLeave={() => setSelected(undefined)}
@@ -93,8 +100,15 @@ function ItemRow({ item, flow, pending, latest, start, remove, replace }: {
 
 export function CartPage() {
   const data = useBookingData(loadCart);
+  const navigate = useNavigate();
+  const scope = useRequestScope();
   const [query, setQuery] = useSearchParams();
   const [failNext, setFailNext] = useState(query.get("demo") === "fail-next");
+  const [checkoutDemo, setCheckoutDemo] = useState<CheckoutDemo>(() => {
+    const demo = query.get("demo");
+    return demo === "short-hold" || demo === "busy-once" ? demo : "";
+  });
+  const [retryAt, setRetryAt] = useState<number>();
   const [flow, setFlow] = useState<Flow>({ state: "idle" });
   const [pending, setPending] = useState(false);
   const [recent, setRecent] = useState<string>();
@@ -115,30 +129,47 @@ export function CartPage() {
   const items = [...cart.items].sort((a, b) => Date.parse(a.useAt) - Date.parse(b.useAt));
 
   async function act(work: () => Promise<void>) {
+    const { signal } = scope.current;
     setPending(true);
     setError("");
     try { await work(); }
-    catch (failure) { setError(failure instanceof RequestFailure ? failure.message : "요청을 처리하지 못했어요. 다시 시도해 주세요."); }
-    finally { setPending(false); }
+    catch (failure) {
+      if (!signal.aborted) setError(failure instanceof RequestFailure ? failure.message : "요청을 처리하지 못했어요. 다시 시도해 주세요.");
+    } finally {
+      if (!signal.aborted) setPending(false);
+    }
   }
 
   function start(item: CartItem) {
-    const force = cart.demoCanFailNext && failNext;
-    if (force) {
-      setFailNext(false);
-      if (query.has("demo")) {
-        const remaining = new URLSearchParams(query);
-        remaining.delete("demo");
-        setQuery(remaining, { replace: true });
-      }
+    const demo = cart.demoCanFailNext && failNext ? "fail-next"
+      : item.kind === "LODGING" && cart.demoCheckout ? checkoutDemo : "";
+    if (demo === "fail-next") setFailNext(false);
+    if (demo === "short-hold" || demo === "busy-once") setCheckoutDemo("");
+    if (demo && query.has("demo")) {
+      const remaining = new URLSearchParams(query);
+      remaining.delete("demo");
+      setQuery(remaining, { replace: true });
     }
+    const { signal } = scope.current;
     void act(async () => {
-      const result = requestData(await bookingApi.POST("/cart/items/{itemId}/start", {
-        params: { path: { itemId: item.id }, query: force ? { demo: "fail-next" } : undefined },
-      }), "예약을 시작하지 못했어요.");
-      setFlow(result.outcome === "READY"
-        ? { state: "ready", itemId: result.itemId, message: result.message }
-        : { state: "sold-out", itemId: item.id, result });
+      const response = await retryAtCapacity(() => bookingApi.POST("/cart/items/{itemId}/start", {
+        params: { path: { itemId: item.id }, query: demo ? { demo } : undefined }, signal,
+      }), signal, setRetryAt);
+      if (signal.aborted) return;
+      if (response.error?.code === "SOLD_OUT" && response.error.alternatives) {
+        const { items } = response.error.alternatives;
+        const result: SoldOut = item.kind === "LODGING"
+          ? { kind: "LODGING", alternatives: { items: items.filter(
+            (candidate): candidate is Schemas["LodgingAlternative"] => "lodgingId" in candidate.selection,
+          ) } }
+          : { kind: "TRANSPORT", alternatives: { items: items.filter(
+            (candidate): candidate is Schemas["TransportAlternative"] => "tripId" in candidate.selection,
+          ) } };
+        setFlow({ state: "sold-out", itemId: item.id, result });
+        return;
+      }
+      const result = requestData(response, "예약을 시작하지 못했어요.");
+      void navigate(checkoutPath(result.reservationId));
     });
   }
 
@@ -164,17 +195,24 @@ export function CartPage() {
 
   return <section className="booking-page cart-page">
     <Link className="booking-back service-text-link" to="/"><ArrowLeft size={16} aria-hidden /> 메인으로 돌아가기</Link>
-    {flow.state === "ready" ? <section className="booking-ready">
-      <span className="service-symbol"><ShoppingBag size={21} aria-hidden /></span>
-      <h1>예약을 시작할 수 있어요</h1><p>{flow.message}</p>
-      <Button onClick={() => setFlow({ state: "idle" })}>장바구니로 돌아가기</Button>
-    </section> : <>
+    <CheckoutSteps current="장바구니" />
+    {retryAt !== undefined ? <CapacityNotice retryAt={retryAt} /> : <>
       <h1><ShoppingBag size={28} aria-hidden /> 장바구니</h1>
       <p className="cart-note">예약은 항목마다 따로 진행돼요. 좌석·객실은 예약을 시작할 때 잡아 둬요.</p>
       {cart.demoCanFailNext && <div className="cart-demo-controls">
         <button type="button" role="switch" aria-checked={failNext} disabled={pending} onClick={() => setFailNext(!failNext)}><span />[데모] 다음 예약 실패시키기</button>
         <span>데모: 해운대 물결호텔 디럭스 트윈과 KTX 08:00 일반실은 마감 상황을 보여 줘요.</span>
       </div>}
+      {cart.demoCheckout && <label className="cart-demo-controls checkout-demo-option">다음 숙소 예약 시연
+        <select value={checkoutDemo} disabled={pending} onChange={(event) => {
+          const value = event.target.value;
+          setCheckoutDemo(value === "short-hold" || value === "busy-once" ? value : "");
+        }}>
+          <option value="">일반 예약</option>
+          <option value="short-hold">홀드 만료 (20초)</option>
+          <option value="busy-once">요청 몰림 (5초)</option>
+        </select>
+      </label>}
       {error && <p className="booking-error" role="alert">{error}</p>}
       {!items.length && <div className="booking-empty"><h2>담은 일정이 없어요</h2><p>가고 싶은 곳의 숙소나 교통편을 찾아보세요.</p></div>}
       <div className="cart-items">{items.map((item) => <ItemRow key={item.id} item={item} flow={flow} pending={pending}
