@@ -1,4 +1,7 @@
-local tail, waiting, actors, stats, tick, ticketIds = unpack(KEYS)
+local tail, waiting, actors, stats, tick, ticketIds, lifecycle = unpack(KEYS)
+if redis.call('HGET', lifecycle, 'closed') == '1' then
+    return {-1}
+end
 local count = math.min(tonumber(ARGV[1]), 1500 - redis.call('ZCARD', waiting))
 if count <= 0 or not redis.call('SET', tick, '1', 'NX', 'PX', 1000) then
     return {}

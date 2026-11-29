@@ -16,14 +16,17 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.web.server.ResponseStatusException;
 
 import static com.atlassian.oai.validator.model.Request.Method.GET;
 import static com.atlassian.oai.validator.model.Request.Method.POST;
 import static dev.tourist.shared.api.auth.AdmissionPassVerifier.EVENT_ID;
 import static dev.tourist.shared.api.auth.AdmissionPassVerifier.SEQUENCE;
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -115,7 +118,10 @@ class CrowdQueueTest extends QueueRedisTest {
         var state = JSON.readTree(remaining.body());
         assertEquals(2, state.get("waiting").asInt());
         assertEquals(actual + 1, state.get("pointer").asLong());
-        assertTrue(JSON.readTree(post("/admissions", requestBody).body()).get("issued").isEmpty());
+        var receipt = JSON.readTree(post("/admissions", requestBody).body());
+        assertEquals(issued, receipt.get("issued"));
+        assertTrue(receipt.get("retryable").isEmpty());
+        assertCounts(event, 1, 1, 1, 3);
         var actualAdmission = TICKETS + "/" + actualTicket.get("id").asString() + "/admission";
         assertContract(HOLIDAY, POST, actualAdmission, request(POST, actualAdmission), 200);
     }
@@ -143,7 +149,8 @@ class CrowdQueueTest extends QueueRedisTest {
         assertEquals(1, retried.issued().size());
         assertTrue(retried.retryable().isEmpty());
         assertCounts(event, 0, 2, 2, 2);
-        assertTrue(controller.admit(request).block(TIMEOUT).issued().isEmpty());
+        var receipts = controller.admit(request).block(TIMEOUT);
+        assertEquals(List.of(partiallyIssued.issued().getFirst(), retried.issued().getFirst()), receipts.issued());
         assertCounts(event, 0, 2, 2, 2);
     }
 
@@ -167,6 +174,41 @@ class CrowdQueueTest extends QueueRedisTest {
         assertCounts(event, 0, 1, 1, 1);
     }
 
+    @Test
+    void redisClosureCancelsUnissuedTicketsAndPreservesReceiptsAcrossReopening() {
+        var open = event("crowd-lifecycle");
+        var controller = controller(open, issuer);
+        var joined = controller.join(new CrowdQueueController.ArrivalRequest(3, false)).block(TIMEOUT).tickets();
+        assertEquals(2, store.advance(open, "crowd-test", clock.instant()).block(TIMEOUT));
+        var firstRequest = new CrowdQueueController.AdmissionRequest(List.of(joined.getFirst()));
+        var issued = controller.admit(firstRequest).block(TIMEOUT);
+        assertEquals(1, issued.issued().size());
+        assertCounts(open, 1, 1, 1, 3);
+
+        var closed = new QueueSettings.Event(open.id(), open.opensAt(), open.capacity(), open.maxPerSecond(),
+                QueueSettings.Status.CLOSED);
+        var observedAt = clock.instant();
+        store.observe(closed, observedAt).block(TIMEOUT);
+        var rejected = assertThrows(ResponseStatusException.class,
+                () -> controller.join(new CrowdQueueController.ArrivalRequest(1, false)).block(TIMEOUT));
+        assertEquals(409, rejected.getStatusCode().value());
+        assertEquals(issued, controller(closed, issuer).admit(firstRequest).block(TIMEOUT));
+        var unissued = new CrowdQueueController.AdmissionRequest(joined.subList(1, joined.size()));
+        assertTrue(controller.admit(unissued).block(TIMEOUT).issued().isEmpty());
+        assertCounts(closed, 0, 1, 1, 3);
+
+        store.observe(open, observedAt.plusSeconds(1)).block(TIMEOUT);
+        assertTrue(controller.admit(unissued).block(TIMEOUT).issued().isEmpty());
+        var fresh = await().atMost(TIMEOUT).until(
+                () -> controller.join(new CrowdQueueController.ArrivalRequest(1, false)).block(TIMEOUT),
+                response -> !response.tickets().isEmpty()).tickets().getFirst();
+        assertEquals(joined.getLast().sequence() + 1, fresh.sequence());
+        await().atMost(TIMEOUT).until(() -> store.advance(open, "crowd-test", clock.instant()).block(TIMEOUT) == 1);
+        assertEquals(1, controller.admit(new CrowdQueueController.AdmissionRequest(List.of(fresh)))
+                .block(TIMEOUT).issued().size());
+        assertCounts(open, 0, 2, 2, 4);
+    }
+
     private QueueSettings.Event event(String id) {
         return new QueueSettings.Event(id, clock.instant().minusSeconds(60), 5, 2, QueueSettings.Status.OPEN);
     }
@@ -174,7 +216,7 @@ class CrowdQueueTest extends QueueRedisTest {
     private CrowdQueueController controller(QueueSettings.Event event, AdmissionIssuer signer) {
         var settings = new QueueSettings(TEST_SECRET, List.of(event), null, event.id(), null,
                 "http://127.0.0.1", false, null);
-        return new CrowdQueueController(redis, new QueueEventCatalog(settings, clock), signer, settings, clock);
+        return new CrowdQueueController(redis, new QueueEventCatalog(settings, clock, store), signer, settings, clock);
     }
 
     private void assertCounts(QueueSettings.Event event, long pending, long active, long issued, long arrivals) {

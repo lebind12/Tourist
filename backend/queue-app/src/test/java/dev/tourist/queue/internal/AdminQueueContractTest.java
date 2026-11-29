@@ -71,8 +71,11 @@ class AdminQueueContractTest extends QueueRedisTest {
         assertEquals(0, pending.get("remainingSeats").asInt());
 
         String path = QUEUE + "/" + ticket + "/admission";
-        assertContract(HOLIDAY, POST, path, request(POST, path), 200);
-        assertContract(HOLIDAY, POST, path, request(POST, path), 410);
+        var first = request(POST, path);
+        var retry = request(POST, path);
+        assertContract(HOLIDAY, POST, path, first, 200);
+        assertContract(HOLIDAY, POST, path, retry, 200);
+        assertEquals(JSON.readTree(first.body()), JSON.readTree(retry.body()));
         var admitted = monitor();
         assertEquals(1, admitted.get("activeAdmissions").asInt());
         assertEquals(1, admitted.get("totals").get("admissionsIssued").asInt());

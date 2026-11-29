@@ -12,11 +12,15 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
+import reactor.core.publisher.Mono;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class QueueEventCatalogTest {
 
@@ -46,24 +50,30 @@ class QueueEventCatalogTest {
             var clock = new AdjustableClock();
             var settings = new QueueSettings("", List.of(), null, "live", "",
                     "http://127.0.0.1:" + server.getAddress().getPort(), true, null);
-            var catalog = new QueueEventCatalog(settings, clock);
-            assertEquals(QueueFailure.QUEUE_CATALOG_UNAVAILABLE,
-                    assertThrows(QueueFailure.Rejection.class, () -> catalog.joinableEvent("live")).failure);
-            catalog.refresh().block(Duration.ofSeconds(3));
+            var store = mock(QueueStore.class);
+            when(store.observe(any(), any())).thenReturn(Mono.just(1L));
+            var catalog = new QueueEventCatalog(settings, clock, store);
+            try {
+                assertEquals(QueueFailure.QUEUE_CATALOG_UNAVAILABLE,
+                        assertThrows(QueueFailure.Rejection.class, () -> catalog.joinableEvent("live")).failure);
+                catalog.refresh().block(Duration.ofSeconds(3));
 
-            var event = catalog.joinableEvent("live");
-            assertTrue(event.isOpen(clock.instant()));
-            assertEquals(7, event.capacity());
-            assertEquals(3, event.maxPerSecond());
-            assertFalse(catalog.joinableEvent("old").isOpen(clock.instant()));
-            assertThrows(QueueFailure.Rejection.class, () -> catalog.joinableEvent("unknown"));
+                var event = catalog.joinableEvent("live");
+                assertTrue(event.isOpen(clock.instant()));
+                assertEquals(7, event.capacity());
+                assertEquals(3, event.maxPerSecond());
+                assertFalse(catalog.joinableEvent("old").isOpen(clock.instant()));
+                assertThrows(QueueFailure.Rejection.class, () -> catalog.joinableEvent("unknown"));
 
-            available.set(false);
-            clock.now = clock.now.plusSeconds(31);
-            catalog.refresh().block(Duration.ofSeconds(3));
-            assertEquals(event, catalog.event("live"));
-            assertEquals(503, assertThrows(QueueFailure.Rejection.class, () -> catalog.joinableEvent("live"))
-                    .failure.status.value());
+                available.set(false);
+                clock.now = clock.now.plusSeconds(31);
+                catalog.refresh().block(Duration.ofSeconds(3));
+                assertEquals(event, catalog.event("live"));
+                assertEquals(503, assertThrows(QueueFailure.Rejection.class, () -> catalog.joinableEvent("live"))
+                        .failure.status.value());
+            } finally {
+                catalog.close();
+            }
         } finally {
             server.stop(0);
         }

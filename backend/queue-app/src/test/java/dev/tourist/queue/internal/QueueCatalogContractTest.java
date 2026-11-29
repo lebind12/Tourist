@@ -30,9 +30,10 @@ import org.springframework.test.context.DynamicPropertySource;
 
 import static com.atlassian.oai.validator.model.Request.Method.GET;
 import static com.atlassian.oai.validator.model.Request.Method.POST;
-import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @ActiveProfiles("local")
@@ -79,9 +80,10 @@ class QueueCatalogContractTest extends QueueRedisTest {
     @Test
     void existingTicketsSurviveCatalogStartupAndUnadmittedTicketsExpireAtClose() throws Exception {
         var settings = new QueueSettings(TEST_SECRET, List.of(OPEN), null, EVENT, null, "http://127.0.0.1", false, null);
-        var previousInstance = new QueueService(store, codec, clock, new QueueEventCatalog(settings, clock),
+        var previousInstance = new QueueService(store, codec, clock, new QueueEventCatalog(settings, clock, store),
                 issuer, experiments);
-        String first = PATH + "/" + previousInstance.join(EVENT, false).block(TIMEOUT).id();
+        var firstTicket = previousInstance.join(EVENT, false).block(TIMEOUT);
+        String first = PATH + "/" + firstTicket.id();
         String second = PATH + "/" + previousInstance.join(EVENT, false).block(TIMEOUT).id();
         String waiting = PATH + "/" + previousInstance.join(EVENT, false).block(TIMEOUT).id();
         previousInstance.join(EVENT, true).block(TIMEOUT);
@@ -93,7 +95,7 @@ class QueueCatalogContractTest extends QueueRedisTest {
                         () -> assertUnavailable(HOLIDAY, GET, first, Map.of()),
                         () -> assertUnavailable(HOLIDAY, POST, first + "/admission", Map.of()),
                         () -> assertUnavailable(ADMIN, GET, MONITOR, ADMIN_AUTH)),
-                () -> verifyAfterCatalogLoads(first, second, waiting));
+                () -> verifyAfterCatalogLoads(first, second, waiting, firstTicket.id()));
     }
 
     private void assertUnavailable(OpenApiInteractionValidator validator, Method method,
@@ -103,10 +105,11 @@ class QueueCatalogContractTest extends QueueRedisTest {
         assertEquals("QUEUE_CATALOG_UNAVAILABLE", JSON.readTree(response.body()).get("code").asString());
     }
 
-    private void verifyAfterCatalogLoads(String first, String second, String waiting) throws Exception {
+    private void verifyAfterCatalogLoads(String first, String second, String waiting, String firstId) throws Exception {
         updateCatalog(QueueSettings.Status.OPEN);
         assertEquals("ADMITTABLE", JSON.readTree(request(GET, first).body()).get("status").asString());
-        assertContract(HOLIDAY, POST, first + "/admission", request(POST, first + "/admission"), 200);
+        var issued = request(POST, first + "/admission");
+        assertContract(HOLIDAY, POST, first + "/admission", issued, 200);
         assertContract(HOLIDAY, GET, PATH + "/missing", request(GET, PATH + "/missing"), 404);
         assertEquals("WAITING", JSON.readTree(request(GET, waiting).body()).get("status").asString());
 
@@ -127,23 +130,39 @@ class QueueCatalogContractTest extends QueueRedisTest {
                             List.of("WAITING", "PENDING").contains(flow.get("stage").asString())));
                 },
                 () -> {
-                    await().atMost(TIMEOUT).until(() -> store.advance(catalog.event(EVENT), "catalog-test", clock.instant())
-                            .block(TIMEOUT) == 0);
+                    var restarted = new QueueService(store, codec, clock, catalog, issuer, experiments);
+                    assertEquals(QueueFailure.QUEUE_CATALOG_UNAVAILABLE, assertThrows(QueueFailure.Rejection.class,
+                            () -> restarted.poll(EVENT, firstId)).failure);
+                    restarted.refresh().block(TIMEOUT);
+                    assertEquals(QueueService.Status.ADMITTED, restarted.poll(EVENT, firstId).status());
+                    var retry = request(POST, first + "/admission");
+                    assertContract(HOLIDAY, POST, first + "/admission", retry, 200);
+                    assertEquals(JSON.readTree(issued.body()), JSON.readTree(retry.body()));
+                },
+                () -> {
+                    var closedEvent = catalog.event(EVENT);
                     var closed = store.snapshot(EVENT, clock.instant()).block(TIMEOUT);
-                    assertEquals(closed.lastSequence(), closed.pointer());
-                    assertTrue(closed.pending().isEmpty());
                     updateCatalog(QueueSettings.Status.OPEN);
                     assertContract(HOLIDAY, GET, waiting, request(GET, waiting), 410);
                     assertContract(HOLIDAY, GET, second, request(GET, second), 410);
+                    assertEquals(closed.lastSequence(), closed.pointer());
+                    assertTrue(closed.pending().isEmpty());
                     assertEquals("ADMITTED", JSON.readTree(request(GET, first).body()).get("status").asString());
-                    assertContract(HOLIDAY, POST, PATH, request(POST, PATH), 201);
+                    var joined = request(POST, PATH);
+                    assertContract(HOLIDAY, POST, PATH, joined, 201);
+                    assertEquals(-1, store.observe(closedEvent, Instant.EPOCH.plusSeconds(1)).block(TIMEOUT));
+                    queue.refresh().block(TIMEOUT);
+                    String fresh = PATH + "/" + JSON.readTree(joined.body()).get("id").asString();
+                    assertEquals("WAITING", JSON.readTree(request(GET, fresh).body()).get("status").asString());
                 });
     }
 
     private void updateCatalog(QueueSettings.Status status) {
         UPSTREAM.set(status);
         catalog.refresh().block(TIMEOUT);
-        assertEquals(status, catalog.event(EVENT).status());
+        var configured = catalog.event(EVENT);
+        assertNotNull(configured, "No holiday event published by the catalog refresh");
+        assertEquals(status, configured.status());
         queue.refresh().block(TIMEOUT);
     }
 
@@ -158,9 +177,9 @@ class QueueCatalogContractTest extends QueueRedisTest {
                         return;
                     }
                     byte[] body = """
-                            {"items":[{"id":"catalog","opensAt":"2026-01-01T00:00:00Z",
+                            {"sampledAt":"%s","items":[{"id":"catalog","opensAt":"2026-01-01T00:00:00Z",
                                 "capacity":2,"maxPerSecond":2,"status":"%s"}]}
-                            """.formatted(status).getBytes(StandardCharsets.UTF_8);
+                            """.formatted(Instant.now(), status).getBytes(StandardCharsets.UTF_8);
                     exchange.getResponseHeaders().set("Content-Type", "application/json");
                     exchange.sendResponseHeaders(200, body.length);
                     exchange.getResponseBody().write(body);

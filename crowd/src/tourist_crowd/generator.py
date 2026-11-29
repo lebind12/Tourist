@@ -93,7 +93,12 @@ class QueueClient:
         return [Ticket(**ticket) for ticket in data["tickets"]]
 
     async def admit(self, tickets: list[Ticket]) -> tuple[int, list[Ticket]]:
-        response = await self._client.post(INTERNAL_PATH + "/admissions", json={"tickets": [asdict(t) for t in tickets]})
+        try:
+            response = await self._client.post(
+                INTERNAL_PATH + "/admissions", json={"tickets": [asdict(ticket) for ticket in tickets]},
+            )
+        except httpx.TransportError:
+            return 0, tickets
         data = response.raise_for_status().json()
         return len(data["issued"]), [Ticket(**ticket) for ticket in data["retryable"]]
 

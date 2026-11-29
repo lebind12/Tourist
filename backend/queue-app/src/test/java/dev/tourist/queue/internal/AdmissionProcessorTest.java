@@ -38,8 +38,11 @@ class AdmissionProcessorTest extends QueueRedisTest {
         assertEquals(2, first.pending().size());
         assertEquals(NOW.plusSeconds(10).toEpochMilli(), first.pending().get(2L).deadline());
         var ticket = new QueueTicketCodec.Ticket(1, NOW, 1, "ticket-1");
-        assertEquals(NOW.plusSeconds(601).toEpochMilli(),
-                store.admit(event.id(), ticket, NOW.plusSeconds(1), NOW.plusSeconds(601)).block(TIMEOUT));
+        var receipt = new QueueStore.Receipt("test-admission", NOW.plusSeconds(601));
+        assertEquals(receipt, store.exchange(event, ticket, NOW.plusSeconds(1), receipt).block(TIMEOUT));
+        assertEquals(receipt, store.exchange(event, ticket, NOW.plusSeconds(2), null).block(TIMEOUT));
+        assertEquals(QueueStore.ExchangeStatus.EXPIRED,
+                store.exchange(event, ticket, NOW.plusSeconds(601), null).block(TIMEOUT));
         assertEquals(-1L, store.advance(event, leader, NOW.plusSeconds(2)).block(TIMEOUT));
 
         await().atMost(Duration.ofSeconds(3)).until(() -> store.advance(event, leader, NOW.plusSeconds(2))

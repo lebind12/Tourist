@@ -138,6 +138,32 @@ class CrowdTest(unittest.IsolatedAsyncioTestCase):
         ], batches)
         self.assertEqual((2, 0, 0), (crowd.metrics.admitted, crowd.metrics.expired, crowd.metrics.abandoned))
 
+    async def test_lost_admission_response_retries_the_same_ticket(self):
+        queue = QueueDouble(accepted=(1, 0, 0))
+        lost = False
+
+        def lose_first_admission_response(request):
+            nonlocal lost
+            response = queue.handle(request)
+            if not lost and request.url.path.endswith("/admissions"):
+                lost = True
+                raise httpx.ReadError("response lost", request=request)
+            return response
+
+        async with QueueClient.open(
+            "8081", "queue-secret", transport=httpx.MockTransport(lose_first_admission_response),
+        ) as client:
+            crowd = Crowd(QueueClient(client), Limits(1, 1))
+            await crowd.tick()
+            queue.pointer = 101
+            queue.waiting = 0
+            await crowd.tick()
+            self.assertEqual((0, 0), (crowd.metrics.admitted, crowd.metrics.expired))
+            await crowd.tick()
+        batches = [body for _, path, body in queue.requests if path.endswith("/admissions")]
+        self.assertEqual([{"tickets": [queue.ticket(101)]}] * 2, batches)
+        self.assertEqual((1, 0), (crowd.metrics.admitted, crowd.metrics.expired))
+
     async def test_cancellation_stops_further_requests(self):
         queue = QueueDouble()
         first_tick = asyncio.Event()

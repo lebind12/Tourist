@@ -1,9 +1,9 @@
-local tailKey, pointerKey, pendingKey, activeKey, waitingBot, waitingActual, actors, stats, recentExpired = unpack(KEYS)
+local tailKey, pointerKey, pendingKey, activeKey, waitingBot, waitingActual, actors, stats, recentExpired, lifecycle = unpack(KEYS)
 local now = tonumber(ARGV[1])
 local tail = tonumber(redis.call('GET', tailKey) or 0)
 local pointer = tonumber(redis.call('GET', pointerKey) or 0)
 local live = '(' .. tostring(now)
-local closed = ARGV[2] == '1'
+local closed = (redis.call('HGET', lifecycle, 'closed') or ARGV[2]) == '1'
 
 local function marker(sequence)
     return redis.call('HGET', actors, sequence) or 'actual'

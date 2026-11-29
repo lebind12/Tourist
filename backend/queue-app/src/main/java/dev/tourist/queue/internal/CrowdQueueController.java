@@ -75,12 +75,19 @@ final class CrowdQueueController {
         return Mono.fromSupplier(() -> UUID.randomUUID().toString())
                 .subscribeOn(Schedulers.boundedElastic())
                 .flatMap(identity -> execute(JOIN,
-                        List.of("last_seq", "waiting_bot", "actors", "stats", "crowd_tick", "ticket_ids"),
+                        List.of("last_seq", "waiting_bot", "actors", "stats", "crowd_tick", "ticket_ids", "lifecycle"),
                         List.of(Integer.toString(request.count()), identity)))
-                .map(rows -> new Joined(((List<?>) rows).stream().map(row -> {
-                    var fields = (List<?>) row;
-                    return new Ticket((long) fields.get(0), fields.get(1).toString());
-                }).toList()));
+                .map(CrowdQueueController::joined);
+    }
+
+    private static Joined joined(List<?> rows) {
+        if (!rows.isEmpty() && Long.valueOf(-1).equals(rows.getFirst())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT);
+        }
+        return new Joined(rows.stream().map(row -> {
+            var fields = (List<?>) row;
+            return new Ticket((long) fields.get(0), fields.get(1).toString());
+        }).toList());
     }
 
     @PostMapping("/admissions")
@@ -90,47 +97,53 @@ final class CrowdQueueController {
                 || tickets.stream().anyMatch(ticket -> ticket == null || !ticket.valid())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
-        requireOpenEvent();
+        requireEvent();
         return Mono.fromSupplier(() -> prepare(tickets)).subscribeOn(Schedulers.boundedElastic())
                 .flatMap(this::commit);
     }
 
-    private void requireOpenEvent() {
+    private QueueSettings.Event requireEvent() {
         var event = catalog.availableEvent(eventId);
-        if (event == null || event.status() == QueueSettings.Status.CLOSED) {
+        if (event == null) {
             throw new ResponseStatusException(HttpStatus.GONE);
         }
+        return event;
     }
 
     private PreparedBatch prepare(List<Ticket> tickets) {
         Instant now = clock.instant();
         Instant expiresAt = now.truncatedTo(SECONDS).plus(LIFETIME);
-        var claims = tickets.stream().distinct().map(ticket -> new PreparedClaim(ticket, sign(ticket, now, expiresAt))).toList();
+        var claims = tickets.stream().distinct()
+                .map(ticket -> new PreparedClaim(ticket, sign(ticket, now, expiresAt))).toList();
         return new PreparedBatch(expiresAt, claims);
     }
 
     private Mono<Admissions> commit(PreparedBatch batch) {
-        requireOpenEvent();
+        var event = requireEvent();
+        var keys = new ArrayList<>(List.of("pointer", "pending", "active", "stats", "ticket_ids", "actors", "lifecycle"));
         var arguments = new ArrayList<String>();
         arguments.add(Long.toString(clock.millis()));
         arguments.add(Long.toString(batch.expiresAt().toEpochMilli()));
+        arguments.add(event.status() == QueueSettings.Status.CLOSED ? "1" : "0");
         for (var claim : batch.claims()) {
-            arguments.add(Long.toString(claim.ticket().sequence()));
+            String sequence = Long.toString(claim.ticket().sequence());
+            keys.add("admission_receipt:" + sequence);
+            arguments.add(sequence);
             arguments.add(claim.ticket().identity());
-            arguments.add(claim.pass() == null ? "0" : "1");
+            arguments.add(claim.token());
         }
-        return execute(ADMIT, List.of("pointer", "pending", "active", "stats", "ticket_ids", "actors"), arguments)
+        return execute(ADMIT, keys, arguments)
                 .map(results -> admissions(batch.claims(), results));
     }
 
-    private Issued sign(Ticket ticket, Instant now, Instant expiresAt) {
+    private String sign(Ticket ticket, Instant now, Instant expiresAt) {
         try {
             var signedTicket = new QueueTicketCodec.Ticket(ticket.sequence(), now, 0, ticket.identity());
-            return new Issued(ticket.sequence(), issuer.issue(eventId, signedTicket, expiresAt), expiresAt);
+            return issuer.issue(eventId, signedTicket, expiresAt);
         } catch (IllegalStateException failure) {
             LOG.warn("Could not sign crowd admission for {} at sequence {}: {}",
                     eventId, ticket.sequence(), failure.getMessage());
-            return null;
+            return "";
         }
     }
 
@@ -138,11 +151,13 @@ final class CrowdQueueController {
         var issued = new ArrayList<Issued>();
         var retryable = new ArrayList<Ticket>();
         for (int index = 0; index < claims.size(); index++) {
-            long result = (long) results.get(index);
-            if (result == 1) {
-                issued.add(claims.get(index).pass());
-            } else if (result == 2) {
-                retryable.add(claims.get(index).ticket());
+            var exchange = (List<?>) results.get(index);
+            var ticket = claims.get(index).ticket();
+            long result = (long) exchange.getFirst();
+            if (result > 1) {
+                issued.add(new Issued(ticket.sequence(), exchange.get(1).toString(), Instant.ofEpochMilli(result)));
+            } else if (result == 1) {
+                retryable.add(ticket);
             }
         }
         return new Admissions(issued, retryable);
@@ -172,6 +187,6 @@ final class CrowdQueueController {
     record Joined(List<Ticket> tickets) {}
     record Issued(long sequence, String token, Instant expiresAt) {}
     record Admissions(List<Issued> issued, List<Ticket> retryable) {}
-    private record PreparedClaim(Ticket ticket, Issued pass) {}
+    private record PreparedClaim(Ticket ticket, String token) {}
     private record PreparedBatch(Instant expiresAt, List<PreparedClaim> claims) {}
 }
