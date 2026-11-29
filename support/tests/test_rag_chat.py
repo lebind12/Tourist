@@ -5,15 +5,19 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
+import yaml
+from fastapi.exceptions import ResponseValidationError
 from fastapi.testclient import TestClient
 from test_rag_index import database_url, repo, write
 from test_rag_search import (
+    CONTRACT,
     PARAPHRASE,
     QUEUE,
     assert_contract,
     indexed,
     query_params,
     rate_redis,
+    response_validator,
     vector,
 )
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
@@ -145,6 +149,58 @@ def answer_payload(response):
     return assert_contract(response, "post", "/project/chat", 200)
 
 
+@pytest.fixture
+def chat_contracts():
+    checked_in = yaml.safe_load(CONTRACT.read_text())
+    response = TestClient(app).get("/openapi.json")
+    assert response.status_code == 200
+    return {"checked-in YAML": checked_in, "FastAPI OpenAPI": response.json()}
+
+
+@pytest.mark.parametrize("state", ["answered", "insufficient", "unavailable"])
+@pytest.mark.parametrize(
+    "coverage",
+    [
+        {},
+        {"coverage": "full"},
+        {"coverage": "partial"},
+        {"coverage": None},
+        {"coverage": "unknown"},
+    ],
+    ids=["omitted", "full", "partial", "null", "unknown"],
+)
+def test_chat_response_coverage_contract(state, coverage, chat_contracts, monkeypatch):
+    operation = chat_contracts["checked-in YAML"]["paths"]["/project/chat"]["post"]
+    example = operation["responses"]["200"]["content"]["application/json"]["example"]
+    payload = {
+        "state": state,
+        "statements": example["statements"] if state == "answered" else [],
+        "hits": example["hits"],
+        **coverage,
+    }
+    valid = not coverage or (
+        state == "answered" and coverage["coverage"] in {"full", "partial"}
+    )
+    for name, contract in chat_contracts.items():
+        validator = response_validator(contract, "post", "/project/chat", 200)
+        assert validator.is_valid(payload) == valid, name
+
+    async def fake_answer(question, history):
+        return payload
+
+    async def allow_request(ip):
+        pass
+
+    monkeypatch.setattr("tourist_support.rag.routes.answer", fake_answer)
+    monkeypatch.setattr("tourist_support.rag.routes.enforce_rate_limit", allow_request)
+    with TestClient(app) as client:
+        if valid:
+            assert answer_payload(chat(client)) == payload
+        else:
+            with pytest.raises(ResponseValidationError):
+                chat(client)
+
+
 def test_followup_uses_rewritten_search_but_grounds_answer_in_current_hits(
     model, rate_redis
 ):
@@ -154,6 +210,7 @@ def test_followup_uses_rewritten_search_but_grounds_answer_in_current_hits(
     ]
     with TestClient(app) as client:
         first = answer_payload(chat(client))
+        model.asks_only_about_actual = True
         second = answer_payload(chat(client, FOLLOWUP, history))
     assert model.embedded == [PARAPHRASE, QUERY]
     assert [call[0] for call in model.generated] == [
@@ -176,8 +233,8 @@ def test_followup_uses_rewritten_search_but_grounds_answer_in_current_hits(
         assert draft["standalone_query"] == verify["standalone_query"] == query
         assert history[1]["text"] not in json.dumps(verify, ensure_ascii=False)
         assert verify["statements"] == [{"id": "s1", **draft_statement()}]
-    for payload in (first, second):
-        assert (payload["state"], payload["coverage"]) == ("answered", "full")
+    for payload, coverage in [(first, "full"), (second, "partial")]:
+        assert (payload["state"], payload["coverage"]) == ("answered", coverage)
         assert payload["statements"] == [
             {"text": EXPLANATION, "sourceIds": [payload["hits"][0]["id"]]}
         ]
@@ -211,6 +268,7 @@ def test_implementation_followup_with_only_design_evidence_is_partial(
     model, rate_redis
 ):
     designed = "명절 예매 때 먼저 순번표를 받도록 설계했어요."
+    model.asks_only_about_actual = True
     model.draft = [
         draft_statement("대기열이 운영에서 검증됐어요."),
         draft_statement(designed),

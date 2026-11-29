@@ -3,10 +3,10 @@ import logging
 from collections import Counter
 from dataclasses import asdict
 from time import perf_counter
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 from urllib.parse import parse_qs, urlsplit
 
-from pydantic import BaseModel, Field
+from pydantic import MISSING, BaseModel, ConfigDict, Field, model_validator
 
 from .documents import SECTION_LIMIT
 from .grounding import (
@@ -18,8 +18,13 @@ from .grounding import (
     match_citations,
     select_answer,
 )
-from .models import GenerationMetrics, GenerationUnavailable, generate_json
-from .search import HIT_LIMIT, Hit, SearchUnavailable, retrieve
+from .models import (
+    GenerationMetrics,
+    GenerationUnavailable,
+    NonBlankText,
+    generate_json,
+)
+from .search import HIT_LIMIT, Hit, PublicHit, SearchUnavailable, retrieve
 
 logger = logging.getLogger(__name__)
 
@@ -125,15 +130,33 @@ class Turn(BaseModel):
 
 
 class Statement(BaseModel):
-    text: Annotated[str, Field(min_length=1, pattern=r"\S")]
-    sourceIds: list[str] = Field(min_length=1)
+    text: NonBlankText
+    sourceIds: list[NonBlankText] = Field(min_length=1)
 
 
 class ChatResponse(BaseModel):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "not": {
+                "required": ["state", "coverage"],
+                "properties": {"state": {"enum": ["insufficient", "unavailable"]}},
+            }
+        }
+    )
+
     state: Literal["answered", "insufficient", "unavailable"]
     statements: list[Statement]
-    hits: list[Hit]
-    coverage: Literal["full", "partial"] | None = None
+    hits: list[PublicHit]
+    coverage: Literal["full", "partial"] | MISSING = Field(
+        default=MISSING,
+        description="Answer scope when state is answered. Older responses may omit it.",
+    )
+
+    @model_validator(mode="after")
+    def validate_coverage_state(self) -> Self:
+        if self.state != "answered" and self.coverage is not MISSING:
+            raise ValueError("Only answered responses may include coverage.")
+        return self
 
 
 class Rewrite(BaseModel):

@@ -1,6 +1,5 @@
 import asyncio
 import os
-import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -10,6 +9,7 @@ import asyncpg
 import pytest
 import yaml
 from fastapi.testclient import TestClient
+from jsonschema import Draft202012Validator
 from redis import Redis
 from redis.exceptions import RedisError
 from test_rag_index import commit, database_url, repo, write
@@ -46,39 +46,19 @@ async def embed_documents(texts, purpose):
     ]
 
 
+def response_validator(contract, method, path, status):
+    spec = contract["paths"][path][method]["responses"][str(status)]
+    if "$ref" in spec:
+        spec = contract["components"]["responses"][spec["$ref"].rsplit("/", 1)[1]]
+    schema = spec["content"]["application/json"]["schema"]
+    return Draft202012Validator({**schema, "components": contract["components"]})
+
+
 def assert_contract(response, method, path, status):
     assert response.status_code == status, response.text
-    contract = yaml.safe_load(CONTRACT.read_text())
-
-    def resolve(schema):
-        if "$ref" not in schema:
-            return schema
-        value = contract
-        for part in schema["$ref"][2:].split("/"):
-            value = value[part]
-        return value
-
-    def validate(schema, value):
-        schema = resolve(schema)
-        assert isinstance(
-            value, {"string": str, "object": dict, "array": list}[schema["type"]]
-        )
-        if isinstance(value, dict):
-            assert set(schema["required"]) <= value.keys()
-            for key, item in value.items():
-                validate(schema["properties"][key], item)
-        if isinstance(value, list):
-            assert len(value) >= schema.get("minItems", 0)
-            for item in value:
-                validate(schema["items"], item)
-        if isinstance(value, str):
-            assert len(value) >= schema.get("minLength", 0)
-            if "pattern" in schema:
-                assert re.search(schema["pattern"], value)
-
-    spec = resolve(contract["paths"][path][method]["responses"][str(status)])
     payload = response.json()
-    validate(spec["content"]["application/json"]["schema"], payload)
+    contract = yaml.safe_load(CONTRACT.read_text())
+    response_validator(contract, method, path, status).validate(payload)
     return payload
 
 

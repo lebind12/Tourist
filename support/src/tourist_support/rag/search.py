@@ -12,6 +12,7 @@ from .documents import Section
 from .models import (
     EMBEDDING_DIMENSIONS,
     WEB_DATABASE_URL_ENV,
+    NonBlankText,
     VertexEmbedder,
     VertexSettings,
     vector_literal,
@@ -79,14 +80,17 @@ ORDER BY f.score DESC, c.path, c.position
 """
 
 
-class Hit(BaseModel):
-    id: str
-    title: str
-    heading: str
+class PublicHit(BaseModel):
+    id: NonBlankText
+    title: NonBlankText
+    heading: NonBlankText
     excerpt: str
-    url: str
+    url: str = Field(pattern=r"^/project/source\?")
     kind: str
     status: str
+
+
+class Hit(PublicHit):
     # Chat can ground answers in the same snapshot that produced the citation.
     text: str = Field(exclude=True, repr=False)
 

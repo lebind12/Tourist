@@ -7,13 +7,19 @@ dependencies = [
     "fastapi",
     "google-genai>=3.6.1",
     "markdown-it-py>=4.3.0",
+    "pydantic>=2.14",
     "pyyaml>=6.0.4",
     "redis>=8.2.0",
     "uvicorn",
 ]
 
 [dependency-groups]
-dev = ["httpx", "pytest", "ruff"]
+dev = [
+    "httpx",
+    "jsonschema>=4.26.0",
+    "pytest",
+    "ruff",
+]
 
 [build-system]
 requires = ["uv_build>=0.13.10,<0.14"]

@@ -4,7 +4,7 @@ from asyncio import timeout
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from time import perf_counter
-from typing import Literal
+from typing import Annotated, Literal
 
 from google import genai
 from google.genai.client import AsyncClient
@@ -17,7 +17,7 @@ from google.genai.types import (
     ThinkingConfig,
     ThinkingLevel,
 )
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 INDEX_DATABASE_URL_ENV = "PROJECT_RAG_INDEX_DATABASE_URL"
 WEB_DATABASE_URL_ENV = "PROJECT_RAG_WEB_DATABASE_URL"
@@ -31,6 +31,7 @@ SINGLE_ATTEMPT = HttpOptions(
 
 EmbeddingPurpose = Literal["document", "query"]
 Embedder = Callable[[list[str], EmbeddingPurpose], Awaitable[list[list[float]]]]
+NonBlankText = Annotated[str, Field(min_length=1, pattern=r"\S")]
 
 
 @dataclass(frozen=True)

@@ -8,7 +8,14 @@ from pydantic import BaseModel, Field
 
 from .chat import ChatResponse, InputText, Turn, answer
 from .limits import RateLimitExceeded, RateLimitUnavailable, enforce_rate_limit
-from .search import Hit, SearchUnavailable, Source, SourceChanged, read_source, retrieve
+from .search import (
+    PublicHit,
+    SearchUnavailable,
+    Source,
+    SourceChanged,
+    read_source,
+    retrieve,
+)
 
 NON_BLANK = r"\S"
 
@@ -60,7 +67,7 @@ class SearchRequest(BaseModel):
 
 
 class SearchResponse(BaseModel):
-    hits: list[Hit]
+    hits: list[PublicHit]
 
 
 class ChatRequest(BaseModel):
@@ -99,7 +106,6 @@ async def search_project_documents(
     "/chat",
     operation_id="chatAboutProject",
     responses=LIMIT_RESPONSE,
-    response_model_exclude_unset=True,
 )
 async def chat_about_project(body: ChatRequest, request: Request) -> ChatResponse:
     await _check_limit(request)
