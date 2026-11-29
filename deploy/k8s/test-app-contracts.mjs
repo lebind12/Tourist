@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -53,26 +53,54 @@ for (const [name, mutate, expectedError] of [
 
 const mutated = mkdtempSync(join(tmpdir(), 'tourist-app-contracts-'));
 try {
-  for (const path of ['support/README.md', 'support/src/tourist_support/storage.py', 'frontend/src/service/support/api.ts']) {
+  for (const path of ['support/README.md', 'frontend/src/service/support/api.ts']) {
     mkdirSync(dirname(join(mutated, path)), { recursive: true });
     copyFileSync(join(support, path), join(mutated, path));
   }
+  for (const path of ['support/config', 'support/src']) {
+    cpSync(join(support, path), join(mutated, path), { recursive: true });
+  }
+  const extraConnection = original.includes('asyncpg.create_pool(dsn, min_size=0, max_size=1)')
+    ? replace(original, 'min_size=0, max_size=1', 'min_size=0, max_size=2')
+    : replace(original, 'connection = await asyncpg.connect(dsn, timeout=READY_CONNECT_BUDGET)',
+      'connection = await asyncpg.connect(dsn, timeout=READY_CONNECT_BUDGET)\n                    await asyncpg.connect(dsn)');
+  const missingDeadline = replace(original,
+    '            async with asyncio.timeout(READY_DB_BUDGET):\n                if check is not None and await check():\n                    return {"status": "ready"}',
+    '            if check is not None and await check():\n                return {"status": "ready"}');
+  const requestPool = replace(original, 'readiness_probe(dsn) as check_readiness',
+    'readiness_probe_from_store(store) as check_readiness') + `
+
+@asynccontextmanager
+async def readiness_probe_from_store(store):
+    async def check():
+        await store.pool.execute("SELECT 1 FROM support.pending_lookup LIMIT 0")
+        return True
+    yield check
+`;
   for (const [name, changed, expectedError] of [
-    ['wrong-readiness-pool-size', replace(original, 'max_size=1, command_timeout', 'max_size=2, command_timeout'),
-      /one DB connection/],
-    ['wrong-command-budget', replace(original, 'READY_DB_BUDGET = 1.9', 'READY_DB_BUDGET = 2.1'),
-      /at most two seconds/],
-    ['request-pool-in-readiness-runtime', replace(original, 'readiness_pool=readiness_pool', 'readiness_pool=store.pool'),
-      /dedicated readiness pool/],
-    ['shadowed-command-budget', replace(original, '    async with (',
-      '    READY_DB_BUDGET = 2.1\n    async with ('), /command_timeout/],
-    ['dynamic-command-budget', replace(original, 'READY_DB_BUDGET = 1.9',
-      'READY_DB_BUDGET = float(os.getenv("READY_DB_BUDGET", "1.9"))'), /command_timeout/],
-    ['wrong-handler-acquire', replace(original, 'await pool.acquire(', 'await request.app.state.pool.acquire('),
-      /readiness handler/],
+    ['wrong-readiness-capacity', extraConnection, /one dedicated DB connection/],
+    ['request-pool-in-readiness-runtime', requestPool, /request pool is saturated/],
+    ['bypassed-request-pool', replace(original, 'Conversations(store.pool, rag)',
+      'Conversations(await asyncpg.create_pool(dsn, max_size=1), rag)'), /wait for the saturated request pool/],
+    ['missing-http-budget', missingDeadline, /within two seconds/],
+    ['wrong-http-budget', replace(original, 'READY_DB_BUDGET = 1.9', 'READY_DB_BUDGET = 2.01'),
+      /within two seconds/],
+    ['zero-http-budget', replace(original, 'READY_DB_BUDGET = 1.9', 'READY_DB_BUDGET = 0'),
+      /must share one DB query|request pool is saturated/],
+    ['shadowed-http-budget', replace(original, '        check = get_runtime(request).check_readiness',
+      '        READY_DB_BUDGET = 2.1\n        check = get_runtime(request).check_readiness'), /within two seconds/],
+    ['dynamic-http-budget', replace(original, 'READY_DB_BUDGET = 1.9',
+      'READY_DB_BUDGET = float(os.getenv("READY_DB_BUDGET", "2.1"))'), /within two seconds/],
+    ['wrong-handler-callback', replace(original, 'check = get_runtime(request).check_readiness', 'check = None'),
+      /request pool is saturated/],
+    ['unshared-query', replace(original, '        if flight is None or flight.done():', '        if True:'),
+      /must share one DB query/],
+    ['cancelled-shared-query', replace(original, 'return await asyncio.shield(flight)', 'return await flight'),
+      /must share one DB query/],
     ['renamed-annotated-budget', replace(replace(original.replaceAll('READY_DB_BUDGET', 'REQUEST_BUDGET'),
       'REQUEST_BUDGET = 1.9', 'REQUEST_BUDGET: float = 1.95'),
-      'max_size=1, command_timeout', 'max_size = 1,\n                            command_timeout')],
+      'asyncio.timeout(REQUEST_BUDGET)', 'asyncio.timeout(\n                REQUEST_BUDGET\n            )')],
+    ['computed-two-second-budget', replace(original, 'READY_DB_BUDGET = 1.9', 'READY_DB_BUDGET = 1 + 1')],
   ]) {
     writeFileSync(join(mutated, appPath), changed);
     check(name, manifest, mutated, expectedError);

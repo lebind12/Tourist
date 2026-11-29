@@ -6,22 +6,26 @@
 
 `deploy/k8s/test-alloy.sh`는 로컬 Docker 이미지로 Alloy를 기동한다. 네트워크 없이 내부 루프백의 모의 OTLP 서버에만 전송해 준비 상태와 인증 헤더 가림, 로그·메트릭·추적 전달을 검증한다. 로컬에 `python:3.12-slim-bookworm`이 없으면 `ALLOY_TEST_PYTHON_IMAGE`로 Python 3이 있는 로컬 이미지를 지정한다.
 
-정적 앱 계약 검사는 Python 3 표준 라이브러리로 상담 앱의 `/ready`에서 사용하는 런타임 필드를 추적한다. 수명 주기 함수가 `async with`에서 만든 풀을 그 필드에 직접 전달해야 한다. 풀 크기와 명령 예산은 호출 인수의 숫자 리터럴이나 해당 함수에서 가리지 않은 모듈 상수의 단일 숫자 할당을 읽는다. 이 범위를 벗어나는 연결이나 설정은 검사 오류로 보고한다.
+상담 계약 검사는 렌더에서 HTTP GET `/ready`, kubelet 제한 3초, 요청 풀 상한 4를 읽는다. 선택한 상담 소스의 ASGI 앱을 시작하고 PostgreSQL 호출을 대체한다. 일반 상담 요청이 요청 풀의 자리를 기다리는 동안 `/ready`는 전용 연결 하나로 성공해야 한다. DB 응답을 막으면 동시 프로브가 조회 하나를 공유해야 한다. 일부 프로브를 취소하거나 가상 시계로 앱 대기 2초를 넘겨도 조회를 공유하며, 대기 기한이 지난 프로브는 503을 반환해야 한다.
 
 기능 브랜치까지 병합한 뒤에는 `validate.sh`가 현재 체크아웃의 앱 소스를 대조한다. 분리된 작업 트리의 경우 루트 네 곳을 같은 순서로 지정한다.
 
 ```sh
+uv sync --locked --project "$SUPPORT_ROOT/support"
+export TOURIST_SUPPORT_PYTHON="$SUPPORT_ROOT/support/.venv/bin/python"
 TOURIST_CROWD_SMOKE_IMAGE=tourist-crowd:local \
   deploy/k8s/validate.sh "$EVENTS_ROOT" "$HOLIDAY_ROOT" "$SUPPORT_ROOT" "$CROWD_ROOT"
 ```
 
-준비 풀 계약의 회귀 시험은 Kubernetes 렌더와 앱 소스의 임시 변형을 전체 계약 검사에 통과시킨다. 상담 소스는 회귀 입력을 만든 T10 `762906c`의 작업 트리나 `git archive`로 준비한다. 분리된 소스를 쓸 경우 나머지 회귀 입력은 이벤트 `4b95936`, 명절 `75fbd4f`, 혼잡 `d2ed7cf`다.
+`TOURIST_SUPPORT_PYTHON`을 설정하지 않으면 `python3`를 쓴다. 이 인터프리터에는 상담 앱의 의존성이 설치되어 있어야 한다.
+
+준비 계약 회귀 시험에는 T10 `cc5ee9e`와 `7c86c4c`를 각각 `SUPPORT_ROOT`로 사용한다. 작업 트리 또는 `git archive`로 소스를 준비한다. 나머지 회귀 입력은 이벤트 `4b95936`, 명절 `75fbd4f`, 혼잡 `d2ed7cf`다. 회귀 시험은 정상 입력과 임시 변형을 같은 전체 계약 검사에 전달한다.
 
 ```sh
 node deploy/k8s/test-app-contracts.mjs "$EVENTS_ROOT" "$HOLIDAY_ROOT" "$SUPPORT_ROOT" "$CROWD_ROOT"
 ```
 
-최종 통합 이미지에서는 DB가 응답하지 않을 때 `/ready`가 2초 이내에 503을 반환하는지 측정한다. 요청 풀이 포화된 상태와 DB 복구 후에는 각각 200을 확인한다.
+최종 통합 이미지는 실제 HTTP 클라이언트와 PostgreSQL로 확인한다. 요청 풀의 연결 4개를 점유한 동안과 DB 복구 후에 각각 200을 확인한다. DB 응답을 차단했을 때 각 `/ready` 요청이 2초 이내에 503을 받는지 측정한다. 테이블 잠금 중 동시 요청과 타임아웃, 조기 취소를 반복하고 별도 관측 연결로 `pg_stat_activity`를 읽는다. Pod 하나의 앱 세션이 요청 도중과 직후에도 5개 이내인지 확인한다. 가상 시계와 DB 대역을 쓰는 소스 검사로는 이 수치를 측정할 수 없다.
 
 기동 시험은 로컬 Docker의 이미지에서 Kubernetes와 같은 UID·GID·fsGroup과 setgid 상태 볼륨을 재현한다. 이미지 태그는 기본적으로 렌더된 crowd 이미지를 쓰며, 시험 중에는 이미지를 내려받지 않는다. Docker나 이미지가 없는 환경에서는 `TOURIST_SKIP_CROWD_SMOKE=1`로 스키마와 설정 검사를 실행할 수 있다.
 

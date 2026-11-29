@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -114,7 +114,6 @@ for (const name of ['SUPPORT_DATABASE_URL', 'SUPPORT_SOCKET_ORIGINS']) {
 }
 assert.match(supportSource, /SUPPORT_BOOKING_URL/);
 assert.equal(support.SUPPORT_BOOKING_URL.value, 'http://booking-app:8080');
-assert.match(read(supportRoot, 'support/src/tourist_support/storage.py'), /SUPPORT_DB_POOL_MAX/);
 assert.equal(support.SUPPORT_DB_POOL_MAX?.value, '4', 'Support request pool must allow four DB connections');
 
 const supportContainer = get('Deployment', 'support').spec.template.spec.containers[0];
@@ -122,12 +121,12 @@ const { httpGet, timeoutSeconds } = supportContainer.readinessProbe ?? {};
 assert.equal(httpGet?.path, '/ready', 'Support readiness probe must use HTTP GET /ready');
 assert.equal(httpGet.scheme ?? 'HTTP', 'HTTP', 'Support readiness probe must use HTTP');
 assert.equal(timeoutSeconds, 3, 'Support readiness probe timeout must be three seconds');
-const readinessPool = JSON.parse(execFileSync('python3', [
-  fileURLToPath(new URL('check-support-pool.py', import.meta.url)),
-], { input: supportSource, encoding: 'utf8' }));
-assert.equal(readinessPool.max_size, 1, 'Support readiness pool must allow one DB connection');
-assert.ok(readinessPool.command_timeout > 0 && readinessPool.command_timeout <= 2,
-  'Support readiness pool command budget must be at most two seconds');
+const readiness = spawnSync(process.env.TOURIST_SUPPORT_PYTHON || 'python3', [
+  '-EB', fileURLToPath(new URL('check-support-readiness.py', import.meta.url)),
+  supportRoot, support.SUPPORT_DB_POOL_MAX.value,
+], { encoding: 'utf8', timeout: 15_000 });
+assert.ifError(readiness.error);
+assert.equal(readiness.status, 0, readiness.stderr || readiness.stdout);
 assert.equal(supportContainer.livenessProbe.httpGet.path, '/health');
 assert.equal(supportContainer.envFrom, undefined);
 assert.equal(support.SUPPORT_MIGRATION_DATABASE_URL, undefined);
