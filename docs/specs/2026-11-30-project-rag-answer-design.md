@@ -3,7 +3,7 @@ title: 프로젝트 챗봇의 설명형 답변과 문장별 근거 검증
 date: 2026-11-30
 type: spec
 area: [project, rag]
-status: proposed
+status: accepted
 related: [docs/specs/2026-11-29-project-rag-design.md, contracts/project-rag.yaml, docs/adr/0008-holiday-queue.md]
 ---
 
