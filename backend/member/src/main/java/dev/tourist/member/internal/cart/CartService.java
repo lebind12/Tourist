@@ -21,10 +21,10 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.scheduling.annotation.Async;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionalEventListener;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 class CartService {
@@ -47,7 +47,7 @@ class CartService {
     }
 
     List<View> items(UUID account) {
-        return cart.list(account).stream().filter(item -> !alreadyPaid(account, item))
+        return cart.list(account).stream()
                 .flatMap(item -> describe(item).stream())
                 .sorted(Comparator.comparing(View::useAt).thenComparing(View::id)).toList();
     }
@@ -67,7 +67,6 @@ class CartService {
         var item = cart.lock(account, id).orElseThrow(() -> new Rejected("ITEM_NOT_FOUND"));
         if (item.draft().from().isBefore(LocalDate.now(clock.withZone(SEOUL)))
                 || describe(item).map(View::past).orElse(false)) throw new Rejected("ITEM_IN_PAST");
-        // Keep the active checkout attached to the original dates and guest count. T07 replaces the status lookup.
         if (item.activeReservation() != null && item.draft().kind() == Kind.TRANSPORT) {
             try {
                 transportBookings.abandonSelection(account, item.activeReservation());
@@ -75,12 +74,12 @@ class CartService {
                 throw new Rejected(rejected.getMessage());
             }
         } else if (item.activeReservation() != null) {
-            var status = lodging.status(account, item.activeReservation()).orElse(null);
-            if (status == LodgingBookings.Status.PAYMENT_PENDING || status == LodgingBookings.Status.CONFIRMING) {
-                throw new Rejected("BOOKING_IN_PROGRESS");
-            }
-            if (status == LodgingBookings.Status.CONFIRMED || status == LodgingBookings.Status.CANCELLED) {
-                throw new Rejected("ITEM_NOT_FOUND");
+            try {
+                lodging.assertCartReplacementAllowed(account, item.activeReservation());
+            } catch (LodgingBookings.Rejected failure) {
+                if (failure.reason() == LodgingBookings.Reason.BOOKING_IN_PROGRESS) throw new Rejected("BOOKING_IN_PROGRESS");
+                if (failure.reason() == LodgingBookings.Reason.ALREADY_BOOKED) throw new Rejected("ITEM_NOT_FOUND");
+                throw failure;
             }
         }
         var view = describe(new Item(id, draft, 0, null, null)).orElseThrow(() -> new Rejected("INVALID_ITEM"));
@@ -95,7 +94,6 @@ class CartService {
     @Transactional
     Started start(UUID account, UUID id) {
         var item = cart.lock(account, id).orElseThrow(() -> new Rejected("ITEM_NOT_FOUND"));
-        if (alreadyPaid(account, item)) throw new Rejected("ITEM_NOT_FOUND");
         var view = describe(item).orElseThrow(() -> new Rejected("ITEM_NOT_FOUND"));
         if (view.past()) throw new Rejected("ITEM_IN_PAST");
         if (view instanceof TransportView transportView) {
@@ -110,26 +108,15 @@ class CartService {
                 throw new Rejected(rejected.getMessage(), selection);
             }
         }
-        // Temporary synchronous call in booking-app. T07 replaces it with an event-driven start.
-        var hold = lodging.hold(account, lodgingSelection(item.draft()));
+        LodgingBookings.Reservation hold;
+        try {
+            hold = lodging.hold(account, lodgingSelection(item.draft()), item.activeReservation());
+        } catch (LodgingBookings.Rejected failure) {
+            if (failure.reason() == LodgingBookings.Reason.ALREADY_BOOKED) throw new Rejected("ITEM_NOT_FOUND");
+            throw failure;
+        }
         cart.link(account, id, hold.id());
         return new Started(hold.id(), hold.holdExpiresAt());
-    }
-
-    // T07 replaces this process-local event listener with an outbox consumer.
-    @Async
-    @TransactionalEventListener
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void release(LodgingBookings.HoldReleased release) {
-        cart.unlink(release.reservationId());
-    }
-
-    // T07 replaces this process-local event listener with an outbox consumer.
-    @Async
-    @TransactionalEventListener
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void paid(LodgingBookings.PaymentConfirmed payment) {
-        cart.finish(payment.reservationId());
     }
 
     @Async
@@ -144,18 +131,6 @@ class CartService {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void payTransport(TransportBookings.Confirmed payment) {
         cart.finish(payment.reservationId());
-    }
-
-    private boolean alreadyPaid(UUID account, Item item) {
-        if (item.activeReservation() == null) return false;
-        // T07 replaces this synchronous lookup with the reservation projection.
-        if (item.draft().kind() == Kind.TRANSPORT) {
-            return transportBookings.find(account, item.activeReservation()).map(TransportBookings.Reservation::status)
-                    .filter(status -> status == TransportBookings.Status.CONFIRMED || status == TransportBookings.Status.CANCELLED)
-                    .isPresent();
-        }
-        var status = lodging.status(account, item.activeReservation()).orElse(null);
-        return status == LodgingBookings.Status.CONFIRMED || status == LodgingBookings.Status.CANCELLED;
     }
 
     LodgingQueries.Alternatives alternatives(Selection selection) {

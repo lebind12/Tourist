@@ -620,7 +620,7 @@ paths:
         - TouristMemberBearer: []
       responses:
         "200":
-          description: List member notifications.
+          description: Up to 50 recent notifications, with the unread count across all of the member's notifications.
           content:
             application/json:
               schema:
@@ -1114,11 +1114,13 @@ components:
       properties:
         items:
           type: array
+          maxItems: 50
           items:
             $ref: "#/components/schemas/CartNotification"
         unreadCount:
           type: integer
           minimum: 0
+          description: All unread member notifications, including those outside the recent list.
     CartProblem:
       type: object
       additionalProperties: false

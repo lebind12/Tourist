@@ -15,7 +15,8 @@ class SchemaMigrationConfig {
     InitializingBean schemaMigrations(
             @Value("${tourist.migration.url}") String url,
             @Value("${tourist.migration.username}") String username,
-            @Value("${tourist.migration.password}") String password) {
+            @Value("${tourist.migration.password}") String password,
+            @Value("${tourist.migration.member-out-of-order:false}") boolean memberOutOfOrder) {
         return () -> {
             for (String schema : List.of("member", "lodging", "transport")) {
                 Flyway.configure()
@@ -23,6 +24,7 @@ class SchemaMigrationConfig {
                         .schemas(schema)
                         .locations("classpath:db/migration/" + schema)
                         .createSchemas(false)
+                        .outOfOrder(schema.equals("member") && memberOutOfOrder)
                         .load()
                         .migrate();
             }

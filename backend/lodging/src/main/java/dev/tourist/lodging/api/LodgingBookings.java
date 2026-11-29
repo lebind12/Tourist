@@ -11,9 +11,13 @@ import tools.jackson.databind.JsonNode;
 public interface LodgingBookings {
     Optional<Offer> offer(Selection selection);
     LodgingQueries.Alternatives alternatives(Selection selection);
-    Reservation hold(UUID account, Selection selection);
+    default Reservation hold(UUID account, Selection selection) {
+        return hold(account, selection, null);
+    }
+
+    Reservation hold(UUID account, Selection selection, String previousReservation);
     Optional<Reservation> find(UUID account, String id);
-    Optional<Status> status(UUID account, String id);
+    void assertCartReplacementAllowed(UUID account, String id);
 
     record Selection(String lodgingId, String roomId, LocalDate checkIn, LocalDate checkOut, int guests) {
         public static Selection parse(JsonNode draft) {
@@ -57,10 +61,7 @@ public interface LodgingBookings {
     record Reservation(String id, Status status, String title, String detail, Selection selection, long amount,
                        Instant holdExpiresAt, String guestName, Instant paidAt) { }
 
-    record HoldReleased(String reservationId) { }
-    record PaymentConfirmed(String reservationId) { }
-
-    enum Reason { INVALID_SELECTION, SOLD_OUT }
+    enum Reason { INVALID_SELECTION, SOLD_OUT, ALREADY_BOOKED, BOOKING_IN_PROGRESS }
 
     final class Rejected extends RuntimeException {
         private final Reason reason;

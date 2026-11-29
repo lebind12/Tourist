@@ -103,6 +103,9 @@ class ReservationHoldTest extends PostgresIntegrationTest {
         LodgingContractTest.checkResponse(mvc, post("/lodging/reservations").header("Authorization", token())
                 .contentType("application/json").content(selection()), 409);
         assertThat(held()).containsExactly(0, 0);
+        assertThat(jdbc.sql("""
+                SELECT count(*) FROM lodging.outbox WHERE envelope #>> '{payload,display,selection,roomId}' = :room
+                """).param("room", Long.toString(room)).query(Long.class).single()).isZero();
     }
 
     @Test

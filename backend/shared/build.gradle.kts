@@ -4,10 +4,14 @@ plugins {
 
 dependencies {
     api(libs.nimbus.jose.jwt)
-    implementation(platform(libs.spring.boot.bom))
-    implementation("tools.jackson.core:jackson-databind")
+    api(platform(libs.spring.boot.bom))
+    api(libs.jackson.databind)
     implementation("org.springframework:spring-web")
-    testImplementation(platform(libs.spring.boot.bom))
+    implementation(libs.kafka.clients)
+    implementation(libs.opentelemetry.api)
+    testImplementation(libs.postgresql.jdbc)
+    testImplementation(libs.testcontainers.postgresql)
+    testImplementation(libs.testcontainers.kafka)
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
 }

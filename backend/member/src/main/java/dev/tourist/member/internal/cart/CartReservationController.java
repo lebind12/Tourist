@@ -31,18 +31,20 @@ class CartReservationController {
     private final LodgingReservations lodging;
     private final TransportBookings transport;
 
-    CartReservationController(LodgingReservations lodging, TransportBookings transport) {
+    private final CartReservationViews views;
+
+    CartReservationController(LodgingReservations lodging, TransportBookings transport, CartReservationViews views) {
         this.lodging = lodging;
         this.transport = transport;
+        this.views = views;
     }
 
     @GetMapping("/reservations")
     ResponseEntity<?> list(@CurrentMember UUID account, @RequestParam(name = "period", required = false) String period) {
         if (!"UPCOMING".equals(period) && !"PAST".equals(period)) return problem(HttpStatus.BAD_REQUEST, "INVALID_PERIOD");
-        // Temporary synchronous lodging projection. T07 reads member reservation rows from events.
         boolean past = "PAST".equals(period);
         Comparator<Summary> order = Comparator.comparing(Summary::startsAt).thenComparing(Summary::id);
-        var views = Stream.<Summary>concat(lodging.list(account, past).stream().map(CartReservationController::view),
+        var views = Stream.<Summary>concat(this.views.list(account, past).stream(),
                 transport.list(account, past).stream().map(CartReservationController::view));
         return ResponseEntity.ok(Map.of("items", views.sorted(past ? order.reversed() : order).toList()));
     }
@@ -55,7 +57,7 @@ class CartReservationController {
                         && (booking.status() != TransportBookings.Status.EXPIRED || booking.holdExpiresAt() != null))
                 .map(CartReservationController::view)
                 .orElseThrow(() -> new TransportBookings.Rejected("RESERVATION_NOT_FOUND"));
-        return lodging.entry(account, id).map(CartReservationController::view)
+        return views.find(account, id)
                 .orElseThrow(() -> new LodgingReservations.Rejected(LodgingReservations.Reason.RESERVATION_NOT_FOUND));
     }
 
@@ -71,21 +73,22 @@ class CartReservationController {
             return new Cancellation(view(cancelled.reservation()), cancelled.quote());
         }
         var cancelled = lodging.cancel(account, id);
-        return new Cancellation(detail(account, id), cancelled.quote());
+        return new Cancellation(view(cancelled.entry()), cancelled.quote());
     }
 
     @GetMapping("/notifications")
     Map<String, ?> notifications(@CurrentMember UUID account) {
-        return Map.of("items", List.of(), "unreadCount", 0);
+        return views.notifications(account);
     }
 
     @PutMapping("/notifications/read")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void readAll(@CurrentMember UUID account) { }
+    void readAll(@CurrentMember UUID account) { views.readAll(account); }
 
     @PutMapping("/notifications/{notificationId}/read")
     ResponseEntity<Map<String, Object>> read(@CurrentMember UUID account, @PathVariable("notificationId") String id) {
-        return problem(HttpStatus.NOT_FOUND, "NOTIFICATION_NOT_FOUND");
+        return views.read(account, id) ? ResponseEntity.noContent().build()
+                : problem(HttpStatus.NOT_FOUND, "NOTIFICATION_NOT_FOUND");
     }
 
     @ExceptionHandler(LodgingReservations.Rejected.class)

@@ -9,6 +9,8 @@ import dev.tourist.booking.PostgresIntegrationTest;
 import dev.tourist.lodging.api.LodgingFaultControls;
 import dev.tourist.lodging.api.LodgingPaymentOperations;
 import dev.tourist.lodging.internal.reservation.PaymentService;
+import dev.tourist.member.internal.reservationevents.ReservationEventConsumer;
+import dev.tourist.shared.api.events.EventJson;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -51,6 +53,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static dev.tourist.booking.lodging.LodgingContractTest.checkResponse;
 
 @SpringBootTest(properties = {"tourist.lodging.hold-sweep-ms=3600000", "tourist.lodging.payment-sweep-ms=3600000"})
@@ -80,6 +83,7 @@ class PaymentFlowTest extends PostgresIntegrationTest {
     @Autowired PaymentService payments;
     @Autowired LodgingPaymentOperations operations;
     @Autowired LodgingFaultControls faults;
+    @Autowired ReservationEventConsumer projection;
     @Autowired PlatformTransactionManager transactions;
 
     MockMvc mvc;
@@ -88,6 +92,7 @@ class PaymentFlowTest extends PostgresIntegrationTest {
     long room;
     long property;
     String id;
+    String cartId;
     String order;
 
     @BeforeEach
@@ -119,7 +124,7 @@ class PaymentFlowTest extends PostgresIntegrationTest {
                 .content(json.writeValueAsString(Map.of("kind", "LODGING", "selection", selection))))
                 .andReturn().getResponse();
         assertThat(cart.getStatus()).isEqualTo(201);
-        String cartId = json.readTree(cart.getContentAsByteArray()).path("id").asString();
+        cartId = json.readTree(cart.getContentAsByteArray()).path("id").asString();
         var held = mvc.perform(post("/cart/items/" + cartId + "/start").header("Authorization", auth))
                 .andReturn().getResponse();
         assertThat(held.getStatus()).isEqualTo(200);
@@ -142,6 +147,11 @@ class PaymentFlowTest extends PostgresIntegrationTest {
         assertThat(confirm("expected", 110000, 200).path("status").asString()).isEqualTo("CONFIRMED");
         TOSS.verify(1, postRequestedFor(urlEqualTo("/v1/payments/confirm")));
         assertInventory(0, 1);
+        var laggingCart = ReservationHoldTest.cartResponse(mvc, get("/cart/items").header("Authorization", auth), 200);
+        assertThat(json.readTree(laggingCart.getContentAsByteArray()).path("items").size()).isEqualTo(1);
+        ReservationHoldTest.cartResponse(mvc, post("/cart/items/" + cartId + "/start")
+                .header("Authorization", auth), 404);
+        replayOutbox();
         var cart = mvc.perform(get("/cart/items").header("Authorization", auth)).andReturn().getResponse();
         assertThat(json.readTree(cart.getContentAsByteArray()).path("items").size()).isZero();
     }
@@ -450,14 +460,32 @@ class PaymentFlowTest extends PostgresIntegrationTest {
         TOSS.stubFor(com.github.tomakehurst.wiremock.client.WireMock.post(urlEqualTo("/v1/payments/confirm"))
                 .willReturn(okJson(provider("refund-key", "DONE"))));
         confirm("refund-key", 110000, 200);
+        var lagging = ReservationHoldTest.cartResponse(mvc,
+                get("/cart/reservations").param("period", "UPCOMING").header("Authorization", auth), 200);
+        assertThat(json.readTree(lagging.getContentAsByteArray()).path("items").size()).isZero();
+        assertThat(replayOutbox()).containsExactly("lodging.reservation.held", "lodging.reservation.confirming",
+                "lodging.reservation.confirmed");
         var upcoming = ReservationHoldTest.cartResponse(mvc,
                 get("/cart/reservations").param("period", "UPCOMING").header("Authorization", auth), 200);
         assertThat(json.readTree(upcoming.getContentAsByteArray()).path("items").get(0).path("id").asString()).isEqualTo(id);
+        ReservationHoldTest.cartResponse(mvc, get("/cart/reservations/" + id).header("Authorization", auth), 200);
+        var otherToken = mvc.perform(post("/member/auth/trial")).andReturn().getResponse();
+        String otherAuth = "Bearer " + json.readTree(otherToken.getContentAsByteArray()).path("accessToken").asString();
+        ReservationHoldTest.cartResponse(mvc, get("/cart/reservations/" + id).header("Authorization", otherAuth), 404);
         ReservationHoldTest.cartResponse(mvc, get("/cart/reservations/" + id + "/cancellation-quote")
                 .header("Authorization", auth), 200);
         var notifications = ReservationHoldTest.cartResponse(mvc, get("/cart/notifications")
                 .header("Authorization", auth), 200);
-        assertThat(json.readTree(notifications.getContentAsByteArray()).path("items").size()).isZero();
+        var feed = json.readTree(notifications.getContentAsByteArray());
+        assertThat(feed.path("items").get(0).path("kind").asString()).isEqualTo("PAYMENT");
+        assertThat(feed.path("unreadCount").asInt()).isEqualTo(1);
+        String notice = feed.path("items").get(0).path("id").asString();
+        ReservationHoldTest.cartResponse(mvc, put("/cart/notifications/" + notice + "/read")
+                .header("Authorization", otherAuth), 404);
+        ReservationHoldTest.cartResponse(mvc, put("/cart/notifications/" + notice + "/read")
+                .header("Authorization", auth), 204);
+        ReservationHoldTest.cartResponse(mvc, put("/cart/notifications/" + UUID.randomUUID() + "/read")
+                .header("Authorization", auth), 404);
 
         String tossCancel = "/v1/payments/refund-key/cancel";
         String cancellation = "/lodging/reservations/" + id + "/cancellation";
@@ -478,9 +506,21 @@ class PaymentFlowTest extends PostgresIntegrationTest {
         checkResponse(mvc, post(cancellation).header("Authorization", auth), 409);
         assertInventory(0, 0);
         TOSS.verify(2, postRequestedFor(urlEqualTo(tossCancel)));
+        assertThat(replayOutbox()).endsWith("lodging.reservation.cancelled");
+        ReservationHoldTest.cartResponse(mvc, put("/cart/notifications/read").header("Authorization", auth), 204);
+        var readFeed = ReservationHoldTest.cartResponse(mvc, get("/cart/notifications")
+                .header("Authorization", auth), 200);
+        assertThat(json.readTree(readFeed.getContentAsByteArray()).path("unreadCount").asInt()).isZero();
         var past = ReservationHoldTest.cartResponse(mvc,
                 get("/cart/reservations").param("period", "PAST").header("Authorization", auth), 200);
         assertThat(json.readTree(past.getContentAsByteArray()).path("items").get(0).path("id").asString()).isEqualTo(id);
+    }
+
+    private java.util.List<String> replayOutbox() throws Exception {
+        var messages = jdbc.sql("SELECT envelope::text FROM lodging.outbox WHERE aggregate_id=:id ORDER BY sequence")
+                .param("id", id).query(String.class).list().stream().map(EventJson::read).toList();
+        for (var event : messages) projection.consume(event);
+        return messages.stream().map(event -> event.type()).toList();
     }
 
     @Test

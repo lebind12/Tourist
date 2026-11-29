@@ -149,7 +149,8 @@ export const notificationHandlers = [
   http.get(path + "/notifications", memberOnly((_, state) => {
     const items = Object.values(state.notifications)
       .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
-    return HttpResponse.json({ items, unreadCount: items.filter((item) => !item.read).length } satisfies Schemas["CartNotifications"]);
+    return HttpResponse.json({ items: items.slice(0, 50),
+      unreadCount: items.filter((item) => !item.read).length } satisfies Schemas["CartNotifications"]);
   })),
   http.put(path + "/notifications/read", memberOnly((_, state) => {
     for (const item of Object.values(state.notifications)) item.read = true;

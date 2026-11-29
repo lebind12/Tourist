@@ -8,7 +8,6 @@ import java.net.http.HttpRequest;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -31,29 +30,16 @@ class CancellationService implements LodgingReservations {
     private final Clock clock;
     private final TossGateway toss;
     private final TransactionTemplate transaction;
+    private final ReservationEvents events;
 
     CancellationService(ReservationStore reservations, JdbcClient jdbc, Clock clock, TossGateway toss,
-                        PlatformTransactionManager transactions) {
+                        PlatformTransactionManager transactions, ReservationEvents events) {
         this.reservations = reservations;
         this.jdbc = jdbc;
         this.clock = clock;
         this.toss = toss;
         this.transaction = new TransactionTemplate(transactions);
-    }
-
-    @Override
-    public List<Entry> list(UUID account, boolean past) {
-        Instant now = clock.instant();
-        Comparator<Entry> byUseTime = Comparator.comparing(Entry::startsAt).thenComparing(entry -> entry.reservation().id());
-        return reservations.list(account).stream().filter(row ->
-                (row.reservation().status() == Status.CANCELLED || !row.startsAt().isAfter(now)) == past)
-                .map(CancellationService::asEntry).sorted(past ? byUseTime.reversed() : byUseTime).toList();
-    }
-
-    @Override
-    public Optional<Entry> entry(UUID account, String id) {
-        return owned(account, id, false).filter(row -> row.reservation().status() != Status.PAYMENT_PENDING)
-                .map(CancellationService::asEntry);
+        this.events = events;
     }
 
     @Override
@@ -82,11 +68,13 @@ class CancellationService implements LodgingReservations {
             var quote = attempt.quote();
             if (attempt.request() != null) refundAtToss(row, quote, attempt.request());
             reservations.adjustInventory(row.reservation().selection(), 0, -1);
+            var now = clock.instant();
             jdbc.sql("""
                     UPDATE lodging.reservation SET status='CANCELLED',cancelled_at=:now,refunded_amount=:refund,
                         updated_at=:now WHERE id=:id
-                    """).param("now", utc(clock.instant())).param("refund", quote.refundAmount()).param("id", id).update();
-            return new Cancelled(reservations.find(id, false).orElseThrow().reservation(), quote);
+                    """).param("now", utc(now)).param("refund", quote.refundAmount()).param("id", id).update();
+            events.changed(id, now);
+            return new Cancelled(asEntry(reservations.find(id, false).orElseThrow()), quote);
         });
     }
 
