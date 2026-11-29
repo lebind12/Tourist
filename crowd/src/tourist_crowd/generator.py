@@ -97,7 +97,7 @@ class Crowd:
         self.limits = limits
         self.metrics = Metrics()
         self._waiting: deque[int] = deque()
-        self._first_tick = True
+        self._opening_pending = limits.opening
         self._random = random
         self._sleep = sleep
 
@@ -114,14 +114,18 @@ class Crowd:
             self.metrics.admitted += admitted
             self.metrics.expired += len(claims) - admitted
 
-        if not self.limits.opening or self._first_tick:
-            count = min(self.limits.target_waiting - waiting, self.limits.arrivals_per_second)
-            if count > 0:
-                joined = await self.queue.join(count, opening=self.limits.opening)
-                self._waiting.extend(joined)
-                self.metrics.introduced += len(joined)
-                self.metrics.waiting += len(joined)
-        self._first_tick = False
+        if self.limits.opening and not self._opening_pending:
+            return
+        count = min(self.limits.target_waiting - waiting, self.limits.arrivals_per_second)
+        if count <= 0:
+            self._opening_pending = False
+            return
+        joined = await self.queue.join(count, opening=self.limits.opening)
+        self._waiting.extend(joined)
+        self.metrics.introduced += len(joined)
+        self.metrics.waiting += len(joined)
+        if joined:
+            self._opening_pending = False
 
     async def run(self) -> None:
         while True:

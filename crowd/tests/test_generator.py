@@ -8,11 +8,12 @@ from tourist_crowd.generator import Crowd, Limits, QueueClient, queue_origin, qu
 
 
 class QueueDouble:
-    def __init__(self, waiting=0):
+    def __init__(self, waiting=0, accepted=()):
         self.waiting = waiting
         self.pointer = 100
         self.tail = 100
         self.requests = []
+        self.accepted = iter(accepted)
 
     def handle(self, request):
         body = json.loads(request.content) if request.content else None
@@ -23,10 +24,11 @@ class QueueDouble:
         if path.endswith("/state"):
             return httpx.Response(200, json={"waiting": self.waiting, "pointer": self.pointer})
         if path.endswith("/arrivals"):
+            accepted = next(self.accepted, body["count"])
             first = self.tail + 1
-            self.tail += body["count"]
-            self.waiting += body["count"]
-            return httpx.Response(200, json={"first": first, "count": body["count"]})
+            self.tail += accepted
+            self.waiting += accepted
+            return httpx.Response(200, json={"first": first if accepted else 0, "count": accepted})
         if path.endswith("/admissions"):
             return httpx.Response(200, json={
                 "issued": [{"sequence": sequence, "token": "pass"} for sequence in body["sequences"]],
@@ -58,6 +60,39 @@ class CrowdTest(unittest.IsolatedAsyncioTestCase):
         batches = [body for _, path, body in queue.requests if path.endswith("/arrivals")]
         self.assertEqual([{"count": 1500, "opening": True}], batches)
         self.assertEqual(10, crowd.metrics.admitted)
+
+    async def test_opening_retries_zero_acceptance_then_stops_after_one_accepted_batch(self):
+        for accepted in (1500, 800):
+            with self.subTest(accepted=accepted):
+                queue = QueueDouble(accepted=(0, accepted))
+                async with self.client(queue) as client:
+                    crowd = Crowd(QueueClient(client), Limits(1500, 1500, opening=True))
+                    await crowd.tick()
+                    self.assertEqual(0, crowd.metrics.introduced)
+                    await crowd.tick()
+                    await crowd.tick()
+                arrivals = [body for _, path, body in queue.requests if path.endswith("/arrivals")]
+                self.assertEqual([{"count": 1500, "opening": True}] * 2, arrivals)
+                self.assertEqual(accepted, crowd.metrics.introduced)
+
+    async def test_stopping_a_rate_limited_opening_cancels_the_retry(self):
+        queue = QueueDouble(accepted=(0,))
+        first_tick = asyncio.Event()
+
+        async def hold_before_retry(seconds):
+            self.assertEqual(1, seconds)
+            first_tick.set()
+            await asyncio.Future()
+
+        async with self.client(queue) as client:
+            crowd = Crowd(QueueClient(client), Limits(1500, 1500, opening=True), sleep=hold_before_retry)
+            task = asyncio.create_task(crowd.run())
+            await asyncio.wait_for(first_tick.wait(), timeout=1)
+            task.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await task
+        self.assertEqual(["GET", "POST"], [method for method, _, _ in queue.requests])
+        self.assertEqual(0, crowd.metrics.introduced)
 
     async def test_redeems_only_ready_bots_together_and_abandons_selected_bots(self):
         queue = QueueDouble()
