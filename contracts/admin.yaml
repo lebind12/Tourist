@@ -542,7 +542,7 @@ paths:
                 status: 401
                 code: ADMIN_AUTH_REQUIRED
         "503":
-          description: The queue event catalog has yet to load. Retry the request.
+          description: The queue event catalog or the administrator signing keys are temporarily unavailable.
           content:
             application/problem+json:
               schema:
@@ -551,7 +551,7 @@ paths:
                 type: about:blank
                 title: Service Unavailable
                 status: 503
-                code: QUEUE_CATALOG_UNAVAILABLE
+                code: ADMIN_JWKS_UNAVAILABLE
   /admin/payments:
     get:
       operationId: getAdminPayments
@@ -1544,6 +1544,7 @@ components:
           type: string
           enum:
             - ADMIN_AUTH_REQUIRED
+            - ADMIN_JWKS_UNAVAILABLE
             - QUEUE_CATALOG_UNAVAILABLE
             - INVALID_REQUEST
             - INVALID_CREDENTIALS

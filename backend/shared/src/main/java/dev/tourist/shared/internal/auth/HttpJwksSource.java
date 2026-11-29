@@ -33,7 +33,7 @@ public class HttpJwksSource implements JwksSource {
     private final Duration unknownKidCooldown;
     private final HttpClient client;
     private final AtomicBoolean refreshing = new AtomicBoolean();
-    private volatile Snapshot snapshot = new Snapshot(new JWKSet(), Instant.MIN, Instant.MIN);
+    private volatile Snapshot snapshot = new Snapshot(new JWKSet(), Instant.MIN, Instant.MIN, false);
 
     /** The client must be configured with a connect timeout. */
     public HttpJwksSource(URI uri, Clock clock, HttpClient client) {
@@ -43,6 +43,16 @@ public class HttpJwksSource implements JwksSource {
     /** The client must be configured with a connect timeout. */
     public HttpJwksSource(URI uri, Clock clock, Duration refreshInterval, Duration unknownKidCooldown,
             HttpClient client) {
+        this(uri, clock, refreshInterval, unknownKidCooldown, client, true);
+    }
+
+    public static JwksSource withAvailabilityCheck(URI uri, Clock clock, HttpClient client) {
+        var source = new HttpJwksSource(uri, clock, Duration.ofMinutes(10), Duration.ofSeconds(60), client, false);
+        return source::findAvailable;
+    }
+
+    private HttpJwksSource(URI uri, Clock clock, Duration refreshInterval, Duration unknownKidCooldown,
+            HttpClient client, boolean eager) {
         if (refreshInterval.isZero() || refreshInterval.isNegative()
                 || unknownKidCooldown.isZero() || unknownKidCooldown.isNegative()) {
             throw new IllegalArgumentException("JWKS refresh intervals must be positive");
@@ -53,7 +63,13 @@ public class HttpJwksSource implements JwksSource {
         this.refreshInterval = refreshInterval;
         this.unknownKidCooldown = unknownKidCooldown;
         this.client = client;
-        reload(snapshot, clock.instant(), false);
+        if (eager) reload(snapshot, clock.instant(), false);
+    }
+
+    private synchronized Optional<JWK> findAvailable(String kid) {
+        var key = find(kid);
+        if (key.isEmpty() && !snapshot.refreshSucceeded()) throw new Unavailable();
+        return key;
     }
 
     @Override
@@ -80,10 +96,12 @@ public class HttpJwksSource implements JwksSource {
         Thread.startVirtualThread(task);
 
         JWKSet keys = current.keys();
+        boolean succeeded = false;
         try {
             var result = task.get(FETCH_TIMEOUT.toNanos(), TimeUnit.NANOSECONDS);
             if (result.statusCode() == 200) {
                 keys = result.keys();
+                succeeded = true;
             } else {
                 logFailure("HTTP " + result.statusCode());
             }
@@ -98,8 +116,10 @@ public class HttpJwksSource implements JwksSource {
             logFailure(error.getCause().getClass().getSimpleName());
         }
 
-        Instant unknownAfter = unknownKid ? now.plus(unknownKidCooldown) : current.unknownKidAfter();
-        snapshot = new Snapshot(keys, now.plus(refreshInterval), unknownAfter);
+        boolean firstSuccessfulLoad = current.refreshAfter().equals(Instant.MIN) && succeeded;
+        Instant unknownAfter = unknownKid && !firstSuccessfulLoad
+                ? now.plus(unknownKidCooldown) : current.unknownKidAfter();
+        snapshot = new Snapshot(keys, now.plus(refreshInterval), unknownAfter, succeeded);
     }
 
     private FetchResult fetch() throws IOException, InterruptedException, ParseException {
@@ -123,7 +143,13 @@ public class HttpJwksSource implements JwksSource {
     private record FetchResult(int statusCode, JWKSet keys) {
     }
 
-    private record Snapshot(JWKSet keys, Instant refreshAfter, Instant unknownKidAfter) {
+    public static final class Unavailable extends RuntimeException {
+        private Unavailable() {
+            super("JWKS lookup unavailable");
+        }
+    }
+
+    private record Snapshot(JWKSet keys, Instant refreshAfter, Instant unknownKidAfter, boolean refreshSucceeded) {
 
         Optional<JWK> find(String kid) {
             return Optional.ofNullable(keys.getKeyByKeyId(kid));

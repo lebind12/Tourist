@@ -1549,7 +1549,7 @@ export interface components {
             title: string;
             status: number;
             /** @enum {string} */
-            code: "ADMIN_AUTH_REQUIRED" | "QUEUE_CATALOG_UNAVAILABLE" | "INVALID_REQUEST" | "INVALID_CREDENTIALS" | "LOGIN_RATE_LIMITED" | "CONVERSATION_NOT_FOUND" | "INVALID_CONVERSATION_STATE" | "EVENT_NOT_FOUND" | "DEMO_FORBIDDEN" | "TRAFFIC_ALREADY_RUNNING" | "TRAFFIC_COOLDOWN" | "TRAFFIC_RUN_NOT_FOUND";
+            code: "ADMIN_AUTH_REQUIRED" | "ADMIN_JWKS_UNAVAILABLE" | "QUEUE_CATALOG_UNAVAILABLE" | "INVALID_REQUEST" | "INVALID_CREDENTIALS" | "LOGIN_RATE_LIMITED" | "CONVERSATION_NOT_FOUND" | "INVALID_CONVERSATION_STATE" | "EVENT_NOT_FOUND" | "DEMO_FORBIDDEN" | "TRAFFIC_ALREADY_RUNNING" | "TRAFFIC_COOLDOWN" | "TRAFFIC_RUN_NOT_FOUND";
             detail?: string;
         };
         /** @enum {string} */
@@ -3478,7 +3478,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["AdminProblem"];
                 };
             };
-            /** @description The queue event catalog has yet to load. Retry the request. */
+            /** @description The queue event catalog or the administrator signing keys are temporarily unavailable. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -3489,7 +3489,7 @@ export interface operations {
                      *       "type": "about:blank",
                      *       "title": "Service Unavailable",
                      *       "status": 503,
-                     *       "code": "QUEUE_CATALOG_UNAVAILABLE"
+                     *       "code": "ADMIN_JWKS_UNAVAILABLE"
                      *     }
                      */
                     "application/problem+json": components["schemas"]["AdminProblem"];

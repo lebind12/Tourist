@@ -21,7 +21,6 @@ import org.springframework.stereotype.Component;
 class AdminTokens {
 
     static final long LIFETIME_SECONDS = 900;
-    private static final String AUDIENCE = "support-admin";
 
     private final TokenSigner signer;
     private final Clock clock;
@@ -31,14 +30,15 @@ class AdminTokens {
         this.signer = signer;
         this.clock = clock;
         this.verifier = new Es256AccessTokenVerifier(
-                new VerifierSettings(AccessTokenClaims.ISSUER, AUDIENCE), new StaticJwksSource(keys.publicJwkSet()), clock);
+                new VerifierSettings(AccessTokenClaims.ISSUER, AccessTokenClaims.SUPPORT_ADMIN),
+                new StaticJwksSource(keys.publicJwkSet()), clock);
     }
 
     String issue(UUID accountId, AdminRole role, String displayName) {
         var now = clock.instant().truncatedTo(ChronoUnit.SECONDS);
         return signer.sign(new JWTClaimsSet.Builder()
                 .issuer(AccessTokenClaims.ISSUER)
-                .audience(AUDIENCE)
+                .audience(AccessTokenClaims.SUPPORT_ADMIN)
                 .subject(accountId.toString())
                 .issueTime(Date.from(now))
                 .expirationTime(Date.from(now.plusSeconds(LIFETIME_SECONDS)))

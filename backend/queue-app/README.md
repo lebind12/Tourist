@@ -74,9 +74,15 @@ Flyway가 `seollal` 행사를 시드한다. 서버 시작 때와 서울 시각 �
 ## 관제
 
 `GET /admin/queue`는 `TOURIST_QUEUE_MONITOR_EVENT_ID`에 지정한 행사 하나를 읽는다.
-기본값은 `seollal`이다. 개발 환경에서 `SPRING_PROFILES_ACTIVE=local`과
-`TOURIST_QUEUE_LOCAL_ADMIN_TOKEN`을 설정하고 `Authorization: Bearer <token>`을 보낸다.
-운영 프로필은 T10의 관리자 역할 검증을 연결하기 전까지 401을 반환한다.
+기본값은 `seollal`이다. 운영 환경에서는 예약 앱의 `POST /admin/auth/login`에서
+발급한 `DEMO` 또는 `OWNER` 토큰을 `Authorization: Bearer <token>`으로 보낸다.
+대기열 서버의 `TOURIST_QUEUE_ADMIN_JWKS_URL`에 예약 앱의 공개 키 주소를 설정한다.
+Kubernetes 매니페스트는 `http://booking-app:8080/member/.well-known/jwks.json`을 사용한다.
+잘못된 토큰은 401을 반환한다. 필요한 공개 키를 JWKS 장애로 확인하지 못하면 503
+`ADMIN_JWKS_UNAVAILABLE`을 반환한다. 캐시에 있는 키로 검증할 수 있는 요청은 계속 처리한다.
+
+로컬 관제는 `SPRING_PROFILES_ACTIVE=local`과 `TOURIST_QUEUE_LOCAL_ADMIN_TOKEN`을 설정해
+기존 고정 토큰으로도 사용할 수 있다.
 
 | 수치 | 계산 |
 |---|---|

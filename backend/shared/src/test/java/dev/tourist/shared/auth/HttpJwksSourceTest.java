@@ -27,6 +27,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class HttpJwksSourceTest {
@@ -63,6 +64,27 @@ class HttpJwksSourceTest {
     @AfterEach
     void stopServer() {
         server.stop(0);
+    }
+
+    @Test
+    void availabilityCheckRecoversAnUnknownKeyAfterAnOutage() throws Exception {
+        var uri = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/jwks");
+        var required = HttpJwksSource.withAvailabilityCheck(uri, clock,
+                HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(1)).build());
+        assertEquals(1, requests.get());
+        assertTrue(required.find("active").isPresent());
+
+        response = exchange -> exchange.sendResponseHeaders(503, -1);
+        assertThrows(HttpJwksSource.Unavailable.class, () -> required.find("rotated"));
+        assertThrows(HttpJwksSource.Unavailable.class, () -> required.find("rotated"));
+        assertTrue(required.find("active").isPresent());
+        assertEquals(3, requests.get());
+
+        response = null;
+        publish("rotated");
+        clock.advance(Duration.ofSeconds(61));
+        assertTrue(required.find("rotated").isPresent());
+        assertTrue(required.find("missing").isEmpty());
     }
 
     @Test

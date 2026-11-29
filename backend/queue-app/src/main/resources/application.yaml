@@ -17,6 +17,7 @@ tourist:
     ticket-secret: ${TOURIST_QUEUE_TICKET_SECRET:}
     monitor-event-id: ${TOURIST_QUEUE_MONITOR_EVENT_ID:seollal}
     admin-token: ${TOURIST_QUEUE_LOCAL_ADMIN_TOKEN:}
+    admin-jwks-url: ${TOURIST_QUEUE_ADMIN_JWKS_URL:http://localhost:8080/member/.well-known/jwks.json}
     catalog-enabled: true
     transport-base-url: ${TOURIST_QUEUE_TRANSPORT_BASE_URL:http://localhost:8080}
     faults:
