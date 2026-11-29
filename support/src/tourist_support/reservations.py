@@ -73,8 +73,9 @@ _inquiry_boundary = rf"{_policy['sentencePunctuation']}:：;；？\r\n"
 _inquiry_text = rf"[^{_inquiry_boundary}]"
 _inquiry_list_lead = re.compile(
     rf"(?:^|[{_inquiry_boundary}])"
-    rf"(?={_inquiry_text}*{_policy['reservationInquiryTopic']})"
-    rf"(?={_inquiry_text}*(?:{_policy['reservationInquiryCue']}|{_policy['reservationInquiryContextCue']}|[가-힣]면요))"
+    rf"(?={_inquiry_text}*(?:{_policy['reservationInquiryTopic']}|비교{_inquiry_text}*{_policy['reservationInquiryContextCue']}))"
+    rf"(?={_inquiry_text}*(?:{_policy['reservationInquiryCue']}|{_policy['reservationInquiryContextCue']}"
+    rf"|{_policy['reservationInquiryRequestCue']}|[가-힣]면요))"
     rf"({_inquiry_text}+)([{_inquiry_boundary}]+{_list_item_prefix.pattern}{_list_label})$"
 )
 _included_inquiry_ids = rf"{_list_label}{RESERVATION_ID.pattern}(?:\s*{_list_joiner}\s*{_list_label}{RESERVATION_ID.pattern})*"
@@ -85,6 +86,7 @@ _inquiry_target = re.compile(
 _dependent_inquiry_tail = re.compile(_policy["reservationInquiryDependentTail"])
 _inquiry_cue = re.compile(_policy["reservationInquiryCue"])
 _inquiry_context_cue = re.compile(_policy["reservationInquiryContextCue"])
+_inquiry_request_cue = re.compile(_policy["reservationInquiryRequestCue"])
 _comparison_reference = re.compile(_policy["reservationInquiryComparisonReference"])
 _inquiry_subject_marker = re.compile(r"[은는이가]")
 _inquiry_numbers = _policy["reservationInquiryNumbers"]
@@ -248,7 +250,7 @@ def _inquiry_target_count(speech: str, start: int) -> int | None:
         if _paragraph_opener.search(boundary) or (skipping_context and _blank_line.search(boundary)):
             break
         clause = header[1]
-        scope, contextual = _current_inquiry_scope(clause)
+        scope, contextual = _current_inquiry_scope(clause, boundary[0] in "?？")
         if scope:
             counts = [_remaining_inquiry_targets(clause, phrase) for phrase in scope]
             return None if None in counts else sum(count or 0 for count in counts)
@@ -259,7 +261,7 @@ def _inquiry_target_count(speech: str, start: int) -> int | None:
     return 0
 
 
-def _current_inquiry_scope(clause: str) -> tuple[list[re.Match[str]], bool]:
+def _current_inquiry_scope(clause: str, question: bool) -> tuple[list[re.Match[str]], bool]:
     scopes: list[list[re.Match[str]]] = []
     for phrase in _inquiry_target.finditer(clause):
         if scopes:
@@ -279,13 +281,19 @@ def _current_inquiry_scope(clause: str) -> tuple[list[re.Match[str]], bool]:
     for scope, end in zip(scopes, ends):
         topic_end = scope[-1].end()
         tail = clause[topic_end:end]
+        if end == len(clause) and question:
+            tail += "?"
         condition = _dependent_inquiry_tail.match(tail)
-        if _inquiry_context_cue.search(tail, condition.end() if condition else 0):
+        predicate = tail[condition.end():] if condition else tail
+        context = _inquiry_context_cue.search(predicate)
+        request = _inquiry_request_cue.search(predicate)
+        if context and (not request or context.start() < request.start()):
             contextual = True
             continue
         if condition and (
-            end != len(clause) or governing_subject or not _inquiry_subject_marker.match(tail)
-            or not _inquiry_cue.search(tail, condition.end())
+            end != len(clause) or governing_subject
+            or not (_inquiry_subject_marker.match(tail) or (tail.startswith(("을", "를")) and request))
+            or not _inquiry_cue.search(predicate)
         ):
             contextual = True
             continue

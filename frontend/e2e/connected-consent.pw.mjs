@@ -307,6 +307,41 @@ test("excluded reservations stay blocked and an allowed number completes the nex
 
   const ownershipCases = [
     {
+      name: "predicate-scope-waiver-now",
+      text: "두 예약의 수수료는 내일 비교하고 지금은 R-2234의 수수료가 필요 없는지 알려 주세요.\nR-3401\n그리고 R-222 두 예약은 제외해 주세요.",
+      inquiry: ["R-2234"], excluded: ["R-3401", "R-222"], separate: "R-2233",
+    },
+    {
+      name: "predicate-scope-waiver-control",
+      text: "두 예약의 수수료는 내일 비교하고 지금은 R-2234의 수수료가 면제되는지 알려 주세요.\nR-3401\n그리고 R-222 두 예약은 제외해 주세요.",
+      inquiry: ["R-2234"], excluded: ["R-3401", "R-222"], separate: "R-2233",
+    },
+    {
+      name: "predicate-scope-ask-knowledge-last",
+      text: "두 예약의 수수료는 다음번에 비교할게요, 혹시 R-2234의 수수료는 알고 계세요?\nR-3401\n그리고 R-222 두 예약은 제외해 주세요.",
+      inquiry: ["R-2234"], excluded: ["R-3401", "R-222"], separate: "R-2233",
+    },
+    {
+      name: "predicate-scope-heading-number",
+      text: "R-2234의 수수료는 얼마인가요?\n\n제외할 예약번호:\nR-3401\n\n그리고 R-222를 제외해 주세요.",
+      inquiry: ["R-2234"], excluded: ["R-3401", "R-222"], separate: "R-2233",
+    },
+    {
+      name: "predicate-scope-heading-and-question",
+      text: "R-2234의 수수료는 얼마인가요?\n\n제외할 예약:\nR-3401\n\n그리고 R-222를 제외해 주세요.",
+      inquiry: ["R-2234"], excluded: ["R-3401", "R-222"], separate: "R-2233",
+    },
+    {
+      name: "predicate-scope-actual-with-postscript",
+      text: "다음 두 예약의 수수료는 지금 얼마인지 알려 주시고 비교는 나중에 할게요.\nR-2234\nR-3401\n그리고 R-222만 제외해 주세요.",
+      inquiry: ["R-2234", "R-3401"], excluded: ["R-222"], separate: "R-2233",
+    },
+    {
+      name: "predicate-scope-ask-knowledge-first",
+      text: "다음 두 예약의 수수료는 알고 계세요?\nR-2234\nR-3401\n그리고 R-222만 제외해 주세요.",
+      inquiry: ["R-2234", "R-3401"], excluded: ["R-222"], separate: "R-2233",
+    },
+    {
       name: "standalone-connector",
       text: "R-2234의 취소 수수료는 얼마인가요?\n\nR-3401\n그리고\nR-222 두 예약은 제외해 주세요.",
       inquiry: ["R-2234"], excluded: ["R-3401", "R-222"], separate: "R-2233",

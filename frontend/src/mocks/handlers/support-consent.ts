@@ -51,8 +51,9 @@ const inquiryBoundary = `${policy.sentencePunctuation}:：;；？\\r\\n`;
 const inquiryText = `[^${inquiryBoundary}]`;
 const inquiryListLead = new RegExp(
   `(?:^|[${inquiryBoundary}])`
-  + `(?=${inquiryText}*${policy.reservationInquiryTopic})`
-  + `(?=${inquiryText}*(?:${policy.reservationInquiryCue}|${policy.reservationInquiryContextCue}|[가-힣]면요))`
+  + `(?=${inquiryText}*(?:${policy.reservationInquiryTopic}|비교${inquiryText}*${policy.reservationInquiryContextCue}))`
+  + `(?=${inquiryText}*(?:${policy.reservationInquiryCue}|${policy.reservationInquiryContextCue}`
+  + `|${policy.reservationInquiryRequestCue}|[가-힣]면요))`
   + `(${inquiryText}+)([${inquiryBoundary}]+${listItemPrefixPattern}${listLabel})$`,
 );
 const includedInquiryIds = `${listLabel}${reservationId.source}(?:\\s*${listJoiner}\\s*${listLabel}${reservationId.source})*`;
@@ -64,6 +65,7 @@ const inquiryTarget = new RegExp(
 const dependentInquiryTail = new RegExp(`^${policy.reservationInquiryDependentTail}`);
 const inquiryCue = new RegExp(policy.reservationInquiryCue);
 const inquiryContextCue = new RegExp(policy.reservationInquiryContextCue);
+const inquiryRequestCue = new RegExp(policy.reservationInquiryRequestCue);
 const comparisonReference = new RegExp(`^${policy.reservationInquiryComparisonReference}`);
 const inquirySubjectMarker = /^[은는이가]/;
 const inquiryNumbers: Readonly<Record<string, number | undefined>> = policy.reservationInquiryNumbers;
@@ -206,7 +208,7 @@ function inquiryTargetCount(speech: string, start: number): number | null {
   while (header) {
     const [, clause, boundary] = header;
     if (paragraphOpener.test(boundary) || (skippingContext && blankLine.test(boundary))) break;
-    const { selected, contextual } = currentInquiryScope(clause);
+    const { selected, contextual } = currentInquiryScope(clause, /^[?？]/.test(boundary));
     if (selected.length) {
       const counts = selected.map((phrase) => remainingInquiryTargets(clause, phrase));
       return counts.includes(null) ? null : counts.reduce<number>((total, count) => total + (count ?? 0), 0);
@@ -219,7 +221,7 @@ function inquiryTargetCount(speech: string, start: number): number | null {
   return 0;
 }
 
-function currentInquiryScope(clause: string): { selected: RegExpExecArray[]; contextual: boolean } {
+function currentInquiryScope(clause: string, question: boolean): { selected: RegExpExecArray[]; contextual: boolean } {
   const scopes: RegExpExecArray[][] = [];
   for (const phrase of clause.matchAll(inquiryTarget)) {
     const previous = scopes.at(-1);
@@ -243,14 +245,20 @@ function currentInquiryScope(clause: string): { selected: RegExpExecArray[]; con
   let governingSubject = false;
   for (const [index, scope] of scopes.entries()) {
     const last = scope[scope.length - 1];
-    const tail = clause.slice(last.index + last[0].length, scopes[index + 1]?.[0].index);
+    const finalScope = index + 1 === scopes.length;
+    const tail = clause.slice(last.index + last[0].length, scopes[index + 1]?.[0].index)
+      + (finalScope && question ? "?" : "");
     const condition = dependentInquiryTail.exec(tail);
-    if (inquiryContextCue.test(condition ? tail.slice(condition[0].length) : tail)) {
+    const predicate = condition ? tail.slice(condition[0].length) : tail;
+    const context = inquiryContextCue.exec(predicate);
+    const request = inquiryRequestCue.exec(predicate);
+    if (context && (!request || context.index < request.index)) {
       contextual = true;
       continue;
     }
-    if (condition && (index + 1 < scopes.length || governingSubject || !inquirySubjectMarker.test(tail)
-        || !inquiryCue.test(tail.slice(condition[0].length)))) {
+    if (condition && (!finalScope || governingSubject
+        || !(inquirySubjectMarker.test(tail) || (/^[을를]/.test(tail) && request))
+        || !inquiryCue.test(predicate))) {
       contextual = true;
       continue;
     }
