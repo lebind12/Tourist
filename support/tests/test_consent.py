@@ -286,19 +286,34 @@ def exclusion_layout_dialogues():
             for list_name, layout in layouts["lists"].items():
                 for order, (first, second) in enumerate((excluded, excluded[::-1])):
                     message = inquiry + boundary + layout.format(first=first, second=second) + " 두 예약은 제외해 주세요."
-                    steps = [
-                        {"text": message, "reply": "clarify", "excluded": excluded},
-                        *({"text": f"제 예약 {number}를 조회해 주세요.", "reply": "denied"} for number in excluded),
-                        {"text": "다른 제 예약을 조회해 주세요.", "reply": "clarify"},
-                    ]
-                    for number in (layouts["inquiryId"], layouts["separateId"]):
-                        source = len(steps)
-                        steps.extend([
-                            {"text": f"제 예약 {number}를 조회해 주세요.", "consent": number},
-                            {"approve": source, "card": number},
-                            {"approve": source},
-                        ])
-                    yield {"id": f"exclusion-layout-{inquiry_name}-{boundary_name}-{list_name}-{order}", "steps": steps}
+                    name = f"exclusion-layout-{inquiry_name}-{boundary_name}-{list_name}-{order}"
+                    yield exclusion_dialogue(name, message, [layouts["inquiryId"]], excluded, layouts["separateId"])
+
+    for scope in layouts["scopeCases"]:
+        inquiry, excluded = scope["inquiry"], scope["excluded"]
+        for inquiry_form, inquiry_layout in layouts["inquiryLayouts"][str(len(inquiry))].items():
+            for exclusion_form, exclusion_layout in layouts["exclusionLayouts"][str(len(excluded))].items():
+                for boundary_name, boundary in layouts["boundaries"].items():
+                    inquiry_text = inquiry_layout.format(**dict(zip(("first", "second"), inquiry)))
+                    exclusion_text = exclusion_layout.format(**dict(zip(("first", "second"), excluded)))
+                    name = f"exclusion-scope-{len(inquiry)}-{len(excluded)}-{inquiry_form}-{exclusion_form}-{boundary_name}"
+                    yield exclusion_dialogue(name, inquiry_text + boundary + exclusion_text, inquiry, excluded, layouts["separateId"])
+
+
+def exclusion_dialogue(name, message, inquiry, excluded, separate):
+    steps = [
+        {"text": message, "reply": "clarify", "excluded": sorted(excluded)},
+        *({"text": f"제 예약 {number}를 조회해 주세요.", "reply": "denied"} for number in excluded),
+        {"text": "다른 제 예약을 조회해 주세요.", "reply": "clarify"},
+    ]
+    for number in (*inquiry, separate):
+        source = len(steps)
+        steps.extend([
+            {"text": f"제 예약 {number}를 조회해 주세요.", "consent": number},
+            {"approve": source, "card": number},
+            {"approve": source},
+        ])
+    return {"id": name, "steps": steps}
 
 
 LOOKUP_TARGET_CASES.extend(exclusion_layout_dialogues())

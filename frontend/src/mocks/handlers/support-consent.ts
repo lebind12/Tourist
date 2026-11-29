@@ -27,7 +27,8 @@ const exclusionParticles = policy.reservationExclusionParticles;
 const listConnectorPattern = `${exclusionParticles}\\s*${listJoiner}(?:\\s*${listJoiner})*\\s*`;
 const listConnector = new RegExp(`^${listConnectorPattern}$`);
 const exclusionListGap = new RegExp(`^(?:(?:도)?\\s+|${listConnectorPattern})${listLabel}$`);
-const listItemPrefix = new RegExp(`^\\s*(${listMarker})?((?:${listJoiner}\\s*)+)?${policy.lookupTargetPrefix}$`);
+const listItemPrefixPattern = `\\s*(${listMarker})?(?:${listJoiner}\\s*)*${policy.lookupTargetPrefix}`;
+const listItemPrefix = new RegExp(`^${listItemPrefixPattern}$`);
 const listItemContinuation = new RegExp(`^(?:${listConnectorPattern}|(?:도)?\\s*)$`);
 const listItemEnd = new RegExp(`^${policy.lookupTargetSuffix}\\s*[.!。！]?\\s*$`);
 const exclusionObjectTail = policy.reservationExclusionQuantity + exclusionParticles + policy.reservationExclusionModifiers;
@@ -45,11 +46,14 @@ const exclusionListLead = new RegExp(
 const inquiryBoundary = `${policy.sentencePunctuation}:：;；？\\r\\n`;
 const inquiryText = `[^${inquiryBoundary}]`;
 const inquiryListLead = new RegExp(
-  `(?:^|[${inquiryBoundary}])(?!${inquiryText}*${reservationId.source})`
+  `(?:^|[${inquiryBoundary}])`
   + `(?=${inquiryText}*${policy.reservationInquiryTopic})`
   + `(?=${inquiryText}*${policy.reservationInquiryCue})`
-  + `${inquiryText}+[${inquiryBoundary}]+\\s*(?:${listMarker})?${listLabel}$`,
+  + `(${inquiryText}+)[${inquiryBoundary}]+${listItemPrefixPattern}${listLabel}$`,
 );
+const inquiryQuantity = new RegExp(policy.reservationInquiryCount);
+const inquiryNumbers: Readonly<Record<string, number | undefined>> = policy.reservationInquiryNumbers;
+const forwardReservations = new RegExp(policy.reservationExclusionListHeader);
 const exclusionListEnd = new RegExp(
   `^${exclusionObjectTail}${policy.lookupTargetSuffix}\\s*(?=[${policy.sentencePunctuation}\\r\\n]|$)`,
 );
@@ -179,40 +183,27 @@ function sameLineListGroups(speech: string): ReservationListRange[] {
   return groups;
 }
 
-function coordinatedListGroups(speech: string, predicate: RegExp): ReservationListRange[] {
-  const groups: ReservationListRange[] = [];
-  for (const { start, end } of sameLineListGroups(speech)) {
-    const previous = groups.at(-1);
-    if (previous) {
-      const [trailing, leading, extra] = speech.slice(previous.end, start).split("\n");
-      const nextPrefix = leading !== undefined && extra === undefined ? listItemPrefix.exec(leading) : null;
-      if (nextPrefix) {
-        const originLine = speech.lastIndexOf("\n", previous.start - 1) + 1;
-        const firstPrefix = listItemPrefix.exec(speech.slice(originLine, previous.start));
-        // A leading joiner may introduce a new instruction after an inquiry's target.
-        const linkedFromNext = firstPrefix && (nextPrefix[2] || (firstPrefix[1] && nextPrefix[1]))
-          && listItemContinuation.test(trailing) && !inquiryListLead.test(speech.slice(0, previous.start));
-        const lineEnd = speech.indexOf("\n", end);
-        const tail = speech.slice(end, lineEnd === -1 ? undefined : lineEnd);
-        if ((listConnector.test(trailing) || linkedFromNext)
-          && (firstPrefix || exclusionListLead.test(speech.slice(0, previous.start)))
-          && (listItemContinuation.test(tail) || listItemEnd.test(tail) || predicate.test(speech.slice(end)))) {
-          previous.end = end;
-          continue;
-        }
-      }
-    }
-    groups.push({ start, end });
-  }
-  return groups;
+type ListOwner = "implicit" | "exclusion" | "inquiry";
+type ReservationList = ReservationListRange & { owner: ListOwner; remaining: number | null };
+
+function inquiryTargetCount(speech: string, start: number): number | null {
+  const header = inquiryListLead.exec(speech.slice(0, start));
+  if (!header) return 0;
+  const clause = header[1];
+  const inline = [...clause.matchAll(reservationIds)];
+  const quantity = inquiryQuantity.exec(clause);
+  if (quantity) return Math.max(0, (inquiryNumbers[quantity[1]] ?? Number(quantity[1])) - inline.length);
+  const last = inline.at(-1);
+  if (last) return forwardReservations.test(clause.slice(last.index + last[0].length)) ? 1 : 0;
+  return null;
 }
 
-type ListOwner = "implicit" | "exclusion" | "inquiry";
-
-function exclusionLists(speech: string, predicate: RegExp): ReservationListRange[] {
-  const lists: (ReservationListRange & { owner: ListOwner })[] = [];
+function exclusionLists(speech: string, predicate: RegExp): ReservationList[] {
+  const lists: ReservationList[] = [];
   let nextItemStart: number | undefined;
-  for (const { start, end } of coordinatedListGroups(speech, predicate)) {
+  let previousTail = "";
+  let previousMarker = false;
+  for (const { start, end } of sameLineListGroups(speech)) {
     const lineStart = speech.lastIndexOf("\n", start - 1) + 1;
     const newline = speech.indexOf("\n", end);
     const lineEnd = newline === -1 ? speech.length : newline;
@@ -222,21 +213,32 @@ function exclusionLists(speech: string, predicate: RegExp): ReservationListRange
     const plainEnd = listItemContinuation.test(tail);
     const complete = listItemEnd.test(tail);
     const instruction = predicate.test(speech.slice(end));
-    const inquiry = !header && !instruction && (plainEnd || complete) && inquiryListLead.test(speech.slice(0, start));
+    const eligible = plainEnd || complete || instruction;
+    const inquiryCount = !header && !instruction && eligible ? inquiryTargetCount(speech, start) : 0;
     const previous = lists.at(-1);
     const gap = nextItemStart === undefined ? "" : speech.slice(nextItemStart, lineStart);
-    let owner: ListOwner;
-    if (previous && prefix && !header && !inquiry && nextItemStart !== undefined && nextItemStart <= lineStart
-      && !gap.trim() && (plainEnd || complete || instruction)
-      && !(previous.owner === "inquiry" && (instruction || gap.includes("\n")))) {
-      previous.end = end;
-      owner = previous.owner;
-    } else {
-      owner = header ? "exclusion" : inquiry ? "inquiry" : "implicit";
-      lists.push({ start, end, owner });
+    const between = gap.trim();
+    const connector = Boolean(between) && listConnector.test(between);
+    let adjacent = Boolean(prefix) && !header && inquiryCount === 0 && eligible
+      && nextItemStart !== undefined && nextItemStart <= lineStart && (!between || connector);
+    if (adjacent && previous?.owner === "inquiry") {
+      const linkedInquiryItems = listConnector.test(previousTail) || connector || (previousMarker && Boolean(prefix?.[1]));
+      const hasRoom = previous.remaining === null ? linkedInquiryItems : previous.remaining > 0;
+      adjacent = !instruction && (!gap || connector) && hasRoom;
     }
-    const continuation = (prefix || header || inquiry) && (plainEnd || (complete && (owner !== "implicit" || prefix?.[1])));
+    const owner = header ? "exclusion" : inquiryCount === 0 ? "implicit" : "inquiry";
+    const current: ReservationList = adjacent && previous ? previous : { start, end, owner, remaining: inquiryCount };
+    if (current === previous) current.end = end;
+    else lists.push(current);
+    if (current.remaining) {
+      const itemCount = [...speech.slice(start, end).matchAll(exclusionReference)].length;
+      current.remaining = Math.max(0, current.remaining - itemCount);
+    }
+    const continuation = (prefix || header || current.owner === "inquiry")
+      && (plainEnd || (complete && (current.owner !== "implicit" || prefix?.[1])));
     nextItemStart = continuation ? lineEnd + 1 : undefined;
+    previousTail = tail;
+    previousMarker = Boolean(prefix?.[1]);
   }
   return lists.filter(({ owner }) => owner !== "inquiry");
 }
@@ -248,10 +250,10 @@ export function lookupIntent(text: string): LookupDecision | null {
   if (!signal) return intent;
   const speech = lookupSpeech(normalized, "\0").replace(/\r\n?/g, "\n");
   const predicate = intent ? mixedExclusion : exclusionInstruction;
-  const objects = exclusionLists(speech, predicate).filter(({ start, end }) => {
+  const objects = exclusionLists(speech, predicate).filter(({ end, owner }) => {
     const tail = speech.slice(end);
     return predicate.test(tail)
-      || (!intent && exclusionListEnd.test(tail) && exclusionListLead.test(speech.slice(0, start)));
+      || (!intent && exclusionListEnd.test(tail) && owner === "exclusion");
   }).map(({ start, end }) => speech.slice(start, end));
   if (!intent && !objects.length) return null;
   const namedIds = mentionedReservationIds(intent ? normalized : objects.join(" "));

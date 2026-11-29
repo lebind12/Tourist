@@ -19,5 +19,38 @@
     "both": "{first},\n그리고 {second}",
     "bullets": "- {first}\n- {second}",
     "bullets-and-leading": "- {first}\n- 그리고 {second}"
+  },
+  "scopeCases": [
+    {"inquiry": ["R-2285"], "excluded": ["R-2294"]},
+    {"inquiry": ["R-2285"], "excluded": ["R-2294", "R-222"]},
+    {"inquiry": ["R-2285", "R-2234"], "excluded": ["R-2294"]},
+    {"inquiry": ["R-2285", "R-2234"], "excluded": ["R-2294", "R-222"]}
+  ],
+  "inquiryLayouts": {
+    "1": {
+      "inline": "{first}의 취소 수수료는 얼마인가요?",
+      "target-row": "다음 예약의 취소 수수료가 궁금합니다.\n{first}"
+    },
+    "2": {
+      "inline": "{first}와 {second}의 취소 수수료는 얼마인가요?",
+      "partial-inline": "{first}와 아래 예약의 취소 수수료가 궁금합니다.\n{second}",
+      "bulleted": "다음 두 예약의 취소 수수료가 궁금합니다.\n- {first}\n- {second}",
+      "leading": "다음 두 예약의 취소 수수료가 궁금합니다.\n{first}\n그리고 {second}",
+      "connector-row": "다음 두 예약의 취소 수수료가 궁금합니다.\n{first}\n 그리고 \n{second}"
+    }
+  },
+  "exclusionLayouts": {
+    "1": {
+      "plain": "{first}만 제외해 주세요.",
+      "leading": "그리고 {first}만 제외해 주세요.",
+      "connector-row": "그리고\n{first}만 제외해 주세요."
+    },
+    "2": {
+      "leading": "{first}\n그리고 {second} 두 예약은 제외해 주세요.",
+      "connector-row": "{first}\n그리고\n{second} 두 예약은 제외해 주세요.",
+      "trailing": "{first}와\n{second} 두 예약은 제외해 주세요.",
+      "bulleted": "- {first}\n- {second} 두 예약은 제외해 주세요.",
+      "bulleted-connector-row": "- {first},\n \t그리고 \t\n- {second} 두 예약은 제외해 주세요."
+    }
   }
 }

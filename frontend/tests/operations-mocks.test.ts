@@ -293,32 +293,51 @@ it.each(handoffCases)("classifies the shared support case $id", async ({ text, o
 });
 
 function exclusionLayoutDialogues() {
-  const { excludedIds, inquiries, boundaries, lists, inquiryId, separateId } = exclusionLayouts;
+  const { excludedIds, inquiries, boundaries, lists, inquiryId } = exclusionLayouts;
   const cases: typeof exclusionDialogues = [];
   for (const [inquiryName, inquiry] of Object.entries(inquiries)) {
     for (const [boundaryName, boundary] of Object.entries(boundaries)) {
       for (const [listName, layout] of Object.entries(lists)) {
         for (const [order, [first, second]] of [excludedIds, [...excludedIds].reverse()].entries()) {
           const targets = layout.replace("{first}", first).replace("{second}", second);
-          const steps: typeof exclusionDialogues[number]["steps"] = [
-            { text: `${inquiry}${boundary}${targets} 두 예약은 제외해 주세요.`, reply: "clarify", excluded: excludedIds },
-            ...excludedIds.map((number) => ({ text: `제 예약 ${number}를 조회해 주세요.`, reply: "denied" })),
-            { text: "다른 제 예약을 조회해 주세요.", reply: "clarify" },
-          ];
-          for (const number of [inquiryId, separateId]) {
-            const source = steps.length;
-            steps.push(
-              { text: `제 예약 ${number}를 조회해 주세요.`, consent: number },
-              { approve: source, card: number },
-              { approve: source },
-            );
-          }
-          cases.push({ id: `exclusion-layout-${inquiryName}-${boundaryName}-${listName}-${order}`, steps });
+          const name = `exclusion-layout-${inquiryName}-${boundaryName}-${listName}-${order}`;
+          cases.push(exclusionDialogue(name, `${inquiry}${boundary}${targets} 두 예약은 제외해 주세요.`, [inquiryId], excludedIds));
+        }
+      }
+    }
+  }
+  const render = (layout: string, targets: string[]) => layout.replace("{first}", targets[0]).replace("{second}", targets[1] ?? "");
+  for (const { inquiry, excluded } of exclusionLayouts.scopeCases) {
+    const inquiryForms = inquiry.length === 1 ? exclusionLayouts.inquiryLayouts[1] : exclusionLayouts.inquiryLayouts[2];
+    const exclusionForms = excluded.length === 1 ? exclusionLayouts.exclusionLayouts[1] : exclusionLayouts.exclusionLayouts[2];
+    for (const [inquiryForm, inquiryLayout] of Object.entries(inquiryForms)) {
+      for (const [exclusionForm, exclusionLayout] of Object.entries(exclusionForms)) {
+        for (const [boundaryName, boundary] of Object.entries(boundaries)) {
+          const message = render(inquiryLayout, inquiry) + boundary + render(exclusionLayout, excluded);
+          const name = `exclusion-scope-${inquiry.length}-${excluded.length}-${inquiryForm}-${exclusionForm}-${boundaryName}`;
+          cases.push(exclusionDialogue(name, message, inquiry, excluded));
         }
       }
     }
   }
   return cases;
+}
+
+function exclusionDialogue(id: string, text: string, inquiry: string[], excluded: string[]): typeof exclusionDialogues[number] {
+  const steps: typeof exclusionDialogues[number]["steps"] = [
+    { text, reply: "clarify", excluded: [...excluded].sort() },
+    ...excluded.map((number) => ({ text: `제 예약 ${number}를 조회해 주세요.`, reply: "denied" })),
+    { text: "다른 제 예약을 조회해 주세요.", reply: "clarify" },
+  ];
+  for (const number of [...inquiry, exclusionLayouts.separateId]) {
+    const source = steps.length;
+    steps.push(
+      { text: `제 예약 ${number}를 조회해 주세요.`, consent: number },
+      { approve: source, card: number },
+      { approve: source },
+    );
+  }
+  return { id, steps };
 }
 
 it.each([...exclusionDialogues, ...exclusionLayoutDialogues()])("keeps exclusion scope across dialogue $id", async ({ steps }) => {

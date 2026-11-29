@@ -48,7 +48,7 @@ _list_marker = _policy["reservationExclusionListMarker"]
 _exclusion_particles = _policy["reservationExclusionParticles"]
 _list_connector = re.compile(rf"{_exclusion_particles}\s*{_list_joiner}(?:\s*{_list_joiner})*\s*")
 _exclusion_list_gap = re.compile(rf"(?:(?:도)?\s+|{_list_connector.pattern}){_list_label}")
-_list_item_prefix = re.compile(rf"\s*({_list_marker})?((?:{_list_joiner}\s*)+)?{_policy['lookupTargetPrefix']}")
+_list_item_prefix = re.compile(rf"\s*({_list_marker})?(?:{_list_joiner}\s*)*{_policy['lookupTargetPrefix']}")
 _list_item_continuation = re.compile(rf"(?:{_list_connector.pattern}|(?:도)?\s*)")
 _list_item_end = re.compile(rf"{_policy['lookupTargetSuffix']}\s*[.!。！]?\s*")
 _exclusion_object_tail = _policy["reservationExclusionQuantity"] + _exclusion_particles + _policy["reservationExclusionModifiers"]
@@ -66,11 +66,14 @@ _exclusion_list_lead = re.compile(
 _inquiry_boundary = rf"{_policy['sentencePunctuation']}:：;；？\r\n"
 _inquiry_text = rf"[^{_inquiry_boundary}]"
 _inquiry_list_lead = re.compile(
-    rf"(?:^|[{_inquiry_boundary}])(?!{_inquiry_text}*{RESERVATION_ID.pattern})"
+    rf"(?:^|[{_inquiry_boundary}])"
     rf"(?={_inquiry_text}*{_policy['reservationInquiryTopic']})"
     rf"(?={_inquiry_text}*{_policy['reservationInquiryCue']})"
-    rf"{_inquiry_text}+[{_inquiry_boundary}]+\s*(?:{_list_marker})?{_list_label}$"
+    rf"({_inquiry_text}+)[{_inquiry_boundary}]+{_list_item_prefix.pattern}{_list_label}$"
 )
+_inquiry_quantity = re.compile(_policy["reservationInquiryCount"])
+_inquiry_numbers = _policy["reservationInquiryNumbers"]
+_forward_reservations = re.compile(_policy["reservationExclusionListHeader"])
 _exclusion_list_end = re.compile(
     rf"{_exclusion_object_tail}{_policy['lookupTargetSuffix']}\s*(?=[{_policy['sentencePunctuation']}\r\n]|$)"
 )
@@ -213,71 +216,77 @@ def _same_line_list_groups(speech: str) -> list[tuple[int, int]]:
     return groups
 
 
-def _coordinated_list_groups(speech: str, predicate: re.Pattern[str]) -> list[tuple[int, int]]:
-    groups: list[tuple[int, int]] = []
-    for start, end in _same_line_list_groups(speech):
-        if groups:
-            origin, previous_end = groups[-1]
-            trailing, newline, leading = speech[previous_end:start].partition("\n")
-            next_prefix = _list_item_prefix.fullmatch(leading) if newline and "\n" not in leading else None
-            if next_prefix:
-                origin_line = speech.rfind("\n", 0, origin) + 1
-                first_prefix = _list_item_prefix.fullmatch(speech, origin_line, origin)
-                # A leading joiner may introduce a new instruction after an inquiry's target.
-                linked_from_next = (
-                    first_prefix is not None
-                    and (next_prefix[2] or (first_prefix[1] and next_prefix[1]))
-                    and _list_item_continuation.fullmatch(trailing)
-                    and not _inquiry_list_lead.search(speech, 0, origin)
-                )
-                line_end = speech.find("\n", end)
-                tail = speech[end:line_end if line_end >= 0 else len(speech)]
-                if (
-                    (_list_connector.fullmatch(trailing) or linked_from_next)
-                    and (first_prefix or _exclusion_list_lead.search(speech, 0, origin))
-                    and (_list_item_continuation.fullmatch(tail) or _list_item_end.fullmatch(tail) or predicate.match(speech, end))
-                ):
-                    groups[-1] = origin, end
-                    continue
-        groups.append((start, end))
-    return groups
-
-
 _ListOwner = Literal["implicit", "exclusion", "inquiry"]
 
 
-def _exclusion_lists(speech: str, predicate: re.Pattern[str]) -> list[tuple[int, int]]:
-    lists: list[tuple[int, int, _ListOwner]] = []
+@dataclass
+class _ReservationList:
+    start: int
+    end: int
+    owner: _ListOwner
+    remaining: int | None = 0
+
+
+def _inquiry_target_count(speech: str, start: int) -> int | None:
+    header = _inquiry_list_lead.search(speech, 0, start)
+    if not header:
+        return 0
+    clause = header[1]
+    inline = list(RESERVATION_ID.finditer(clause))
+    quantity = _inquiry_quantity.search(clause)
+    if quantity:
+        count = _inquiry_numbers.get(quantity[1])
+        return max(0, (count if count is not None else int(quantity[1])) - len(inline))
+    if inline:
+        return int(_forward_reservations.search(clause, inline[-1].end()) is not None)
+    return None
+
+
+def _exclusion_lists(speech: str, predicate: re.Pattern[str]) -> list[_ReservationList]:
+    lists: list[_ReservationList] = []
     next_item_start: int | None = None
-    for start, end in _coordinated_list_groups(speech, predicate):
+    previous_tail = ""
+    previous_marker = False
+    for start, end in _same_line_list_groups(speech):
         line_start = speech.rfind("\n", 0, start) + 1
-        line_end = speech.find("\n", end)
-        if line_end == -1:
-            line_end = len(speech)
+        newline = speech.find("\n", end)
+        line_end = len(speech) if newline == -1 else newline
         prefix = _list_item_prefix.fullmatch(speech, line_start, start)
         header = _exclusion_list_lead.search(speech, 0, start)
-        plain_end = _list_item_continuation.fullmatch(speech, end, line_end)
-        complete = _list_item_end.fullmatch(speech, end, line_end)
+        tail = speech[end:line_end]
+        plain_end = _list_item_continuation.fullmatch(tail)
+        complete = _list_item_end.fullmatch(tail)
         instruction = predicate.match(speech, end)
-        inquiry = not header and not instruction and (plain_end or complete) and _inquiry_list_lead.search(speech, 0, start)
+        eligible = plain_end or complete or instruction
+        inquiry_count = _inquiry_target_count(speech, start) if not header and not instruction and eligible else 0
+        previous = lists[-1] if lists else None
         gap = speech[next_item_start:line_start] if next_item_start is not None else ""
-        if (
-            prefix and not header and not inquiry
-            and next_item_start is not None and next_item_start <= line_start
-            and not gap.strip()
-            and (plain_end or complete or instruction)
-            and not (lists[-1][2] == "inquiry" and (instruction or "\n" in gap))
-        ):
-            origin, _, owner = lists[-1]
-            lists[-1] = origin, end, owner
+        between = gap.strip()
+        connector = bool(between and _list_connector.fullmatch(between))
+        adjacent = (
+            previous is not None and prefix and not header and inquiry_count == 0 and eligible
+            and next_item_start is not None and next_item_start <= line_start and (not between or connector)
+        )
+        if adjacent and previous.owner == "inquiry":
+            linked_inquiry_items = _list_connector.fullmatch(previous_tail) or connector or (previous_marker and prefix[1])
+            has_room = linked_inquiry_items if previous.remaining is None else previous.remaining > 0
+            adjacent = not instruction and (not gap or connector) and has_room
+        if adjacent:
+            current = previous
+            current.end = end
         else:
-            owner = "exclusion" if header else "inquiry" if inquiry else "implicit"
-            lists.append((start, end, owner))
-        continuation = (prefix or header or inquiry) and (
-            plain_end or (complete and (owner != "implicit" or (prefix and prefix[1])))
+            owner = "exclusion" if header else "implicit" if inquiry_count == 0 else "inquiry"
+            current = _ReservationList(start, end, owner, inquiry_count)
+            lists.append(current)
+        if current.remaining:
+            item_count = sum(1 for _ in _exclusion_reference.finditer(speech, start, end))
+            current.remaining = max(0, current.remaining - item_count)
+        continuation = (prefix or header or current.owner == "inquiry") and (
+            plain_end or (complete and (current.owner != "implicit" or (prefix and prefix[1])))
         )
         next_item_start = line_end + 1 if continuation else None
-    return [(start, end) for start, end, owner in lists if owner != "inquiry"]
+        previous_tail, previous_marker = tail, bool(prefix and prefix[1])
+    return [entry for entry in lists if entry.owner != "inquiry"]
 
 
 def lookup_intent(question: str) -> LookupIntent | LookupTargetRequired | None:
@@ -289,9 +298,9 @@ def lookup_intent(question: str) -> LookupIntent | LookupTargetRequired | None:
     speech = _lookup_speech(normalized, quoted_text="\0").replace("\r\n", "\n").replace("\r", "\n")
     predicate = _mixed_exclusion if intent else _exclusion_instruction
     objects = [
-        speech[start:end] for start, end in _exclusion_lists(speech, predicate)
-        if predicate.match(speech, end) or (
-            not intent and _exclusion_list_end.match(speech, end) and _exclusion_list_lead.search(speech, 0, start)
+        speech[entry.start:entry.end] for entry in _exclusion_lists(speech, predicate)
+        if predicate.match(speech, entry.end) or (
+            not intent and _exclusion_list_end.match(speech, entry.end) and entry.owner == "exclusion"
         )
     ]
     if not intent and not objects:

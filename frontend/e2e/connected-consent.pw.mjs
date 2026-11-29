@@ -304,4 +304,51 @@ test("excluded reservations stay blocked and an allowed number completes the nex
   assert.equal(await details.nth(4).getAttribute("href"), "/reservations/R-2234");
   assert.equal(await reads(), before + 6);
   await capture(page, "t10-fee-inquiry-before-bulleted-exclusion");
+
+  const ownershipCases = [
+    {
+      name: "standalone-connector",
+      text: "R-2234의 취소 수수료는 얼마인가요?\n\nR-3401\n그리고\nR-222 두 예약은 제외해 주세요.",
+      inquiry: ["R-2234"], excluded: ["R-3401", "R-222"], separate: "R-2233",
+    },
+    {
+      name: "multiple-inquiry-targets",
+      text: "다음 두 예약의 취소 수수료가 궁금합니다.\n- R-3401\n- R-2234\n그리고 R-222만 제외해 주세요.",
+      inquiry: ["R-3401", "R-2234"], excluded: ["R-222"], separate: "R-2233",
+    },
+  ];
+  for (const { name, text, inquiry, excluded, separate } of ownershipCases) {
+    await t.test(name, async () => {
+      if (await dialog.isVisible()) {
+        await dialog.getByRole("button", { name: "조회하지 않기" }).click();
+        await dialog.waitFor({ state: "hidden" });
+      }
+      await send("제외 취소");
+      const priorReads = await reads();
+      const priorCards = await details.count();
+      assert.equal((await send(text)).consent, undefined);
+      for (const number of excluded) {
+        const reply = await send(`제 예약 ${number}를 조회해 주세요.`);
+        assert.equal(Boolean(reply.consent), false, `${number} is excluded`);
+        assert.match(reply.items.at(-1).text, /제외하신 예약으로 인식했어요/);
+      }
+      const unspecified = await send("다른 제 예약을 조회해 주세요.");
+      assert.equal(unspecified.consent, undefined);
+      assert.match(unspecified.items.at(-1).text, /어떤 예약을 확인할까요/);
+      assert.equal(await reads(), priorReads);
+      assert.equal(await details.count(), priorCards);
+      for (const [index, number] of [...inquiry, separate].entries()) {
+        const reply = await send(`제 예약 ${number}를 조회해 주세요.`);
+        assert.ok(reply.consent, `${number} is eligible for consent`);
+        await approve.waitFor();
+        assert.equal(await reads(), priorReads + index);
+        await approve.click();
+        const card = details.nth(priorCards + index);
+        await card.waitFor();
+        assert.equal(await card.getAttribute("href"), `/reservations/${number}`);
+        assert.equal(await reads(), priorReads + index + 1);
+      }
+      await capture(page, `t10-${name}`);
+    });
+  }
 });
