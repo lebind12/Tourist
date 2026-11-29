@@ -69,7 +69,8 @@ async def readiness_probe(dsn: str):
                 # One simple-query message keeps the timeout local to this probe.
                 await connection.execute(
                     """SET LOCAL statement_timeout = '1s';
-                       SELECT 1 FROM support.pending_lookup CROSS JOIN support.pending_lookup_target LIMIT 0"""
+                       SELECT unresolved_exclusion FROM support.pending_lookup
+                       CROSS JOIN support.pending_lookup_target LIMIT 0"""
                 )
         except TimeoutError:
             if connection is not None:

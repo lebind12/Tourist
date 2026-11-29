@@ -28,8 +28,8 @@ from .reservations import (
     excluded_reservation_ids,
     has_exclusion_signal,
     references_previous_reservation,
+    reservation_exclusion_reset,
     reservation_number_reply,
-    resets_reservation_exclusions,
 )
 from .storage import turn_connection
 from .traces import Trace, scrub
@@ -155,8 +155,10 @@ class Conversations:
                    AND expires_at>clock_timestamp()
                    AND NOT EXISTS (
                      SELECT 1 FROM support.pending_lookup_target AS target
-                     WHERE target.conversation_id=$1 AND cardinality(target.excluded_ids)>0
-                       AND (reservation_id IS NULL OR reservation_id=ANY(target.excluded_ids))
+                     WHERE target.conversation_id=$1 AND (
+                       (reservation_id IS NULL AND (target.unresolved_exclusion OR cardinality(target.excluded_ids)>0))
+                       OR reservation_id=ANY(target.excluded_ids)
+                     )
                    ) RETURNING request_id, reservation_id, confirmation""",
                 cid, action.surfaceId,
             )
@@ -194,26 +196,38 @@ class Conversations:
             prior_bot = await self._last(conn, cid, "BOT")
             number = reservation_number_reply(text) if bot else None
             remembered = await conn.fetchrow(
-                """SELECT excluded_ids, confirmation, expires_at>statement_timestamp() AS active
+                """SELECT excluded_ids, unresolved_exclusion, confirmation, expires_at>statement_timestamp() AS active
                    FROM support.pending_lookup_target WHERE conversation_id=$1""", cid,
             )
-            reset = resets_reservation_exclusions(text)
+            reset = reservation_exclusion_reset(text) if bot else None
             signal = has_exclusion_signal(text)
             pending = None
-            if bot and (number or signal):
+            if number or (lookup and signal):
                 pending = await conn.fetchrow(
                     """SELECT reservation_id, confirmation FROM support.pending_lookup
                        WHERE conversation_id=$1 AND expires_at>statement_timestamp()""", cid,
                 )
             waiting = remembered and remembered["active"]
-            exclusions = set(remembered["excluded_ids"] if remembered and not reset else ())
-            if bot and not reset and signal and (lookup or pending or waiting):
-                exclusions.update(excluded_reservation_ids(text))
-                if references_previous_reservation(text):
+            exclusions = set(remembered["excluded_ids"] if remembered else ())
+            unresolved = bool(remembered and remembered["unresolved_exclusion"])
+            if reset:
+                if reset.reservation_id:
+                    exclusions.discard(reset.reservation_id)
+                else:
+                    exclusions.clear()
+                    unresolved = False
+            elif lookup and signal:
+                named = excluded_reservation_ids(text)
+                exclusions.update(named)
+                refers_back = references_previous_reservation(text)
+                referred = None
+                if refers_back:
                     card = json.loads(prior_bot["reservation"]) if prior_bot and prior_bot["reservation"] else {}
                     referred = (pending["reservation_id"] if pending else None) or card.get("id")
                     if referred:
                         exclusions.add(referred)
+                if not referred and (refers_back or not named) and intent and not intent.third_party:
+                    unresolved = True
             blocked = False
             if number:
                 selected = pending if pending and pending["reservation_id"] else None
@@ -229,7 +243,7 @@ class Conversations:
                     return await self._history(conn, cid)
             elif isinstance(intent, LookupIntent) and not intent.third_party:
                 blocked = intent.reservation_id in exclusions
-                if blocked or (intent.reservation_id is None and (exclusions or waiting)):
+                if blocked or (intent.reservation_id is None and (exclusions or unresolved or waiting)):
                     intent = LookupTargetRequired(intent.confirmation)
 
             await conn.execute("DELETE FROM support.pending_lookup WHERE conversation_id=$1", cid)
@@ -246,13 +260,15 @@ class Conversations:
             )
 
             active = isinstance(intent, LookupTargetRequired) and not intent.third_party
-            if active or exclusions:
+            if active or exclusions or unresolved:
                 await conn.execute(
-                    """INSERT INTO support.pending_lookup_target VALUES ($1,$2,$3,
-                       CASE WHEN $4 THEN clock_timestamp()+$5::interval ELSE '-infinity'::timestamptz END)""",
-                    cid, bool(intent and intent.confirmation), sorted(exclusions), active, CONSENT_LIFETIME,
+                    """INSERT INTO support.pending_lookup_target
+                       (conversation_id, confirmation, excluded_ids, unresolved_exclusion, expires_at)
+                       VALUES ($1,$2,$3,$4,
+                         CASE WHEN $5 THEN clock_timestamp()+$6::interval ELSE '-infinity'::timestamptz END)""",
+                    cid, bool(intent and intent.confirmation), sorted(exclusions), unresolved, active, CONSENT_LIFETIME,
                 )
-            if reset and bot:
+            if reset:
                 await self._append(conn, row, "BOT", "Tourist 챗봇", EXCLUSION_RESET_REPLY)
                 return await self._history(conn, cid)
             if intent:
@@ -262,7 +278,7 @@ class Conversations:
                 elif isinstance(intent, LookupTargetRequired):
                     prompt = (
                         EXCLUSION_DENIED if blocked
-                        else EXCLUSION_CLARIFICATION if exclusions or signal else LOOKUP_TARGET_CLARIFICATION
+                        else EXCLUSION_CLARIFICATION if exclusions or unresolved or signal else LOOKUP_TARGET_CLARIFICATION
                     )
                     await self._append(conn, row, "BOT", "Tourist 챗봇", prompt + notice)
                 else:
@@ -442,7 +458,8 @@ class Conversations:
     @staticmethod
     async def _close_lookup_target(conn: Connection, cid: int):
         await conn.execute(
-            "DELETE FROM support.pending_lookup_target WHERE conversation_id=$1 AND cardinality(excluded_ids)=0", cid,
+            """DELETE FROM support.pending_lookup_target
+               WHERE conversation_id=$1 AND cardinality(excluded_ids)=0 AND NOT unresolved_exclusion""", cid,
         )
         await conn.execute(
             "UPDATE support.pending_lookup_target SET expires_at='-infinity' WHERE conversation_id=$1", cid,

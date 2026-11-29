@@ -2,7 +2,9 @@ import policy from "../../../../support/src/tourist_support/handoff_policy.json"
 import type { Schemas } from "./mock-http";
 
 export type PendingLookup = { surfaceId: string; reservationId?: string; confirmation?: boolean; expiresAt: number };
-export type PendingLookupTarget = { excluded: string[]; confirmation: boolean; expiresAt: number | null };
+export type PendingLookupTarget = {
+  excluded: string[]; unresolvedExclusion?: boolean; confirmation: boolean; expiresAt: number | null;
+};
 
 const lookupRequest = /(?:내|제|본인(?:의)?|나의)\s*(?:숙소\s*)?예약|예약(?:을|를)?\s*(?:내역|조회)|예약한\s*숙소/;
 const lookupGuidance = /(?:조회|확인|보는)\s*(?:방법|절차|하는\s*법)|(?:어디서|어떻게).{0,12}(?:조회|확인|봐)|(?:어떻게|뭐라고).{0,12}(?:표시|나와|뜨)/;
@@ -69,8 +71,9 @@ export function excludedReservationIds(text: string): string[] {
   return [...new Set([...text.matchAll(reservationReferences)].map((match) => `R-${match[2]}`))];
 }
 
-export function resetsReservationExclusions(text: string): boolean {
-  return exclusionReset.test(normalizeLookupReferences(text.trim()));
+export function reservationExclusionReset(text: string): { reservationId?: string } | null {
+  const match = exclusionReset.exec(normalizeLookupReferences(text.trim()));
+  return match ? { reservationId: match[1] } : null;
 }
 
 export function reservationNumberReply(text: string): string | undefined {

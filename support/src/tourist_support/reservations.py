@@ -89,8 +89,14 @@ def excluded_reservation_ids(text: str) -> frozenset[str]:
     return frozenset(f"R-{match[2]}" for match in _reservation_reference.finditer(text))
 
 
-def resets_reservation_exclusions(text: str) -> bool:
-    return bool(_exclusion_reset.fullmatch(normalize_lookup_references(text.strip())))
+@dataclass(frozen=True)
+class ReservationExclusionReset:
+    reservation_id: str | None
+
+
+def reservation_exclusion_reset(text: str) -> ReservationExclusionReset | None:
+    match = _exclusion_reset.fullmatch(normalize_lookup_references(text.strip()))
+    return ReservationExclusionReset(match[1]) if match else None
 
 
 @dataclass(frozen=True)

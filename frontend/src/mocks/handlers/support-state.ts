@@ -4,7 +4,7 @@ import { sharedMockState } from "./shared-mock-state";
 import {
   anonymizeLookupReferences, excludedReservationIds, exclusionClarification, exclusionDenied, exclusionResetReply,
   hasExclusionSignal, lookupIntent, lookupTargetClarification, mockConsent, referencesPreviousReservation,
-  reservationNumberReply, resetsReservationExclusions,
+  reservationExclusionReset, reservationNumberReply,
   type LookupDecision, type PendingLookup, type PendingLookupTarget,
 } from "./support-consent";
 import { handoffClarification, handoffIntent } from "./support-handoff";
@@ -109,7 +109,9 @@ export function memberMessage(entry: Message) {
 
 export function completeLookup(record: SupportRecord, member: Member, pending: PendingLookup, approved: boolean) {
   delete record.pending;
-  if (record.lookupTarget?.excluded.length) record.lookupTarget.expiresAt = null;
+  if (record.lookupTarget && (record.lookupTarget.excluded.length || record.lookupTarget.unresolvedExclusion)) {
+    record.lookupTarget.expiresAt = null;
+  }
   else delete record.lookupTarget;
   const bot = "Tourist 챗봇";
   if (!approved) {
@@ -135,9 +137,10 @@ export function recordMemberMessage(record: SupportRecord, member: Member, text:
   const isBot = thread.status === "BOT";
   const handoff = isBot ? handoffIntent(text) : "none";
   const number = isBot ? reservationNumberReply(text) : undefined;
-  const reset = resetsReservationExclusions(text);
+  const reset = isBot ? reservationExclusionReset(text) : null;
   const remembered = record.lookupTarget;
-  const exclusions = new Set(reset ? [] : (remembered?.excluded ?? []));
+  const exclusions = new Set(remembered?.excluded);
+  let unresolvedExclusion = remembered?.unresolvedExclusion ?? false;
   const currentTime = Date.now();
   const waiting = remembered && remembered.expiresAt !== null && remembered.expiresAt > currentTime ? remembered : undefined;
   const pending = record.pending && record.pending.expiresAt > currentTime ? record.pending : undefined;
@@ -147,13 +150,24 @@ export function recordMemberMessage(record: SupportRecord, member: Member, text:
   const signal = hasExclusionSignal(text);
   const requested = isBot ? lookupIntent(text) : null;
   let lookup: LookupDecision | null = handoff !== "request" ? requested : null;
-  if (isBot && !reset && signal && (requested || pending || waiting)) {
-    for (const id of excludedReservationIds(text)) exclusions.add(id);
-    if (referencesPreviousReservation(text)) {
+  if (reset) {
+    if (reset.reservationId) {
+      exclusions.delete(reset.reservationId);
+    } else {
+      exclusions.clear();
+      unresolvedExclusion = false;
+    }
+  } else if (requested && signal) {
+    const named = excludedReservationIds(text);
+    for (const id of named) exclusions.add(id);
+    const refersBack = referencesPreviousReservation(text);
+    let referred: string | undefined;
+    if (refersBack) {
       const lastBot = record.messages.filter((entry) => entry.role === "BOT").at(-1);
-      const referred = pending?.reservationId ?? lastBot?.reservation?.id;
+      referred = pending?.reservationId ?? lastBot?.reservation?.id;
       if (referred) exclusions.add(referred);
     }
+    if (!referred && (refersBack || !named.length) && lookup && !thirdParty) unresolvedExclusion = true;
   }
   const excluded = [...exclusions];
   let blocked = false;
@@ -171,7 +185,7 @@ export function recordMemberMessage(record: SupportRecord, member: Member, text:
     }
   } else if (lookup?.kind === "ready" && !thirdParty) {
     blocked = lookup.reservationId !== undefined && excluded.includes(lookup.reservationId);
-    if (blocked || (!lookup.reservationId && (excluded.length || waiting))) {
+    if (blocked || (!lookup.reservationId && (excluded.length || unresolvedExclusion || waiting))) {
       lookup = { kind: "target_required", confirmation: lookup.confirmation };
     }
   }
@@ -181,8 +195,9 @@ export function recordMemberMessage(record: SupportRecord, member: Member, text:
   delete record.targetReplyId;
   const expiresAt = Date.now() + 5 * 60_000;
   const active = lookup?.kind === "target_required" && !thirdParty;
-  if (active || excluded.length) {
-    record.lookupTarget = { excluded, confirmation: lookup?.confirmation ?? false, expiresAt: active ? expiresAt : null };
+  if (active || excluded.length || unresolvedExclusion) {
+    record.lookupTarget = { excluded, unresolvedExclusion, confirmation: lookup?.confirmation ?? false,
+      expiresAt: active ? expiresAt : null };
   }
   if (!isBot || handoff === "request") {
     append(record, "MEMBER", member.displayName, text);
@@ -205,7 +220,8 @@ export function recordMemberMessage(record: SupportRecord, member: Member, text:
       return;
     }
     if (lookup.kind === "target_required") {
-      const prompt = blocked ? exclusionDenied : excluded.length || signal ? exclusionClarification : lookupTargetClarification;
+      const prompt = blocked ? exclusionDenied
+        : excluded.length || unresolvedExclusion || signal ? exclusionClarification : lookupTargetClarification;
       append(record, "BOT", bot, prompt);
       return;
     }

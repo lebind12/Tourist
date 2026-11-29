@@ -1,0 +1,77 @@
+[
+  {
+    "id": "targeted-reset",
+    "steps": [
+      {"text":"R-2294와 R-222는 제외해 주세요.","reply":"clarify","excluded":["R-222","R-2294"]},
+      {"text":"R-222 제외 취소해 주세요.","reply":"reset","excluded":["R-2294"]},
+      {"text":"다른 제 예약을 조회해 주세요.","reply":"clarify"},
+      {"text":"제 예약 R-2294를 조회해 주세요.","reply":"denied"},
+      {"text":"제 예약 R-222를 조회해 주세요.","consent":"R-222"},
+      {"text":"제외 취소","reply":"reset","excluded":[]},
+      {"text":"다른 제 예약을 조회해 주세요.","consent":"latest"},
+      {"approve":6,"card":"R-2285"},
+      {"approve":6}
+    ]
+  },
+  {
+    "id": "anaphor",
+    "steps": [
+      {"text":"제 예약 R-2294를 조회해 주세요.","consent":"R-2294"},
+      {"text":"이걸 빼고 다른 제 예약을 조회해 주세요.","reply":"clarify","excluded":["R-2294"]},
+      {"approve":0},
+      {"text":"R-2294","reply":"denied"},
+      {"text":"수수료가 궁금해요.","reply":"general"},
+      {"text":"다른 제 예약을 조회해 주세요.","reply":"clarify"},
+      {"text":"R-2285","consent":"R-2285"},
+      {"approve":6,"card":"R-2285"}
+    ]
+  },
+  {
+    "id": "approved-anaphor",
+    "steps": [
+      {"text":"제 예약 R-2294를 조회해 주세요.","consent":"R-2294"},
+      {"approve":0,"card":"R-2294"},
+      {"text":"그걸 빼고","reply":"clarify","excluded":["R-2294"]},
+      {"text":"Ｒ‑2294","reply":"denied"},
+      {"text":"R-2285","consent":"R-2285"},
+      {"approve":4,"card":"R-2285"},
+      {"approve":4}
+    ]
+  },
+  {
+    "id": "unknown-ref",
+    "steps": [
+      {"text":"이걸 빼고 다른 제 예약을 조회해 주세요.","reply":"clarify"},
+      {"text":"수수료가 궁금해요.","reply":"general"},
+      {"text":"다른 제 예약을 조회해 주세요.","reply":"clarify"},
+      {"text":"R-2285","consent":"R-2285"},
+      {"approve":3,"card":"R-2285"},
+      {"text":"R-222 제외 취소해 주세요.","reply":"reset"},
+      {"text":"다른 제 예약을 조회해 주세요.","reply":"clarify"},
+      {"text":"제외 취소","reply":"reset"},
+      {"text":"다른 제 예약을 조회해 주세요.","consent":"latest"}
+    ]
+  },
+  {
+    "id": "pending-policy",
+    "steps": [
+      {"text":"제 예약 R-2294를 조회해 주세요.","consent":"R-2294"},
+      {"text":"R-2294 예약은 수수료 없이 취소할 수 있나요?","reply":"general"},
+      {"approve":0},
+      {"text":"제 예약 R-2294를 조회해 주세요.","consent":"R-2294"},
+      {"approve":3,"card":"R-2294"},
+      {"text":"그 예약은 취소 수수료 없이 취소할 수 있나요?","reply":"general"},
+      {"text":"제 예약 R-2294를 조회해 주세요.","consent":"R-2294"}
+    ]
+  },
+  {
+    "id": "waiting-policy",
+    "steps": [
+      {"text":"R-222는 제외해 주세요.","reply":"clarify","excluded":["R-222"]},
+      {"text":"R-2294 예약은 수수료 없이 취소할 수 있나요?","reply":"general"},
+      {"text":"다른 제 예약을 조회해 주세요.","reply":"clarify"},
+      {"text":"제 예약 R-2294를 조회해 주세요.","consent":"R-2294"},
+      {"approve":3,"card":"R-2294"}
+    ]
+  }
+]

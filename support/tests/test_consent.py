@@ -270,14 +270,64 @@ async def test_lookup_requires_owned_single_use_consent_and_keeps_identifiers_ou
             assert "예약 상세 화면에서 취소 확인" in reply.json()["items"][-1]["text"]
 
 
-LOOKUP_TARGET_CASES = json.loads(
-    (Path(__file__).resolve().parents[2] / "frontend/tests/fixtures/support-lookup-target-cases.json")
-    .read_text(encoding="utf-8")
-)
-LOOKUP_TARGET_CASES += json.loads(
-    (Path(__file__).resolve().parents[2] / "frontend/tests/fixtures/support-exclusion-review-cases.json")
-    .read_text(encoding="utf-8")
-)
+FIXTURES = Path(__file__).resolve().parents[2] / "frontend/tests/fixtures"
+LOOKUP_TARGET_CASES = [
+    case
+    for file in ("support-lookup-target-cases.json", "support-exclusion-review-cases.json", "support-exclusion-dialogues.json")
+    for case in json.loads((FIXTURES / file).read_text(encoding="utf-8"))
+]
+
+
+async def check_exclusion_dialogue(client, path, pool, cid, steps, calls):
+    replies = {
+        "clarify": "어떤 예약을 확인할까요?",
+        "denied": "제외하신 예약으로 인식했어요",
+        "reset": "예약 제외를 취소했어요",
+        "general": "규정 안내 대역",
+    }
+    surfaces = {}
+    cards = []
+    reads = []
+    excluded = []
+    for index, step in enumerate(steps):
+        if "text" in step:
+            response = await client.post(path + "/messages", json={"text": step["text"]})
+            assert response.status_code == 201
+            sent = response.json()
+            if "consent" in step:
+                surfaces[index] = sent["consent"][0]["createSurface"]["surfaceId"]
+            else:
+                assert "consent" not in sent
+                assert replies[step["reply"]] in sent["items"][-1]["text"]
+        else:
+            source = step["approve"]
+            response = await client.post(path + "/consent-actions", json={"version": "1.0", "action": {
+                "surfaceId": surfaces[source], "sourceComponentId": "approve", "name": "lookup.approve",
+                "context": {}, "timestamp": datetime.now(UTC).isoformat(),
+            }})
+            assert response.status_code == (200 if "card" in step else 409)
+            if "card" in step:
+                cards.append(step["card"])
+                target = steps[source]["consent"]
+                reads.append(None if target == "latest" else target)
+
+        history = (await client.get(path + "/messages")).json()
+        assert [item["reservation"]["id"] for item in history["items"] if "reservation" in item] == cards
+        assert calls == reads
+        pending = await pool.fetchrow(
+            "SELECT reservation_id FROM support.pending_lookup WHERE conversation_id=$1", cid,
+        )
+        if "consent" in step:
+            assert history["consent"][0]["createSurface"]["surfaceId"] == surfaces[index]
+            target = step["consent"]
+            assert pending is not None and pending["reservation_id"] == (None if target == "latest" else target)
+        else:
+            assert "consent" not in history and pending is None
+        excluded = step.get("excluded", excluded)
+        saved = await pool.fetchval(
+            "SELECT excluded_ids FROM support.pending_lookup_target WHERE conversation_id=$1", cid,
+        )
+        assert sorted(saved or []) == excluded
 
 
 @pytest.mark.asyncio
@@ -329,6 +379,9 @@ async def test_explicit_lookup_target_survives_approval(case):
             assert created.status_code == 201
             cid = int(created.json()["id"])
             path = f"/support/conversations/{cid}"
+            if "steps" in case:
+                await check_exclusion_dialogue(client, path, db.pool, cid, case["steps"], calls)
+                return
             old_surface = None
             if case.get("before"):
                 old = await client.post(path + "/messages", json={"text": case["before"]})

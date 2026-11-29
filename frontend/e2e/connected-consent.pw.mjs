@@ -162,8 +162,21 @@ test("excluded reservations stay blocked and an allowed number completes the nex
   await page.getByRole("button", { name: "상담 챗봇" }).click();
   await page.getByRole("button", { name: "문의하기" }).click();
   await page.getByRole("dialog").getByRole("button", { name: /체험 계정으로/ }).click();
+  const unknown = await send("이걸 빼고 다른 제 예약을 조회해 주세요.");
+  assert.equal(unknown.consent, undefined);
+  assert.match(unknown.items.at(-1).text, /어떤 예약을 확인할까요/);
+  const policy = await send("명절 승차권 취소 수수료가 궁금해요.");
+  assert.equal(policy.consent, undefined);
+  await chat.getByRole("button", { name: "규정 4.2 명절 승차권 취소" }).waitFor();
+  const retry = await send("다른 제 예약을 조회해 주세요.");
+  assert.equal(retry.consent, undefined);
+  assert.match(retry.items.at(-1).text, /어떤 예약을 확인할까요/);
+  assert.equal(await details.count(), 0);
+  assert.equal(await reads(), before);
+  await capture(page, "t10-unresolved-exclusion-after-policy");
+  await send("제외 취소");
   await send("제 예약 R-3401과 R-222는 조회 대상에서 제외해 주세요. 다른 제 예약을 조회해 주세요.");
-  await chat.getByText(/예약번호를 하나만 알려 주세요/).waitFor();
+  await chat.getByText(/예약번호를 하나만 알려 주세요/).last().waitFor();
   assert.equal(await dialog.count(), 0);
   assert.equal(await reads(), before);
   for (const excluded of ["R-3401", "R-222"]) {
@@ -173,7 +186,11 @@ test("excluded reservations stay blocked and an allowed number completes the nex
     assert.equal(await details.count(), 0);
     assert.equal(await reads(), before);
   }
-  await send("R-333");
+  await send("R-222 제외 취소해 주세요.");
+  const remaining = await send("제 예약 R-3401을 조회해 주세요.");
+  assert.equal(remaining.consent, undefined);
+  assert.match(remaining.items.at(-1).text, /제외하신 예약으로 인식했어요/);
+  await send("R-222");
   await approve.waitFor();
   assert.equal(await reads(), before);
   await approve.click();
@@ -185,7 +202,7 @@ test("excluded reservations stay blocked and an allowed number completes the nex
 
   await send("제외 취소");
   await send("제 예약 R-3401과 R-222 중 하나를 조회해 주세요.");
-  await chat.getByText(/예약번호를 하나만 알려 주세요/).nth(1).waitFor();
+  await chat.getByText(/예약번호를 하나만 알려 주세요/).last().waitFor();
   assert.equal(await dialog.count(), 0);
   assert.equal(await reads(), before + 1);
   await capture(page, "t10-clarify-reservation-number");
@@ -203,7 +220,7 @@ test("excluded reservations stay blocked and an allowed number completes the nex
   assert.equal(await reads(), before + 2);
   await capture(page, "t10-clarified-reservation-card");
 
-  const clarification = await send("이건 빼고 다른 제 예약을 조회해 주세요.");
+  const clarification = await send("그걸 빼고 다른 제 예약을 조회해 주세요.");
   assert.equal(clarification.consent, undefined);
   assert.match(clarification.items.at(-1).text, /어떤 예약을 확인할까요/);
   const blocked = await send("Ｒ‑3401");

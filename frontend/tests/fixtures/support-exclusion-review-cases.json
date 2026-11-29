@@ -46,7 +46,7 @@
   {"id":"successive-messages-accumulate-exclusions","text":"R-2294는 빼고요.","excluded":["R-2294","R-222","R-111"],"additionalExclusion":"R-222랑 R-111도 조회하지 마세요.","outcome":"clarify","target":"R-2285","found":true},
   {"id":"rr3-01-reference-with-query","text":"이건 빼고 다른 제 예약을 조회해 주세요.","excluded":["R-2294"],"outcome":"clarify","target":"R-2285","found":true,"before":"제 예약 R-2294를 조회해 주세요.","probeGenericApproval":true},
   {"id":"rr3-01-reference-alone","text":"이건 빼고","excluded":["R-2294"],"outcome":"clarify","target":"R-2285","found":true,"before":"제 예약 R-2294를 조회해 주세요."},
-  {"id":"rr3-02-no-number","text":"이건 빼고 다른 제 예약을 조회해 주세요.","excluded":[],"outcome":"clarify","target":"R-2285","found":true,"follow":"다른 제 예약을 조회해 주세요."},
+  {"id":"rr3-02-no-number","text":"이건 빼고 다른 제 예약을 조회해 주세요.","excluded":[],"outcome":"clarify","target":"R-2285","found":true,"follow":"다른 제 예약을 조회해 주세요.","probeGenericApproval":true},
   {"id":"rr3-03-compact","text":"R2294 말고 다른 제 예약을 조회해 주세요.","excluded":["R-2294"],"outcome":"clarify","target":"R-2285","found":true},
   {"id":"rr3-04-labelled","text":"예약번호 2294는 빼고 다른 제 예약을 조회해 주세요.","excluded":["R-2294"],"outcome":"clarify","target":"R-2285","found":true},
   {"id":"rr3-05-nonbreaking","text":"R‑2294는 빼고 다른 제 예약을 조회해 주세요.","excluded":["R-2294"],"outcome":"clarify","target":"R-2285","found":true},

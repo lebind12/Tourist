@@ -396,6 +396,16 @@ async def test_runtime_starts_as_support_app_without_ddl_permissions(monkeypatch
             )
             assert await pool.fetchval("SELECT to_regclass('support.pending_lookup_target')") is None
             await readiness_status(client, 503)
+            target_sql = sql / "008_lookup_target.sql"
+            (tmp_path / target_sql.name).write_bytes(target_sql.read_bytes())
+            with monkeypatch.context() as old_version:
+                old_version.setattr("tourist_support.storage.SQL", tmp_path)
+                await migrate()
+            await pool.execute(
+                """INSERT INTO support.pending_lookup_target (conversation_id, confirmation, excluded_ids, expires_at)
+                   VALUES ($1,false,ARRAY['R-222'],'-infinity')""", original_id,
+            )
+            await readiness_status(client, 503)
             await migrate()
             await migrate()
             await readiness_status(client, 200)
@@ -404,6 +414,11 @@ async def test_runtime_starts_as_support_app_without_ddl_permissions(monkeypatch
                 "SELECT reservation_id,surface_id FROM support.pending_lookup WHERE conversation_id=$1", original_id,
             )
             assert tuple(original_consent) == ("R-111", surface_id)
+            original_exclusion = await pool.fetchrow(
+                "SELECT excluded_ids, unresolved_exclusion FROM support.pending_lookup_target WHERE conversation_id=$1",
+                original_id,
+            )
+            assert tuple(original_exclusion) == (["R-222"], False)
 
             async def verify(token):
                 return member if token == member.token else None

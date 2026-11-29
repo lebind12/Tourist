@@ -1,6 +1,7 @@
 import { setupServer } from "msw/node";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import type { components } from "../src/api/schema";
+import * as cart from "../src/mocks/handlers/cart-state";
 import { adminHandlers, resetAdminMock } from "../src/mocks/handlers/admin";
 import { holidayHandlers, resetHolidayMock } from "../src/mocks/handlers/holiday";
 import { memberAuthHandlers, resetMemberAuthMock } from "../src/mocks/handlers/member-auth";
@@ -11,6 +12,8 @@ import { call, expectContractCoverage, trial } from "./t02-contract";
 import handoffCases from "./fixtures/support-handoff-cases.json";
 import lookupTargets from "./fixtures/support-lookup-target-cases.json";
 import exclusionReview from "./fixtures/support-exclusion-review-cases.json";
+
+import exclusionDialogues from "./fixtures/support-exclusion-dialogues.json";
 
 type S = components["schemas"];
 const server = setupServer(...memberAuthHandlers, ...holidayHandlers, ...supportHandlers, ...adminHandlers, ...transportHandlers);
@@ -286,6 +289,68 @@ it.each(handoffCases)("classifies the shared support case $id", async ({ text, o
     expect(updated.handoff).toBeUndefined();
   }
   if (outcome === "clarify") expect(messages.items.at(-1)?.text).toContain("무엇을 도와드릴까요?");
+});
+
+it.each(exclusionDialogues)("keeps exclusion scope across dialogue $id", async ({ steps }) => {
+  const booking = vi.spyOn(cart, "cartState");
+  try {
+    const token = await trial();
+    const chat = await call<S["SupportConversation"]>("support", support, "post", 201, {
+      token, body: { topic: "예약 제외 확인" },
+    });
+    const url = support + "/" + chat.id;
+    const replies = {
+      clarify: "어떤 예약을 확인할까요?",
+      denied: "제외하신 예약으로 인식했어요",
+      reset: "예약 제외를 취소했어요",
+      general: "수수료가 없어요",
+    };
+    const surfaces = new Map<number, string>();
+    const cards: string[] = [];
+    let excluded: string[] = [];
+    for (const [index, step] of steps.entries()) {
+      if (step.text !== undefined) {
+        const sent = await call<S["SupportMessages"]>("support", thread + "/messages", "post", 201, {
+          token, url: url + "/messages", body: { text: step.text },
+        });
+        if (step.consent) {
+          const surface = sent.consent?.[0].createSurface?.surfaceId;
+          if (!surface) throw new Error("Expected a consent surface");
+          surfaces.set(index, surface);
+        } else {
+          expect(sent.consent).toBeUndefined();
+          const reply = Object.entries(replies).find(([kind]) => kind === step.reply)?.[1];
+          if (!reply) throw new Error("Expected a fixture reply");
+          expect(sent.items.at(-1)?.text).toContain(reply);
+        }
+      } else if (step.approve !== undefined) {
+        await call("support", thread + "/consent-actions", "post", step.card ? 200 : 409, {
+          token, url: url + "/consent-actions", body: { version: "1.0", action: {
+            surfaceId: surfaces.get(step.approve), name: "lookup.approve", sourceComponentId: "approve",
+            context: {}, timestamp: new Date().toISOString(),
+          } },
+        });
+        if (step.card) cards.push(step.card);
+      }
+      const history = await call<S["SupportMessages"]>("support", thread + "/messages", "get", 200, {
+        token, url: url + "/messages",
+      });
+      expect(history.items.flatMap((item) => item.reservation ? [item.reservation.id] : [])).toEqual(cards);
+      expect(booking).toHaveBeenCalledTimes(cards.length);
+      const record = supportStore.read((state) => state.records[chat.id]);
+      expect(history.consent?.[0].createSurface?.surfaceId).toBe(surfaces.get(index));
+      if (step.consent) {
+        expect(record.pending).toBeDefined();
+        expect(record.pending?.reservationId).toBe(step.consent === "latest" ? undefined : step.consent);
+      } else {
+        expect(record.pending).toBeUndefined();
+      }
+      excluded = step.excluded ?? excluded;
+      expect([...(record.lookupTarget?.excluded ?? [])].sort()).toEqual(excluded);
+    }
+  } finally {
+    booking.mockRestore();
+  }
 });
 
 it.each([...lookupTargets, ...exclusionReview])("keeps the explicitly selected lookup target $id through approval", async (scenario) => {
