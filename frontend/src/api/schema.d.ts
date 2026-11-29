@@ -2084,6 +2084,28 @@ export interface components {
         };
     };
     responses: {
+        /** @description The reservation service is at capacity. */
+        CartBookingBusy: {
+            headers: {
+                /**
+                 * @description Seconds to wait before retrying.
+                 * @example 5
+                 */
+                "Retry-After": number;
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "type": "about:blank",
+                 *       "title": "Too Many Requests",
+                 *       "status": 429,
+                 *       "code": "TOO_MANY_REQUESTS"
+                 *     }
+                 */
+                "application/problem+json": components["schemas"]["CartProblem"];
+            };
+        };
         /** @description Unauthorized */
         LodgingBookingUnauthorized: {
             headers: {
@@ -3502,6 +3524,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["CartProblem"];
                 };
             };
+            429: components["responses"]["CartBookingBusy"];
         };
     };
     addCartItem: {
@@ -3874,28 +3897,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["CartProblem"];
                 };
             };
-            /** @description The reservation service is at capacity. */
-            429: {
-                headers: {
-                    /**
-                     * @description Seconds to wait before retrying.
-                     * @example 5
-                     */
-                    "Retry-After": number;
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "type": "about:blank",
-                     *       "title": "Too Many Requests",
-                     *       "status": 429,
-                     *       "code": "TOO_MANY_REQUESTS"
-                     *     }
-                     */
-                    "application/problem+json": components["schemas"]["CartProblem"];
-                };
-            };
+            429: components["responses"]["CartBookingBusy"];
         };
     };
     listCartReservations: {
@@ -3977,6 +3979,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["CartProblem"];
                 };
             };
+            429: components["responses"]["CartBookingBusy"];
         };
     };
     getCartReservation: {
@@ -4054,6 +4057,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["CartProblem"];
                 };
             };
+            429: components["responses"]["CartBookingBusy"];
         };
     };
     quoteCartCancellation: {
@@ -4145,6 +4149,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["CartProblem"];
                 };
             };
+            429: components["responses"]["CartBookingBusy"];
         };
     };
     cancelCartReservation: {
@@ -4257,6 +4262,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["CartProblem"];
                 };
             };
+            429: components["responses"]["CartBookingBusy"];
             /** @description The refund could not be confirmed by the payment provider. */
             502: {
                 headers: {
@@ -5250,6 +5256,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["LodgingProblem"];
                 };
             };
+            429: components["responses"]["LodgingBookingBusy"];
         };
     };
     getLodging: {
@@ -5362,6 +5369,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["LodgingProblem"];
                 };
             };
+            429: components["responses"]["LodgingBookingBusy"];
         };
     };
     listLodgingReviews: {
@@ -5419,6 +5427,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["LodgingProblem"];
                 };
             };
+            429: components["responses"]["LodgingBookingBusy"];
         };
     };
     createLodgingReview: {
@@ -5540,6 +5549,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["LodgingProblem"];
                 };
             };
+            429: components["responses"]["LodgingBookingBusy"];
         };
     };
     findLodgingAlternatives: {
@@ -5604,6 +5614,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["LodgingProblem"];
                 };
             };
+            429: components["responses"]["LodgingBookingBusy"];
         };
     };
     startLodgingReservation: {
@@ -5970,6 +5981,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["LodgingBookingProblem"];
                 };
             };
+            429: components["responses"]["LodgingBookingBusy"];
         };
     };
     quoteLodgingCancellation: {

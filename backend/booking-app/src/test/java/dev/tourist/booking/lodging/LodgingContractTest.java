@@ -327,6 +327,7 @@ class LodgingContractTest extends PostgresIntegrationTest {
         var missing = Arrays.stream(routes).flatMap(route -> paths.get(route).readOperationsMap().entrySet()
                 .stream().flatMap(operation -> operation.getValue().getResponses().keySet().stream()
                         .map(status -> new ResponseCase(route, operation.getKey().name(), status))))
+                .filter(response -> !response.status().equals("429")) // The live servlet filter is tested in LodgingAdmissionTest.
                 .filter(response -> !EXERCISED.contains(response))
                 .toList();
         assertThat(missing).as("Declared lodging responses without a validated MockMvc exchange").isEmpty();

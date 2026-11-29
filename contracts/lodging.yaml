@@ -131,6 +131,8 @@ paths:
                 title: Bad Request
                 status: 400
                 code: INVALID_SEARCH
+        "429":
+          $ref: "#/components/responses/LodgingBookingBusy"
   /lodging/properties/{lodgingId}:
     get:
       operationId: getLodging
@@ -232,6 +234,8 @@ paths:
                 title: Not Found
                 status: 404
                 code: LODGING_NOT_FOUND
+        "429":
+          $ref: "#/components/responses/LodgingBookingBusy"
   /lodging/properties/{lodgingId}/reviews:
     get:
       operationId: listLodgingReviews
@@ -272,6 +276,8 @@ paths:
                 title: Not Found
                 status: 404
                 code: LODGING_NOT_FOUND
+        "429":
+          $ref: "#/components/responses/LodgingBookingBusy"
     post:
       operationId: createLodgingReview
       summary: Write a review for a completed lodging reservation
@@ -359,6 +365,8 @@ paths:
                 title: Conflict
                 status: 409
                 code: REVIEW_EXISTS
+        "429":
+          $ref: "#/components/responses/LodgingBookingBusy"
   /lodging/alternatives:
     post:
       operationId: findLodgingAlternatives
@@ -403,6 +411,8 @@ paths:
                 title: Bad Request
                 status: 400
                 code: INVALID_SELECTION
+        "429":
+          $ref: "#/components/responses/LodgingBookingBusy"
   /lodging/reservations:
     post:
       operationId: "startLodgingReservation"
@@ -690,6 +700,8 @@ paths:
                 title: "Bad Request"
                 status: 400
                 code: "INVALID_WEBHOOK"
+        "429":
+          $ref: "#/components/responses/LodgingBookingBusy"
   /lodging/reservations/{id}/cancellation-quote:
     parameters:
       - $ref: "#/components/parameters/LodgingReservationId"

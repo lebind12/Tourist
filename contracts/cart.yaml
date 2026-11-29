@@ -48,6 +48,8 @@ paths:
                 title: Unauthorized
                 status: 401
                 code: INVALID_TOKEN
+        "429":
+          $ref: "#/components/responses/CartBookingBusy"
     post:
       operationId: addCartItem
       summary: Add an item without holding inventory
@@ -322,24 +324,7 @@ paths:
                         - 129.15865
                         - 35.1614
         "429":
-          description: The reservation service is at capacity.
-          headers:
-            Retry-After:
-              description: Seconds to wait before retrying.
-              required: true
-              schema:
-                type: integer
-                minimum: 1
-              example: 5
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/CartProblem"
-              example:
-                type: about:blank
-                title: Too Many Requests
-                status: 429
-                code: TOO_MANY_REQUESTS
+          $ref: "#/components/responses/CartBookingBusy"
   /cart/reservations:
     get:
       operationId: listCartReservations
@@ -402,6 +387,8 @@ paths:
                 title: Unauthorized
                 status: 401
                 code: INVALID_TOKEN
+        "429":
+          $ref: "#/components/responses/CartBookingBusy"
   /cart/reservations/{reservationId}:
     get:
       operationId: getCartReservation
@@ -461,6 +448,8 @@ paths:
                 title: Not Found
                 status: 404
                 code: RESERVATION_NOT_FOUND
+        "429":
+          $ref: "#/components/responses/CartBookingBusy"
   /cart/reservations/{reservationId}/cancellation-quote:
     get:
       operationId: quoteCartCancellation
@@ -525,6 +514,8 @@ paths:
                 title: Conflict
                 status: 409
                 code: NOT_CANCELLABLE
+        "429":
+          $ref: "#/components/responses/CartBookingBusy"
   /cart/reservations/{reservationId}/cancellation:
     post:
       operationId: cancelCartReservation
@@ -607,6 +598,8 @@ paths:
                 title: Conflict
                 status: 409
                 code: NOT_CANCELLABLE
+        "429":
+          $ref: "#/components/responses/CartBookingBusy"
         "502":
           description: The refund could not be confirmed by the payment provider.
           content:
@@ -711,6 +704,26 @@ paths:
                 status: 401
                 code: INVALID_TOKEN
 components:
+  responses:
+    CartBookingBusy:
+      description: The reservation service is at capacity.
+      headers:
+        Retry-After:
+          description: Seconds to wait before retrying.
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+          example: 5
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/CartProblem"
+          example:
+            type: about:blank
+            title: Too Many Requests
+            status: 429
+            code: TOO_MANY_REQUESTS
   securitySchemes:
     TouristMemberBearer:
       type: http
