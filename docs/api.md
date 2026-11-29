@@ -100,10 +100,12 @@
 | `POST /transport/reservations/{id}/payment` · `POST /transport/payments/confirm` | 교통 결제 주문을 준비한 뒤 숙소와 같은 승인 본문으로 승인한다. |
 | `POST /lodging/payments/webhook` · `POST /transport/payments/webhook` | 공급자 결제 이벤트 수신. 필요한 헤더와 이벤트 본문은 각 결제 계약을 따른다. |
 
+숙소를 장바구니에 담을 때는 `GET /lodging/properties/{lodgingId}` 상세 응답의 `id`와 선택한 객실의 `rooms[].id`를 각각 `selection.lodgingId`, `selection.roomId`로 복사한다. 두 ID는 양의 정수 문자열로 보낸다.
+
 `POST /cart/items` 숙소 요청과 `POST /cart/items/{itemId}/start`의 `200` 응답 예시.
 
 ```json
-{"kind":"LODGING","selection":{"lodgingId":"coast","roomId":"basic","checkIn":"2027-01-29","checkOut":"2027-01-31","guests":2}}
+{"kind":"LODGING","selection":{"lodgingId":"23","roomId":"54","checkIn":"2027-01-29","checkOut":"2027-01-31","guests":2}}
 ```
 
 ```json
