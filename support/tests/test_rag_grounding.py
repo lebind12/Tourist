@@ -203,6 +203,53 @@ def test_selects_supported_statements_and_derives_coverage(elements, reviews, ex
     )
 
 
+@pytest.mark.parametrize(
+    ("outcome_relation", "coverage"), [("direct", "full"), ("limited", "partial")]
+)
+def test_orders_supported_statements_by_strongest_relation(outcome_relation, coverage):
+    candidates = [
+        DraftStatement(statement_id, "설명", [Citation("queue", "순번표를 발급한다.")])
+        for statement_id in [
+            "background-z",
+            "limited-z",
+            "rejected",
+            "direct-z",
+            "background-a",
+            "direct-a",
+            "limited-a",
+        ]
+    ]
+    review = Review(
+        question_elements=["reason", "outcome"],
+        statements=[
+            statement_review(
+                statement_id, verdict, ("reason", reason), ("outcome", outcome)
+            )
+            for statement_id, verdict, reason, outcome in [
+                ("limited-a", "supported", "limited", "background"),
+                ("direct-a", "supported", "direct", outcome_relation),
+                ("background-a", "supported", "background", "background"),
+                ("direct-z", "supported", "direct", "limited"),
+                ("rejected", "contradicted", "direct", "direct"),
+                ("limited-z", "supported", "background", "limited"),
+                ("background-z", "supported", "background", "background"),
+            ]
+        ],
+    )
+
+    assert select_answer(candidates, review) == Selection(
+        [
+            "direct-z",
+            "direct-a",
+            "limited-z",
+            "limited-a",
+            "background-z",
+            "background-a",
+        ],
+        coverage,
+    )
+
+
 def test_true_quote_does_not_override_insufficient_semantic_verdict(hits):
     draft = [
         DraftStatement(

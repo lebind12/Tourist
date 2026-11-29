@@ -90,10 +90,10 @@ def select_answer(candidates: list[DraftStatement], review: Review) -> Selection
     ):
         raise ReviewStructureError("Expected exactly one verdict per candidate.")
 
-    supported_ids = []
     direct_ids = []
+    limited_ids = []
+    background_ids = []
     covered_elements = set()
-    has_limited_answer = False
     for candidate in candidates:
         statement = verdicts[candidate.id]
         relations = {item.element: item.relation for item in statement.relations}
@@ -104,22 +104,20 @@ def select_answer(candidates: list[DraftStatement], review: Review) -> Selection
         if statement.verdict != "supported":
             continue
 
-        supported_ids.append(candidate.id)
         direct_elements = {
             element for element, relation in relations.items() if relation == "direct"
         }
         if direct_elements:
             direct_ids.append(candidate.id)
             covered_elements.update(direct_elements)
-        has_limited_answer |= "limited" in relations.values()
+        elif "limited" in relations.values():
+            limited_ids.append(candidate.id)
+        else:
+            background_ids.append(candidate.id)
 
+    supported_ids = direct_ids + limited_ids + background_ids
     if covered_elements == elements:
         return Selection(supported_ids, "full")
-    if direct_ids or has_limited_answer:
-        other_ids = [
-            statement_id
-            for statement_id in supported_ids
-            if statement_id not in direct_ids
-        ]
-        return Selection(direct_ids + other_ids, "partial")
+    if direct_ids or limited_ids:
+        return Selection(supported_ids, "partial")
     return Selection([], "none")
