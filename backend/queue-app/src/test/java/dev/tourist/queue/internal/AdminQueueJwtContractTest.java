@@ -105,7 +105,7 @@ class AdminQueueJwtContractTest extends QueueRedisTest {
     private static String token(ECKey key, String kid, String audience, String role, Instant expiry) throws Exception {
         var claims = new JWTClaimsSet.Builder().issuer("tourist-member").audience(audience)
                 .subject(UUID.randomUUID().toString()).jwtID(UUID.randomUUID().toString())
-                .expirationTime(Date.from(expiry)).claim("role", role).build();
+                .issueTime(Date.from(expiry.minusSeconds(900))).expirationTime(Date.from(expiry)).claim("role", role).build();
         var jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.ES256).keyID(kid).build(), claims);
         jwt.sign(new ECDSASigner(key));
         return jwt.serialize();

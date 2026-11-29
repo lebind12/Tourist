@@ -1,6 +1,8 @@
 import asyncio
+import json
 import time
 import uuid
+from pathlib import Path
 
 import httpx
 import jwt
@@ -185,6 +187,53 @@ def test_signing_key_rotation_cache_and_recovery():
             clock = 635
             assert await access.role(original) == AdminRole.OWNER
             assert count == 5
+            outage = True
+            clock = 1234
+            assert await access.role(original) == AdminRole.OWNER
+            clock = 1235
+            with pytest.raises(UpstreamUnavailable):
+                await access.role(original)
+            clock = 1240
+            outage = False
+            visible.remove("original")
+            assert await access.role(rotated) == AdminRole.OWNER
+            assert await access.role(original) is None
+        finally:
+            await access.close()
+
+    asyncio.run(scenario())
+
+
+def test_shared_admin_jwt_cases():
+    from tourist_crowd.access import ProductionAccess
+
+    fixtures = Path(__file__).resolve().parents[2] / "contracts/fixtures/admin-jwt.json"
+    cases = json.loads(fixtures.read_text())
+
+    async def scenario():
+        key = ec.generate_private_key(ec.SECP256R1())
+        jwk = jwt.algorithms.ECAlgorithm.to_jwk(key.public_key(), as_dict=True) | {"kid": "admin"}
+        access = ProductionAccess(
+            "http://booking-app:8080/member/.well-known/jwks.json",
+            transport=httpx.MockTransport(lambda _request: httpx.Response(200, json={"keys": [jwk]})),
+        )
+        try:
+            for case in cases:
+                now = int(time.time())
+                claims = {
+                    "iss": "tourist-member", "aud": "support-admin", "role": "OWNER",
+                    "sub": str(uuid.uuid4()), "jti": str(uuid.uuid4()),
+                    "iat": now, "exp": now + 900, "display_name": "Owner",
+                }
+                for name, value in case["claims"].items():
+                    if value is None:
+                        claims.pop(name, None)
+                    elif type(value) in (int, float):
+                        claims[name] = now + value
+                    else:
+                        claims[name] = value
+                token = jwt.encode(claims, key, algorithm="ES256", headers={"kid": "admin"})
+                assert (await access.role(token) is not None) == case["accepted"], case["name"]
         finally:
             await access.close()
 

@@ -164,7 +164,7 @@ export function AdminApp() {
         </>}
         {!localQueue && <Route path="/admin/traffic" element={<Traffic api={api} role={session.role} connected={connectedTraffic} showHolidayLink={!localTraffic} />} />}
         <Route path="/admin/queue" element={<QueueMonitor api={api} connected={!mockMode} showTraffic={!localQueue && (connectedTraffic || mockMode)} />} />
-        {!localTraffic && <Route path="/admin/events" element={<Events api={api} role={session.role} publicCatalog={!mockMode} />} />}
+        {!localTraffic && <Route path="/admin/events" element={<Events api={api} role={session.role} publicCatalog={localQueue} />} />}
         <Route path="*" element={<Navigate to={localQueue ? "/admin/queue" : localTraffic ? "/admin/traffic" : "/admin/inbox"} replace />} />
       </Routes></div>
     </div>

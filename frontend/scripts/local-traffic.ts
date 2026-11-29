@@ -1,11 +1,12 @@
 import { request, type IncomingMessage, type ServerResponse } from "node:http";
-import { createRemoteJWKSet, errors, jwtVerify } from "jose";
+import { errors, jwtVerify } from "jose";
 import type { Plugin } from "vite";
+import { adminJwks, JwksUnavailable } from "./admin-jwks";
 
 const uuid = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const uuidPattern = new RegExp(`^${uuid}$`, "i");
 const stopRoute = new RegExp(`^/admin/traffic/runs/${uuid}$`, "i");
-class JwksUnavailable extends Error {}
+const compact = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 
 export function localTraffic(bookingTarget: string, queueTarget: string): Plugin {
   const booking = localOrigin(bookingTarget);
@@ -17,32 +18,27 @@ export function localTraffic(bookingTarget: string, queueTarget: string): Plugin
   if (credentials.some((token) => !token || /[^\x21-\x7e]/.test(token)) || new Set(credentials).size !== credentials.length) {
     throw new Error("Set distinct server-side crowd and queue monitor credentials");
   }
-  const jwks = createRemoteJWKSet(new URL("/member/.well-known/jwks.json", booking), {
-    timeoutDuration: 3000, cacheMaxAge: 600_000, cooldownDuration: 30_000,
-  });
+  const keyFor = adminJwks(new URL("/member/.well-known/jwks.json", booking));
 
   async function roleOf(incoming: IncomingMessage) {
     const authorization = incoming.headersDistinct.authorization;
     const token = authorization?.length === 1 ? /^Bearer ([^,\s]+)$/i.exec(authorization[0])?.[1] : undefined;
-    if (!token || token.length > 8192) return;
+    if (!token || token.length > 8192 || !compact.test(token)) return;
     try {
-      const { payload } = await jwtVerify(token, async (header, signature) => {
-        if (typeof header.kid !== "string" || !header.kid) throw new errors.JWSInvalid("Missing key ID");
-        try {
-          return await jwks(header, signature);
-        } catch (failure) {
-          if (failure instanceof errors.JWKSNoMatchingKey) throw failure;
-          throw new JwksUnavailable();
-        }
+      const { payload } = await jwtVerify(token, (header) => {
+        if (typeof header.kid !== "string" || !header.kid.trim()) throw new errors.JWSInvalid("Missing key ID");
+        return keyFor(header.kid);
       }, {
         algorithms: ["ES256"],
         issuer: "tourist-member",
         audience: "support-admin",
         requiredClaims: ["exp", "iat", "sub", "jti"],
       });
-      const { role, sub, jti, iat, exp } = payload;
+      const { role, aud, sub, jti, iat, exp, nbf } = payload;
       if ((role === "DEMO" || role === "OWNER")
-        && sub && uuidPattern.test(sub) && jti && uuidPattern.test(jti)
+        && (typeof aud === "string" || (Array.isArray(aud) && aud.every((value) => typeof value === "string")))
+        && typeof sub === "string" && uuidPattern.test(sub) && typeof jti === "string" && uuidPattern.test(jti)
+        && (nbf === undefined || Number.isInteger(nbf))
         && typeof iat === "number" && Number.isInteger(iat) && iat <= Date.now() / 1000 + 30
         && typeof exp === "number" && Number.isInteger(exp) && exp > iat && exp - iat <= 900) return role;
     } catch (failure) {
@@ -54,7 +50,7 @@ export function localTraffic(bookingTarget: string, queueTarget: string): Plugin
     const role = await roleOf(incoming);
     if (response.destroyed) return;
     if (role === "unavailable") {
-      problem(response, 503, "UPSTREAM_UNAVAILABLE", "Service Unavailable");
+      problem(response, 503, monitor ? "ADMIN_JWKS_UNAVAILABLE" : "UPSTREAM_UNAVAILABLE", "Service Unavailable");
       return;
     }
     if (!role) {
@@ -103,12 +99,17 @@ export function localTraffic(bookingTarget: string, queueTarget: string): Plugin
         const path = upstreamPath.split("?", 1)[0];
         const monitor = path === "/admin/queue";
         if (monitor || path.startsWith("/admin/queue/") || path === "/admin/traffic" || path.startsWith("/admin/traffic/")) {
-          const method = incoming.method;
-          const reading = method === "GET" && (monitor || path === "/admin/traffic/runs/current");
-          const starting = method === "POST" && path === "/admin/traffic/runs";
-          const stopping = method === "DELETE" && stopRoute.test(path);
-          if (reading || starting || stopping) void forward(incoming, response, monitor ? upstreamPath : path, monitor);
-          else problem(response, 404, "NOT_FOUND", "Not Found");
+          const method = monitor || path === "/admin/traffic/runs/current" ? "GET"
+            : path === "/admin/traffic/runs" ? "POST"
+              : stopRoute.test(path) ? "DELETE" : undefined;
+          if (!method) {
+            problem(response, 404, "NOT_FOUND", "Not Found");
+          } else if (incoming.method !== method) {
+            response.setHeader("Allow", method);
+            problem(response, 405, "METHOD_NOT_ALLOWED", "Method Not Allowed");
+          } else {
+            void forward(incoming, response, monitor ? upstreamPath : path, monitor);
+          }
           return;
         }
         next();

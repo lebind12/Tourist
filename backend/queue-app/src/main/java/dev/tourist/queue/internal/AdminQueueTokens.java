@@ -5,7 +5,9 @@ import java.net.http.HttpClient;
 import java.text.ParseException;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.UUID;
 
+import com.nimbusds.jose.util.JSONObjectUtils;
 import com.nimbusds.jwt.SignedJWT;
 import dev.tourist.shared.api.auth.AccessTokenClaims;
 import dev.tourist.shared.api.auth.AccessTokenVerifier;
@@ -30,12 +32,28 @@ final class AdminQueueTokens {
     }
 
     boolean allows(String bearer) {
+        if (bearer == null || bearer.length() > 8192) return false;
         try {
             var verified = verifier.verify(bearer);
-            String role = SignedJWT.parse(bearer).getJWTClaimsSet().getStringClaim("role");
-            return clock.instant().isBefore(verified.expiresAt()) && ("DEMO".equals(role) || "OWNER".equals(role));
-        } catch (InvalidAccessTokenException | ParseException rejected) {
+            var claims = JSONObjectUtils.parse(SignedJWT.parse(bearer).getPayload().toString());
+            Object role = claims.get("role");
+            Object issuedAt = claims.get("iat");
+            Object expiresAt = claims.get("exp");
+            if (!integer(issuedAt) || !integer(expiresAt)
+                    || (claims.containsKey("nbf") && !integer(claims.get("nbf")))
+                    || !verified.tokenId().equalsIgnoreCase(UUID.fromString(verified.tokenId()).toString())) {
+                return false;
+            }
+            long issued = ((Number) issuedAt).longValue();
+            long expires = ((Number) expiresAt).longValue();
+            return clock.instant().isBefore(verified.expiresAt()) && issued <= clock.instant().getEpochSecond() + 30
+                    && issued < expires && issued >= expires - 900 && ("DEMO".equals(role) || "OWNER".equals(role));
+        } catch (InvalidAccessTokenException | ParseException | IllegalArgumentException rejected) {
             return false;
         }
+    }
+
+    private static boolean integer(Object claim) {
+        return claim instanceof Integer || claim instanceof Long;
     }
 }

@@ -3520,7 +3520,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["AdminProblem"];
                 };
             };
-            /** @description The queue event catalog or the administrator signing keys are temporarily unavailable. */
+            /** @description The queue event catalog (QUEUE_CATALOG_UNAVAILABLE) or administrator signing keys (ADMIN_JWKS_UNAVAILABLE) are temporarily unavailable. */
             503: {
                 headers: {
                     [name: string]: unknown;

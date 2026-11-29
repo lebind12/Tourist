@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { resolve } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -6,7 +7,11 @@ import { createServer as createViteServer, type ViteDevServer } from "vite";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
 const { privateKey, publicKey } = await generateKeyPair("ES256");
+const rotated = await generateKeyPair("ES256");
 const jwk = { ...await exportJWK(publicKey), kid: "local-test", alg: "ES256" };
+const rotatedJwk = { ...await exportJWK(rotated.publicKey), kid: "rotated", alg: "ES256" };
+let publishedKeys = [jwk];
+let jwksFetches = 0;
 const routes: Array<{ method: string | undefined; path: string | undefined; authorization: string | undefined }> = [];
 const upstreams: Server[] = [];
 let frontend: ViteDevServer | undefined;
@@ -23,19 +28,20 @@ async function listen(server: Server) {
   return `http://127.0.0.1:${address.port}`;
 }
 
-function session(role: string, audience = "support-admin", lifetime = 900, skew = 0) {
+function session(role: string, audience = "support-admin", lifetime = 900, skew = 0, key = jwk.kid) {
   const now = Math.floor(Date.now() / 1000);
   return new SignJWT({ role })
-    .setProtectedHeader({ alg: "ES256", kid: "local-test" })
+    .setProtectedHeader({ alg: "ES256", kid: key })
     .setIssuer("tourist-member").setAudience(audience).setSubject(randomUUID())
-    .setJti(randomUUID()).setIssuedAt(now + skew).setExpirationTime(now + lifetime).sign(privateKey);
+    .setJti(randomUUID()).setIssuedAt(now + skew).setExpirationTime(now + lifetime).sign(key === jwk.kid ? privateKey : rotated.privateKey);
 }
 
 beforeAll(async () => {
   const booking = await listen(createServer((req, res) => {
     if (req.url !== "/member/.well-known/jwks.json") { res.writeHead(404).end(); return; }
+    jwksFetches++;
     if (jwksUnavailable) { res.writeHead(503).end(); return; }
-    res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ keys: [jwk] }));
+    res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ keys: publishedKeys }));
   }));
   service = createServer((req, res) => {
     routes.push({ method: req.method, path: req.url, authorization: req.headers.authorization });
@@ -77,17 +83,48 @@ afterAll(async () => {
 const current = "/api/admin/traffic/runs/current";
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 
-it("returns 503 when booking keys are unavailable without challenging the session", async () => {
-  jwksUnavailable = true;
+it("retries unavailable keys after five seconds and keeps sessions valid through key rotation", async () => {
+  const dateNow = Date.now.bind(Date);
+  let offset = 0;
+  const clock = vi.spyOn(Date, "now").mockImplementation(() => dateNow() + offset);
+  const first = auth(await session("OWNER"));
   try {
-    const response = await fetch(origin + current, { headers: auth(await session("OWNER")) });
+    jwksUnavailable = true;
+    const response = await fetch(origin + current, { headers: first });
     expect(response.status).toBe(503);
     expect(response.headers.has("WWW-Authenticate")).toBe(false);
     expect(await response.json()).toMatchObject({ code: "UPSTREAM_UNAVAILABLE" });
+    const monitor = await fetch(origin + "/api/admin/queue", { headers: first });
+    expect(monitor.status).toBe(503);
+    expect(await monitor.json()).toMatchObject({ code: "ADMIN_JWKS_UNAVAILABLE" });
     expect(routes).toHaveLength(0);
-  } finally {
+    expect(jwksFetches).toBe(1);
+
     jwksUnavailable = false;
+    offset = 4000;
+    expect((await fetch(origin + current, { headers: first })).status).toBe(503);
+    expect(jwksFetches).toBe(1);
+    offset = 5000;
+    expect((await fetch(origin + current, { headers: first })).status).toBe(200);
+
+    publishedKeys = [jwk, rotatedJwk];
+    const second = auth(await session("OWNER", "support-admin", 900, 0, rotatedJwk.kid));
+    expect((await fetch(origin + current, { headers: second })).status).toBe(200);
+    expect((await fetch(origin + current, { headers: first })).status).toBe(200);
+    expect(jwksFetches).toBe(3);
+  } finally {
+    clock.mockRestore();
+    jwksUnavailable = false;
+    routes.length = 0;
   }
+});
+
+it("distinguishes unknown traffic paths from disallowed methods", async () => {
+  const response = await fetch(origin + current, { method: "HEAD" });
+  expect(response.status).toBe(405);
+  expect(response.headers.get("Allow")).toBe("GET");
+  expect((await fetch(origin + current + "/")).status).toBe(404);
+  expect(routes).toHaveLength(0);
 });
 
 it("routes verified admin sessions using only the upstream credential for their role", async () => {
@@ -127,6 +164,27 @@ it("rejects missing, internal, expired, and non-admin credentials before reachin
     expect(await response.json()).toMatchObject({ code: "ADMIN_AUTH_REQUIRED" });
   }
   expect(routes).toHaveLength(0);
+});
+
+it("verifies the shared admin JWT cases", async () => {
+  const cases: Array<{ name: string; claims: Record<string, unknown>; accepted: boolean }> = JSON.parse(
+    readFileSync(new URL("../../contracts/fixtures/admin-jwt.json", import.meta.url), "utf8"),
+  );
+  for (const testCase of cases) {
+    const now = Math.floor(Date.now() / 1000);
+    const claims: Record<string, unknown> = {
+      iss: "tourist-member", aud: "support-admin", role: "OWNER", sub: randomUUID(), jti: randomUUID(),
+      iat: now, exp: now + 900, display_name: "Owner",
+    };
+    for (const [name, value] of Object.entries(testCase.claims)) {
+      if (value === null) delete claims[name];
+      else claims[name] = typeof value === "number" ? now + value : value;
+    }
+    const token = await new SignJWT(claims).setProtectedHeader({ alg: "ES256", kid: jwk.kid }).sign(privateKey);
+    const response = await fetch(origin + current, { headers: auth(token) });
+    expect(response.status, testCase.name).toBe(testCase.accepted ? 200 : 401);
+  }
+  routes.length = 0;
 });
 
 it("keeps the local credentials out of the browser environment and excludes internal routes", async () => {
