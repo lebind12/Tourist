@@ -1,0 +1,19 @@
+{
+  "capturedAt": "2026-11-27T01:20:26.077Z",
+  "commit": "1d95a4b222bcd990399ae33f95cb31c664dc902c",
+  "dirty": true,
+  "targets": [
+    {
+      "name": "tree",
+      "type": "command",
+      "definition": {
+        "name": "tree",
+        "type": "command",
+        "run": "ls scripts",
+        "auto": true
+      },
+      "file": "tree.txt",
+      "status": "ok"
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+$ ls scripts
+capture
+records
+task9-antigravity-1d95a4b.txt
+task9-claude-write-1d95a4b.txt
+task9-codex-1d95a4b.txt
+task9-dsh-1d95a4b.txt
+exit 0
