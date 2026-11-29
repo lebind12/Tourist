@@ -1,0 +1,129 @@
+import asyncio
+import random as randomness
+from collections import deque
+from dataclasses import dataclass
+from urllib.parse import urlsplit
+
+import httpx
+
+MAX_WAITING = 1500
+MAX_ARRIVALS_PER_SECOND = 45
+MAX_ADMISSIONS_PER_TICK = 100
+INTERNAL_PATH = "/internal/queue"
+
+
+def queue_origin(port: str) -> str:
+    if not port.isascii() or not port.isdecimal() or len(port) > 5 or not 1 <= int(port) <= 65535:
+        raise ValueError("Queue port must be an integer between 1 and 65535")
+    return f"http://127.0.0.1:{int(port)}"
+
+
+def queue_port(internal_url: str) -> str:
+    if internal_url.startswith(("http://localhost:", "http://127.0.0.1:")):
+        url = urlsplit(internal_url)
+        port = url.netloc.split(":")[1]
+        if internal_url in (
+            f"http://localhost:{port}{INTERNAL_PATH}",
+            f"http://127.0.0.1:{port}{INTERNAL_PATH}",
+        ):
+            queue_origin(port)
+            return port
+    raise ValueError("CROWD_QUEUE_INTERNAL_URL must address the local queue-app /internal/queue route")
+
+
+@dataclass(frozen=True)
+class Limits:
+    target_waiting: int
+    arrivals_per_second: int
+    abandonment_rate: float = 0.0
+    opening: bool = False
+
+    def __post_init__(self) -> None:
+        if not 1 <= self.target_waiting <= MAX_WAITING:
+            raise ValueError("Target waiting must be between 1 and 1500")
+        if self.opening:
+            if self.target_waiting != MAX_WAITING or self.arrivals_per_second != MAX_WAITING:
+                raise ValueError("The opening preset must use the 1500-person batch")
+        elif not 1 <= self.arrivals_per_second <= MAX_ARRIVALS_PER_SECOND:
+            raise ValueError("Arrivals per second must be between 1 and 45")
+        if not 0 <= self.abandonment_rate <= 1:
+            raise ValueError("Abandonment rate must be between 0 and 1")
+
+
+@dataclass
+class Metrics:
+    introduced: int = 0
+    waiting: int = 0
+    admitted: int = 0
+    abandoned: int = 0
+    expired: int = 0
+
+
+class QueueClient:
+    def __init__(self, client: httpx.AsyncClient):
+        self._client = client
+
+    @staticmethod
+    def open(port: str, token: str, *, transport=None) -> httpx.AsyncClient:
+        if not token.strip():
+            raise ValueError("A queue-app internal bearer token is required")
+        return httpx.AsyncClient(
+            base_url=queue_origin(port),
+            headers={"Authorization": f"Bearer {token}", "X-Tourist-Actor": "bot"},
+            follow_redirects=False,
+            trust_env=False,
+            timeout=2.0,
+            transport=transport,
+        )
+
+    async def state(self) -> tuple[int, int]:
+        response = await self._client.get(INTERNAL_PATH + "/state")
+        data = response.raise_for_status().json()
+        return data["waiting"], data["pointer"]
+
+    async def join(self, count: int, *, opening: bool) -> range:
+        response = await self._client.post(INTERNAL_PATH + "/arrivals", json={"count": count, "opening": opening})
+        data = response.raise_for_status().json()
+        return range(data["first"], data["first"] + data["count"])
+
+    async def admit(self, sequences: list[int]) -> int:
+        response = await self._client.post(INTERNAL_PATH + "/admissions", json={"sequences": sequences})
+        return len(response.raise_for_status().json()["issued"])
+
+
+class Crowd:
+    def __init__(self, queue: QueueClient, limits: Limits, *, random=randomness.random, sleep=asyncio.sleep):
+        self.queue = queue
+        self.limits = limits
+        self.metrics = Metrics()
+        self._waiting: deque[int] = deque()
+        self._first_tick = True
+        self._random = random
+        self._sleep = sleep
+
+    async def tick(self) -> None:
+        waiting, pointer = await self.queue.state()
+        self.metrics.waiting = waiting
+        ready = []
+        while self._waiting and self._waiting[0] <= pointer and len(ready) < MAX_ADMISSIONS_PER_TICK:
+            ready.append(self._waiting.popleft())
+        claims = [sequence for sequence in ready if self._random() >= self.limits.abandonment_rate]
+        self.metrics.abandoned += len(ready) - len(claims)
+        if claims:
+            admitted = await self.queue.admit(claims)
+            self.metrics.admitted += admitted
+            self.metrics.expired += len(claims) - admitted
+
+        if not self.limits.opening or self._first_tick:
+            count = min(self.limits.target_waiting - waiting, self.limits.arrivals_per_second)
+            if count > 0:
+                joined = await self.queue.join(count, opening=self.limits.opening)
+                self._waiting.extend(joined)
+                self.metrics.introduced += len(joined)
+                self.metrics.waiting += len(joined)
+        self._first_tick = False
+
+    async def run(self) -> None:
+        while True:
+            await self.tick()
+            await self._sleep(1)

@@ -1,0 +1,104 @@
+import asyncio
+import json
+import unittest
+
+import httpx
+
+from tourist_crowd.generator import Crowd, Limits, QueueClient, queue_origin
+
+
+class QueueDouble:
+    def __init__(self, waiting=0):
+        self.waiting = waiting
+        self.pointer = 100
+        self.tail = 100
+        self.requests = []
+
+    def handle(self, request):
+        body = json.loads(request.content) if request.content else None
+        self.requests.append((request.method, request.url.path, body))
+        assert request.headers["X-Tourist-Actor"] == "bot"
+        assert request.headers["Authorization"] == "Bearer queue-secret"
+        path = request.url.path
+        if path.endswith("/state"):
+            return httpx.Response(200, json={"waiting": self.waiting, "pointer": self.pointer})
+        if path.endswith("/arrivals"):
+            first = self.tail + 1
+            self.tail += body["count"]
+            self.waiting += body["count"]
+            return httpx.Response(200, json={"first": first, "count": body["count"]})
+        if path.endswith("/admissions"):
+            return httpx.Response(200, json={
+                "issued": [{"sequence": sequence, "token": "pass"} for sequence in body["sequences"]],
+            })
+        raise AssertionError(request.url)
+
+
+class CrowdTest(unittest.IsolatedAsyncioTestCase):
+    async def test_fills_only_the_deficit_and_caps_each_tick(self):
+        queue = QueueDouble(waiting=5)
+        async with self.client(queue) as client:
+            crowd = Crowd(QueueClient(client), Limits(12, 4))
+            for _ in range(3):
+                await crowd.tick()
+        bodies = [body for _, path, body in queue.requests if path.endswith("/arrivals")]
+        self.assertEqual([4, 3], [body["count"] for body in bodies])
+        self.assertEqual((7, 12, 0, 0), (
+            crowd.metrics.introduced, crowd.metrics.waiting, crowd.metrics.admitted, crowd.metrics.abandoned,
+        ))
+
+    async def test_one_opening_batch_then_no_refill(self):
+        queue = QueueDouble()
+        async with self.client(queue) as client:
+            crowd = Crowd(QueueClient(client), Limits(1500, 1500, opening=True))
+            await crowd.tick()
+            queue.waiting = 1490
+            queue.pointer += 10
+            await crowd.tick()
+        batches = [body for _, path, body in queue.requests if path.endswith("/arrivals")]
+        self.assertEqual([{"count": 1500, "opening": True}], batches)
+        self.assertEqual(10, crowd.metrics.admitted)
+
+    async def test_redeems_only_ready_bots_together_and_abandons_selected_bots(self):
+        queue = QueueDouble()
+        draws = iter([0.1, 0.9, 0.8])
+        async with self.client(queue) as client:
+            crowd = Crowd(QueueClient(client), Limits(5, 5, .25), random=lambda: next(draws))
+            await crowd.tick()
+            queue.pointer = 103
+            queue.waiting = 2
+            await crowd.tick()
+        batches = [body for _, path, body in queue.requests if path.endswith("/admissions")]
+        self.assertEqual([{"sequences": [102, 103]}], batches)
+        self.assertEqual(2, crowd.metrics.admitted)
+        self.assertEqual(1, crowd.metrics.abandoned)
+
+    async def test_cancellation_stops_further_requests(self):
+        queue = QueueDouble()
+        first_tick = asyncio.Event()
+
+        async def hold_after_tick(_):
+            first_tick.set()
+            await asyncio.Future()
+
+        async with self.client(queue) as client:
+            crowd = Crowd(QueueClient(client), Limits(45, 45), sleep=hold_after_tick)
+            task = asyncio.create_task(crowd.run())
+            await asyncio.wait_for(first_tick.wait(), timeout=1)
+            task.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await task
+        self.assertEqual(["GET", "POST"], [method for method, _, _ in queue.requests])
+
+    async def test_rejects_external_targets_and_invalid_limits(self):
+        self.assertEqual("http://127.0.0.1:18081", queue_origin("18081"))
+        for value in ("0", "65536", "https://example.com", "8081@invalid", "+80"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                queue_origin(value)
+        for args in ((1501, 45), (800, 46), (1500, 1501), (0, 1), (1, 1, 1.1), (1500, 45, 0, True)):
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                Limits(*args)
+
+    @staticmethod
+    def client(queue):
+        return QueueClient.open("8081", "queue-secret", transport=httpx.MockTransport(queue.handle))
