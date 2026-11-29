@@ -8,6 +8,7 @@ from http import HTTPStatus
 from pathlib import Path
 from typing import Annotated
 
+import asyncpg
 import httpx
 from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -67,7 +68,6 @@ async def service_lifespan(app: FastAPI):
         RegulationStore(dsn) as store, app.state.model_factory() as model,
         httpx.AsyncClient(base_url=booking_url, timeout=5) as client,
     ):
-        await store.migrate()
         rag = Rag(model, store, company, Reservations(client), options=RunOptions(blocking=blocking))
 
         async def profile(token: str) -> str:
@@ -194,6 +194,16 @@ def create_app(runtime: Runtime | None = None, *, model_factory=Vertex) -> FastA
     @app.get("/health")
     async def health() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.get("/ready")
+    async def ready(request: Request):
+        runtime = get_runtime(request)
+        try:
+            async with asyncio.timeout(2):
+                await runtime.conversations.pool.execute("SELECT 1 FROM support.pending_lookup LIMIT 0")
+        except (asyncpg.PostgresError, asyncpg.InterfaceError, OSError, TimeoutError):
+            raise SupportError(503, "SUPPORT_UNAVAILABLE") from None
+        return {"status": "ready"}
 
     @app.get("/support/conversations")
     async def list_conversations(state: State, member: Identity):

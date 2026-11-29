@@ -22,11 +22,11 @@ related: [2026-11-29-T081, docs/plans/2026-11-29-t10-support.md, docs/specs/2026
 
 JDK 21, Node.js 22, Python 3.12, uv와 pgvector가 있는 PostgreSQL을 준비한다. 각 서버에 필요한 환경 변수는 해당 터미널에서 내보낸다. 명령은 각각 별도 터미널에서 저장소 루트부터 실행한다.
 
-1. 기존 로컬 인스턴스의 PostgreSQL을 다시 시작할 때는 `docker start tourist-t10-local-pg`를 실행한다. 호스트 포트는 `docker port tourist-t10-local-pg 5432/tcp`로 확인한다. 새 환경에서는 `deploy/local/.env.example`을 `deploy/local/.env`로 복사하고 PostgreSQL과 역할별 비밀번호 항목을 채운다. 아래 명령으로 PostgreSQL을 띄운 뒤 상담 DB가 없을 때 한 번만 만든다.
+1. 기존 로컬 인스턴스의 PostgreSQL을 다시 시작할 때는 `docker start tourist-t10-local-pg`를 실행한다. 호스트 포트는 `docker port tourist-t10-local-pg 5432/tcp`로 확인한다. 새 환경에서는 `deploy/local/.env.example`을 `deploy/local/.env`로 복사하고 PostgreSQL과 역할별 비밀번호 항목을 채운다. 아래 명령은 Compose의 `tourist` DB에 상담 스키마를 적용한다.
 
    ```sh
    docker compose --env-file deploy/local/.env -f deploy/local/compose.yaml up -d --wait postgres
-   docker compose --env-file deploy/local/.env -f deploy/local/compose.yaml exec -T postgres createdb -U postgres tourist_support
+   docker compose --env-file deploy/local/.env -f deploy/local/compose.yaml run --rm support-migrate
    ```
 
 2. 예약 서버 터미널에 아래 환경 변수를 준비한다. 개발 서명 키가 없으면 `deploy/local/gen-jwt-key.sh t10-local`로 만든다. 운영자 계정 `admin-owner`를 사용하려면 예약 서버를 시작하기 전에 `TOURIST_ADMIN_OWNER_PASSWORD`를 현재 셸에 설정하고 내보낸다. Bash에서 값을 화면에 표시하지 않고 읽으려면 `IFS= read -rs TOURIST_ADMIN_OWNER_PASSWORD`를 실행한 뒤 `export TOURIST_ADMIN_OWNER_PASSWORD`를 실행한다. 값이 비어 있으면 운영자 로그인이 비활성화된다.
@@ -46,7 +46,7 @@ JDK 21, Node.js 22, Python 3.12, uv와 pgvector가 있는 PostgreSQL을 준비�
    java -jar booking-app/build/libs/booking-app.jar --server.address=127.0.0.1 --server.port=8188
    ```
 
-3. 상담 서버 터미널에 환경 변수를 준비한다. `GOOGLE_APPLICATION_CREDENTIALS`에는 로컬 Vertex 서비스 계정 파일 경로를 지정한다. `SUPPORT_DATABASE_URL`에는 `tourist_support` 데이터베이스의 접속 정보를 지정한다. 접속 계정에 지원 스키마를 마이그레이션할 권한이 필요하다. 새 DB에는 `load`로 기준 규정을 적재한다. 같은 버전을 다시 적재하면 임베딩 요청을 건너뛴다.
+3. 상담 서버 터미널에 환경 변수를 준비한다. `GOOGLE_APPLICATION_CREDENTIALS`에는 로컬 Vertex 서비스 계정 파일 경로를, `SUPPORT_DATABASE_URL`에는 마이그레이션을 적용한 DB의 `support_app` 접속 정보를 지정한다. 별도 시연 DB를 쓰는 경우 그 DB의 소유 계정 접속 문자열을 `SUPPORT_MIGRATION_DATABASE_URL`로 지정해 `uv run python -m tourist_support.migrate`를 먼저 실행한다. 새 DB에는 `load`로 기준 규정을 적재한다. 같은 버전을 다시 적재하면 임베딩 요청을 건너뛴다. [상담 서버 배포 계약](../../support/README.md#배포-계약)
 
    | 환경 변수 | 용도 |
    | --- | --- |

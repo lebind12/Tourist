@@ -20,12 +20,14 @@ turn_connection: ContextVar[tuple[asyncpg.Pool, asyncpg.Connection] | None] = Co
 
 
 class RegulationStore:
-    def __init__(self, dsn: str):
+    def __init__(self, dsn: str | None):
         self.dsn = dsn
         self.pinned_version: str | None = None
 
     async def __aenter__(self):
-        self.pool = await asyncpg.create_pool(self.dsn, min_size=1, max_size=int(os.getenv("SUPPORT_DB_POOL_MAX", "10")), command_timeout=30)
+        self.pool = await asyncpg.create_pool(
+            self.dsn, min_size=0, max_size=int(os.getenv("SUPPORT_DB_POOL_MAX", "10")), command_timeout=30,
+        )
         return self
 
     async def __aexit__(self, *_):
@@ -34,6 +36,11 @@ class RegulationStore:
     async def migrate(self):
         async with self.pool.acquire() as conn, conn.transaction():
             await conn.execute("SELECT pg_advisory_xact_lock(hashtext('tourist-support-migrate'))")
+            if not await conn.fetchval("SELECT 1 FROM pg_extension WHERE extname = 'vector'"):
+                await conn.execute("CREATE EXTENSION vector")
+            if not await conn.fetchval("SELECT to_regnamespace('support')"):
+                await conn.execute("CREATE SCHEMA support")
+            await conn.execute("SET LOCAL search_path TO pg_catalog, support, extensions, public")
             for path in sorted(SQL.glob("*.sql")):
                 await conn.execute(path.read_text(encoding="utf-8"))
 
@@ -46,7 +53,6 @@ class RegulationStore:
             raise ValueError("적재할 규정이 없습니다")
         payload = json.dumps([EMBEDDING_VERSION, [asdict(row) for row in articles]], ensure_ascii=False)
         version = hashlib.sha256(payload.encode()).hexdigest()
-        await self.migrate()
         async with self.pool.acquire() as conn, conn.transaction():
             await conn.execute("SELECT pg_advisory_xact_lock(hashtext('tourist-support-regulations'))")
             exists = await conn.fetchval(
@@ -66,7 +72,8 @@ class RegulationStore:
                 )
             await conn.execute(
                 """INSERT INTO support.regulation_active (version) VALUES ($1)
-                   ON CONFLICT (singleton) DO UPDATE SET version = excluded.version""",
+                   ON CONFLICT (singleton) DO UPDATE SET version = excluded.version
+                   WHERE regulation_active.version <> excluded.version""",
                 version,
             )
         return version

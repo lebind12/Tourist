@@ -50,6 +50,7 @@ async def test_load_is_idempotent_and_searches_active_version():
         return [1.0] * DIMENSIONS
 
     async with RegulationStore(os.environ["SUPPORT_TEST_DATABASE_URL"]) as store:
+        await store.migrate()
         article = Article("2.3", "숙소 예약 취소", "숙소를 취소하면 환불한다.", None)
         before = await store.load([article], embed)
         after = await store.load([article], embed)

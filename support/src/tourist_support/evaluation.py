@@ -124,7 +124,6 @@ async def evaluate(args):
     run_id = uuid4()
     concurrency = asyncio.Semaphore(args.concurrency)
     async with RegulationStore(os.environ["SUPPORT_DATABASE_URL"]) as store, Vertex() as model:
-        await store.migrate()
         version = await store.pool.fetchval("SELECT version FROM support.regulation_active")
         if not version:
             raise ValueError("먼저 규정을 적재해 주세요")

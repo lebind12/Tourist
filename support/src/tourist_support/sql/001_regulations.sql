@@ -1,6 +1,3 @@
-CREATE EXTENSION IF NOT EXISTS vector;
-CREATE SCHEMA IF NOT EXISTS support;
-
 CREATE TABLE IF NOT EXISTS support.regulation_version (
     version text PRIMARY KEY,
     loaded_at timestamptz NOT NULL DEFAULT now()

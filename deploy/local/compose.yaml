@@ -17,6 +17,23 @@ services:
       timeout: 3s
       retries: 15
 
+  support-migrate:
+    profiles: [support]
+    build:
+      context: ../../support
+      dockerfile: ../deploy/images/support.Dockerfile
+    entrypoint: ["python", "-m", "tourist_support.migrate"]
+    command: []
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGDATABASE: tourist
+      PGUSER: tourist_migrator
+      PGPASSWORD: ${TOURIST_MIGRATOR_PASSWORD:-}
+
   redis:
     image: redis:8.12.0
     command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec"]
