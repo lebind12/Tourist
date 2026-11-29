@@ -39,6 +39,7 @@ afterAll(async () => {
   await expectContractCoverage(["cart", "lodging", "transport"], [
     "cart /cart/items get 429",
     "cart /cart/reservations get 429",
+    "cart /cart/reservations/{reservationId} get 409", // Requires a delayed Kafka projection, covered in connected tests.
     "cart /cart/reservations/{reservationId} get 429",
     "cart /cart/reservations/{reservationId}/cancellation-quote get 429",
     "cart /cart/reservations/{reservationId}/cancellation post 429",
