@@ -69,7 +69,11 @@ class QueueCatalogContractTest extends QueueRedisTest {
 
     @DynamicPropertySource
     static void transportAddress(DynamicPropertyRegistry registry) {
-        registry.add("tourist.queue.transport-base-url", () -> "http://127.0.0.1:" + TRANSPORT.getAddress().getPort());
+        registry.add("tourist.queue.transport-base-url", QueueCatalogContractTest::transportUrl);
+    }
+
+    private static String transportUrl() {
+        return "http://127.0.0.1:" + TRANSPORT.getAddress().getPort();
     }
 
     @AfterAll
@@ -85,8 +89,8 @@ class QueueCatalogContractTest extends QueueRedisTest {
         var firstTicket = previousInstance.join(EVENT, false).block(TIMEOUT);
         String first = PATH + "/" + firstTicket.id();
         String second = PATH + "/" + previousInstance.join(EVENT, false).block(TIMEOUT).id();
-        String waiting = PATH + "/" + previousInstance.join(EVENT, false).block(TIMEOUT).id();
         previousInstance.join(EVENT, true).block(TIMEOUT);
+        String waiting = PATH + "/" + previousInstance.join(EVENT, false).block(TIMEOUT).id();
         assertEquals(2, store.advance(OPEN, "catalog-test", clock.instant()).block(TIMEOUT));
 
         assertAll(
@@ -139,22 +143,46 @@ class QueueCatalogContractTest extends QueueRedisTest {
                     assertContract(HOLIDAY, POST, first + "/admission", retry, 200);
                     assertEquals(JSON.readTree(issued.body()), JSON.readTree(retry.body()));
                 },
-                () -> {
-                    var closedEvent = catalog.event(EVENT);
-                    var closed = store.snapshot(EVENT, clock.instant()).block(TIMEOUT);
-                    updateCatalog(QueueSettings.Status.OPEN);
-                    assertContract(HOLIDAY, GET, waiting, request(GET, waiting), 410);
-                    assertContract(HOLIDAY, GET, second, request(GET, second), 410);
-                    assertEquals(closed.lastSequence(), closed.pointer());
-                    assertTrue(closed.pending().isEmpty());
-                    assertEquals("ADMITTED", JSON.readTree(request(GET, first).body()).get("status").asString());
-                    var joined = request(POST, PATH);
-                    assertContract(HOLIDAY, POST, PATH, joined, 201);
-                    assertEquals(-1, store.observe(closedEvent, Instant.EPOCH.plusSeconds(1)).block(TIMEOUT));
-                    queue.refresh().block(TIMEOUT);
-                    String fresh = PATH + "/" + JSON.readTree(joined.body()).get("id").asString();
-                    assertEquals("WAITING", JSON.readTree(request(GET, fresh).body()).get("status").asString());
-                });
+                () -> verifyReopening(first, second, waiting));
+    }
+
+    private void verifyReopening(String first, String second, String waiting) throws Exception {
+        var settings = new QueueSettings(TEST_SECRET, List.of(), null, EVENT, null, transportUrl(), true, null);
+        var staleCatalog = new QueueEventCatalog(settings, clock, store);
+        try {
+            staleCatalog.refresh().block(TIMEOUT);
+            var closedEvent = staleCatalog.event(EVENT);
+            assertNotNull(closedEvent);
+            assertEquals(QueueSettings.Status.CLOSED, closedEvent.status());
+            var stale = new QueueService(store, codec, clock, staleCatalog, issuer, experiments);
+            stale.refresh().block(TIMEOUT);
+
+            var closed = store.snapshot(EVENT, clock.instant()).block(TIMEOUT);
+            assertEquals(closed.lastSequence(), closed.pointer());
+            assertTrue(closed.pending().isEmpty());
+            updateCatalog(QueueSettings.Status.OPEN);
+            assertContract(HOLIDAY, GET, waiting, request(GET, waiting), 410);
+            assertContract(HOLIDAY, GET, second, request(GET, second), 410);
+            assertEquals("ADMITTED", JSON.readTree(request(GET, first).body()).get("status").asString());
+            var joined = request(POST, PATH);
+            assertContract(HOLIDAY, POST, PATH, joined, 201);
+            String freshId = JSON.readTree(joined.body()).get("id").asString();
+            String waitingId = waiting.substring(PATH.length() + 1);
+            assertEquals(QueueFailure.QUEUE_TICKET_EXPIRED, assertThrows(QueueFailure.Rejection.class,
+                    () -> stale.poll(EVENT, waitingId)).failure);
+            assertEquals(QueueFailure.QUEUE_TICKET_NOT_FOUND, assertThrows(QueueFailure.Rejection.class,
+                    () -> stale.poll(EVENT, "invalid")).failure);
+            assertEquals(QueueFailure.QUEUE_CATALOG_UNAVAILABLE, assertThrows(QueueFailure.Rejection.class,
+                    () -> stale.poll(EVENT, freshId)).failure);
+
+            assertEquals(-1, store.observe(closedEvent, Instant.EPOCH.plusSeconds(1)).block(TIMEOUT));
+            stale.refresh().block(TIMEOUT);
+            assertEquals(QueueService.Status.WAITING, stale.poll(EVENT, freshId).status());
+            assertEquals(QueueFailure.QUEUE_TICKET_EXPIRED, assertThrows(QueueFailure.Rejection.class,
+                    () -> stale.poll(EVENT, waitingId)).failure);
+        } finally {
+            staleCatalog.close();
+        }
     }
 
     private void updateCatalog(QueueSettings.Status status) {
