@@ -5,7 +5,7 @@ import httpx
 import pytest
 
 from tourist_support.evaluation import load_questions, score
-from tourist_support.rag import FALLBACK, Rag
+from tourist_support.rag import FALLBACK, Answer, Rag
 from tourist_support.regulations import Article, load_company, parse_document
 from tourist_support.reservations import Reservations
 
@@ -176,15 +176,19 @@ async def test_rag_renders_supported_cancellation_terms_and_calculations(number,
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(("case_id", "model_text", "expected_suffix"), [
-    ("Q-036", "출발 전 5%, 출발 후 15%예요. 차이는 10%포인트예요.", " 수수료율 차이는 10%포인트예요."),
-    ("Q-027", "출발 48시간 전 수수료는 5%다.", None),
+@pytest.mark.parametrize(("case_id", "model_text", "raw_passes", "expected_suffix"), [
+    ("Q-036", "출발 전 5%, 출발 후 15%예요. 차이는 10%포인트예요.", True, " 수수료율 차이는 10%포인트예요."),
+    ("Q-027", "출발 48시간 전 수수료는 5%다.", False, None),
+    ("Q-031", "설 특별 예매 승차권은 전날 무료, 당일 출발 전 5%, 출발 이후 15%예요.", False, ""),
+    ("Q-037", "일반 고속버스는 출발 2일 전 23:59까지 무료, 출발 전 10%, 출발 시각부터 20%예요.", False, ""),
+    ("Q-027", "숙소 예약 취소 시 환불률은 당일 출발 전 5%입니다.", False, ""),
 ])
-async def test_full_transport_policy_answer_scores_after_grounding(case_id, model_text, expected_suffix):
+async def test_full_transport_policy_answer_scores_after_grounding(case_id, model_text, raw_passes, expected_suffix):
     root = Path(__file__).resolve().parents[1]
     company = load_company(root / "config/company.yaml")
     case = next(case for case in load_questions(root / "eval/questions.yaml", company) if case.id == case_id)
-    article = next(a for a in parse_document((root / "regulations/policy.md").read_text(), company) if a.number == "3.1")
+    number, = case.articles
+    article = next(a for a in parse_document((root / "regulations/policy.md").read_text(), company) if a.number == number)
 
     class PolicyIndex:
         async def search(self, *_):
@@ -194,6 +198,8 @@ async def test_full_transport_policy_answer_scores_after_grounding(case_id, mode
         "kind": "answer", "text": model_text,
         "evidence": [{"article": article.number, "quote": article.text}],
     })
+    raw_grade = score(case, Answer("answer", model_text, (article,), (article.number,)))
+    assert raw_grade.search_passed is True and raw_grade.answer_passed is raw_passes
     result = await Rag(model, PolicyIndex(), company).answer(case.question)
     assert result.text == (article.text + expected_suffix if expected_suffix is not None else FALLBACK)
     grade = score(case, result)

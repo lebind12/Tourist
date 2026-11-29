@@ -35,10 +35,24 @@ PERCENT_VALUE = r"(?P<percent>\d+(?:\.\d+)?)\s*%"
 FEE_TERM = r"(?:(?:취소\s*)?수수료(?:율)?|위약금|페널티)"
 REFUND_TERM = r"(?:환불(?:률|액)?)"
 ENDING = r"(?:이에요|예요|이다|다|이고|이며|입니다|이고요)?"
-TOPIC = (
-    r"(?:(?:일반\s*(?:버스|열차|교통편)|명절\s*(?:승차권|열차표)|숙소(?:\s*예약)?)"
-    r"(?:표|의)?(?:은|는)?\s+)?"
+RAIL_TICKET = r"(?:열차|기차|철도|승차권|KTX|SRT)(?:\s*표)?"
+HOLIDAY_PRODUCT = (
+    rf"(?:설(?:날)?|추석|명절)(?:\s*(?:명절|연휴))?\s*"
+    rf"(?:특별\s*예매(?:\s*(?:{RAIL_TICKET}|(?:고속)?버스\s*표|표))?|{RAIL_TICKET}|표)"
 )
+ORDINARY_PRODUCT = (
+    r"(?:(?:일반|보통)\s*(?:교통(?:편)?|철도|고속버스|시외버스|버스|열차|기차|운행편|승차권)|"
+    r"고속버스|시외버스|버스)(?:\s*(?:승차권|표))?(?:\s*예약)?"
+)
+LODGING_PRODUCT = r"(?:숙소|숙박|호텔|객실)(?:\s*예약)?"
+PRODUCT_LABEL = rf"(?:{HOLIDAY_PRODUCT}|{ORDINARY_PRODUCT}|{LODGING_PRODUCT}|{RAIL_TICKET})"
+PRODUCT_SCOPE = re.compile(
+    rf"(?P<holiday>{HOLIDAY_PRODUCT})|(?P<ordinary>{ORDINARY_PRODUCT})|"
+    rf"(?P<lodging>{LODGING_PRODUCT}|체크인|입실)|(?P<rail>{RAIL_TICKET})",
+    re.IGNORECASE,
+)
+PRODUCT_ARTICLES = {"holiday": {"4.2"}, "ordinary": {"3.1"}, "lodging": {"2.3"}, "rail": {"3.1", "4.2"}}
+TOPIC = rf"(?:{PRODUCT_LABEL}(?:의|은|는)?\s+)?"
 CONNECTOR = r"(?:라면|이면|에는|에|은|는|부터는|의)?\s*(?:취소(?:할\s*때|하면|는|라면| 시(?:에는)?)?\s*)?"
 DIFFERENCE = re.compile(
     rf"(?:(?:수수료(?:율)?\s*)?차이(?:는|가)?\s*)?{PERCENT_VALUE}\s*포인트(?:\s*차이)?{ENDING}"
@@ -67,11 +81,9 @@ TODAY_LODGING = re.compile(r"오늘\s*(?:저녁\s*)?체크인\s*예정인\s*예�
 NO_DIFFERENCE = re.compile(r"(?:수수료(?:율)?\s*)?차이(?:는|가)?\s*없(?:습니다|어요|다)")
 DIFFERENT = "서로 다릅니다"
 LEADING_EXPLANATION = re.compile(
-    r"^(?:(?:따라서|그러므로)\s+|(?:일반\s*교통편인\s*)?"
-    r"(?:일반\s*(?:교통편|철도|고속버스|열차|버스)(?:\s*예약)?|고속버스|보통\s*열차|"
-    r"(?:설|추석)\s*특별\s*예매\s*승차권|(?:설\s*)?명절(?:\s*특별\s*예매)?\s*승차권|"
-    r"숙소\s*예약|객실\s*예약)(?:표)?(?:의\s*경우|은|는|을|를|에서)\s*|"
-    r"숙소\s+(?=체크인)|숙소\s*예약\s*취소\s*시\s*환불률은\s*)+"
+    rf"^(?:(?:따라서|그러므로)\s+|(?:일반\s*교통편인\s*)?{PRODUCT_LABEL}"
+    r"(?:\s*취소\s*시\s*(?:환불률|수수료율))?(?:의\s*경우|은|는|을|를|에서)\s*|"
+    r"숙소\s+(?=체크인))+", re.IGNORECASE,
 )
 
 
@@ -82,14 +94,12 @@ def normalize_rate_prose(text: str) -> str:
     text = RANGE_EXAMPLE.sub(
         lambda m: f"{m[1]}~{m[2]}일 전" if int(m[1]) <= int(m[3]) <= int(m[2]) else m[0], text,
     )
-    text = text.replace("**", "")
     text = re.sub(r"\b(?:네|예),\s*", "", text)
     text = re.sub(r"출발\s*시각\s*정각을\s*포함하여\s*(?=출발\s*시각부터)", "", text)
     text = re.sub(r"출발\s*시각에\s*취소하는\s*경우,\s*(?=출발\s*시각부터)", "", text)
     text = re.sub(r"당일이더라도\s*출발", "당일 출발", text)
     text = re.sub(r"(?:숙소\s*예약을\s*)?취소(?:하시는|하는)\s*경우(?:에는)?|"
                   r"(?:숙소\s*예약을\s*)?취소(?:하시면|하면)", "취소", text)
-    text = re.sub(r"^고속버스\s+(?=출발)", "", text)
     text = re.sub(r"(?<=%)의\s*", " ", text)
     text = re.sub(r"(?<=%)만\s*(?=환불)", " ", text)
     text = re.sub(r"(?:환불되므로|환불되어|환불되며|환불하며)", "환불한다,", text)
@@ -172,6 +182,12 @@ def checked_clock_period(scenario: re.Match[str], question: str) -> str | None:
 
 def rate_claims_match(number: str, facts: dict[str, str], required: list[str], text: str, question: str) -> bool:
     meaning = "refund" if number == "2.3" else "fee"
+    text = text.replace("**", "")
+    # Check the original scope before normalization removes any topic or rate label.
+    if (REFUND if meaning == "fee" else FEE).search(text):
+        return False
+    if any(number not in PRODUCT_ARTICLES[product.lastgroup] for product in PRODUCT_SCOPE.finditer(text)):
+        return False
     rules = {key: rate_clause(period, meaning) for key, period in PERIODS[number].items()}
     source = {}
     for key, rule in rules.items():
@@ -211,8 +227,6 @@ def rate_claims_match(number: str, facts: dict[str, str], required: list[str], t
             if amounts != rounding:
                 return False
             continue
-        if (REFUND if meaning == "fee" else FEE).search(clause):
-            return False
         difference = DIFFERENCE.fullmatch(clause)
         if difference or NO_DIFFERENCE.fullmatch(clause):
             differences.add(clause_rate(difference) if difference else Decimal(0))

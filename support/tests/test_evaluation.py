@@ -165,3 +165,36 @@ def test_accepts_paraphrases_without_loosening_rate_rules(case_id, text, passed)
     result = score(case, Answer("answer", text, (Article(number, "", "", None),), (number,)))
     assert result.search_passed is True
     assert result.answer_passed is passed
+
+
+@pytest.mark.parametrize(("case_id", "opening", "claims", "passed"), [
+    ("Q-031", "일반 교통편은", "전날까지 무료, 당일 출발 전 5%, 출발 후 15%예요.", True),
+    ("Q-031", "설 특별 예매 승차권은", "전날까지 무료, 당일 출발 전 5%, 출발 후 15%예요.", False),
+    ("Q-031", "명절 열차표의 경우", "전날까지 무료, 당일 출발 전 5%, 출발 후 15%예요.", False),
+    ("Q-031", "명절 **열차표**는", "전날까지 무료, 당일 출발 전 5%, 출발 후 15%예요.", False),
+    ("Q-031", "일반 고속버스의 경우", "전날까지 무료, 명절 승차권은 당일 출발 전 5%, 출발 후 15%예요.", False),
+    ("Q-037", "설 특별 예매 승차권은", "출발 2일 전 23:59까지 무료, 출발 전 10%, 출발 시각부터 20%예요.", True),
+    ("Q-037", "**설** 특별 예매 승차권은", "출발 2일 전 23:59까지 무료, 출발 전 10%, 출발 시각부터 20%예요.", True),
+    ("Q-037", "일반 고속버스는", "출발 2일 전 23:59까지 무료, 출발 전 10%, 출발 시각부터 20%예요.", False),
+    ("Q-037", "일반 철도 승차권의 경우", "출발 2일 전 23:59까지 무료, 출발 전 10%, 출발 시각부터 20%예요.", False),
+    ("Q-027", "일반 버스는", "당일 출발 전 5%입니다.", True),
+    ("Q-027", "일반 철도 취소 시 수수료율은", "당일 출발 전 5%입니다.", True),
+    ("Q-027", "숙소 예약 취소 시 환불률은", "당일 출발 전 5%입니다.", False),
+    ("Q-027", "일반 버스 취소 시 환불률은", "당일 출발 전 5%입니다.", False),
+    ("Q-027", "숙소 예약 취소 시 수수료율은", "당일 출발 전 5%입니다.", False),
+    ("Q-006", "숙소 예약 취소 시 환불률은", "체크인 3일 전 70%, 2일 전 50%예요.", True),
+    ("Q-006", "일반 철도는", "체크인 3일 전 70%, 2일 전 50%예요.", False),
+    ("Q-006", "숙소 예약 취소 시 수수료율은", "체크인 3일 전 70%, 2일 전 50%예요.", False),
+])
+def test_rate_claims_keep_the_product_and_meaning_of_the_heading(case_id, opening, claims, passed):
+    root = Path(__file__).resolve().parents[1]
+    company = load_company(root / "config/company.yaml")
+    case = next(row for row in load_questions(root / "eval/questions.yaml", company) if row.id == case_id)
+    number, = case.articles
+    article = next(
+        article for article in parse_document((root / "regulations/policy.md").read_text(), company)
+        if article.number == number
+    )
+    result = score(case, Answer("answer", f"{opening} {claims}", (article,), (number,)))
+    assert result.search_passed is True
+    assert result.answer_passed is passed
