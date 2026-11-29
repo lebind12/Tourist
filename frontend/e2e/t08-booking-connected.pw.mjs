@@ -14,10 +14,10 @@ const observe = (page, method, predicate) => page.waitForResponse((response) =>
   response.request().method() === method && predicate(new URL(response.url()).pathname));
 
 test("live seats preserve the old hold across refresh and paid seats return queue capacity", {
-  timeout: 90_000, skip: !eventId && "Set TOURIST_E2E_HOLIDAY_EVENT to an open seeded event",
+  timeout: 130_000, skip: !eventId && "Set TOURIST_E2E_HOLIDAY_EVENT to an open seeded event",
 }, async (t) => {
   process.env.VITE_USE_MOCK = "false";
-  process.env.VITE_HOLIDAY_BOOKING = "true";
+  process.env.VITE_TOSS_CLIENT_KEY = "test_ck_local_e2e";
   const adminToken = process.env.TOURIST_QUEUE_LOCAL_ADMIN_TOKEN;
   assert.ok(adminToken);
   const provider = await localProvider(Number(process.env.TOURIST_E2E_HOLIDAY_TOSS_PORT ?? 19086));
@@ -38,6 +38,16 @@ test("live seats preserve the old hold across refresh and paid seats return queu
     baseURL: `http://127.0.0.1:${server.httpServer.address().port}`,
     viewport: { width: 1440, height: 900 },
   });
+  await context.route("https://js.tosspayments.com/v2/standard", (route) => route.fulfill({
+    contentType: "text/javascript",
+    body: `window.TossPayments = () => ({ payment: () => ({ requestPayment: (order) => {
+      const url = new URL(order.successUrl);
+      url.searchParams.set("orderId", order.orderId);
+      url.searchParams.set("amount", order.amount.value);
+      url.searchParams.set("paymentKey", "local-" + order.orderId.replace(/^transport-/, ""));
+      location.assign(url);
+    } }) });`,
+  }));
   const page = await context.newPage();
   page.on("pageerror", (failure) => console.error(failure.message));
   const eventResponse = observe(page, "GET", (path) => path === eventPath);
@@ -57,10 +67,11 @@ test("live seats preserve the old hold across refresh and paid seats return queu
     const listing = await trips;
     assert.equal(listing.status(), 200);
     const headers = await listing.request().allHeaders();
+    const vehicles = (await listing.json()).items;
     const vehicle = page.getByRole("button", { name: /좌석 보기/ }).first();
     await vehicle.click();
     await page.getByRole("heading", { name: "좌석 선택" }).waitFor();
-    return { ticket, headers };
+    return { ticket, headers, vehicles };
   }
 
   async function holdSeat() {
@@ -89,9 +100,24 @@ test("live seats preserve the old hold across refresh and paid seats return queu
     return snapshot;
   }
 
+  const admin = await context.newPage();
+  await admin.goto("/admin/queue");
+  await admin.getByRole("button", { name: "로그인", exact: true }).click();
+  await admin.getByRole("heading", { name: "대기열 관제" }).waitFor();
+  await admin.getByRole("link", { name: "행사 관리" }).click();
+  await admin.getByText(eventId, { exact: true }).waitFor();
+  const eventRow = admin.getByRole("row").filter({ has: admin.getByText(eventId, { exact: true }) });
+  await eventRow.getByRole("button", { name: /상세 보기/ }).click();
+  assert.ok(await admin.getByRole("button", { name: "행사 삭제" }).isDisabled());
+  await capture(admin, "task7-event-detail");
+  await admin.getByRole("button", { name: "닫기" }).click();
+  await admin.getByRole("link", { name: "대기열 관제" }).click();
+
   const initial = await enter(true);
   const oldHold = await holdSeat();
-  await capture(page, "task6-held-before-refresh");
+  await admin.waitForFunction(() => document.querySelector("canvas")?.textContent?.includes("이 브라우저의 대기·입장 표식 1개"));
+  await capture(admin, "task7-queue-own-dot");
+  await capture(page, "task7-held-before-refresh");
   await page.reload();
   let beforeTakeover;
   await page.route(`**${eventPath}/trips`, async (route) => {
@@ -116,15 +142,22 @@ test("live seats preserve the old hold across refresh and paid seats return queu
 
   const root = `${eventPath}/trips/${newHold.tripId}/hold/${newHold.id}/payment`;
   const headers = accessHeaders(renewed.headers);
-  const prepare = await context.request.post(root, { headers });
-  assert.equal(prepare.status(), 200, await prepare.text());
-  const order = await prepare.json();
+  const prepare = observe(page, "POST", (path) => path === root);
+  const confirmed = observe(page, "POST", (path) => path === root + "/confirm");
+  await page.getByRole("button", { name: "결제하기" }).click();
+  const prepared = await prepare;
+  assert.equal(prepared.status(), 200, await prepared.text());
+  const order = await prepared.json();
   const approval = { orderId: order.orderId, amount: order.amount, paymentKey: `local-${newHold.id}` };
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const confirm = await context.request.post(root + "/confirm", { headers, data: approval });
-    assert.equal(confirm.status(), 200, await confirm.text());
-    assert.deepEqual(await confirm.json(), { id: newHold.id, status: "CONFIRMED" });
-  }
+  const confirmation = await confirmed;
+  assert.equal(confirmation.status(), 200, await confirmation.text());
+  await page.getByRole("heading", { name: "명절 예매가 완료됐어요" }).waitFor();
+  await capture(page, "task7-payment-confirmed");
+  await page.reload();
+  await page.getByRole("heading", { name: "명절 예매가 완료됐어요" }).waitFor();
+  const retry = await context.request.post(root + "/confirm", { headers, data: approval });
+  assert.equal(retry.status(), 200, await retry.text());
+  assert.deepEqual(await retry.json(), { id: newHold.id, status: "CONFIRMED" });
   assert.equal(provider.approvals.length, 1);
   assert.deepEqual(provider.approvals[0], approval);
   const inventory = await context.request.get(`/api/transport/trips/${newHold.tripId}/seats`);
@@ -133,6 +166,70 @@ test("live seats preserve the old hold across refresh and paid seats return queu
   assert.equal(statuses.get(oldHold.seats[0].seatId), "held");
   assert.equal(statuses.get(newHold.seats[0].seatId), "sold");
   const afterPayment = await waitForSlots(2);
+  if (process.env.TOURIST_E2E_HOLIDAY_EXTENDED === "true") {
+    await admin.waitForFunction(() => /결제 완료 [1-9][0-9]*명/.test(document.querySelector("canvas")?.textContent ?? ""));
+    await capture(admin, "task7-queue-after-payment");
+
+    const bookedTrip = renewed.vehicles.find(({ id }) => id === newHold.tripId);
+    const date = bookedTrip.departureAt.slice(0, 10);
+    const { TOURIST_E2E_HOLIDAY_FROM: from, TOURIST_E2E_HOLIDAY_TO: to } = process.env;
+    if (from && to) {
+      const search = await context.request.get("/api/transport/trips", { params: { from, to, date, passengers: 1 } });
+      assert.equal(search.status(), 200, await search.text());
+      const exclusive = (await search.json()).items.find(({ id }) => id === newHold.tripId);
+      assert.equal(exclusive?.holidayEventId, eventId);
+    }
+    const regular = await context.request.post("/api/cart/items", {
+      headers: { Authorization: headers.Authorization },
+      data: { kind: "TRANSPORT", selection: {
+        tripId: newHold.tripId, grade: "STANDARD", date, passengers: 1,
+      } },
+    });
+    const item = await regular.json();
+    if (regular.status() === 201) {
+      const start = await context.request.post(`/api/cart/items/${item.id}/start`, { headers: { Authorization: headers.Authorization } });
+      assert.equal(start.status(), 409, await start.text());
+      assert.equal((await start.json()).code, "HOLIDAY_ONLY");
+    } else {
+      assert.equal(regular.status(), 409, JSON.stringify(item));
+      assert.equal(item.code, "HOLIDAY_ONLY");
+    }
+
+    await page.goto(`/holiday/${eventId}`);
+    const newEntry = await enter(false);
+    const secondTrip = newEntry.vehicles.find(({ id }) => id !== newHold.tripId);
+    assert.ok(secondTrip, "Extended fixture needs a second trip");
+    const otherWindow = await context.newPage();
+    await otherWindow.goto(`/holiday/${eventId}`);
+    await otherWindow.getByRole("button", { name: "줄 서기" }).click();
+    await otherWindow.getByRole("heading", { name: "이 입장권은 다른 창에서 쓰고 있어요" }).waitFor({ timeout: 25_000 });
+    await capture(otherWindow, "task7-other-window");
+
+    const pending = await context.request.put(`${eventPath}/trips/${secondTrip.id}/hold`, {
+      headers: accessHeaders(newEntry.headers),
+      data: { seats: ["1A", "1B"].map((seatId) => ({ coach: 1, seatId })) },
+    });
+    assert.equal(pending.status(), 200, await pending.text());
+    const firstTripHold = `${eventPath}/trips/${newHold.tripId}/hold`;
+    const requestAnother = () => context.request.put(firstTripHold, {
+      headers: accessHeaders(newEntry.headers), data: { seats: [{ coach: 1, seatId: "1C" }] },
+    });
+    const overLimit = await requestAnother();
+    assert.equal(overLimit.status(), 409, await overLimit.text());
+    assert.equal((await overLimit.json()).code, "SEAT_LIMIT_EXCEEDED");
+
+    const reservations = await context.newPage();
+    await reservations.goto("/reservations");
+    const paid = reservations.getByRole("article").filter({ hasText: newHold.id });
+    await paid.getByRole("link", { name: /상세 보기/ }).click();
+    await reservations.getByRole("button", { name: "예약 취소", exact: true }).click();
+    await reservations.getByRole("button", { name: "예약 취소 확정" }).click();
+    await reservations.getByText(/예약을 취소했어요/).waitFor();
+    await capture(reservations, "task7-paid-reservation-cancelled");
+    const rebooked = await requestAnother();
+    assert.equal(rebooked.status(), 200, await rebooked.text());
+    console.log("Normal transport rejected; same member's second window blocked; fifth seat rejected before refund and available after refund.");
+  }
   assert.equal(afterPayment.expiredAdmissions, beforeTakeover.expiredAdmissions);
   console.log(JSON.stringify({ oldHold, confirmed: newHold.id, queueSlots:
     [beforeTakeover.remainingSeats, afterTakeover.remainingSeats, afterPayment.remainingSeats] }));
@@ -153,6 +250,14 @@ function subject(bearer) {
 async function localProvider(port) {
   const approvals = [];
   const server = httpServer(async (request, response) => {
+    const cancellationKey = request.url?.match(/^\/v1\/payments\/([^/]+)\/cancel$/)?.[1];
+    const original = approvals.find(({ paymentKey }) => paymentKey === cancellationKey);
+    if (request.method === "POST" && original) {
+      response.writeHead(200, { "Content-Type": "application/json" });
+      response.end(JSON.stringify({ orderId: original.orderId, paymentKey: original.paymentKey, status: "CANCELED",
+        totalAmount: original.amount, balanceAmount: 0 }));
+      return;
+    }
     if (request.method !== "POST" || request.url !== "/v1/payments/confirm") {
       response.writeHead(404).end();
       return;

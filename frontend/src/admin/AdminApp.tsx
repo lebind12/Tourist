@@ -158,7 +158,7 @@ export function AdminApp() {
           <Route path="/admin/traffic" element={<Traffic api={api} role={session.role} />} />
         </>}
         <Route path="/admin/queue" element={<QueueMonitor api={api} connected={!mockMode} />} />
-        <Route path="/admin/events" element={<Events api={api} role={session.role} publicCatalog={!mockMode} />} />
+        <Route path="/admin/events" element={<Events api={api} role={session.role} publicCatalog={localQueue} />} />
         <Route path="*" element={<Navigate to={localQueue ? "/admin/queue" : "/admin/inbox"} replace />} />
       </Routes></div>
     </div>

@@ -2,9 +2,13 @@ package dev.tourist.transport.internal.holiday;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.context.annotation.DependsOn;
@@ -41,6 +45,34 @@ class HolidayEventRepository {
 
     Optional<HolidayEvent> find(String id) {
         return jdbc.sql(EVENT_COLUMNS + " WHERE e.id = :id").param("id", id).query(this::map).optional();
+    }
+
+    Map<String, BookingStageCounts> bookingStages(Instant now) {
+        var result = new HashMap<String, BookingStageCounts>();
+        jdbc.sql("""
+                SELECT a.event_id,
+                    count(DISTINCT a.account_id) FILTER (WHERE a.ended_at IS NULL AND a.expires_at > :now
+                        AND NOT EXISTS (SELECT 1 FROM transport.reservation h WHERE h.admission_id = a.id
+                            AND (h.status = 'CONFIRMING' OR (h.status = 'PAYMENT_PENDING' AND h.hold_expires_at > :now)))) AS selecting,
+                    count(DISTINCT a.account_id) FILTER (WHERE r.status = 'CONFIRMING'
+                        OR (r.status = 'PAYMENT_PENDING' AND r.hold_expires_at > :now)) AS held,
+                    count(DISTINCT a.id) FILTER (WHERE r.paid_at IS NOT NULL) AS paid
+                FROM transport.holiday_admission a
+                LEFT JOIN transport.reservation r ON r.admission_id = a.id
+                GROUP BY a.event_id
+                """).param("now", now.atOffset(ZoneOffset.UTC))
+                .query(row -> {
+                    result.put(row.getString("event_id"), new BookingStageCounts(
+                            row.getLong("selecting"), row.getLong("held"), row.getLong("paid")));
+                });
+        return result;
+    }
+
+    record BookingStageCounts(long seatSelection, long hold, long paymentComplete) {
+    }
+
+    void delete(String id) {
+        jdbc.sql("DELETE FROM transport.holiday_event WHERE id = :id").param("id", id).update();
     }
 
     int rollAlwaysOpenTo(LocalDate start) {

@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.MediaType;
@@ -42,7 +43,7 @@ final class HolidayEventsController {
     QueueEvents queueEvents() {
         Instant now = clock.instant();
         return new QueueEvents(events.list().stream().map(event -> new QueueEvent(event.id(),
-                event.opensAt(), event.capacity(), event.maxPerSecond(), event.statusAt(now))).toList(), now);
+                event.opensAt(), event.capacity(), event.maxPerSecond(), event.statusAt(now))).toList(), now, events.bookingStages(now));
     }
 
     record PublicEvents(List<PublicEvent> items) {
@@ -62,7 +63,8 @@ final class HolidayEventsController {
     record PublicRoute(String from, String to, HolidayEvent.Mode mode) {
     }
 
-    record QueueEvents(List<QueueEvent> items, Instant sampledAt) {
+    record QueueEvents(List<QueueEvent> items, Instant sampledAt,
+                       Map<String, HolidayEventRepository.BookingStageCounts> bookingStages) {
     }
 
     record QueueEvent(String id, Instant opensAt, int capacity, int maxPerSecond, HolidayEvent.Status status) {

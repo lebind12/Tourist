@@ -38,7 +38,7 @@ class QueueEventCatalogTest {
                         {"items":[
                             {"id":"live","opensAt":"2026-01-01T00:00:00Z","capacity":7,"maxPerSecond":3,"status":"OPEN"},
                             {"id":"old","opensAt":"2026-01-01T00:00:00Z","capacity":4,"maxPerSecond":2,"status":"CLOSED"}
-                        ]}
+                        ], "bookingStages":{"live":{"seatSelection":3,"hold":2,"paymentComplete":1}}}
                         """.getBytes(StandardCharsets.UTF_8);
                 exchange.getResponseHeaders().set("Content-Type", "application/json");
                 exchange.sendResponseHeaders(200, body.length);
@@ -64,6 +64,8 @@ class QueueEventCatalogTest {
                 assertEquals(7, event.capacity());
                 assertEquals(3, event.maxPerSecond());
                 assertFalse(catalog.joinableEvent("old").isOpen(clock.instant()));
+                assertEquals(new QueueEventCatalog.BookingStages(3, 2, 1), catalog.bookingStages("live"));
+                assertEquals(new QueueEventCatalog.BookingStages(0, 0, 0), catalog.bookingStages("old"));
                 assertThrows(QueueFailure.Rejection.class, () -> catalog.joinableEvent("unknown"));
 
                 available.set(false);

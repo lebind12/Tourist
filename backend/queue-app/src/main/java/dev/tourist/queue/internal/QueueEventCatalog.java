@@ -49,7 +49,7 @@ final class QueueEventCatalog {
                 .timeout(FETCH_TIMEOUT).build() : null;
         var initial = settings.events().stream().map(event -> new Entry(event, 0))
                 .collect(Collectors.toUnmodifiableMap(entry -> entry.event().id(), Function.identity()));
-        catalog = new AtomicReference<>(new Catalog(initial, inline ? clock.instant() : null, null));
+        catalog = new AtomicReference<>(new Catalog(initial, inline ? clock.instant() : null, null, Map.of()));
     }
 
     @Scheduled(fixedDelay = 5000)
@@ -71,7 +71,7 @@ final class QueueEventCatalog {
                         }))
                         .collectMap(entry -> entry.event().id())
                         .doOnNext(entries -> {
-                            var next = new Catalog(Map.copyOf(entries), clock.instant(), events.sampledAt());
+                            var next = new Catalog(Map.copyOf(entries), clock.instant(), events.sampledAt(), events.bookingStages());
                             catalog.updateAndGet(current -> current.sampledAt() == null
                                     || !next.sampledAt().isBefore(current.sampledAt()) ? next : current);
                         }))
@@ -88,7 +88,7 @@ final class QueueEventCatalog {
             throw new IOException("Holiday event catalog returned HTTP " + response.statusCode());
         }
         var events = json.readValue(response.body(), Events.class);
-        return events.sampledAt() == null ? new Events(events.items(), startedAt) : events;
+        return events.sampledAt() == null ? new Events(events.items(), startedAt, events.bookingStages()) : events;
     }
 
     @PreDestroy
@@ -142,7 +142,12 @@ final class QueueEventCatalog {
         return entry == null ? null : entry.event();
     }
 
-    private record Catalog(Map<String, Entry> entries, Instant loadedAt, Instant sampledAt) {
+    BookingStages bookingStages(String eventId) {
+        return catalog.get().bookingStages().getOrDefault(eventId, new BookingStages(0, 0, 0));
+    }
+
+    private record Catalog(Map<String, Entry> entries, Instant loadedAt, Instant sampledAt,
+                           Map<String, BookingStages> bookingStages) {
     }
 
     record Entry(QueueSettings.Event event, long transition) {
@@ -151,6 +156,12 @@ final class QueueEventCatalog {
         }
     }
 
-    record Events(List<QueueSettings.Event> items, Instant sampledAt) {
+    record Events(List<QueueSettings.Event> items, Instant sampledAt, Map<String, BookingStages> bookingStages) {
+        Events {
+            bookingStages = bookingStages == null ? Map.of() : Map.copyOf(bookingStages);
+        }
+    }
+
+    record BookingStages(long seatSelection, long hold, long paymentComplete) {
     }
 }

@@ -32,14 +32,12 @@ it("leaves at least 2 KB beneath the holiday initial JavaScript budget", async (
 
     const deferred = new Set(manifest["holiday.html"].dynamicImports);
     for (const key of deferred) manifest[key].dynamicImports?.forEach((child) => deferred.add(child));
-    for (const module of ["EntryLogin", "QueueScreen"]) {
+    for (const module of ["EntryLogin", "QueueScreen", "Booking", "SeatSelection", "PaymentReturn"]) {
       const key = [...deferred].find((candidate) => manifest[candidate].name === module);
       expect(key && manifest[key].isDynamicEntry, `${module} must have a reachable lazy chunk`).toBe(true);
       expect(key && initial.has(key), `${module} must stay out of the initial JavaScript`).toBe(false);
     }
-    for (const module of ["DemoPanel", "Booking", "SeatSelection"]) {
-      expect(Object.values(manifest).some((chunk) => chunk.name === module)).toBe(false);
-    }
+    expect(Object.values(manifest).some((chunk) => chunk.name === "DemoPanel")).toBe(false);
   } finally {
     await rm(outDir, { recursive: true, force: true });
   }

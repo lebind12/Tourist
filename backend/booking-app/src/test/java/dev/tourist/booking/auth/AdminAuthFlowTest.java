@@ -37,6 +37,10 @@ class AdminAuthFlowTest extends PostgresIntegrationTest {
         assertThat(claims.getStringClaim("role")).isEqualTo("DEMO");
         mvc.perform(get("/member/me").header("Authorization", "Bearer " + token))
                 .andExpect(status().isUnauthorized());
+        mvc.perform(get("/admin/events"))
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("ADMIN_AUTH_REQUIRED"));
+        mvc.perform(get("/admin/events").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].editable").value(false));
         mvc.perform(delete("/admin/events/example").header("Authorization", "Bearer " + token))
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("DEMO_FORBIDDEN"))
                 .andExpect(jsonPath("$.detail").isNotEmpty());

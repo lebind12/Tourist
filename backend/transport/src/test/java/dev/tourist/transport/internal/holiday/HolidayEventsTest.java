@@ -10,11 +10,13 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.Optional;
 import javax.sql.DataSource;
 
 import com.atlassian.oai.validator.OpenApiInteractionValidator;
 import com.atlassian.oai.validator.model.Request;
 import com.atlassian.oai.validator.model.SimpleResponse;
+import dev.tourist.shared.api.auth.AdminAccess;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.InitializingBean;
@@ -112,6 +114,11 @@ class HolidayEventsTest {
     @EnableAutoConfiguration
     @ComponentScan(basePackages = "dev.tourist.transport.internal.holiday")
     static class App {
+
+        @Bean
+        AdminAccess adminAccess() {
+            return authorization -> Optional.empty();
+        }
 
         @Bean
         InitializingBean schemaMigrations(DataSource source) {

@@ -81,8 +81,8 @@ test("connected holiday admission, login, and console use the running services",
   const trial = holiday.waitForResponse((response) => new URL(response.url()).pathname === "/api/member/auth/trial");
   await holiday.getByRole("button", { name: /체험 계정으로 바로 시작/ }).click();
   assert.equal((await trial).status(), 201);
-  await holiday.getByRole("heading", { name: "로그인했어요" }).waitFor();
+  await holiday.getByRole("heading", { name: "운행편 선택" }).waitFor();
   await capture(holiday, "b-signed-in");
   assert.ok(requests.some((path) => path.endsWith("/admission")));
-  assert.ok(requests.every((path) => !path.includes("/trips")));
+  assert.ok(requests.some((path) => path.endsWith("/trips")));
 });

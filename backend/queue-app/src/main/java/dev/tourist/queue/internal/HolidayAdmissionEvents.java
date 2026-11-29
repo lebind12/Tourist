@@ -14,16 +14,19 @@ import org.springframework.stereotype.Component;
 @Profile("reservation-events")
 final class HolidayAdmissionEvents implements SmartLifecycle {
     private static final System.Logger LOG = System.getLogger(HolidayAdmissionEvents.class.getName());
-    private static final String GROUP = "tourist-queue-holiday-admission-v1";
     private final QueueStore store;
     private final String servers;
+    private final String consumerGroup;
     private volatile KafkaEventSubscriber active;
     private volatile boolean running;
     private Thread worker;
 
-    HolidayAdmissionEvents(QueueStore store, @Value("${TOURIST_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}") String servers) {
+    HolidayAdmissionEvents(QueueStore store, @Value("${TOURIST_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}") String servers,
+                           @Value("${tourist.queue.admission-consumer-group:tourist-queue-holiday-admission-v1}")
+                           String consumerGroup) {
         this.store = store;
         this.servers = servers;
+        this.consumerGroup = consumerGroup;
     }
 
     @Override
@@ -56,7 +59,7 @@ final class HolidayAdmissionEvents implements SmartLifecycle {
     private void listen() {
         try {
             while (running) {
-                try (var subscriber = new KafkaEventSubscriber(servers, ReservationEventChannel.HOLIDAY_ADMISSION_TOPIC, GROUP)) {
+                try (var subscriber = new KafkaEventSubscriber(servers, ReservationEventChannel.HOLIDAY_ADMISSION_TOPIC, consumerGroup)) {
                     active = subscriber;
                     while (running) {
                         subscriber.receiveOne(Duration.ofMillis(500), this::handle, (record, failure) ->
