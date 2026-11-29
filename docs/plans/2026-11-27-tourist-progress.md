@@ -31,8 +31,8 @@ related: [2026-11-27-T177, 2026-11-27-T180, docs/plans/2026-11-27-tourist-roadma
 | T05 숙소 예약·결제 | [t05-lodging-booking](2026-11-29-t05-lodging-booking.md) | `feat/t05-lodging-booking` | 구현 중 | 2026-11-29 | – | – |
 | T06 교통 일반 예매 | [t06-transport](2026-11-29-t06-transport.md) | `feat/t06-transport` | 1단계 구현 중 | 2026-11-29 | 해당 없음(T02 화면 사용) | – |
 | T07 장바구니·이벤트·알림 | [t07-events-cart](2026-11-29-t07-events-cart.md) | `feat/t07-events` | 대기(T05-B 워커 다음 작업) | – | 해당 없음 | – |
-| T08 명절 대기열·예매 | [t08-holiday-queue](2026-11-29-t08-holiday-queue.md) | `feat/t08-holiday-queue` | 1단계 구현 중 | 2026-11-29 | 해당 없음(T02 화면 사용) | – |
-| T09 트래픽 생성기 | [t09-traffic](2026-11-29-t09-traffic.md) | `feat/t09-traffic` | 1단계 구현 중 | 2026-11-29 | 해당 없음 | – |
+| T08 명절 대기열·예매 | [t08-holiday-queue](2026-11-29-t08-holiday-queue.md) | `feat/t08-holiday-queue` | 1단계 코드 검토 통과 | 2026-11-29 | 해당 없음(T02 화면 사용) | – |
+| T09 트래픽 생성기 | [t09-traffic](2026-11-29-t09-traffic.md) | `feat/t09-traffic` | 1단계 통합 검토 통과 | 2026-11-29 | 해당 없음 | – |
 | T10 상담 서버 | [t10-support](2026-11-29-t10-support.md) | `feat/t10-support` | 구현 중 | 2026-11-29 | 해당 없음(T02 화면 사용) | – |
 | T11 관측 | [t11-observability](2026-11-29-t11-observability.md) | `feat/t11-observability` | 1단계 구현 중 | 2026-11-29 | 해당 없음 | – |
 | T12 인프라·배포 | [t12-infra](2026-11-29-t12-infra.md) | `feat/t12-infra` | 1단계(코드) 구현 중 | 2026-11-29 | 해당 없음 | – |
@@ -672,3 +672,63 @@ GET /tour/recommendations?kind=quiet → 200, 5곳, 첫 항목 아미산 전망�
 ### 구현 메모
 
 (Task가 끝날 때마다 T01 형식으로 추가한다.)
+
+## T08 명절 대기열·예매
+
+### Task 진행
+
+| Task | 내용 | 구현 워커 | 검토 워커 | 상태 | 커밋 | 검토 보고서 | 대화 번호 |
+|---|---|---|---|---|---|---|---|
+| 1 | 대기열 서버, 대기 신청, 순번 조회 | Codex GPT-6.2 Sol | – | 1단계 코드 검토 통과 | `2777188` | – | 2026-11-29-T001 |
+| 2 | 입장 처리기와 입장 요청 | Codex GPT-6.2 Sol | – | 1단계 코드 검토 통과 | `72779eb` | – | 2026-11-29-T001 |
+| 3 | ES256 입장권과 공개 키 목록 | Codex GPT-6.2 Sol | – | 1단계 코드 검토 통과 | `24660dd` | – | 2026-11-29-T001 |
+| 4 | 관제 API | Codex GPT-6.2 Sol | – | 1단계 코드 검토 통과 | `50c1e04` | – | 2026-11-29-T001 |
+| 5 | 행사 정의, 날짜 갱신, 장애 실험 | Codex GPT-6.2 Sol | – | 1단계 코드 검토 통과 | `2ce4eac` | – | 2026-11-29-T001 |
+| 6 | 교통 특별 예매 | – | – | T06·T07 대기 | – | – | – |
+| 7 | 실제 API 연결과 사용자 직접 확인 | – | – | 대기 | – | – | – |
+
+### 1단계 구현 메모
+
+- Task 1~4는 단계별 실패·통과 시험 후 커밋했다. Testcontainers Redis에서 세 처리기 경합, 정원·속도 제한, 잠금 만료 후 이어받기, 10초·10분 만료를 확인했다. Redis 컨테이너가 멈춘 동안 순번 조회가 200을 반환했다. 입장권 검증기는 만료 시각, 다른 행사·대상 서버, 위조 서명을 거절했다.
+- 초기 구현에서 교통 모듈과 대기열 서버를 별도 JVM에서 띄웠다. `seollal` 공개 조회와 대기 신청 201, `ADMITTABLE`, 입장권 발급, 재사용 410, 공개 키와 관제 집계가 동작했다. 이벤트 루프·처리기 지연 타이머와 폴링 카운터에서 표본을 확인했다.
+- `SchemaIsolationTest`는 필수 마이그레이션 버전이 각 스키마의 성공 이력에 포함됐는지 확인하고 실패 이력이 있으면 실패한다. 행사 표와 노선 표도 조회한다. T05·T06·T07·T10이 마이그레이션을 병렬로 추가하므로 마지막 버전을 고정하면 새 마이그레이션을 올릴 때마다 시험이 깨진다.
+- `./gradlew test --rerun-tasks`에서 booking-app 61개, queue-app 17개, shared 30개, transport 1개가 모두 통과했다. ArchUnit과 BlockHound를 포함한다. 의도적으로 이벤트 루프를 막는 시험에서는 BlockHound가 `Thread.sleep`을 탐지했다.
+- [대기열 실행과 수치 정의](../../backend/queue-app/README.md)에 Redis 키, 로컬 관리자 인증, 내부 행사 설정 경로, 실험 토글을 기록했다. Task 6에서 `AdmissionPassVerifier.verify(token, eventId)`로 입장권을 확인하고 출처와 원천 역 ID로 행사 노선을 찾는다. 실제 좌석 재고와 결제 완료 뒤 입장 종료를 관제에 연결한다. Task 7에서 행사와 대기열 프록시를 붙이고 관제 식별자를 브라우저가 만든 해시와 직접 비교한다.
+
+### 검토 반영
+
+| 커밋 | 반영한 지적 | 검토 보고서 |
+|---|---|---|
+| `521d5cb` | 마감 시 미입장 표와 관제 대기 정리, 첫 카탈로그 조회 전 503, 서명 실패 시 자리 보존, 같은 순번 재발급의 식별, HTTP 순번 경계 시험. | [최초 검토](/tmp/tourist-t08-review.U6nxrN/REVIEW.md) |
+| `7ff5b97` | 입장 처리기와 독립적인 마감 확정, 새 JVM의 스냅샷 준비, 응답 유실 시 같은 입장권 재전송, 카탈로그 첫 조회의 블로킹·진단 개선. | [재검토](/tmp/t08-second-review.iReQwm/REVIEW.md) |
+| `59a2cec` | 재개장 직후 마감 스냅샷만 가진 JVM에 새 번호표가 도착하면 503 뒤 다음 조회에서 순번을 반환한다. | [교차 JVM 지적](/tmp/t08-third-review.CzAiat/REVIEW.md), [해소 확인](/tmp/t08-fourth-review.QfJIjd/REVIEW.md) |
+
+두 버전의 JVM을 섞어 배포할 때의 번호표 형식 호환은 초기 재검토에서 별도로 기록했다. 코드 검토 뒤 교통 특별 예매와 화면 연결, 사용자 직접 사용 승인이 남아 있다.
+
+## T09 트래픽 생성기
+
+### Task 진행
+
+| Task | 내용 | 상태 | 커밋 | 검토 보고서 |
+|---|---|---|---|---|
+| 1 | 가상 대기 목표 유지, 내부 경로, 묶음 입장과 이탈 | 검토 통과 | `ba48334`, `4b7fc1b`, `ef222b6` | [Task 1 수정 재검토](/tmp/t09follow.axpqCn/review.md), [오픈 프리셋 재검토](/tmp/t09task2.vHMV3a/review.md) |
+| 2 | 프리셋·세부 설정, 실행 관리, 5분 대기, 상태 복구 | 검토 통과 | `5c62bf6`, `5b84993`, `8dd1a17` | [최초 검토](/tmp/t09task2.vHMV3a/review.md), [상태 파일 소유권 지적](/tmp/t09state.2gdeAD/review.md), [소유권 재검토](/tmp/t09lock.QypqS6/review.md) |
+| 3 | 실제 Redis와 생성기 연동 및 로컬 실행 안내 | 검토 통과 | `bd675c1`, `601d21c` | [로컬 실행·토큰 안내](/tmp/t09task3.4FHaYZ/review.md) |
+| 4 | 좌석 구매·가상 결제·종료 후 취소 | T08 Task 6·T06 2단계 대기 | – | – |
+| 5 | 관리 앱 연결과 사용자 직접 확인 | 대기 | – | – |
+
+- Task 1에서 공개 요청의 봇 표시를 제거하고 내부 경로에 별도 인증을 적용했다. 오픈 프리셋은 0명 수락 뒤 다음 주기에 재시도한다. Task 2에서 운영 상한, 실행과 공개 계정 대기의 재시작 복구, 상태 파일의 프로세스 소유권을 적용했다. Task 3에서 수동 실행에 쓰는 세 토큰을 서로 다른 값으로 지정한다고 명시했다.
+- 통합의 Important 2건은 묶음 서명 실패 시 Redis 발급 확정과 같은 순번을 재발급할 때 옛 번호표 수락이었다. `62a1ae6`에서 서명 성공 후 Redis를 갱신하고 대기 신청 때 받은 식별자로 교환을 검증했다. `b2c4db2`는 T08 마감과 교환 응답 유실 복구를 봇 경로에 연결했고, `d98ce93`은 묶음 관제 시험에 전용 Redis 행사를 사용한다. [통합 지적](/tmp/t09integ.FTcXge/REVIEW.md), [묶음 교환 재검토](/tmp/t09claims.0PVdLX/REVIEW.md)
+- 최종 통합 독립 검토에서 Critical·Important·Minor는 각 0건이다. 로컬 실행에서 가상 대기 800명, 실제 대기 1명, 실제 순번 801→797, 중지 뒤 추가 유입 없음, 공개 계정 300초 대기와 1초 세부 설정 자동 종료를 확인했다. [최종 통합 검토](/tmp/t09final.jw7OaG/REVIEW.md), [로컬 실행 안내](../../crowd/README.md)
+
+### 1단계 브랜치와 시험
+
+통합 실행의 최종 기준은 `feat/t09-traffic`이다. T08 원본은 `feat/t08-holiday-queue`의 `59a2cec`에 있다. `feat/t09-traffic`을 검토한 `228ba35`까지 fast-forward해 T08 수정과 T09 통합 수정이 포함된 트리를 그대로 사용한다. `integ/t08-t09`는 검토에 사용한 `228ba35`를 가리킨다.
+
+| 확인한 브랜치와 커밋 | 포함 범위와 검토 | `./gradlew test` | `crowd uv run pytest -q` | `crowd uv run ruff check` |
+|---|---|---|---|---|
+| `feat/t08-holiday-queue` `59a2cec` | T08 Task 1~5와 마감·재개장·입장 재시도 반영. [최종 T08 재검토](/tmp/t08-fourth-review.QfJIjd/REVIEW.md) | 113개 통과, 캐시 결과 재확인 | 5개 통과 | 통과 |
+| `feat/t09-traffic` 이동 전 `bd675c1` | T09 Task 1~3과 상태 파일 소유권. [Task 3 독립 검토](/tmp/t09task3.4FHaYZ/review.md)에서 확인한 세 토큰 설명 보완은 다음 통합 커밋에 반영됐다. | 111개 통과 | 25개와 하위 단언 27개 통과 | 통과 |
+| `integ/t08-t09` `228ba35` | T08 `59a2cec`와 T09 묶음 서명·식별·마감·재시도·Redis 회귀 격리. [최종 통합 독립 검토](/tmp/t09final.jw7OaG/REVIEW.md) | 118개 통과 | 27개와 하위 단언 27개 통과 | 통과 |
+
+시험은 JDK 21과 잠금 파일의 Python 의존성으로 실행했다. 화면 연결 뒤 사용자 직접 사용 승인을 받는다.
