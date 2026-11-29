@@ -304,18 +304,64 @@ test("holiday payment return preserves the original order across browser and aut
     });
   }
 
-  await t.test("a stale pending snapshot cannot reopen an expired hold", async (scope) => {
+  await t.test("an expired callback drops its query and only the owner can refresh its receipt", async (scope) => {
+    let member = "owner";
+    let status = "PAYMENT_PENDING";
+    const reads = [];
     const { page, calls } = await setup(scope, {
       stored: { phase: "declined", paymentKey: approval.paymentKey },
-      lookup: () => ({ ...reservation("PAYMENT_PENDING"), headers: { "X-Transport-Hold-Elapsed": "true" } }),
+      refresh: () => session(member),
+      lookup: (headers) => {
+        reads.push({ status, keyed: Boolean(headers["x-transport-payment-key"]) });
+        return status === "PAYMENT_PENDING"
+          ? { ...reservation(status), headers: { "X-Transport-Hold-Elapsed": "true" } }
+          : reservation(status);
+      },
     });
     await page.clock.setFixedTime(new Date(Date.now() - 300_000));
-    await page.goto(callback());
+    await page.goto(callback({ ...approval, paymentType: "NORMAL" }));
     await heading(page, "예매 시간이 지났어요");
+    const cleanLink = new URL(page.url());
+    assert.ok(!cleanLink.search, "the expired callback removes all query parameters");
+    assert.deepEqual(await page.evaluate(() => Object.keys(history.state)), ["holidayHold"]);
+    assert.deepEqual(await page.evaluate(({ event, hold }) => {
+      const receipt = sessionStorage.getItem(`tourist-holiday-payment:${event}:${hold}`);
+      return Object.keys(JSON.parse(receipt)).sort();
+    }, { event, hold }), ["amount", "eventId", "holdId", "memberId", "phase", "result"]);
+
     await page.reload();
     await heading(page, "예매 시간이 지났어요");
+    status = "EXPIRED";
+    await page.reload();
+    await heading(page, "예매 시간이 지났어요");
+    assert.ok(!new URL(page.url()).search, "refresh keeps the URL clean");
     assert.equal(await page.getByRole("button", { name: "다른 결제수단으로 다시 시도" }).count(), 0);
+
+    member = "other";
+    await page.reload();
+    await heading(page, "로그인하고 결제를 확인해 주세요");
+    assert.deepEqual(reads, [
+      { status: "PAYMENT_PENDING", keyed: true },
+      { status: "PAYMENT_PENDING", keyed: false },
+      { status: "EXPIRED", keyed: false },
+    ]);
     assert.equal(calls.length, 0);
+
+    const otherContext = await browser.newContext({ serviceWorkers: "block" });
+    scope.after(() => otherContext.close());
+    const otherPage = await otherContext.newPage();
+    otherPage.setDefaultTimeout(6000);
+    const orderRequests = [];
+    await otherContext.route((url) => url.pathname.startsWith("/api/"), (route) => {
+      const { pathname } = new URL(route.request().url());
+      if (pathname.startsWith("/api/transport/reservations/") || pathname.includes("/payment/confirm")) {
+        orderRequests.push(route.request().method());
+      }
+      return route.fulfill({ status: 401, json: {} });
+    });
+    await otherPage.goto(cleanLink.href);
+    await heading(otherPage, "내 예약에서 결제 결과를 확인해 주세요");
+    assert.deepEqual(orderRequests, []);
   });
 
   await t.test("server preparation can reject a hold that expired after lookup", async (scope) => {
@@ -331,6 +377,7 @@ test("holiday payment return preserves the original order across browser and aut
     await page.goto(callback());
     await page.getByRole("button", { name: "다른 결제수단으로 다시 시도" }).click();
     await heading(page, "예매 시간이 지났어요");
+    assert.ok(!new URL(page.url()).search, "the older server's 410 leaves a clean URL");
     assert.equal(calls.length, 0);
   });
 

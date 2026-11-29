@@ -47,7 +47,7 @@ export default function PaymentReturn({ eventId }: { eventId: string }) {
     const approval = checkout && returnedPayment(query, { id: checkout.holdId, amount: checkout.amount }, "transport");
     const readingReceipt = !window.location.search
       && (checkout?.phase === "settled" || checkout?.phase === "declined" || checkout?.phase === "retryable");
-    if (!checkout && !window.location.search && window.history.state?.holidayPayment === "confirmed") {
+    if (!checkout && !window.location.search) {
       setResult("legacy");
       return;
     }
@@ -123,7 +123,7 @@ export default function PaymentReturn({ eventId }: { eventId: string }) {
         const recorded = response.headers.get("X-Transport-Payment-Result");
         if (recorded === "HOLD_EXPIRED" || (order.phase === "checking" && order.closed)
           || response.headers.get("X-Transport-Hold-Elapsed") === "true") {
-          setResult("expired");
+          finish(order, member.id, "expired");
           return;
         }
         if (order.phase === "settled") {

@@ -55,6 +55,8 @@ npm run dev -- --host 127.0.0.1 --port 5328 --strictPort
 
 [개발 프록시](../../frontend/vite.config.ts), [Vercel rewrites](../../frontend/vercel.mjs), [게이트웨이](../../deploy/k8s/gateway.yaml)에 해당 규칙이 있어 이번 연결에서 배포 경로 파일을 수정할 필요가 없다.
 
+예약 앱의 모든 인스턴스에 `X-Transport-Hold-Elapsed` 지원을 먼저 배포한 뒤 명절 화면을 배포한다. 구버전 예약 앱은 만료된 홀드도 이 헤더 없이 `PAYMENT_PENDING`으로 응답할 수 있다. 이때 다시 시도 버튼이 표시될 수 있다. 버튼을 누른 뒤 결제 준비에서 서버가 HTTP 410으로 만료를 확인하면 화면은 예매 시간이 지났다고 안내하며 승인 요청을 보내지 않는다.
+
 ## 자동 검증
 
 `frontend/e2e/t08-booking-connected.pw.mjs`는 브라우저에서 토스 JavaScript SDK를 대역으로 바꾸고, 서버의 승인 요청에는 루프백 대역으로 응답한다. 실제 토스 테스트창이 표시되는지는 별도 브라우저에서 확인했다. Vite는 실제 예약·대기열 서버에 연결한다. 전용 실행에서 예약 앱의 `tourist.lodging.toss.base-url`을 대역 포트로 지정하고 `TOURIST_E2E_HOLIDAY_EVENT`, `TOURIST_QUEUE_LOCAL_ADMIN_TOKEN`, `VITE_API_PROXY_TARGET`, `VITE_QUEUE_PROXY_TARGET`을 설정한다. 좌석이 4개씩 있는 운행편 2개와 출발·도착역의 ID를 준비한다. 역 ID는 `TOURIST_E2E_HOLIDAY_FROM`과 `TOURIST_E2E_HOLIDAY_TO`에 넣는다. 그런 뒤 `TOURIST_E2E_HOLIDAY_EXTENDED=true`를 켜면 두 번째 창, 4매 한도, 취소 및 재구매 시나리오도 실행한다. 같은 Kafka를 여러 독립 로컬 구성에서 공유할 때는 대기열 앱의 `tourist.queue.admission-consumer-group`에 구성별 그룹을 지정한다. 같은 Redis를 사용하는 배포 복제본은 그룹을 공유한다. 결제 복귀 회귀 시험은 회원·예약 API 응답을 대역으로 바꾸고 Chromium에서 결과 문구와 승인 호출 횟수를 확인한다. 실제 예약 서버와 연결한 시험은 별도 표본 행사마다 `TOURIST_E2E_HOLIDAY_APPROVAL_FAILURE=before-request` 또는 `after-response`로 요청·응답 유실을 재현한다. `decline-pending`과 `decline-confirming`은 거절 응답이 유실됐을 때 조회가 시작되는 두 시점을 검증한다. `upgrade-recorded`, `upgrade-missing`, `upgrade-keyless`는 이전 브라우저에 남은 확인 중 주문의 거절 기록 또는 결제 키가 있는지에 따라 결과 복구와 새 결제를 검증한다. `upgrade-submitted-recorded`와 `upgrade-submitted-missing`은 이전 형식의 제출 기록도 같은 방식으로 확인한다. 첫 경우에는 결제 결과 화면의 시계를 5분 앞당긴다.
