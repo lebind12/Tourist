@@ -1,12 +1,14 @@
 apiVersion: v1
 kind: ServiceAccount
 metadata:
+  namespace: tourist
   name: alloy
 automountServiceAccountToken: false
 ---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
+  namespace: tourist
   name: alloy
 spec:
   replicas: 1
@@ -21,11 +23,20 @@ spec:
         app: alloy
     spec:
       serviceAccountName: alloy
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 473
+        runAsGroup: 473
+        seccompProfile: {type: RuntimeDefault}
       nodeSelector:
         tourist.dev/pool: services
       containers:
         - name: alloy
           image: grafana/alloy:v1.22.0
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
           args:
             - run
             - --server.http.listen-addr=0.0.0.0:12345
@@ -54,10 +65,14 @@ spec:
             httpGet: {path: /-/healthy, port: management}
             periodSeconds: 10
           volumeMounts:
+            - name: tmp
+              mountPath: /tmp
             - name: config
               mountPath: /etc/alloy
               readOnly: true
       volumes:
+        - name: tmp
+          emptyDir: {}
         - name: config
           configMap:
             name: alloy-config
@@ -65,6 +80,7 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
+  namespace: tourist
   name: alloy
 spec:
   selector:

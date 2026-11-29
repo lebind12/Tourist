@@ -19,17 +19,6 @@ variable "name_prefix" {
   }
 }
 
-variable "system_node_count" {
-  description = "Dedicated AKS system pool size"
-  type        = number
-  default     = 1
-
-  validation {
-    condition     = contains([1, 2], var.system_node_count)
-    error_message = "Use one or two system nodes within the regional vCPU quota."
-  }
-}
-
 variable "kubernetes_version" {
   description = "AKS minor version; the platform selects its latest patch"
   type        = string

@@ -1,12 +1,14 @@
 apiVersion: v1
 kind: ServiceAccount
 metadata:
+  namespace: tourist
   name: booking-app
 automountServiceAccountToken: false
 ---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
+  namespace: tourist
   name: booking-app
 spec:
   selector:
@@ -18,11 +20,20 @@ spec:
         app: booking-app
     spec:
       serviceAccountName: booking-app
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
       nodeSelector:
         tourist.dev/pool: services
       containers:
         - name: booking-app
           image: ghcr.io/lebind12/tourist-booking-app
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
           ports:
             - name: http
               containerPort: 8080
@@ -54,6 +65,8 @@ spec:
             - name: OTEL_EXPORTER_OTLP_PROTOCOL
               value: http/protobuf
           volumeMounts:
+            - name: tmp
+              mountPath: /tmp
             - name: jwt-key
               mountPath: /run/keys/jwt
               readOnly: true
@@ -71,6 +84,8 @@ spec:
             httpGet: {path: /actuator/health/liveness, port: http}
             periodSeconds: 10
       volumes:
+        - name: tmp
+          emptyDir: {}
         - name: jwt-key
           secret:
             secretName: booking-jwt
@@ -81,6 +96,7 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
+  namespace: tourist
   name: booking-app
 spec:
   selector:
@@ -93,6 +109,7 @@ spec:
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
+  namespace: tourist
   name: booking-app
 spec:
   scaleTargetRef:
@@ -110,12 +127,14 @@ spec:
 apiVersion: v1
 kind: ServiceAccount
 metadata:
+  namespace: tourist
   name: queue-app
 automountServiceAccountToken: false
 ---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
+  namespace: tourist
   name: queue-app
 spec:
   selector:
@@ -127,11 +146,20 @@ spec:
         app: queue-app
     spec:
       serviceAccountName: queue-app
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
       nodeSelector:
         tourist.dev/pool: services
       containers:
         - name: queue-app
           image: ghcr.io/lebind12/tourist-queue-app
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
           ports:
             - name: http
               containerPort: 8081
@@ -154,6 +182,8 @@ spec:
             - name: OTEL_EXPORTER_OTLP_PROTOCOL
               value: http/protobuf
           volumeMounts:
+            - name: tmp
+              mountPath: /tmp
             - name: admission-key
               mountPath: /run/keys/admission
               readOnly: true
@@ -171,6 +201,8 @@ spec:
             httpGet: {path: /actuator/health/liveness, port: http}
             periodSeconds: 10
       volumes:
+        - name: tmp
+          emptyDir: {}
         - name: admission-key
           secret:
             secretName: queue-signing
@@ -181,6 +213,7 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
+  namespace: tourist
   name: queue-app
 spec:
   selector:
@@ -193,6 +226,7 @@ spec:
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
+  namespace: tourist
   name: queue-app
 spec:
   scaleTargetRef:
@@ -210,12 +244,14 @@ spec:
 apiVersion: v1
 kind: ServiceAccount
 metadata:
+  namespace: tourist
   name: support
 automountServiceAccountToken: false
 ---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
+  namespace: tourist
   name: support
 spec:
   replicas: 1
@@ -228,11 +264,20 @@ spec:
         app: support
     spec:
       serviceAccountName: support
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
       nodeSelector:
         tourist.dev/pool: services
       containers:
         - name: support
           image: ghcr.io/lebind12/tourist-support
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
           ports:
             - name: http
               containerPort: 8000
@@ -260,10 +305,14 @@ spec:
             httpGet: {path: /health, port: http}
             periodSeconds: 10
           volumeMounts:
+            - name: tmp
+              mountPath: /tmp
             - name: vertex-key
               mountPath: /run/keys/vertex
               readOnly: true
       volumes:
+        - name: tmp
+          emptyDir: {}
         - name: vertex-key
           secret:
             secretName: support-vertex
@@ -274,6 +323,7 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
+  namespace: tourist
   name: support
 spec:
   selector:

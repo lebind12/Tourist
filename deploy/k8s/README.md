@@ -11,12 +11,15 @@
 | booking-app | 회원·숙소·교통을 한 JVM에서 실행한다. 숙소 트래픽에 대한 HPA는 이 Deployment에 붙는다. |
 | queue-app | 명절 대기열을 담당한다. Redis의 네트워크 정책은 같은 네임스페이스의 이 Pod만 연결을 허용한다. |
 | support | 상담 API를 제공한다. Gateway는 같은 백엔드에서 WebSocket 업그레이드를 전달한다. |
-| collector-daily | 서울 시간 00:20에 축제·추천 수집과 재고·명절 날짜 굴리기를 실행한다. 스키마·데이터 적재와 풀러 접속을 확인한 뒤에 일정을 켠다. |
-| Kafka | Strimzi의 KRaft 브로커 겸 컨트롤러 한 개를 taint가 붙은 데이터 풀에 고정한다. |
+| collector-daily | 서울 시간 00:20에 축제·추천을 갱신한다. 정규화 관광지 입력과 API 할당량 원장은 `collector-data` PVC에 함께 보관한다. |
+| collector-roll | 서울 시간 00:25에 숙소·교통 재고 날짜를 굴린다. 명절 행사 기간 변경은 T08 교통 스케줄러가 담당한다. |
+| Kafka | Strimzi의 KRaft 브로커 겸 컨트롤러 한 개를 taint가 붙은 데이터 풀에 고정한다. 내부 클라이언트 포트 9092는 booking-app과 queue-app만 사용한다. |
 | Gateway | Envoy 프록시 두 개가 Terraform의 고정 공개 IP를 공유한다. Gateway API와 cert-manager HTTP-01로 TLS를 처리한다. |
 | Alloy | 단일 수집기가 추적 단위로 오류·1초 초과·기본 10%를 선택한다. T13에서는 설정을 100으로 올린다. |
 
 T09 트래픽 생성기는 이 네임스페이스에 별도 Deployment와 ClusterIP Service로 추가한다. 실제 이미지·포트 계약이 정해질 때까지 Gateway에 경로를 연결하지 않는다.
+
+PVC는 클러스터의 기본 StorageClass를 사용한다. 스키마와 초기 데이터 적재 후, 실제로 적재한 `normalized/attractions.jsonl`을 `collector-data`의 `/app/data/normalized/attractions.jsonl`에 넣는다. `collector-daily`를 새 Pod에서 열어 입력 파일을 읽고 `/app/data/state`에 쓸 수 있는지 UID 10001로 확인한다. 풀러와 각 작업의 실행을 검증한 다음 각각의 CronJob을 켠다.
 
 ## Secret 계약
 

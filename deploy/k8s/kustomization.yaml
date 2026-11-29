@@ -1,6 +1,5 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
-namespace: tourist
 resources:
   - namespace.yaml
   - apps.yaml
@@ -11,9 +10,11 @@ resources:
   - alloy.yaml
 configMapGenerator:
   - name: alloy-config
+    namespace: tourist
     files:
       - config.alloy
   - name: tourist-site
+    namespace: tourist
     envs:
       - site.env
 replacements:
