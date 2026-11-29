@@ -29,7 +29,7 @@ async def test_handoff_requires_an_explicit_request(case):
         notice = "대역"
 
         async def answer(self, text, token, previous):
-            assert text == "취소 수수료가 궁금해요."
+            assert text == "취소 수수료가 궁금해요." or (case["outcome"] == "answer" and text == case["text"])
             return Answer("answer", "규정 안내 대역")
 
     member = Member(uuid4(), "fixture-owner")
