@@ -20,7 +20,7 @@ export function createAuthedClient() {
     async onResponse({ request, response, options }) {
       const retry = retryRequests.get(request);
       if (!retry || !(await isInvalidToken(response))) return;
-      const belongsToCurrentMember = () => retry.memberId === undefined || retry.memberId === authSession.getMember()?.id;
+      const belongsToCurrentMember = () => retry.memberId === authSession.getMember()?.id;
       if (!belongsToCurrentMember() || retry.request.signal.aborted) return;
 
       const current = authSession.getAccessToken();
