@@ -14,6 +14,7 @@ import lookupTargets from "./fixtures/support-lookup-target-cases.json";
 import exclusionReview from "./fixtures/support-exclusion-review-cases.json";
 
 import exclusionDialogues from "./fixtures/support-exclusion-dialogues.json";
+import exclusionLayouts from "./fixtures/support-exclusion-layouts.json";
 
 type S = components["schemas"];
 const server = setupServer(...memberAuthHandlers, ...holidayHandlers, ...supportHandlers, ...adminHandlers, ...transportHandlers);
@@ -291,7 +292,36 @@ it.each(handoffCases)("classifies the shared support case $id", async ({ text, o
   if (outcome === "clarify") expect(messages.items.at(-1)?.text).toContain("무엇을 도와드릴까요?");
 });
 
-it.each(exclusionDialogues)("keeps exclusion scope across dialogue $id", async ({ steps }) => {
+function exclusionLayoutDialogues() {
+  const { excludedIds, inquiries, boundaries, lists, inquiryId, separateId } = exclusionLayouts;
+  const cases: typeof exclusionDialogues = [];
+  for (const [inquiryName, inquiry] of Object.entries(inquiries)) {
+    for (const [boundaryName, boundary] of Object.entries(boundaries)) {
+      for (const [listName, layout] of Object.entries(lists)) {
+        for (const [order, [first, second]] of [excludedIds, [...excludedIds].reverse()].entries()) {
+          const targets = layout.replace("{first}", first).replace("{second}", second);
+          const steps: typeof exclusionDialogues[number]["steps"] = [
+            { text: `${inquiry}${boundary}${targets} 두 예약은 제외해 주세요.`, reply: "clarify", excluded: excludedIds },
+            ...excludedIds.map((number) => ({ text: `제 예약 ${number}를 조회해 주세요.`, reply: "denied" })),
+            { text: "다른 제 예약을 조회해 주세요.", reply: "clarify" },
+          ];
+          for (const number of [inquiryId, separateId]) {
+            const source = steps.length;
+            steps.push(
+              { text: `제 예약 ${number}를 조회해 주세요.`, consent: number },
+              { approve: source, card: number },
+              { approve: source },
+            );
+          }
+          cases.push({ id: `exclusion-layout-${inquiryName}-${boundaryName}-${listName}-${order}`, steps });
+        }
+      }
+    }
+  }
+  return cases;
+}
+
+it.each([...exclusionDialogues, ...exclusionLayoutDialogues()])("keeps exclusion scope across dialogue $id", async ({ steps }) => {
   const booking = vi.spyOn(cart, "cartState");
   try {
     const token = await trial();

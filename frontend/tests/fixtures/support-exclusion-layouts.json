@@ -1,0 +1,23 @@
+{
+  "inquiryId": "R-2285",
+  "excludedIds": ["R-2234", "R-2294"],
+  "separateId": "R-2233",
+  "inquiries": {
+    "inline": "R-2285의 취소 수수료는 얼마인가요?",
+    "next-line": "다음 예약의 취소 수수료가 궁금합니다.\nR-2285"
+  },
+  "boundaries": {
+    "adjacent": "\n",
+    "paragraph": "\n\n"
+  },
+  "lists": {
+    "same-line": "{first}, 그리고 {second}",
+    "leading": "{first}\n그리고 {second}",
+    "leading-twice": "그리고 {first}\n및 {second}",
+    "trailing": "{first}와\n{second}",
+    "trailing-comma": "{first},\n{second}",
+    "both": "{first},\n그리고 {second}",
+    "bullets": "- {first}\n- {second}",
+    "bullets-and-leading": "- {first}\n- 그리고 {second}"
+  }
+}

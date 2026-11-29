@@ -48,7 +48,7 @@ _list_marker = _policy["reservationExclusionListMarker"]
 _exclusion_particles = _policy["reservationExclusionParticles"]
 _list_connector = re.compile(rf"{_exclusion_particles}\s*{_list_joiner}(?:\s*{_list_joiner})*\s*")
 _exclusion_list_gap = re.compile(rf"(?:(?:도)?\s+|{_list_connector.pattern}){_list_label}")
-_list_item_prefix = re.compile(rf"\s*({_list_marker})?(?:{_list_joiner}\s*)*{_policy['lookupTargetPrefix']}")
+_list_item_prefix = re.compile(rf"\s*({_list_marker})?((?:{_list_joiner}\s*)+)?{_policy['lookupTargetPrefix']}")
 _list_item_continuation = re.compile(rf"(?:{_list_connector.pattern}|(?:도)?\s*)")
 _list_item_end = re.compile(rf"{_policy['lookupTargetSuffix']}\s*[.!。！]?\s*")
 _exclusion_object_tail = _policy["reservationExclusionQuantity"] + _exclusion_particles + _policy["reservationExclusionModifiers"]
@@ -66,7 +66,8 @@ _exclusion_list_lead = re.compile(
 _inquiry_boundary = rf"{_policy['sentencePunctuation']}:：;；？\r\n"
 _inquiry_text = rf"[^{_inquiry_boundary}]"
 _inquiry_list_lead = re.compile(
-    rf"(?:^|[{_inquiry_boundary}])(?={_inquiry_text}*{_policy['reservationInquiryTopic']})"
+    rf"(?:^|[{_inquiry_boundary}])(?!{_inquiry_text}*{RESERVATION_ID.pattern})"
+    rf"(?={_inquiry_text}*{_policy['reservationInquiryTopic']})"
     rf"(?={_inquiry_text}*{_policy['reservationInquiryCue']})"
     rf"{_inquiry_text}+[{_inquiry_boundary}]+\s*(?:{_list_marker})?{_list_label}$"
 )
@@ -218,12 +219,22 @@ def _coordinated_list_groups(speech: str, predicate: re.Pattern[str]) -> list[tu
         if groups:
             origin, previous_end = groups[-1]
             trailing, newline, leading = speech[previous_end:start].partition("\n")
-            if newline and "\n" not in leading and _list_connector.fullmatch(trailing) and _list_item_prefix.fullmatch(leading):
+            next_prefix = _list_item_prefix.fullmatch(leading) if newline and "\n" not in leading else None
+            if next_prefix:
                 origin_line = speech.rfind("\n", 0, origin) + 1
+                first_prefix = _list_item_prefix.fullmatch(speech, origin_line, origin)
+                # A leading joiner may introduce a new instruction after an inquiry's target.
+                linked_from_next = (
+                    first_prefix is not None
+                    and (next_prefix[2] or (first_prefix[1] and next_prefix[1]))
+                    and _list_item_continuation.fullmatch(trailing)
+                    and not _inquiry_list_lead.search(speech, 0, origin)
+                )
                 line_end = speech.find("\n", end)
                 tail = speech[end:line_end if line_end >= 0 else len(speech)]
                 if (
-                    (_list_item_prefix.fullmatch(speech, origin_line, origin) or _exclusion_list_lead.search(speech, 0, origin))
+                    (_list_connector.fullmatch(trailing) or linked_from_next)
+                    and (first_prefix or _exclusion_list_lead.search(speech, 0, origin))
                     and (_list_item_continuation.fullmatch(tail) or _list_item_end.fullmatch(tail) or predicate.match(speech, end))
                 ):
                     groups[-1] = origin, end

@@ -278,6 +278,32 @@ LOOKUP_TARGET_CASES = [
 ]
 
 
+def exclusion_layout_dialogues():
+    layouts = json.loads((FIXTURES / "support-exclusion-layouts.json").read_text(encoding="utf-8"))
+    excluded = layouts["excludedIds"]
+    for inquiry_name, inquiry in layouts["inquiries"].items():
+        for boundary_name, boundary in layouts["boundaries"].items():
+            for list_name, layout in layouts["lists"].items():
+                for order, (first, second) in enumerate((excluded, excluded[::-1])):
+                    message = inquiry + boundary + layout.format(first=first, second=second) + " 두 예약은 제외해 주세요."
+                    steps = [
+                        {"text": message, "reply": "clarify", "excluded": excluded},
+                        *({"text": f"제 예약 {number}를 조회해 주세요.", "reply": "denied"} for number in excluded),
+                        {"text": "다른 제 예약을 조회해 주세요.", "reply": "clarify"},
+                    ]
+                    for number in (layouts["inquiryId"], layouts["separateId"]):
+                        source = len(steps)
+                        steps.extend([
+                            {"text": f"제 예약 {number}를 조회해 주세요.", "consent": number},
+                            {"approve": source, "card": number},
+                            {"approve": source},
+                        ])
+                    yield {"id": f"exclusion-layout-{inquiry_name}-{boundary_name}-{list_name}-{order}", "steps": steps}
+
+
+LOOKUP_TARGET_CASES.extend(exclusion_layout_dialogues())
+
+
 async def check_exclusion_dialogue(client, path, pool, cid, steps, calls):
     replies = {
         "clarify": "어떤 예약을 확인할까요?",

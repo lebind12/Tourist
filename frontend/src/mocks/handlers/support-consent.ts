@@ -27,7 +27,7 @@ const exclusionParticles = policy.reservationExclusionParticles;
 const listConnectorPattern = `${exclusionParticles}\\s*${listJoiner}(?:\\s*${listJoiner})*\\s*`;
 const listConnector = new RegExp(`^${listConnectorPattern}$`);
 const exclusionListGap = new RegExp(`^(?:(?:도)?\\s+|${listConnectorPattern})${listLabel}$`);
-const listItemPrefix = new RegExp(`^\\s*(${listMarker})?(?:${listJoiner}\\s*)*${policy.lookupTargetPrefix}$`);
+const listItemPrefix = new RegExp(`^\\s*(${listMarker})?((?:${listJoiner}\\s*)+)?${policy.lookupTargetPrefix}$`);
 const listItemContinuation = new RegExp(`^(?:${listConnectorPattern}|(?:도)?\\s*)$`);
 const listItemEnd = new RegExp(`^${policy.lookupTargetSuffix}\\s*[.!。！]?\\s*$`);
 const exclusionObjectTail = policy.reservationExclusionQuantity + exclusionParticles + policy.reservationExclusionModifiers;
@@ -45,7 +45,8 @@ const exclusionListLead = new RegExp(
 const inquiryBoundary = `${policy.sentencePunctuation}:：;；？\\r\\n`;
 const inquiryText = `[^${inquiryBoundary}]`;
 const inquiryListLead = new RegExp(
-  `(?:^|[${inquiryBoundary}])(?=${inquiryText}*${policy.reservationInquiryTopic})`
+  `(?:^|[${inquiryBoundary}])(?!${inquiryText}*${reservationId.source})`
+  + `(?=${inquiryText}*${policy.reservationInquiryTopic})`
   + `(?=${inquiryText}*${policy.reservationInquiryCue})`
   + `${inquiryText}+[${inquiryBoundary}]+\\s*(?:${listMarker})?${listLabel}$`,
 );
@@ -184,12 +185,17 @@ function coordinatedListGroups(speech: string, predicate: RegExp): ReservationLi
     const previous = groups.at(-1);
     if (previous) {
       const [trailing, leading, extra] = speech.slice(previous.end, start).split("\n");
-      if (leading !== undefined && extra === undefined && listConnector.test(trailing) && listItemPrefix.test(leading)) {
+      const nextPrefix = leading !== undefined && extra === undefined ? listItemPrefix.exec(leading) : null;
+      if (nextPrefix) {
         const originLine = speech.lastIndexOf("\n", previous.start - 1) + 1;
+        const firstPrefix = listItemPrefix.exec(speech.slice(originLine, previous.start));
+        // A leading joiner may introduce a new instruction after an inquiry's target.
+        const linkedFromNext = firstPrefix && (nextPrefix[2] || (firstPrefix[1] && nextPrefix[1]))
+          && listItemContinuation.test(trailing) && !inquiryListLead.test(speech.slice(0, previous.start));
         const lineEnd = speech.indexOf("\n", end);
         const tail = speech.slice(end, lineEnd === -1 ? undefined : lineEnd);
-        if ((listItemPrefix.test(speech.slice(originLine, previous.start))
-          || exclusionListLead.test(speech.slice(0, previous.start)))
+        if ((listConnector.test(trailing) || linkedFromNext)
+          && (firstPrefix || exclusionListLead.test(speech.slice(0, previous.start)))
           && (listItemContinuation.test(tail) || listItemEnd.test(tail) || predicate.test(speech.slice(end)))) {
           previous.end = end;
           continue;
