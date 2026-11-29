@@ -71,7 +71,13 @@ export const cartHandlers = [
   http.put(path + "/items/:itemId", memberOnly(({ params }, state, body) => {
     const id = String(params.itemId);
     const draft = cartDraft(body);
+    const rows = checkouts(state);
     if (!Object.hasOwn(state.items, id)) return problem(404, "ITEM_NOT_FOUND");
+    if (currentItem(state.items[id]).past) return problem(409, "ITEM_IN_PAST");
+    if (rows.some(({ cartItemId, reservation }) => cartItemId === id
+      && (reservation.status === "CONFIRMING" || reservation.status === "PAYMENT_PENDING"))) {
+      return problem(409, "BOOKING_IN_PROGRESS");
+    }
     if (!draft) return problem(400, "INVALID_ITEM");
     if (!uniqueItem(state, draft, id)) return problem(409, "DUPLICATE_ITEM");
     const item = newItem(draft, id);

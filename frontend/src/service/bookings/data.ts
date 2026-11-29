@@ -20,6 +20,7 @@ export class RequestFailure extends Error {
 
 const cartErrors: Partial<Record<Schemas["CartProblem"]["code"], string>> = {
   DUPLICATE_ITEM: "이미 담긴 항목이에요.",
+  BOOKING_IN_PROGRESS: "진행 중인 예약이 있어요. 결제를 마치거나 예약이 풀린 뒤 변경해 주세요.",
   ITEM_IN_PAST: "이용 날짜가 지난 항목은 예약을 시작할 수 없어요.",
   ITEM_NOT_FOUND: "장바구니 항목을 찾을 수 없어요. 목록을 다시 확인해 주세요.",
   RESERVATION_NOT_FOUND: "예약을 찾을 수 없어요. 내 예약 목록을 다시 확인해 주세요.",
