@@ -85,7 +85,7 @@ if (command, target) == ("get", "pods"):
     if os.environ.get("TEST_NO_PODS"):
         print(json.dumps({"items": []}))
         sys.exit(0)
-    pod = {"metadata": {"name": uid + "-pod", "uid": uid + "-pod",
+    pod = {"metadata": {"name": "retained-pod", "uid": uid + "-pod",
                        "ownerReferences": [{"kind": "Job", "uid": uid, "controller": True}]},
            "status": {"phase": "Failed", "containerStatuses": [{"name": "support", "restartCount": 0,
               "state": {"waiting": {"reason": "ImagePullBackOff"}}, "lastState": {}}]}}
@@ -99,8 +99,12 @@ if (command, target) == ("get", "events"):
     if os.environ.get("TEST_EVENT_ERROR"):
         sys.exit("events access failed")
     uid = args[args.index("--field-selector") + 1].split("=")[1]
-    print(json.dumps({"items": [{"reason": os.environ.get("TEST_EVENT_REASON", "Failed"),
-                                  "involvedObject": {"uid": uid}}]}))
+    source = "TEST_POD_EVENTS" if uid.endswith("-pod") else "TEST_JOB_EVENTS"
+    default = [{"reason": os.environ.get("TEST_EVENT_REASON", "Failed")}]
+    events = json.loads(os.environ[source]) if source in os.environ else default
+    for event in events:
+        event.setdefault("involvedObject", {}).setdefault("uid", uid)
+    print(json.dumps({"items": events}))
     sys.exit(0)
 if command == "get":
     path = root / args[2]
@@ -231,7 +235,9 @@ class RunbookTest(unittest.TestCase):
         self.assertNotEqual(self.support(SHA_A).returncode, 0)
         initial = self.jobs()
         self.assertEqual(len(initial), 2)
-        resumed = self.resume(SHA_A, name)
+        resumed = self.resume(SHA_A, name, TEST_JOB_EVENTS=json.dumps([
+            {"reason": "SuccessfulCreate", "message": "Created pod: retained-pod"},
+        ]))
         self.assertEqual(resumed.returncode, 0, resumed.stderr)
         self.assertEqual(len(self.jobs()), 3)
         for job, resource in initial.items():
@@ -243,6 +249,72 @@ class RunbookTest(unittest.TestCase):
         self.assertEqual(len(evidence["events"]), 2)
         self.assertEqual(self.support(SHA_A).returncode, 0)
         self.assertEqual(len(self.jobs()), 3)
+
+    def test_unstarted_resume_rejects_conflicting_events_and_regular_rerun_stays_blocked(self):
+        created = {"reason": "SuccessfulCreate", "message": "Created pod: retained-pod"}
+        deleted = {"reason": "SuccessfulCreate", "message": "Created pod: deleted-pod"}
+        scenarios = {
+            "missing pod": {"TEST_NO_PODS": "1", "TEST_JOB_EVENTS": json.dumps([{"reason": "FailedCreate"}, created])},
+            "missing earlier pod": {"TEST_JOB_EVENTS": json.dumps([created, deleted])},
+            "started support": {"TEST_POD_EVENTS": json.dumps([
+                {"reason": "Started", "message": "Started container support"},
+            ])},
+            "started support field path": {"TEST_POD_EVENTS": json.dumps([{
+                "reason": "Started", "message": "Container started",
+                "involvedObject": {"fieldPath": "spec.containers{support}"},
+            }])},
+        }
+        for index, (scenario, env) in enumerate(scenarios.items(), start=1):
+            with self.subTest(scenario=scenario):
+                sha = f"{index:040x}"
+                name = f"support-migrate-{sha}-1"
+                logs = self.root / sha
+                self.env["SUPPORT_JOB_LOG_DIR"] = str(logs)
+                first = self.support(sha, TEST_FAIL_STAGE="support-migrate", TEST_UNSTARTED="1")
+                self.assertNotEqual(first.returncode, 0)
+                initial = self.jobs()
+                result = self.resume(sha, name, **{"TEST_JOB_EVENTS": json.dumps([created]), **env})
+                replay = self.support(sha)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn("SuccessfulCreate" if "missing" in scenario else "Started", result.stderr)
+                self.assertEqual(replay.returncode, 1, replay.stdout)
+                self.assertEqual(self.jobs(), initial)
+                self.assertEqual(list(logs.glob("*.unstarted.json")), [])
+
+    def test_regular_rerun_rechecks_existing_unstarted_archive(self):
+        name = f"support-migrate-{SHA_A}-1"
+        first = self.support(SHA_A, TEST_FAIL_STAGE="support-migrate", TEST_UNSTARTED="1")
+        self.assertNotEqual(first.returncode, 0)
+        initial = self.jobs()
+        job = initial[name]
+        uid = job["metadata"]["uid"]
+        path = self.logs / f"{name}-{uid}.unstarted.json"
+        failed_create = {"reason": "FailedCreate", "involvedObject": {"uid": uid}}
+        created = {"reason": "SuccessfulCreate", "message": "Created pod: deleted-pod",
+                   "involvedObject": {"uid": uid}}
+        pod = {"metadata": {"name": "retained-pod", "uid": uid + "-pod",
+                            "ownerReferences": [{"kind": "Job", "uid": uid, "controller": True}]},
+               "status": {"phase": "Failed", "containerStatuses": [{
+                   "name": "support", "restartCount": 0, "state": {"waiting": {"reason": "ImagePullBackOff"}},
+               }]}}
+        started = {"reason": "Started", "message": "Started container support",
+                   "involvedObject": {"uid": uid + "-pod"}}
+        for pods, events in (([], [failed_create, created]), ([pod], [started])):
+            with self.subTest(events=events):
+                path.write_text(json.dumps({"job": job, "pods": pods, "events": events}))
+                archived = path.read_bytes()
+                replay = self.support(SHA_A)
+                self.assertEqual(replay.returncode, 1, replay.stdout)
+                self.assertIn("Cannot use archived pre-start evidence", replay.stderr)
+                self.assertEqual(self.jobs(), initial)
+                self.assertEqual(path.read_bytes(), archived)
+
+        path.write_text(json.dumps({"job": job, "pods": [], "events": [failed_create]}))
+        archived = path.read_bytes()
+        replay = self.support(SHA_A, TEST_STATUS_ERROR="1", TEST_EVENT_ERROR="1")
+        self.assertEqual(replay.returncode, 0, replay.stderr)
+        self.assertIn(f"support-migrate-{SHA_A}-2 Complete", replay.stdout)
+        self.assertEqual(path.read_bytes(), archived)
 
     def test_explicit_resume_rejects_access_errors_and_started_containers(self):
         name = f"support-regulations-{SHA_A}-1"

@@ -62,10 +62,12 @@ def archive(path):
 
 def archive_failure(job, directory):
     name = job["metadata"]["name"]
-    if archive_path(job, directory, "unstarted.json").is_file():
-        return
     path = archive_path(job, directory, "log")
     if not path.is_file():
+        evidence = archive_path(job, directory, "unstarted.json")
+        if evidence.is_file():
+            check_archived_unstarted(job, evidence)
+            return
         with archive(path) as output:
             kubectl("logs", f"job/{name}", "--all-containers=true", stdout=output)
     print(f"Archived failed Job {name} in {path}", flush=True)
@@ -96,10 +98,8 @@ def support_never_started(pod):
     )
 
 
-def archive_unstarted(job, directory):
+def check_unstarted(job, pods, events):
     uid = job["metadata"]["uid"]
-    pods = list_objects("pods", "-l", f"batch.kubernetes.io/controller-uid={uid}")
-    events = list_objects("events", "--field-selector", f"involvedObject.uid={uid}")
     status = job["status"]
     uncounted = status.get("uncountedTerminatedPods") or {}
     pod_uids = {pod["metadata"]["uid"] for pod in pods}
@@ -107,19 +107,62 @@ def archive_unstarted(job, directory):
             or status.get("failed", 0) > len(pods) or uncounted.get("succeeded")
             or set(uncounted.get("failed", [])) - pod_uids):
         raise RuntimeError("Job status contains Pod history that does not establish a pre-start failure")
-    if pods:
-        for pod in pods:
-            owned = any(owner.get("controller") and owner["kind"] == "Job" and owner["uid"] == uid
-                        for owner in pod["metadata"].get("ownerReferences", []))
-            if not owned or not support_never_started(pod):
-                raise RuntimeError(f"Cannot verify that {pod['metadata']['name']} never started support")
-            events.extend(list_objects("events", "--field-selector", f"involvedObject.uid={pod['metadata']['uid']}"))
-    elif not any(event.get("reason") == "FailedCreate" and event["involvedObject"]["uid"] == uid
-                 for event in events):
+    for pod in pods:
+        owned = any(owner.get("controller") and owner["kind"] == "Job" and owner["uid"] == uid
+                    for owner in pod["metadata"].get("ownerReferences", []))
+        if not owned or not support_never_started(pod):
+            raise RuntimeError(f"Cannot verify that {pod['metadata']['name']} never started support")
+
+    retained_names = {pod["metadata"]["name"] for pod in pods}
+    failed_create = False
+    for event in events:
+        subject = event.get("involvedObject", {})
+        reason = event.get("reason")
+        if subject.get("uid") == uid and reason == "SuccessfulCreate":
+            message = event.get("message") or ""
+            prefix, _, pod_name = message.partition(": ")
+            if (prefix != "Created pod" or pod_name not in retained_names
+                    or (event.get("count") or 0) > 1 or (event.get("series") or {}).get("count", 0) > 1):
+                raise RuntimeError(f"Job {uid} has unexplained SuccessfulCreate history: {message!r}")
+            retained_names.remove(pod_name)
+        elif subject.get("uid") == uid and reason == "FailedCreate":
+            failed_create = True
+        elif subject.get("uid") in pod_uids and reason == "Started":
+            field = subject.get("fieldPath") or ""
+            container = re.fullmatch(r"spec\.(?:containers|initContainers|ephemeralContainers)\{([^{}]+)\}", field)
+            if not container or container[1] == "support" or event.get("message") == "Started container support":
+                raise RuntimeError(f"Pod {subject['uid']} has a Started event that may be for support")
+    if not pods and not failed_create:
         raise RuntimeError("No retained Pod or Job event establishes that support never started")
 
+
+def check_archived_unstarted(job, path):
+    try:
+        evidence = json.loads(path.read_text(encoding="utf-8"))
+        identity = ("name", "uid")
+        archived_job = evidence["job"]
+        if any(archived_job["metadata"][key] != job["metadata"][key] for key in identity):
+            raise RuntimeError("Archived Job identity does not match the failed Job")
+        pods, events = evidence["pods"], evidence["events"]
+        if not isinstance(pods, list) or not isinstance(events, list):
+            raise RuntimeError("Archived Pods and events must be lists")
+        check_unstarted(job, pods, events)
+    except (RuntimeError, ValueError, KeyError, TypeError, AttributeError) as error:
+        raise RuntimeError(f"Cannot use archived pre-start evidence in {path}: {error}") from error
+
+
+def archive_unstarted(job, directory):
+    uid = job["metadata"]["uid"]
+    pods = list_objects("pods", "-l", f"batch.kubernetes.io/controller-uid={uid}")
+    events = list_objects("events", "--field-selector", f"involvedObject.uid={uid}")
+    for pod in pods:
+        events.extend(list_objects("events", "--field-selector", f"involvedObject.uid={pod['metadata']['uid']}"))
+    check_unstarted(job, pods, events)
+
     path = archive_path(job, directory, "unstarted.json")
-    if not path.is_file():
+    if path.is_file():
+        check_archived_unstarted(job, path)
+    else:
         with archive(path) as output:
             json.dump({"job": job, "pods": pods, "events": events}, output, indent=2)
             output.write("\n")
