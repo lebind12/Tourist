@@ -1,7 +1,7 @@
 import { rm } from "node:fs/promises";
 import { extname, resolve } from "node:path";
 import react from "@vitejs/plugin-react";
-import { loadEnv, type Plugin } from "vite";
+import { loadEnv, searchForWorkspaceRoot, type Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 
 const appRoutes: Plugin = {
@@ -47,6 +47,7 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 5173,
       strictPort: true,
+      fs: { allow: [searchForWorkspaceRoot(root), resolve(root, "../collector/sample/route_shapes.geojson")] },
       proxy: {
         "^/api(?:/|\\?|$)": {
           target: env.VITE_API_PROXY_TARGET || "http://localhost:8080",

@@ -138,7 +138,11 @@ it("returns station matches, grade fares, GeoJSON and the three alternative step
     url: "/transport/routes/seoul-busan",
   });
   expect(route.geometry.type).toBe("LineString");
-  expect(route.approximate).toBe(true);
+  expect(route.approximate).toBe(false);
+  expect(route.geometry.coordinates.length).toBeGreaterThan(2);
+  await call("transport", "/transport/routes/{routeId}", "get", 404, {
+    url: "/transport/routes/yongsan-gwangju", code: "ROUTE_NOT_FOUND",
+  });
   await call("transport", "/transport/routes/{routeId}", "get", 404, {
     url: "/transport/routes/unknown", code: "ROUTE_NOT_FOUND",
   });

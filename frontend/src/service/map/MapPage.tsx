@@ -10,8 +10,8 @@ import { CartDock, useMapCart } from "./CartDock";
 import { LodgingPanel } from "./LodgingPanel";
 import { MapCanvas, type CameraTarget } from "./MapCanvas";
 import { initialFilters, pinMode, point, tourPoint, lodgingBounds, type Attraction, type AttractionDetail,
-  type MapPin, type Viewport } from "./model";
-import { TransportPanel, type RouteSelection } from "./TransportPanel";
+  type MapPin, type RouteSelection, type Viewport } from "./model";
+import { TransportPanel } from "./TransportPanel";
 import "./map.css";
 
 function AttractionCard({ place, onStays }: { place: AttractionDetail; onStays: (trigger: HTMLElement) => void }) {
@@ -92,7 +92,10 @@ export default function MapPage() {
     linkedStay ? stayDetail(linkedStay, { checkIn: "", checkOut: "", guests: 1 }, signal, run) : Promise.resolve(undefined), [linkedStay]));
   const linkedLine = useBookingData(useCallback((signal) =>
     linkedRoute ? routeDetail(linkedRoute, signal) : Promise.resolve(undefined), [linkedRoute]));
-  const displayedRoute = route?.route ?? (showLinkedRoute && linkedLine.result.state === "ready" ? linkedLine.result.data : undefined);
+  const linkedRouteResult = showLinkedRoute && linkedLine.result.state === "ready" ? linkedLine.result : undefined;
+  const displayedRoute = route ? route.route : linkedRouteResult?.data;
+  const networkLabel = route?.from.mode === "RAIL" ? "철도망 기준 경로"
+    : route?.from.mode === "BUS" ? "도로망 기준 경로" : "철도·도로망 기준 경로";
 
   const target = useMemo(() => {
     if (place) return cameraFor(place, revision);
@@ -175,7 +178,7 @@ export default function MapPage() {
   const onViewport = useCallback((bounds: Viewport, zoom: number) => setView({ bounds, zoom }), []);
 
   return <section className="map-screen" aria-label="여행 지도" data-right-open={lodging} data-left-open={transport}>
-    <MapCanvas target={target} route={displayedRoute} routeHighlighted={highlight} transportOpen={transport}
+    <MapCanvas target={target} route={displayedRoute} routeSelection={route} routeHighlighted={highlight} transportOpen={transport}
       stayOpen={lodging} pins={pins} hovered={hovered ?? stayId} onPin={onPin} onPinHover={setHovered} onViewport={onViewport} />
     <AttractionSearch name={place?.name ?? query} onChoose={choose} />
     {!transport && place && <AttractionCard key={place.id} place={place} onStays={openLodging} />}
@@ -189,8 +192,9 @@ export default function MapPage() {
     </button>}
     {!transport && <button ref={transportFocus.fallback} className="map-transport-edge" data-edge={edge} type="button" aria-label="교통편 검색"
       onClick={(event) => openTransport(event.currentTarget)}><span>교통편 검색</span><TrainFront size={15} aria-hidden /></button>}
-    {displayedRoute && <div className="map-route-legend">
-      {route?.straight ? "직선거리" : displayedRoute.approximate ? "개략 경로" : "이동 경로"}
+    {(route || linkedRouteResult) && <div className="map-route-legend" data-has-line={Boolean(displayedRoute)}>
+      <span role="status">{displayedRoute ? displayedRoute.approximate ? "개략 경로" : networkLabel
+        : route ? `${route.from.name} → ${route.to.name} · 경로 데이터 없음` : "경로 데이터 없음"}</span>
       {showLinkedRoute && !route && <button type="button" aria-label="경로 닫기" onClick={() => setShowLinkedRoute(false)}><X size={14} aria-hidden /></button>}
     </div>}
     <AnimatePresence>{lodging && <LodgingPanel attractionId={place && String(place.id)} name={place?.name ?? "지도 범위"} selected={stayId} hovered={hovered}

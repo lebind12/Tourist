@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { provideMapTiles } from "./fixtures/map-tiles.mjs";
 import { capture, mockBrowser } from "./mock-browser.mjs";
@@ -18,6 +19,53 @@ async function captureMap(page, name) {
   });
   await capture(page, name);
 }
+
+test("draws saved rail and road paths in their travel direction and shows uncovered stops", async (t) => {
+  const { page } = await mapBrowser(t, { reducedMotion: "reduce" });
+  const { features } = JSON.parse(await readFile(new URL("../../collector/sample/route_shapes.geojson", import.meta.url), "utf8"));
+  await page.goto("/?q=해운대해수욕장");
+  await page.getByRole("button", { name: "교통편 검색" }).click();
+  const panel = page.getByRole("complementary", { name: /가는 교통편/ });
+
+  async function search(from, to) {
+    for (const [label, stop] of [["출발지", from], ["도착지", to]]) {
+      await panel.getByLabel(label, { exact: true }).fill(stop);
+      await panel.getByRole("button", { name: stop, exact: true }).click();
+    }
+    await panel.getByLabel("출발 날짜").fill("2027-01-04");
+    const trips = page.waitForResponse((response) => response.url().includes("/transport/trips?"));
+    const route = page.waitForResponse((response) => response.url().includes("/transport/routes/"));
+    await panel.getByRole("button", { name: "검색", exact: true }).click();
+    const { items } = await (await trips).json();
+    const response = await route;
+    assert.equal(new URL(response.url()).pathname.split("/").at(-1), items[0].routeId);
+    return response;
+  }
+
+  for (const [from, to, source, destination, legend] of [
+    ["서울역", "부산역", "NAT010000", "NAT014445", "철도망 기준 경로"],
+    ["부산역", "서울역", "NAT014445", "NAT010000", "철도망 기준 경로"],
+    ["서울고속버스터미널", "부산종합버스터미널", "NAEK010", "NAEK700", "도로망 기준 경로"],
+    ["부산종합버스터미널", "서울고속버스터미널", "NAEK700", "NAEK010", "도로망 기준 경로"],
+  ]) {
+    const response = await search(from, to);
+    assert.equal(response.status(), 200);
+    const { approximate, geometry } = await response.json();
+    const saved = features.find(({ properties }) => properties.from_station === source && properties.to_station === destination);
+    assert.equal(approximate, false);
+    assert.ok(geometry.coordinates.length > 2);
+    assert.deepEqual(geometry, saved.geometry);
+    await page.getByText(legend, { exact: true }).waitFor();
+    await page.locator('[data-route="active"]').waitFor();
+  }
+
+  assert.equal((await search("용산역", "광주송정역")).status(), 404);
+  await page.getByText("용산역 → 광주송정역 · 경로 데이터 없음", { exact: true }).waitFor();
+  await page.locator('[data-route="none"]').waitFor();
+  await page.locator(".map-viewport").getByRole("button", { name: "용산역", exact: true }).waitFor();
+  await page.locator(".map-viewport").getByRole("button", { name: "광주송정역", exact: true }).waitFor();
+  await panel.getByText(/잔여 8석/).waitFor();
+});
 
 test("searches the map, explores lodging, adds both kinds of items, and changes attractions", async (t) => {
   const { page } = await mapBrowser(t);

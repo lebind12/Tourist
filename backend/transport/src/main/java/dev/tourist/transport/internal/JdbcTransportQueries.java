@@ -121,8 +121,9 @@ class JdbcTransportQueries implements TransportQueries {
                 FROM (
                     SELECT geojson, approximate, from_station_id <> :from AS reverse
                     FROM transport.route_shape
-                    WHERE (from_station_id = :from AND to_station_id = :to)
-                       OR (from_station_id = :to AND to_station_id = :from)
+                    WHERE ((from_station_id = :from AND to_station_id = :to)
+                       OR (kind = 'rail' AND from_station_id = :to AND to_station_id = :from))
+                      AND NOT (approximate AND jsonb_array_length(geojson->'coordinates') = 2)
                     ORDER BY reverse
                     LIMIT 1
                 ) shape

@@ -5,13 +5,14 @@ import { createPortal } from "react-dom";
 import Supercluster from "supercluster";
 import "../../common/map/maplibre";
 import { useReducedMotionPreference } from "../../common/design/motion";
-import { coincidentPoints, point, type MapPin, type Point, type Route, type Viewport } from "./model";
+import { coincidentPoints, point, type MapPin, type Point, type Route, type RouteSelection, type Viewport } from "./model";
 import { clayStyle, loadTileStyle } from "./theme";
 
 export type CameraTarget = { id: string | number; center: Point; zoom: number; bearing?: number };
 type Props = {
   target?: CameraTarget;
   route?: Route;
+  routeSelection?: RouteSelection;
   routeHighlighted: boolean;
   transportOpen: boolean;
   stayOpen: boolean;
@@ -38,7 +39,7 @@ function mapViewport(map: LibreMap): Viewport {
   return [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()];
 }
 
-export function MapCanvas({ target, route, routeHighlighted, transportOpen, stayOpen, pins, hovered, onPin, onPinHover, onViewport }: Props) {
+export function MapCanvas({ target, route, routeSelection, routeHighlighted, transportOpen, stayOpen, pins, hovered, onPin, onPinHover, onViewport }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<LibreMap>();
   const [ready, setReady] = useState(false);
@@ -50,7 +51,8 @@ export function MapCanvas({ target, route, routeHighlighted, transportOpen, stay
   const reduced = useReducedMotionPreference();
   const followed = useRef<CameraTarget | undefined>(undefined);
   const beforeRoute = useRef<ReturnType<typeof snapshot> | undefined>(undefined);
-  const lastRoute = useRef<Route | undefined>(undefined);
+  const lastRoute = useRef<Route | RouteSelection | undefined>(undefined);
+  const routeFocus = routeSelection ?? route;
   const latest = useRef({ onViewport, target });
   latest.current = { onViewport, target };
 
@@ -88,7 +90,8 @@ export function MapCanvas({ target, route, routeHighlighted, transportOpen, stay
       view.on("idle", () => setIdle(true));
       view.once("load", () => {
         const firstLabel = view.getStyle().layers.find((layer) => layer.type === "symbol")?.id;
-        view.addSource(routeSource, { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+        view.addSource(routeSource, { type: "geojson", data: { type: "FeatureCollection", features: [] },
+          attribution: '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>' });
         view.addLayer({ id: "tourist-route-shadow", source: routeSource, type: "line",
           paint: { "line-color": "#72644d", "line-opacity": 0.26, "line-width": 9, "line-blur": 1.5 },
           layout: { "line-cap": "round", "line-join": "round" } }, firstLabel);
@@ -119,12 +122,15 @@ export function MapCanvas({ target, route, routeHighlighted, transportOpen, stay
         pitch: map.getMaxPitch() ? 57 : 0, duration: reduced ? 0 : 950, padding: panelPadding(map, transportOpen, stayOpen) });
       return;
     }
-    if (route && route !== lastRoute.current) {
-      lastRoute.current = route;
+    if (routeFocus && routeFocus !== lastRoute.current) {
+      lastRoute.current = routeFocus;
       beforeRoute.current ??= snapshot(map);
-      const coords = route.geometry.coordinates;
       const bounds = new LngLatBounds();
-      for (const coordinate of coords) bounds.extend(point(coordinate));
+      for (const coordinate of route?.geometry.coordinates ?? []) bounds.extend(point(coordinate));
+      if (routeSelection) {
+        bounds.extend(point(routeSelection.from.point));
+        bounds.extend(point(routeSelection.to.point));
+      }
       if (bounds.isEmpty()) return;
       const width = map.getContainer().clientWidth;
       const height = map.getContainer().clientHeight;
@@ -137,21 +143,21 @@ export function MapCanvas({ target, route, routeHighlighted, transportOpen, stay
         // Leave room for the perspective tilt and the station labels around both endpoints.
         map.flyTo({ ...fitted, zoom: mobile ? fitted.zoom : fitted.zoom - 0.4, pitch: mobile ? 0 : 34, duration: reduced ? 0 : 1080 });
       }
-    } else if (!route && beforeRoute.current) {
+    } else if (!routeFocus && beforeRoute.current) {
       map.jumpTo(beforeRoute.current);
       beforeRoute.current = undefined;
       lastRoute.current = undefined;
     }
-  }, [map, target, route, transportOpen, stayOpen, reduced]);
+  }, [map, target, route, routeSelection, routeFocus, transportOpen, stayOpen, reduced]);
 
   useEffect(() => {
-    if (!map || route) return;
+    if (!map || routeFocus) return;
     const desired = panelPadding(map, transportOpen, stayOpen);
     const actual = map.getPadding();
     if ((Object.keys(desired) as (keyof typeof desired)[]).some((side) => desired[side] !== actual[side])) {
       map.setPadding(desired);
     }
-  }, [map, route, transportOpen, stayOpen]);
+  }, [map, routeFocus, transportOpen, stayOpen]);
 
   useEffect(() => {
     if (!map || !ready) return;

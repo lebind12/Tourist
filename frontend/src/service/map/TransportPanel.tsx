@@ -6,7 +6,7 @@ import { clockLabel, shortDate, won } from "../bookings/data";
 import { errorMessage, routeDetail, stopMatches, tripResults } from "./api";
 import { AddToPlan, type MapCart } from "./CartDock";
 import { Counter } from "./MapFields";
-import { defaultVisit, type Route, type Stop, type Trip } from "./model";
+import { defaultVisit, type RouteSelection, type Stop, type Trip } from "./model";
 import { Suggestions, useSuggestionKeys } from "./Typeahead";
 
 function StopField({ label, selected, onChange }: { label: string; selected?: Stop; onChange: (value?: Stop) => void }) {
@@ -75,7 +75,6 @@ function TripCard({ trip, date, passengers, cart, highlight }: {
   </article>;
 }
 
-export type RouteSelection = { route: Route; from: Stop; to: Stop; straight?: boolean };
 export function TransportPanel({ close, onRoute, onHighlight, cart }: {
   close: () => void; onRoute: (result?: RouteSelection) => void; onHighlight: (active: boolean) => void; cart: MapCart;
 }) {
@@ -108,10 +107,7 @@ export function TransportPanel({ close, onRoute, onHighlight, cart }: {
       const route = id ? await routeDetail(id, signal) : undefined;
       if (signal.aborted) return;
       setResults({ items, date, passengers });
-      if (route) onRoute({ route, from, to });
-      else if (id) onRoute({ route: { id, approximate: true, geometry: { type: "LineString", coordinates: [from.point, to.point] } },
-        from, to, straight: true });
-      else onRoute();
+      onRoute(id ? { route, from, to } : undefined);
     } catch (failure) {
       if (!signal.aborted) setError(errorMessage(failure, "교통편을 검색하지 못했어요."));
     } finally {
