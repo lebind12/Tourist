@@ -1,6 +1,8 @@
 import argparse
+import fcntl
 import logging
 import os
+from contextlib import contextmanager
 from dataclasses import asdict
 from pathlib import Path
 
@@ -11,6 +13,18 @@ from .config import load
 from .generator import Crowd, Limits, QueueClient, queue_port
 
 
+@contextmanager
+def own_state_file(path: Path):
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    lock_path = path.with_name(f"{path.name}.lock")
+    with lock_path.open("a", encoding="utf-8") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as error:
+            raise ValueError(f"Traffic state file is already in use: {path}") from error
+        yield
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Tourist local holiday traffic generator")
     parser.add_argument("--port", type=int, default=18082)
@@ -19,7 +33,7 @@ def main() -> None:
     try:
         config = load()
         port = queue_port(config.queue_internal_url)
-        state_file = Path(os.environ.get("CROWD_STATE_FILE", ".tourist-crowd/run.json"))
+        state_file = Path(os.environ.get("CROWD_STATE_FILE", ".tourist-crowd/run.json")).resolve()
         queue_token = os.environ.get("TOURIST_QUEUE_CROWD_TOKEN", "")
         admin_token = os.environ.get("CROWD_ADMIN_TOKEN", "")
         public_token = os.environ.get("CROWD_PUBLIC_TOKEN", "")
@@ -34,13 +48,12 @@ def main() -> None:
                 finally:
                     logging.getLogger("uvicorn.error").info("Traffic metrics %s", asdict(crowd.metrics))
 
-        manager = RunManager(generate, state_file=state_file, max_waiting=config.max_waiting)
-        app = create_app(manager, admin_token=admin_token, public_token=public_token)
+        with own_state_file(state_file):
+            manager = RunManager(generate, state_file=state_file, max_waiting=config.max_waiting)
+            app = create_app(manager, admin_token=admin_token, public_token=public_token)
+            uvicorn.run(app, host="127.0.0.1", port=args.port, workers=1, proxy_headers=False)
     except (ValueError, OSError) as error:
         parser.error(str(error))
-
-    uvicorn.run(app, host="127.0.0.1", port=args.port, workers=1, proxy_headers=False)
-
 
 if __name__ == "__main__":
     main()

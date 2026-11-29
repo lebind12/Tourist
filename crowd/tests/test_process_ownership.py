@@ -1,0 +1,144 @@
+import json
+import os
+import socket
+import subprocess
+import sys
+import threading
+import time
+from contextlib import closing, contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import httpx
+import pytest
+
+from tourist_crowd.generator import queue_origin
+
+RUNS = "/admin/traffic/runs"
+PUBLIC = {"Authorization": "Bearer test-public"}
+
+
+class QueueDouble(BaseHTTPRequestHandler):
+    def do_GET(self):
+        assert self.path == "/internal/queue/state"
+        body = b'{"waiting":300,"pointer":0}'
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *_args):
+        pass
+
+
+@pytest.fixture
+def local_runtime(tmp_path):
+    state_file = tmp_path / "run.json"
+    with ThreadingHTTPServer(("127.0.0.1", 0), QueueDouble) as queue:
+        worker = threading.Thread(target=queue.serve_forever, daemon=True)
+        worker.start()
+        queue_url = queue_origin(str(queue.server_port)) + "/internal/queue"
+        env = os.environ | {
+            "CROWD_QUEUE_INTERNAL_URL": queue_url,
+            "CROWD_STATE_FILE": str(state_file),
+            "CROWD_MAX_WAITING": "1500",
+            "CROWD_ADMIN_TOKEN": "test-admin",
+            "CROWD_PUBLIC_TOKEN": "test-public",
+            "TOURIST_QUEUE_CROWD_TOKEN": "test-queue",
+        }
+        try:
+            yield state_file, env
+        finally:
+            queue.shutdown()
+            worker.join()
+
+
+def free_port():
+    with closing(socket.socket()) as candidate:
+        candidate.bind(("127.0.0.1", 0))
+        return str(candidate.getsockname()[1])
+
+
+@contextmanager
+def process(port, env):
+    with subprocess.Popen(
+        [sys.executable, "-m", "tourist_crowd", "--port", port],
+        env=env,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+    ) as child:
+        try:
+            yield child
+        finally:
+            if child.poll() is None:
+                child.terminate()
+                try:
+                    child.communicate(timeout=5)
+                except subprocess.TimeoutExpired:
+                    child.kill()
+                    child.communicate(timeout=5)
+
+
+@contextmanager
+def live_client(port, child):
+    with httpx.Client(base_url=queue_origin(port), trust_env=False, timeout=0.5) as client:
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline and child.poll() is None:
+            try:
+                response = client.get(RUNS + "/current", headers=PUBLIC)
+            except httpx.TransportError:
+                time.sleep(.05)
+                continue
+            assert response.status_code == 200, response.text
+            yield client
+            return
+        pytest.fail(f"Crowd process did not start (exit code {child.poll()})")
+
+
+def start_run(client):
+    response = client.post(RUNS, headers=PUBLIC, json={"preset": "NORMAL"})
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+@pytest.mark.parametrize("same_port", [True, False], ids=["same-port", "another-port"])
+def test_duplicate_process_cannot_change_state_or_run(local_runtime, same_port):
+    state_file, env = local_runtime
+    original_port = free_port()
+    with process(original_port, env) as owner, live_client(original_port, owner) as client:
+        run = start_run(client)
+        persisted = state_file.read_bytes()
+        other_port = original_port if same_port else free_port()
+        with process(other_port, env) as duplicate:
+            output, _ = duplicate.communicate(timeout=3)
+        assert state_file.read_bytes() == persisted
+        assert duplicate.returncode != 0, output
+        assert "state file is already in use" in output
+        active = client.get(RUNS + "/current", headers=PUBLIC).raise_for_status().json()
+        assert (active["run"]["id"], active["run"]["status"]) == (run["id"], "RUNNING")
+        assert client.post(RUNS, headers=PUBLIC, json={"preset": "NORMAL"}).status_code == 409
+
+
+@pytest.mark.parametrize("forced", [False, True], ids=["normal-exit", "forced-exit"])
+def test_new_owner_restores_run_after_previous_process_exits(local_runtime, forced):
+    state_file, env = local_runtime
+    port = free_port()
+    with process(port, env) as owner, live_client(port, owner) as client:
+        run = start_run(client)
+        if forced:
+            owner.kill()
+        else:
+            owner.terminate()
+        owner.communicate(timeout=5)
+
+    recorded = json.loads(state_file.read_text())
+    assert recorded["status"] == ("RUNNING" if forced else "STOPPED")
+    with process(port, env) as replacement, live_client(port, replacement) as client:
+        restored = client.get(RUNS + "/current", headers=PUBLIC).raise_for_status().json()
+        assert (restored["run"]["id"], restored["run"]["status"], restored["run"]["remainingSeconds"]) == (
+            run["id"], "STOPPED", 0,
+        )
+        assert restored["cooldownUntil"] is not None
+        retry = client.post(RUNS, headers=PUBLIC, json={"preset": "NORMAL"})
+        assert (retry.status_code, retry.json()["code"]) == (429, "TRAFFIC_COOLDOWN")
