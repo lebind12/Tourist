@@ -127,10 +127,11 @@ class HolidayAdmissions {
         }
     }
 
-    void end(Binding admission, Instant now) {
+    boolean end(Binding admission, Instant now) {
         int ended = jdbc.sql("UPDATE transport.holiday_admission SET ended_at=:now WHERE id=:id AND ended_at IS NULL")
                 .param("id", admission.id()).param("now", utc(now)).update();
         if (ended == 1) events.admissionEnded(admission, now);
+        return ended == 1;
     }
 
     private static void requireOwner(Binding binding, Request request) {

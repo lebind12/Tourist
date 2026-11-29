@@ -546,11 +546,17 @@ class TransportBookingTest extends PostgresIntegrationTest {
         String auth = token();
         String old = admission(2, clock.instant().plusSeconds(600));
         String next = admission(3, clock.instant().plusSeconds(600));
+        long previousTrip = insertTrip(day.plusDays(1));
+        long newTrip = insertTrip(day.plusDays(2));
+        var previousHold = exchange(holiday(holidayHold(previousTrip, "1A"), auth, old, "old"), 200);
+        String previousId = previousHold.path("id").asString();
         String id = holidayHoldId(trip, auth, old, "old");
         beginUncertainHolidayPayment(id, auth, old, "old");
         exchange(holiday(get(trips()), auth, next, "next").header("X-Holiday-Abandoned-Window", "old"), 200);
         assertThat(endings(old)).hasSize(1);
         assertThat(endings(next)).isEmpty();
+        assertThat(exchange(holiday(holidayHold(newTrip, "1A", "1B"), auth, next, "next"), 409)
+                .path("code").asString()).isEqualTo("SEAT_LIMIT_EXCEEDED");
 
         providerShowsPaid(id);
         deliverWebhook(id);
@@ -559,6 +565,30 @@ class TransportBookingTest extends PostgresIntegrationTest {
         assertThat(endings(old)).hasSize(1);
         assertThat(endings(next)).isEmpty();
         exchange(holiday(get(trips()), auth, next, "next"), 200);
+        var detail = exchange(get("/transport/reservations/{id}", previousId).header("Authorization", auth), 200);
+        assertThat(detail.path("status").asString()).isEqualTo("PAYMENT_PENDING");
+        assertThat(detail.path("holdExpiresAt").asString()).isEqualTo(previousHold.path("expiresAt").asString());
+    }
+
+    @Test
+    void readsHolidayReservationWhileAnotherTransactionLocksIt() throws Exception {
+        installHolidayFixture();
+        String auth = token();
+        String pass = admission(2, clock.instant().plusSeconds(600));
+        String id = holidayHoldId(trip, auth, pass, "read");
+        var source = context.getBean(javax.sql.DataSource.class);
+        try (var workers = Executors.newVirtualThreadPerTaskExecutor();
+                var connection = source.getConnection()) {
+            connection.setAutoCommit(false);
+            try (var statement = connection.prepareStatement("SELECT id FROM transport.reservation WHERE id=? FOR UPDATE")) {
+                statement.setString(1, id);
+                statement.executeQuery().close();
+                var read = workers.submit(() -> status(get("/transport/reservations/{id}", id).header("Authorization", auth)));
+                assertThat(read.get(3, TimeUnit.SECONDS)).isEqualTo(200);
+            } finally {
+                connection.rollback();
+            }
+        }
     }
 
     @Test
@@ -612,9 +642,33 @@ class TransportBookingTest extends PostgresIntegrationTest {
         await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> assertThat(status(
                 get("/cart/reservations/{id}", id).header("Authorization", auth))).isEqualTo(200));
         String key = "holiday-" + id;
-        TOSS.stubFor(com.github.tomakehurst.wiremock.client.WireMock.post(urlEqualTo("/v1/payments/" + key + "/cancel"))
+        var refundStarted = new CountDownLatch(1);
+        var finishRefund = new CountDownLatch(1);
+        String refundPath = "/v1/payments/" + key + "/cancel";
+        TOSS.addMockServiceRequestListener((request, response) -> {
+            if (!request.getUrl().equals(refundPath)) return;
+            refundStarted.countDown();
+            try {
+                finishRefund.await(4, TimeUnit.SECONDS);
+            } catch (InterruptedException failure) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        TOSS.stubFor(com.github.tomakehurst.wiremock.client.WireMock.post(urlEqualTo(refundPath))
                 .willReturn(okJson(payment("transport-" + id, key, "CANCELED", 0))));
-        exchange(post("/cart/reservations/{id}/cancellation", id).header("Authorization", auth), 200);
+        try (var worker = Executors.newVirtualThreadPerTaskExecutor()) {
+            var cancellation = worker.submit(() ->
+                    exchange(post("/cart/reservations/{id}/cancellation", id).header("Authorization", auth), 200));
+            try {
+                assertThat(refundStarted.await(3, TimeUnit.SECONDS)).isTrue();
+                assertThat(exchange(holiday(holidayHold(third, "1A", "1B"), auth, next, "next"), 409)
+                        .path("code").asString()).isEqualTo("SEAT_LIMIT_EXCEEDED");
+                assertThat(cancellation.isDone()).isFalse();
+            } finally {
+                finishRefund.countDown();
+            }
+            cancellation.get(4, TimeUnit.SECONDS);
+        }
         var begin = new CountDownLatch(1);
         try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
             var a = workers.submit(() -> { begin.await(); return status(holiday(holidayHold(trip, "1A", "1B"), auth, next, "next")); });

@@ -113,6 +113,10 @@ class TransportBookingService implements TransportBookings {
 
     @Override
     public Optional<Reservation> find(UUID account, String id) {
+        var snapshot = store.find(id, false).filter(row -> row.account().equals(account));
+        if (snapshot.isEmpty() || snapshot.get().admissionId() != null) {
+            return snapshot.map(Stored::reservation);
+        }
         return tx.execute(transaction -> store.find(id, true).filter(row -> row.account().equals(account)).map(row ->
                 expireIfDue(row, clock.instant()) ? store.find(id, false).orElseThrow().reservation() : row.reservation()));
     }

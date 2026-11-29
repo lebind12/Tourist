@@ -243,8 +243,7 @@ class TransportPayments {
                     payment_check_after=NULL WHERE id=:id
                 """).param("now", utc(now)).param("id", id).update();
         events.changed(id, now, false);
-        if (row.admissionId() != null) {
-            admissions.end(admissions.find(row.admissionId()), now);
+        if (row.admissionId() != null && admissions.end(admissions.find(row.admissionId()), now)) {
             for (var hold : store.pendingHolidayHolds(row.admissionId())) {
                 bookings.expire(hold, now, false);
             }
