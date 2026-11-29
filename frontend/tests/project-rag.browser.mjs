@@ -86,6 +86,26 @@ test("project chat sends the previous exchange and keeps it through same-tab nav
   assert.equal(await chatLog.innerText(), "");
 });
 
+test("support chat answers explicit design requests and shows related sources for effects alone", async (t) => {
+  const { origin, page } = await openProjectBrowser(t, true);
+  await page.goto(`${origin}/project`);
+  await openChat(page);
+
+  const mixed = "상담 서버는 어떤 프레임워크로 만들고 실제 운영 효과도 확인했어?";
+  await submitQuestion(page, mixed);
+  const partial = chatExchange(page, mixed);
+  await partial.getByText("질문의 일부만 문서에서 확인했어요.").waitFor();
+  await partial.getByText(/FastAPI를 사용하고.*실제 운영 효과는 문서에서 확인하지 못했어요/).waitFor();
+
+  for (const question of ["실제 운영 효과도 확인했어?", "FastAPI 상담 서버의 실제 운영 효과는 어땠어?"]) {
+    await submitQuestion(page, question);
+    const insufficient = chatExchange(page, question);
+    await insufficient.getByText("이 질문에 답할 근거를 찾지 못했어요.").waitFor();
+    await insufficient.getByRole("link", { name: /ADR 0011/ }).waitFor();
+    assert.equal(await insufficient.getByText("질문의 일부만 문서에서 확인했어요.").count(), 0);
+  }
+});
+
 test("only partial answers show a coverage notice and each citation opens its own section", async (t) => {
   const { origin, context, page } = await openProjectBrowser(t, false);
   const title = "ADR 0008 · 명절 예매 대기열";

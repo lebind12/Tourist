@@ -48,6 +48,13 @@ const queue = {
 } satisfies MockDocument;
 
 const supportTechnology = /fastapi|임베딩|gemini|vertex/i;
+// The same technology can be the object of a design question or part of the subject's name.
+const designChoice = /(?:어떤|어느|무슨)\s*(?:프레임워크|모델|기술|설계|구조|방식)/;
+const namedDesignChoice = new RegExp(`(?:${supportTechnology.source})(?:-[\\w.-]+)?(?:\\s+(?:모델|프레임워크))?`);
+const designAction = /(?:으로|로|을|를|은|는)?\s+(?:(?:왜|어떻게|쓰도록|사용하도록)\s+)?(?:쓰|써|썼|사용(?:하|했)|선택(?:하|했)|채택(?:하|했)|만들(?:었)?|설계(?:하|했)|구성(?:하|했))/;
+const designClauseEnding = /(?:고(?!\s*(?:있|싶))|는지(?:와|도|를)?|는\s*이유(?:와|도|를)?|나요?|어(?:요)?|니|습니까|(?=\?))(?=\s|[,.?!]|$)/;
+const supportDesignAction = new RegExp(`(?:${designChoice.source}|${namedDesignChoice.source})${designAction.source}${designClauseEnding.source}`, "i");
+const supportDesignTopicRequest = /(?:프레임워크|모델|기술|설계|구조|방식)(?:(?:은|는|이|가)?\s*(?:뭐|무엇)|(?:을|를)\s*(?:설명|알려)|(?:와|과|\s+및)\s*(?:실제\s*)?(?:운영\s*(?:효과|성과)|실측))/;
 
 const llm = {
   id: "llm-decision",
@@ -149,7 +156,7 @@ export const projectRagHandlers = [
     }
     const hasQueue = matches.includes(queue);
     const hasSupport = matches.includes(llm);
-    const supportDesignQuestion = /프레임워크|모델/.test(question) || supportTechnology.test(question);
+    const supportDesignQuestion = supportDesignAction.test(question) || supportDesignTopicRequest.test(question);
     const supportEffectOnly = operatingEffectQuestion && !hasQueue && !implementationQuestion &&
       !supportDesignQuestion;
     if (hits.length === 0 || question.includes("근거 부족") || supportEffectOnly) {

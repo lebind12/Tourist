@@ -278,6 +278,7 @@ it.each([
   ["상담 서버는 어떤 프레임워크로 만들고 실제 운영 효과도 확인했어?", "FastAPI"],
   ["FastAPI를 쓰도록 설계했고 실제 운영 효과도 확인했어?", "FastAPI"],
   ["상담 서버는 어떤 모델을 쓰고 실제 운영 효과도 확인했어?", "gemini-3.5-flash"],
+  ["Gemini를 사용했는지와 실제 운영 효과를 알려줘", "gemini-3.5-flash"],
 ])("cites the support design and limits operating-effect claims for %s", async (question, technology) => {
   const response = await post("/project/chat", { question, history: [] });
   await expectContract(response, "/project/chat", "post", 200);
@@ -303,6 +304,9 @@ it.each([
 
 it.each([
   { question: "상담 서버의 실제 운영 효과도 확인했어?", history: [] },
+  { question: "FastAPI 상담 서버의 실제 운영 효과는 어땠어?", history: [] },
+  { question: "Gemini 모델의 실제 운영 효과는 어땠어?", history: [] },
+  { question: "FastAPI를 사용한 상담 서버의 실제 운영 효과는 어땠어?", history: [] },
   {
     question: "실제 운영 효과도 확인했어?",
     history: [{ role: "user", text: "상담 서버는 어떤 프레임워크로 만들었어?" }],
