@@ -9,13 +9,13 @@ related: [docs/guides/data-collection.md, collector/config/routes.yaml]
 
 # 운영 교통 경로 64방향 검증
 
-2026-11-30 확인 기준으로 철도 40방향과 고속버스 20방향이 운영 지도에 표시된다. 기존 4방향에 56방향을 추가했다. TAGO에서 조회한 날짜별 운행은 한국 시간 2026-11-30에 2,223건, 2026-12-01에 2,188건으로 총 4,411건이다. 표의 건수는 운영 DB에 확인된 출발편 수다. 12월 1일 건수를 누르면 공개 운행 API가 열리며, API는 응답을 최대 100건으로 제한한다.
+2026-11-30 확인 기준으로 철도 40방향과 고속버스 20방향이 운영 지도에 표시된다. 기존 4방향에 56방향을 추가했다. TAGO에서 조회한 날짜별 운행은 한국 시간 2026-11-30에 2,223건, 2026-12-01에 2,188건으로 총 4,411건이다. 표의 건수는 운영 DB에 확인된 출발편 수다. 12월 1일 건수를 누르면 공개 운행 API가 열리며, API는 응답을 최대 100건으로 제한한다. 현재 교통 검색 화면의 표제는 ‘예시 시간표’로 표시된다.
 
 기존 운영 수집은 DB에 이미 형상이 있는 방향만 TAGO에 조회했다. 새 형상을 가져오던 전국 수집은 관광 API 일일 한도에서 중단됐다. 이제 새 경로는 설정된 방향별 TAGO 응답에서 시작한다. 실제 운행이 확인되고 양 끝이 정류장 또는 역에서 600m 이내로 연결되는 형상을 적재한다.
 
-철도 형상은 2026-11-27 한국 OpenStreetMap 추출본의 철도망을 따라 생성했다. 용산↔춘천은 방향별 열차 관계의 연결된 철길을 사용했다. 도로 형상은 OSRM 도로망 경로다. 지도 선은 철도·도로망 기반이며 차량의 실제 운행 궤적이나 예약 가능 좌석을 뜻하지 않는다. 공개 지도 링크는 브라우저에서 해당 routeId의 형상을 불러오는 것을 확인했고, 60개 형상 API의 좌표 수와 12월 1일 운행 조회도 확인했다. [TAGO 열차](https://www.data.go.kr/data/15098552/openapi.do) · [TAGO 고속버스](https://www.data.go.kr/data/15098542/openapi.do) · [Geofabrik 한국 OSM 추출본](https://download.geofabrik.de/asia/south-korea.html) · [OpenStreetMap 저작권](https://www.openstreetmap.org/copyright) · [OSRM](https://project-osrm.org/)
+철도 형상은 2026-11-27 한국 OpenStreetMap 추출본의 철도망을 따라 생성했다. 용산↔춘천은 방향별 열차 관계의 연결된 철길을 사용했다. 도로 형상은 OSRM 도로망 경로다. 지도 선은 철도·도로망 기반이며 차량의 실제 운행 궤적이나 예약 가능 좌석을 뜻하지 않는다. 공개 지도 링크는 브라우저에서 해당 routeId의 형상을 불러오는 것을 확인했고, 60개 형상 API의 좌표 수와 12월 1일 운행 조회도 확인했다. [TAGO 열차](https://www.data.go.kr/data/15098552/openapi.do) · [TAGO 고속버스](https://www.data.go.kr/data/15098522/openapi.do) · [Geofabrik 한국 OSM 추출본](https://download.geofabrik.de/asia/south-korea.html) · [OpenStreetMap 저작권](https://www.openstreetmap.org/copyright) · [OSRM](https://project-osrm.org/)
 
-동서울↔춘천과 동서울↔원주는 두 날짜 모두 TAGO 고속버스 API에서 0건이었다. 동서울 터미널 후보 NAEK030·031·032·035 모두 확인했다. 시외버스는 별도 TAGO API이며 11월 30일 기존 키로 접근 시 HTTP 403을 받았다. 동서울 터미널은 원주 노선을 시외버스로 안내한다. 이 네 방향의 실제 운행 여부는 이번 조회로 확정할 수 없으며, 운영 형상 API는 404여서 지도 링크가 없다. [TAGO 시외버스](https://www.data.go.kr/data/15098541/openapi.do) · [동서울 터미널 원주 노선 안내](https://www.ti21.co.kr/view/board/boardDetail.aspx?gbn=qna&idx=76244)
+동서울↔춘천과 동서울↔원주는 두 날짜 모두 TAGO 고속버스 API에서 0건이었다. 동서울 터미널 후보 NAEK030·031·032·035 모두 확인했다. 시외버스는 별도 TAGO API이며 11월 30일 기존 키로 접근 시 HTTP 403을 받았다. 동서울터미널 안내에는 원주 20·21번, 춘천 36번 승차홈이 있다. 날짜별 양방향 배차 건수는 시외버스 API 이용 승인을 받은 뒤 확인해야 한다. 이 네 방향의 실제 운행 여부는 이번 조회로 확정할 수 없으며, 운영 형상 API는 404여서 지도 링크가 없다. [TAGO 시외버스](https://www.data.go.kr/data/15098541/openapi.do) · [동서울터미널 승차홈 안내](https://www.ti21.co.kr/view/terminal/stationHome.aspx)
 
 
 ## 기존 4방향
