@@ -1744,6 +1744,7 @@ export interface components {
             average: number | null;
         };
         LodgingReviews: {
+            /** @description The 100 most recent reviews. The summary includes all member reviews. */
             items: components["schemas"]["LodgingReview"][];
             summary: components["schemas"]["LodgingReviewSummary"];
         };

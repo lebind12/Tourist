@@ -2,13 +2,14 @@ import { AnimatePresence } from "motion/react";
 import { BedDouble, MapPin as PinIcon, TrainFront, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "react-router";
+import type { RunRequest } from "../bookings/booking-retry";
 import { useBookingData, won } from "../bookings/data";
 import { attractionDetail, routeDetail, searchAttractions, stayDetail, stayResults, nearbyStops, tourPins } from "./api";
 import { AttractionSearch } from "./AttractionSearch";
 import { CartDock, useMapCart } from "./CartDock";
 import { LodgingPanel } from "./LodgingPanel";
 import { MapCanvas, type CameraTarget } from "./MapCanvas";
-import { initialFilters, pinMode, point, tourPoint, viewportQuery, type Attraction, type AttractionDetail,
+import { initialFilters, pinMode, point, tourPoint, lodgingBounds, type Attraction, type AttractionDetail,
   type MapPin, type Viewport } from "./model";
 import { TransportPanel, type RouteSelection } from "./TransportPanel";
 import "./map.css";
@@ -87,8 +88,8 @@ export default function MapPage() {
   }, [explicitId, query, linkedStay, linkedRoute]);
   const detail = useBookingData(loadAttraction);
   const place = detail.result.state === "ready" ? detail.result.data : undefined;
-  const linkedProperty = useBookingData(useCallback((signal) =>
-    linkedStay ? stayDetail(linkedStay, { checkIn: "", checkOut: "", guests: 1 }, signal) : Promise.resolve(undefined), [linkedStay]));
+  const linkedProperty = useBookingData(useCallback((signal: AbortSignal, run: RunRequest) =>
+    linkedStay ? stayDetail(linkedStay, { checkIn: "", checkOut: "", guests: 1 }, signal, run) : Promise.resolve(undefined), [linkedStay]));
   const linkedLine = useBookingData(useCallback((signal) =>
     linkedRoute ? routeDetail(linkedRoute, signal) : Promise.resolve(undefined), [linkedRoute]));
   const displayedRoute = route?.route ?? (showLinkedRoute && linkedLine.result.state === "ready" ? linkedLine.result.data : undefined);
@@ -100,13 +101,12 @@ export default function MapPage() {
   }, [place, linkedProperty.result, revision]);
 
   const mode = pinMode(view?.zoom ?? 14.9);
-  const bounded = view && viewportQuery(view.bounds);
-  const bounds = bounded ? [bounded.minLng, bounded.minLat, bounded.maxLng, bounded.maxLat].map((n) => n.toFixed(6)).join(",") : undefined;
+  const bounds = view && lodgingBounds(view.bounds);
   const locationKey = place ? String(place.id) : bounds;
   const showStays = mode !== "tour" || lodging;
-  const stay = useBookingData(useCallback((signal) => {
+  const stay = useBookingData(useCallback((signal: AbortSignal, run: RunRequest) => {
     if (!locationKey || !showStays) return Promise.resolve({ items: [], total: 0, page: 1, limit: 20 });
-    return stayResults(place ? { attractionId: locationKey } : { bounds: locationKey }, filters, signal);
+    return stayResults(place ? { attractionId: locationKey } : { bounds: locationKey }, filters, signal, run);
   }, [locationKey, place, filters, showStays]));
   const stays = stay.result.state === "ready" ? stay.result.data : { items: [], total: 0, page: 1, limit: 20 };
   const scope = mode === "tour" || !place ? view?.bounds : undefined;
@@ -193,9 +193,9 @@ export default function MapPage() {
       {route?.straight ? "직선거리" : displayedRoute.approximate ? "개략 경로" : "이동 경로"}
       {showLinkedRoute && !route && <button type="button" aria-label="경로 닫기" onClick={() => setShowLinkedRoute(false)}><X size={14} aria-hidden /></button>}
     </div>}
-    <AnimatePresence>{lodging && <LodgingPanel name={place?.name ?? "지도 범위"} selected={stayId} hovered={hovered}
+    <AnimatePresence>{lodging && <LodgingPanel attractionId={place && String(place.id)} name={place?.name ?? "지도 범위"} selected={stayId} hovered={hovered}
       onSelect={(id) => setStayId(id)} onHover={setHovered} filters={filters} onFilter={setFilters} items={stays.items}
-      pageSize={stays.limit} retry={stay.retry} result={{ total: stays.total, loading: stay.result.state === "loading",
+      pageSize={stays.limit} retry={stay.retry} result={{ total: stays.total, retryAt: stay.retryAt, loading: stay.result.state === "loading",
         error: stay.result.state === "error" ? stay.result.message : undefined }} close={closeLodging} cart={cart} />}</AnimatePresence>
     <AnimatePresence>{transport && <TransportPanel close={closeTransport} onRoute={(value) => { setRoute(value); setShowLinkedRoute(false); }}
       onHighlight={setHighlight} cart={cart} />}</AnimatePresence>

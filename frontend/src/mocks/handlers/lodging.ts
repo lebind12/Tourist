@@ -23,12 +23,16 @@ function generated(lodgingId: string): Review {
   };
 }
 
+function attractionCenter(id: string | null) {
+  return attractions.get(id === "1" ? "haeundae" : id === "2" ? "gamcheon" : id ?? "");
+}
+
 function viewport(value: string | null) {
   if (!value) return null;
   const values = value.split(",");
   if (values.length !== 4 || values.some((field) => !/^-?\d+(?:\.\d+)?$/.test(field))) return null;
   const [west, south, east, north] = values.map(Number);
-  if (west < -180 || east > 180 || south < -90 || north > 90 || west >= east || south >= north) return null;
+  if (west < -180 || east > 180 || south < -90 || north > 90 || west >= east || south >= north || Math.round((east - west) * 1e9) > 2e9 || Math.round((north - south) * 1e9) > 2e9) return null;
   return { center: [(west + east) / 2, (south + north) / 2],
     contains: ([x, y]: number[]) => west <= x && x <= east && south <= y && y <= north };
 }
@@ -62,6 +66,7 @@ export const lodgingHandlers = [
     const center = bounds?.center ?? attractions.get(attraction ?? "");
     const matches = center ? properties
       .filter((property) => bounds ? bounds.contains(property.point) : property.attractionId === attraction)
+      .filter(({ rooms }) => rooms.some(({ capacity }) => capacity >= dates.guests))
       .map((property) => propertyCard(property, center, dates))
       .filter((item) => (!type || item.type === type) && item.nightlyPrice >= min
         && item.nightlyPrice <= max && item.distanceMeters <= maxDistance)
@@ -72,8 +77,11 @@ export const lodgingHandlers = [
   http.get(path + "/properties/:lodgingId", ({ params, request }) => {
     const property = propertiesById.get(String(params.lodgingId));
     if (!property) return problem(404, "LODGING_NOT_FOUND");
-    const dates = stayDates(new URL(request.url).searchParams);
-    return dates ? HttpResponse.json(propertyDetail(property, dates)) : problem(400, "INVALID_SEARCH");
+    const query = new URL(request.url).searchParams;
+    const dates = stayDates(query);
+    const center = attractionCenter(query.get("attractionId"));
+    if (!dates || (query.has("attractionId") && !center)) return problem(400, "INVALID_SEARCH");
+    return HttpResponse.json(propertyDetail(property, dates, center));
   }),
   http.get(path + "/properties/:lodgingId/reviews", ({ params }) => {
     const id = String(params.lodgingId);
@@ -82,7 +90,7 @@ export const lodgingHandlers = [
       .map(({ review }) => review).reverse());
     const count = reviews.length;
     const average = count ? reviews.reduce((sum, review) => sum + review.rating, 0) / count : null;
-    return HttpResponse.json({ items: [...reviews, generated(id)], summary: { count, average } } satisfies Schemas["LodgingReviews"]);
+    return HttpResponse.json({ items: [...reviews, generated(id)].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).slice(0, 100), summary: { count, average } } satisfies Schemas["LodgingReviews"]);
   }),
   http.post(path + "/properties/:lodgingId/reviews", async ({ params, request }) => {
     const member = await mockMember(request);

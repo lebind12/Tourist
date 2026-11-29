@@ -1,4 +1,4 @@
-import { HttpResponse } from "msw";
+import { bypass, HttpResponse } from "msw";
 import type { components } from "../../api/schema";
 import { digest, withAuthState } from "./member-auth-state";
 
@@ -26,6 +26,13 @@ export const noContent = () => new HttpResponse(null, { status: 204 });
 export async function mockMember(request: Request) {
   const bearer = /^Bearer (\S+)$/i.exec(request.headers.get("Authorization") ?? "");
   if (!bearer) return;
+  if (import.meta.env.VITE_USE_MOCK === "false") {
+    const profile = await fetch(bypass(new URL("/api/member/me", request.url), {
+      headers: { Authorization: bearer[0] }, signal: request.signal,
+    })).catch(() => undefined);
+    if (profile?.ok) return profile.json() as Promise<Schemas["MemberProfile"]>;
+    return;
+  }
   const key = await digest(bearer[1]);
   const token = await withAuthState((state) => state.accessTokens.get(key));
   if (token && token.expiresAt > Date.now()) return token.member;
@@ -54,11 +61,7 @@ export function isInteger(value: unknown, min: number, max = Number.MAX_SAFE_INT
 }
 
 export const dayMs = 86_400_000;
-const seoulDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" });
-
-export function today() {
-  return seoulDate.format(Date.now());
-}
+export { seoulCalendarDay as today } from "../../common/seoul-date";
 
 export function isDate(value: unknown): value is string {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;

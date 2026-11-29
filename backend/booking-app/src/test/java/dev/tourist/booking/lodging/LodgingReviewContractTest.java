@@ -147,6 +147,24 @@ class LodgingReviewContractTest extends PostgresIntegrationTest {
     }
 
     @Test
+    void limitsTheLatestReviewsWhileKeepingOlderMemberRatingsInTheSummary() throws Exception {
+        Member member = trial();
+        reservation("R-OLDER-REVIEW", member.id(), lodging, LocalDate.of(2026, 11, 29), true);
+        checkResponse(mvc, draft(member, "R-OLDER-REVIEW", 5, "이전 이용 후기"), 201);
+        jdbc.sql("""
+                INSERT INTO lodging.review (id, lodging_id, author, body, generated, created_at, rating)
+                SELECT gen_random_uuid(), :lodging, 'Tourist 데모', '공개 데이터 기반 숙소 정보', true,
+                    '2026-12-01T00:00Z'::timestamptz + i * interval '1 second', 4
+                FROM generate_series(1, 101) i
+                """).param("lodging", lodging).update();
+        checkResponse(mvc, get(reviews), 200)
+                .andExpect(jsonPath("$.items.length()").value(100))
+                .andExpect(jsonPath("$.items[0].createdAt").value("2026-12-01T00:01:41Z"))
+                .andExpect(jsonPath("$.summary.count").value(1))
+                .andExpect(jsonPath("$.summary.average").value(5));
+    }
+
+    @Test
     void rejectsMalformedReviewBodies() throws Exception {
         Member member = trial();
         for (String body : new String[]{"{}", """

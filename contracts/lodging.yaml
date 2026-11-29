@@ -1173,6 +1173,8 @@ components:
       properties:
         items:
           type: array
+          maxItems: 100
+          description: The 100 most recent reviews. The summary includes all member reviews.
           items:
             $ref: "#/components/schemas/LodgingReview"
         summary:

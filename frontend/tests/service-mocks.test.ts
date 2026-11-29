@@ -1,14 +1,14 @@
 import { setupServer } from "msw/node";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import type { components } from "../src/api/schema";
-import { cartHandlers, resetCartMock } from "../src/mocks/handlers/cart";
+import { cartHandlers, notificationHandlers, resetCartMock } from "../src/mocks/handlers/cart";
 import { lodgingHandlers, resetLodgingMock } from "../src/mocks/handlers/lodging";
 import { memberAuthHandlers, resetMemberAuthMock } from "../src/mocks/handlers/member-auth";
 import { transportHandlers } from "../src/mocks/handlers/transport";
 import { call, expectContractCoverage, trial } from "./t02-contract";
 
 type Schemas = components["schemas"];
-const server = setupServer(...memberAuthHandlers, ...lodgingHandlers, ...transportHandlers, ...cartHandlers);
+const server = setupServer(...memberAuthHandlers, ...lodgingHandlers, ...transportHandlers, ...cartHandlers, ...notificationHandlers);
 const stay = { lodgingId: "coast", roomId: "basic", checkIn: "2027-01-29", checkOut: "2027-01-31", guests: 2 };
 const ride = { tripId: "ktx-101", date: "2027-01-29", grade: "STANDARD", passengers: 2 };
 const reviewPath = "/lodging/properties/{lodgingId}/reviews";
@@ -78,6 +78,12 @@ it("filters, pages and prices lodging by location, room capacity and dates", asy
   });
   expect(detail.photos.length).toBeGreaterThan(1);
   expect(detail.name).toMatch(/\(가상\)$/);
+  expect(detail).not.toHaveProperty("distanceMeters");
+  const nearby = await call<Schemas["LodgingDetail"]>("lodging", "/lodging/properties/{lodgingId}", "get", 200, {
+    url: "/lodging/properties/coast?attractionId=1",
+  });
+  expect(nearby.distanceMeters).toBeGreaterThan(0);
+  await call("lodging", path, "get", 400, { url: path + "?bounds=127,35,130,36", code: "INVALID_SEARCH" });
   await call("lodging", "/lodging/properties/{lodgingId}", "get", 404, {
     url: "/lodging/properties/unknown", code: "LODGING_NOT_FOUND",
   });
@@ -134,6 +140,11 @@ it("returns station matches, grade fares, GeoJSON and the three alternative step
 
   const rooms = await call<Schemas["LodgingAlternatives"]>("lodging", "/lodging/alternatives", "post", 200, { body: stay });
   expect(rooms.items.map((item) => item.step)).toEqual(["SAME_PROPERTY", "NEARBY_PROPERTY", "OTHER_DATE"]);
+  expect(rooms.items.find(({ step }) => step === "NEARBY_PROPERTY")?.totalPrice).toBeGreaterThanOrEqual(184000 * 0.7);
+  const luxury = await call<Schemas["LodgingAlternatives"]>("lodging", "/lodging/alternatives", "post", 200, {
+    body: { ...stay, roomId: "view" },
+  });
+  expect(luxury.items.every(({ step, totalPrice }) => step !== "NEARBY_PROPERTY" || Math.abs(totalPrice - 256000) <= 76800)).toBe(true);
   await call("lodging", "/lodging/alternatives", "post", 400, { body: {}, code: "INVALID_SELECTION" });
 });
 

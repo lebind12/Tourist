@@ -71,10 +71,9 @@ export const cartHandlers = [
   http.put(path + "/items/:itemId", memberOnly(({ params }, state, body) => {
     const id = String(params.itemId);
     const draft = cartDraft(body);
-    const rows = checkouts(state);
     if (!Object.hasOwn(state.items, id)) return problem(404, "ITEM_NOT_FOUND");
     if (currentItem(state.items[id]).past) return problem(409, "ITEM_IN_PAST");
-    if (rows.some(({ cartItemId, reservation }) => cartItemId === id
+    if (Object.values(state.checkouts ?? {}).some(({ cartItemId, reservation }) => cartItemId === id
       && (reservation.status === "CONFIRMING" || reservation.status === "PAYMENT_PENDING"))) {
       return problem(409, "BOOKING_IN_PROGRESS");
     }
@@ -131,6 +130,9 @@ export const cartHandlers = [
     if (!reservation) return problem(404, "RESERVATION_NOT_FOUND");
     return reservation.status === "CONFIRMED" ? HttpResponse.json(cancelReservation(state, reservation)) : problem(409, "NOT_CANCELLABLE");
   })),
+];
+
+export const notificationHandlers = [
   http.get(path + "/notifications", memberOnly((_, state) => {
     const items = Object.values(state.notifications)
       .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
