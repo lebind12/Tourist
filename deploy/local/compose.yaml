@@ -51,5 +51,23 @@ services:
       retries: 12
       start_period: 15s
 
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.153.0
+    profiles: [observability]
+    command: ["--config=/etc/tourist/otel-collector.yaml"]
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT:
+      OTEL_SEMCONV_STABILITY_OPT_IN: http
+      TOURIST_OTEL_AUTHORIZATION:
+      TOURIST_OTEL_EXPORTERS:
+      TOURIST_OTEL_TRACE_PROCESSORS:
+    mem_limit: 512m
+    ports:
+      - "127.0.0.1:${TOURIST_OTEL_GRPC_PORT:-4317}:4317"
+      - "127.0.0.1:${TOURIST_OTEL_HTTP_PORT:-4318}:4318"
+      - "127.0.0.1:${TOURIST_OTEL_METRICS_PORT:-8888}:8888"
+    volumes:
+      - ../observability/otel-collector.yaml:/etc/tourist/otel-collector.yaml:ro
+
 volumes:
   postgres-data:

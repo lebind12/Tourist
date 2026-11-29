@@ -45,6 +45,12 @@ paths = ['''^collector/tests/test_http\.py$''']
 regexes = ['''^fixture\+key/=$''']
 
 [[rules.allowlists]]
+description = "Alloy local OTLP test mock bearer value (base64 of test:token)"
+condition = "AND"
+paths = ['''^deploy/k8s/platform/test-alloy\.py$''']
+regexes = ['''^dGVzdDp0b2tlbg==$''']
+
+[[rules.allowlists]]
 description = "Historical lodging payment example and generated OpenAPI type"
 condition = "AND"
 commits = ["8149626f054e2a13ae07d195cfeaf37668d151b0"]

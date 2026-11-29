@@ -1,0 +1,55 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { parseAllDocuments, parse } from 'yaml';
+
+const resources = parseAllDocuments(readFileSync(0, 'utf8')).map((doc) => doc.toJSON());
+const get = (kind, name) => resources.find((object) => object.kind === kind && object.metadata.name === name);
+const routes = resources
+  .filter(({ kind, spec }) => kind === 'HTTPRoute' && spec.parentRefs.some(({ sectionName }) => sectionName === 'https'))
+  .flatMap(({ spec }) => spec.rules.flatMap(({ matches, backendRefs }) =>
+    matches.map(({ path }) => ({ ...path, backend: backendRefs[0].name }))));
+
+const holiday = parse(readFileSync(new URL('../../contracts/holiday.yaml', import.meta.url), 'utf8'));
+for (const path of [
+  ...Object.keys(holiday.paths), '/holiday/.well-known/jwks.json', '/admin/events', '/admin/events/{eventId}', '/admin/queue',
+]) {
+  const concretePath = path.replaceAll(/\{[^}]+\}/g, 'test-id');
+  const expected = /\/queue-tickets(?:\/|$)|\/jwks\.json$|^\/admin\/queue$/.test(concretePath)
+    ? 'queue-app'
+    : 'booking-app';
+  const selected = routes.filter(({ type, value }) => {
+    if (type === 'RegularExpression') return new RegExp(value).test(concretePath);
+    return concretePath === value || (type === 'PathPrefix' && concretePath.startsWith(value + '/'));
+  });
+  assert.deepEqual(selected.map(({ backend }) => backend), [expected], concretePath);
+}
+
+assert.equal(get('GatewayClass', 'tourist-envoy').metadata.namespace, undefined);
+for (const name of ['booking-app', 'queue-app', 'support', 'alloy', 'queue-redis', 'collector-daily', 'collector-roll']) {
+  const workload = resources.find(({ metadata, kind }) =>
+    metadata.name === name && ['Deployment', 'StatefulSet', 'CronJob'].includes(kind));
+  const pod = workload.kind === 'CronJob' ? workload.spec.jobTemplate.spec.template.spec : workload.spec.template.spec;
+  assert.equal(workload.metadata.namespace, 'tourist', name);
+  assert.equal(pod.securityContext.runAsNonRoot, true, name);
+  assert.ok(pod.securityContext.runAsUser > 0, name);
+  assert.equal(pod.securityContext.seccompProfile.type, 'RuntimeDefault', name);
+  for (const { securityContext } of pod.containers) {
+    assert.equal(securityContext.allowPrivilegeEscalation, false, name);
+    assert.equal(securityContext.readOnlyRootFilesystem, true, name);
+    assert.deepEqual(securityContext.capabilities.drop, ['ALL'], name);
+  }
+}
+
+const daily = get('CronJob', 'collector-daily').spec.jobTemplate.spec.template.spec;
+const volume = daily.volumes.find(({ persistentVolumeClaim }) => persistentVolumeClaim);
+assert.ok(get('PersistentVolumeClaim', volume.persistentVolumeClaim.claimName));
+assert.equal(daily.containers[0].volumeMounts.find(({ name }) => name === volume.name).mountPath, '/app/data');
+const roll = get('CronJob', 'collector-roll').spec.jobTemplate.spec.template.spec.containers[0];
+assert.deepEqual(roll.args, ['daily', 'roll']);
+assert.equal(roll.command, undefined);
+const kafka = get('Kafka', 'tourist').spec.kafka.listeners[0];
+assert.deepEqual(kafka.networkPolicyPeers.map(({ podSelector }) => podSelector.matchLabels.app), ['booking-app', 'queue-app']);
+assert.equal(get('KafkaNodePool', 'broker').spec.storage.class, undefined);
+assert.equal(get('StatefulSet', 'queue-redis').spec.volumeClaimTemplates[0].spec.storageClassName, undefined);
+
+console.log('Rendered holiday routes, namespaces, pod security, collector jobs, storage and Kafka peers passed.');
