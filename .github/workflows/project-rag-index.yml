@@ -15,12 +15,12 @@ jobs:
   sync:
     if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
+    environment: project-rag-main
     concurrency:
       group: project-rag-index
       cancel-in-progress: false
     permissions:
       contents: read
-      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -36,8 +36,7 @@ jobs:
       - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
         id: vertex
         with:
-          workload_identity_provider: ${{ vars.PROJECT_RAG_VERTEX_WIF_PROVIDER }}
-          service_account: ${{ vars.PROJECT_RAG_VERTEX_SERVICE_ACCOUNT }}
+          credentials_json: ${{ secrets.PROJECT_RAG_VERTEX_CREDENTIALS_JSON }}
           project_id: ${{ vars.GOOGLE_CLOUD_PROJECT }}
           export_environment_variables: false
       - name: Sync the current default branch

@@ -59,17 +59,18 @@ VITE_USE_MOCK=false npm run dev
 
 ## 기본 브랜치 자동 갱신
 
-기본 브랜치에 작업이 병합된 뒤 GitHub 설정에 아래 값을 등록한다. 스키마를 먼저 적용하고, 러너에서 색인 DB에 접속할 수 있도록 네트워크와 TLS를 설정한다.
+색인 작업은 GitHub Actions의 `project-rag-main` 환경을 사용한다. 이 환경의 배포 규칙에는 `main` 브랜치 한 개만 허용한다. 스키마를 먼저 적용하고, 러너에서 색인 DB에 접속할 수 있도록 네트워크와 TLS를 설정한다. [GitHub 환경 설정](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
 
 | 구분 | 이름 | 값 |
 |---|---|---|
 | Actions secret | `PROJECT_RAG_INDEX_DATABASE_URL` | 색인 전용 로그인으로 연결하는 DB URL |
 | Actions variable | `GOOGLE_CLOUD_PROJECT` | Vertex AI API가 활성화된 프로젝트 ID |
-| Actions variable | `PROJECT_RAG_VERTEX_WIF_PROVIDER` | GitHub OIDC 제공자 전체 리소스 이름 |
-| Actions variable | `PROJECT_RAG_VERTEX_SERVICE_ACCOUNT` | 색인 전용 Google Cloud 서비스 계정 이메일 |
+| `project-rag-main` 환경 secret | `PROJECT_RAG_VERTEX_CREDENTIALS_JSON` | Google Cloud 서비스 계정 키 JSON 전체 |
 | 선택 Actions variables | `PROJECT_RAG_EMBEDDING_MODEL`, `PROJECT_RAG_EMBEDDING_LOCATION` | 웹 서버와 일치하는 임베딩 설정 |
 
-Workload Identity Federation 제공자의 GitHub OIDC 조건을 저장소와 기본 브랜치의 워크플로로 제한한다. 현재 기본 브랜치가 `main`인 경우 `workflow_ref`는 `OWNER/REPO/.github/workflows/project-rag-index.yml@refs/heads/main`이다. 해당 주체에 색인 서비스 계정의 `roles/iam.workloadIdentityUser`를 부여하고, 서비스 계정에는 대상 프로젝트의 Vertex 임베딩 호출 권한(`aiplatform.endpoints.predict`)을 부여한다. GitHub의 읽기 토큰으로 비공개 저장소를 가져올 수 있다. [GitHub Actions와 Google Cloud 인증 설정](https://github.com/google-github-actions/auth#setup)
+색인용 서비스 계정에는 대상 Google Cloud 프로젝트에서 Vertex 임베딩 호출에 필요한 권한(`aiplatform.endpoints.predict`)만 부여한다. JSON 키는 이 서비스 계정의 모든 권한으로 인증할 수 있는 장기 자격 증명이다. GitHub에서는 `project-rag-main` 환경 secret으로만 보관하고, 키 내용을 저장소·로그·아티팩트에 남기지 않는다. 인증 액션이 러너에 임시 자격 증명 파일을 만들고 작업이 끝날 때 삭제한다. 비공개 저장소를 가져오는 데는 GitHub의 읽기 토큰을 사용한다. [인증 액션 설정](https://github.com/google-github-actions/auth#service-account-key-json)
+
+Google Cloud는 키를 90일마다 교체하고 유출이 의심되면 즉시 교체할 것을 권장한다. 정기 교체 시 같은 서비스 계정의 새 키로 환경 secret을 갱신한 뒤 `main`에서 `full`을 켜고 수동 색인을 실행한다. Vertex 임베딩이 실제로 호출되고 색인이 성공했는지 확인한 다음 이전 키를 비활성화한다. 다른 사용처까지 정상 동작을 확인한 뒤 이전 키를 삭제한다. 유출이 의심되는 키는 즉시 비활성화한다. [서비스 계정 키 교체](https://docs.cloud.google.com/iam/docs/key-rotation)
 
 기본 브랜치 push마다 색인하며 기본 브랜치에서 수동 실행할 수도 있다. 워크플로는 실행 시작 시 원격 기본 브랜치에서 색인 코드를 체크아웃한다. 색인기는 DB 잠금을 얻은 뒤 기본 브랜치를 다시 가져와 대상 커밋을 확정하고, 마지막 성공 커밋에서 바뀐 문서를 반영한다.
 
