@@ -15,6 +15,7 @@ const responseAt = (page, method, predicate) => page.waitForResponse((response) 
 const screenshot = (page, name) => page.screenshot({ path: join(captureDir, name) });
 await mkdir(captureDir, { recursive: true });
 const browser = await chromium.launch();
+let stopOwnedRun;
 try {
   const context = await browser.newContext({ viewport: { width: 1360, height: 900 } });
   const admin = await context.newPage();
@@ -43,6 +44,14 @@ try {
   ]);
   assert.equal(start.status(), 201);
   const run = await start.json();
+  assert.ok(typeof run.id === "string" && run.id);
+  const runUrl = adminOrigin + traffic + "/" + encodeURIComponent(run.id);
+  stopOwnedRun = async () => {
+    const response = await context.request.delete(runUrl, { headers: { Authorization: auth }, timeout: 5000 });
+    if (!response.ok() && response.status() !== 404) {
+      throw new Error(`Could not stop the browser test run (HTTP ${response.status()})`);
+    }
+  };
   assert.equal(run.preset, "BUSY");
   await admin.getByRole("link", { name: "대기열 관제로 바로 가기" }).click();
   const deadline = Date.now() + 40_000;
@@ -63,6 +72,7 @@ try {
     }
   });
   const admitted = responseAt(passenger, "POST", (path) => path.endsWith("/admission"));
+  void admitted.catch(() => {});
   const [joined, first] = await Promise.all([
     responseAt(passenger, "POST", (path) => path === positionsPath.slice(0, -1)),
     responseAt(passenger, "GET", (path) => path.startsWith(positionsPath)),
@@ -104,6 +114,7 @@ try {
     admin.getByRole("button", { name: "중지", exact: true }).click(),
   ]);
   assert.equal(stop.status(), 200);
+  stopOwnedRun = undefined;
   assert.equal((await stop.json()).endReason, "MANUAL");
   console.log(JSON.stringify({
     event, simulatedBeforeJoin: busy.waiting.simulated, position: initial, laterPositions: positions,
@@ -111,5 +122,12 @@ try {
     http: { login: 200, start: 201, join: 201, position: 200, monitor: 200, admit: 200, trips: 200, seats: 200, stop: 200 },
   }, null, 2));
 } finally {
-  await browser.close();
+  try {
+    await stopOwnedRun?.();
+  } catch (failure) {
+    console.error(failure.message);
+    process.exitCode = 1;
+  } finally {
+    await browser.close();
+  }
 }

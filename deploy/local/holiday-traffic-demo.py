@@ -22,11 +22,13 @@ HOP_HEADERS = {"connection", "host", "keep-alive", "proxy-authenticate", "proxy-
                "te", "trailer", "transfer-encoding", "upgrade"}
 
 
-def demo_catalog(catalog, event_id, capacity, rate):
+def demo_catalog(catalog, event_id, capacity, rate, *, require_open=False):
     events = catalog["items"]
     selected = [event for event in events if event["id"] == event_id]
     if len(selected) != 1 or selected[0]["status"] != "OPEN":
-        raise ValueError(f"Expected one OPEN booking catalog event named {event_id}")
+        if require_open:
+            raise ValueError(f"Expected one OPEN booking catalog event named {event_id}")
+        return catalog
     return {
         **catalog,
         "items": [dict(event, capacity=capacity, maxPerSecond=rate) if event["id"] == event_id
@@ -103,16 +105,25 @@ def browser_handler(args):
     ports = {"booking": args.booking_port, "queue": args.queue_port, "crowd": args.crowd_port}
 
     class BrowserHandler(DemoResponse):
-        def do_GET(self):
+        def document(self):
             path = urlsplit(self.path).path
             if path.startswith("/api/"):
                 self.proxy()
                 return
-            if path == "/admin" or path.startswith("/admin/"):
-                self.path = "/admin.html"
-            elif path == "/holiday" or path.startswith("/holiday/"):
-                self.path = "/holiday.html"
-            super().do_GET()
+            section = path.lstrip("/").split("/", 1)[0]
+            if not Path(path.rstrip("/")).suffix:
+                if section in ("admin", "holiday"):
+                    self.path = f"/{section}.html"
+                elif section not in ("api", "assets", "src", "node_modules", "@") and (
+                    "text/html" in self.headers.get("Accept", "")
+                ):
+                    self.path = "/index.html"
+            if self.command == "HEAD":
+                super().do_HEAD()
+            else:
+                super().do_GET()
+
+        do_GET = do_HEAD = document
 
         def proxy(self):
             path = urlsplit(self.path).path
@@ -169,7 +180,7 @@ def run(args):
     status, _, payload = request(args.booking_port, CATALOG)
     if status != 200:
         raise RuntimeError(f"Booking catalog returned HTTP {status}")
-    demo_catalog(json.loads(payload), args.event, args.capacity, args.rate)
+    demo_catalog(json.loads(payload), args.event, args.capacity, args.rate, require_open=True)
     if args.queue_env.stat().st_mode & 0o077:
         raise ValueError("Queue environment file must be private (chmod 600)")
     env = os.environ | json.loads(args.queue_env.read_text())
@@ -253,7 +264,7 @@ def main():
     args = parser.parse_args()
     if min(args.capacity, args.rate) <= 0 or args.rate >= 45:
         parser.error("Use a positive capacity and a release rate below the BUSY arrival rate of 45/s")
-    if not all((args.dist / html).is_file() for html in ("admin.html", "holiday.html")):
+    if not all((args.dist / html).is_file() for html in ("index.html", "admin.html", "holiday.html")):
         parser.error("Build the frontend before starting")
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     run(args)

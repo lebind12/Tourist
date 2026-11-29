@@ -39,11 +39,51 @@
      --queue-env "$QUEUE_DEMO_ENV" --state-dir "$QUEUE_DEMO_STATE"
    ```
 
-이 명령은 booking의 행사 카탈로그를 읽어 로컬 queue-app에 전달한다. 승인 행사의 입장 정원과 초당 허용량만 각각 20,000명과 30명으로 바꾼다. 혼잡 프리셋은 초당 45명을 유입시키므로 승객 앞에 가상 대기열이 생기고, 같은 대기열에서 순번이 줄어든다. 실제 행사 데이터, 운행편, 좌석 정원, 예약과 결제는 기존 booking 앱을 사용한다. 시연을 중지하면 연결한 queue-app과 crowd가 함께 종료된다. 다시 실행할 때는 이전 명령이 종료되고 62752, 18281, 62712 포트가 해제된 뒤 같은 명령을 실행한다.
+기동 전 승인 행사가 열려 있는지 확인한다. 실행 중에는 booking 카탈로그 전체를 전달하고 열린 승인 행사의 입장 정원과 초당 허용량만 각각 20,000명과 30명으로 바꾼다. 승인 행사가 닫히거나 사라져도 다른 행사 갱신과 종료·삭제 처리는 계속된다. 혼잡 프리셋은 초당 45명을 유입시키므로 승객 앞에 가상 대기열이 생기고, 같은 대기열에서 순번이 줄어든다. 실제 행사 데이터, 운행편, 좌석 정원, 예약과 결제는 기존 booking 앱을 사용한다. 시연을 중지하면 연결한 queue-app과 crowd가 함께 종료된다. 다시 실행할 때는 이전 명령이 종료되고 62752, 18281, 62712 포트가 해제된 뒤 같은 명령을 실행한다.
 
-다른 사람의 대기열에 시험 번호표를 더하지 않으려면 검증에 별도 Redis·상태·포트를 사용한다. 실제 booking 앱을 기준으로 확인하되 테스트용 체험 계정으로 좌석 조회까지만 진행한다.
+## 격리 브라우저 검증
+
+저장소 루트에서 Playwright를 설치한다. 서비스 앱 빌드용 프런트엔드 의존성은 앞의 절차에서 설치한다.
+
+```sh
+npm ci
+npx playwright install chromium
+```
+
+승인 환경과 다른 Redis, 상태 디렉터리, 프런트 62753, queue 62811, crowd 62812를 사용한다. 예약 앱은 기존 로컬 주소에서 읽고 시험용 체험 계정으로 좌석 조회까지만 진행한다. 아래 예는 승인용 환경 파일을 읽고 Redis 포트만 새 컨테이너로 바꾼 비공개 사본을 만든다. `QUEUE_DEMO_ENV`는 앞에서 준비한 승인용 환경 파일의 경로다.
+
+```sh
+isolated_dir=$(mktemp -d "${TMPDIR:-/tmp}/tourist-holiday-check.XXXXXX")
+isolated_redis=$(docker run --detach --rm --publish 127.0.0.1::6379 redis:7.4-alpine)
+redis_address=$(docker port "$isolated_redis" 6379/tcp)
+redis_port=${redis_address##*:}
+(
+  umask 077
+  python3 - "$QUEUE_DEMO_ENV" "$isolated_dir/queue-env.json" "$redis_port" <<'PYTHON'
+import json
+import sys
+from pathlib import Path
+
+source, destination, port = sys.argv[1:]
+environment = json.loads(Path(source).read_text())
+environment["TOURIST_REDIS_PORT"] = port
+environment.pop("TOURIST_QUEUE_ADMISSION_CONSUMER_GROUP", None)
+with Path(destination).open("x") as target:
+    json.dump(environment, target)
+PYTHON
+)
+uv run --locked --project crowd python deploy/local/holiday-traffic-demo.py \
+  --queue-env "$isolated_dir/queue-env.json" --state-dir "$isolated_dir/state" \
+  --web-port 62753 --queue-port 62811 --crowd-port 62812 --queue-profiles local
+```
+
+`--queue-profiles local`은 입장 종료 Kafka 소비자를 띄우지 않는다. 이벤트 소비 자체를 검증할 때는 `local,reservation-events`를 사용하고 격리 환경 파일에 별도의 `TOURIST_QUEUE_ADMISSION_CONSUMER_GROUP`을 지정한다. 승인 queue의 소비자 그룹은 그대로 둔다.
+
+별도 터미널에서 검증을 실행한다.
 
 ```sh
 node frontend/e2e/t08-t09-shared-queue.pw.mjs \
   http://127.0.0.1:62753 http://127.0.0.1:62753 /tmp/tourist-shared-queue-captures
 ```
+
+검증 중 실패하면 스크립트는 자신이 시작한 실행 ID로 중지를 시도한다. 공개 계정의 수동 중지 뒤에는 5분 대기와 기존 번호표가 남는다. 새 검증은 빈 Redis와 기존 실행 기록이 없는 상태 디렉터리에서 시작한다. 검증을 마치면 런처를 종료하고 이 검증에서 생성한 Redis 컨테이너만 `docker stop "$isolated_redis"`로 정리한다.
