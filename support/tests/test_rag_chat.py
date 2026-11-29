@@ -27,8 +27,8 @@ FOLLOWUP = "그게 지금 구현됐어?"
 QUERY = "명절 대기열 구현 여부 ADR 0008"
 
 
-def claim(text, source=1, quote="순번표를 발급한다.", scope="design"):
-    return {"text": text, "source": source, "quote": quote, "scope": scope}
+def passage(source=1, quote="순번표를 발급한다."):
+    return {"source": source, "quote": quote}
 
 
 class FakeModels:
@@ -36,7 +36,8 @@ class FakeModels:
         self.generated = []
         self.embedded = []
         self.rewrite = QUERY
-        self.claims = [claim("명절 대기열 설계에서는 순번표를 발급해요.")]
+        self.intent = "general"
+        self.passages = [passage()]
         self.fail_at = None
 
     async def generate_content(self, *, model, contents, config):
@@ -45,7 +46,9 @@ class FakeModels:
             raise TimeoutError("private generation error")
         payload = self.generated[-1][1]
         result = (
-            {"query": self.rewrite} if "history" in payload else {"claims": self.claims}
+            {"query": self.rewrite}
+            if "history" in payload
+            else {"passages": self.passages, "intent": self.intent}
         )
         return SimpleNamespace(
             text=json.dumps(result), candidates=[SimpleNamespace(finish_reason="STOP")]
@@ -92,7 +95,6 @@ def test_followup_uses_rewritten_search_but_grounds_answer_in_current_hits(
     ]
     with TestClient(app) as client:
         first = answer_payload(chat(client))
-        model.claims = [claim("순번표 발급은 설계에서 확인돼요.")]
         second = answer_payload(chat(client, FOLLOWUP, history))
     assert model.embedded == [PARAPHRASE, QUERY]
     assert len(model.generated) == 3
@@ -109,37 +111,89 @@ def test_followup_uses_rewritten_search_but_grounds_answer_in_current_hits(
         assert config.thinking_config.thinking_level == "LOW"
 
 
+def test_model_prose_cannot_attach_invented_refund_verification_to_queue_quote(
+    model, rate_redis
+):
+    invented = "환불 처리가 운영에서 검증됐어요."
+    model.passages = [{**passage(), "text": invented, "scope": "documented"}]
+    with TestClient(app) as client:
+        payload = answer_payload(chat(client))
+    assert invented not in json.dumps(payload, ensure_ascii=False)
+    assert payload["state"] == "answered"
+    assert "순번표를 발급한다." in payload["statements"][0]["text"]
+
+
+def test_implementation_followup_with_only_design_evidence_states_uncertainty(
+    model, rate_redis
+):
+    model.intent = "implementation"
+    model.passages = [
+        {**passage(), "text": "대기열이 운영에서 검증됐어요.", "scope": "documented"}
+    ]
+    history = [{"role": "user", "text": PARAPHRASE}]
+    with TestClient(app) as client:
+        payload = answer_payload(chat(client, FOLLOWUP, history))
+    assert payload["state"] == "answered"
+    statement = payload["statements"][0]
+    assert "실제 구현 여부를 확인할 수 없어요." in statement["text"]
+    assert "순번표를 발급한다." in statement["text"]
+    assert "운영에서 검증" not in statement["text"]
+    assert statement["sourceIds"] == [payload["hits"][0]["id"]]
+    assert model.embedded == [QUERY]
+    assert len(model.generated) == 2
+
+
+def test_implementation_answer_quotes_direct_verification_record(
+    repo, indexed, model, rate_redis
+):
+    evidence = "대기열 통합 시험에서 순번을 검증했다."
+    path = repo / "docs/devlog/queue-proof.md"
+    path.parent.mkdir()
+    path.write_text(f"# 개발 일지\n\n## 2026-11-30-T999\n\n{evidence}\n")
+    indexed()
+    model.intent = "implementation"
+    model.passages = [passage(quote=evidence)]
+    with TestClient(app) as client:
+        payload = answer_payload(chat(client, "queue-proof.md 에서 뭐를 검증했어?"))
+    assert payload["state"] == "answered"
+    assert payload["statements"] == [
+        {"text": f"“{evidence}”", "sourceIds": [payload["hits"][0]["id"]]}
+    ]
+    assert (
+        query_params(payload["hits"][0]["url"])["path"] == "docs/devlog/queue-proof.md"
+    )
+
+
 @pytest.mark.parametrize(
-    "invalid_claim",
+    "invalid_passage",
     [
-        claim("존재하지 않는 구절", source=100),
-        claim("없는 인용문", quote="문서에 없는 근거"),
-        claim("다른 구절의 인용문", source=2),
-        claim("대기열을 구현했어요.", scope="implementation"),
-        claim("번호 1에 근거가 있는 엉뚱한 출처 번호", source=0),
+        passage(source=100),
+        passage(quote="문서에 없는 근거"),
+        passage(source=2),
+        passage(quote=" \t"),
+        passage(source=0),
     ],
 )
-def test_unverified_claims_cannot_acquire_citations(model, rate_redis, invalid_claim):
-    model.claims = [invalid_claim, *model.claims]
+def test_unverified_passages_cannot_acquire_citations(
+    model, rate_redis, invalid_passage
+):
+    model.passages = [invalid_passage, *model.passages]
     with TestClient(app) as client:
         payload = answer_payload(chat(client))
     assert payload["state"] == "answered"
     assert payload["statements"] == [
         {
-            "text": "명절 대기열 설계에서는 순번표를 발급해요.",
+            "text": "설계에는 이렇게 나와요. “순번표를 발급한다.”",
             "sourceIds": [payload["hits"][0]["id"]],
         }
     ]
 
 
-@pytest.mark.parametrize(
-    "claims",
-    [[], [claim("대기열을 구현했어요.", scope="implementation")]],
-)
-def test_insufficient_keeps_documents_without_unsupported_answers(
-    model, rate_redis, claims
+@pytest.mark.parametrize("passages", [[], [passage(quote="대기열을 구현했어요.")]])
+def test_insufficient_keeps_documents_without_supported_passages(
+    model, rate_redis, passages
 ):
-    model.claims = claims
+    model.passages = passages
     with TestClient(app) as client:
         payload = answer_payload(chat(client, FOLLOWUP))
     assert payload["state"] == "insufficient"
@@ -156,12 +210,7 @@ def test_grounding_uses_full_section_and_keeps_document_instructions_as_data(
     )
     write(repo, "long-queue.md", body)
     indexed()
-    model.claims = [
-        claim(
-            "보관 기간은 이틀로 설계했어요.",
-            quote="대기열 보관 기간은 이틀로 설계한다.",
-        ),
-    ]
+    model.passages = [passage(quote="대기열 보관 기간은 이틀로 설계한다.")]
     with TestClient(app) as client:
         payload = answer_payload(chat(client, "long-queue.md"))
     _, user_data, config = model.generated[0]
