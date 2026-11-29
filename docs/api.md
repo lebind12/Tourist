@@ -57,7 +57,7 @@
 |---|---|
 | `GET /tour/attractions` | 이름 `q`, 지역 `area`, 시군구 `sigungu`, 테마 `theme`. `page`는 0부터 시작하며 `size` 기본값은 20이다. |
 | `GET /tour/attractions/{id}` | 관광지 ID. |
-| `GET /tour/attractions/in-bounds` | `minLat`, `minLng`, `maxLat`, `maxLng`는 필수다. `limit`으로 응답 건수를 제한한다. |
+| `GET /tour/attractions/in-bounds` | `minLat`, `minLng`, `maxLat`, `maxLng`는 필수다. `limit`으로 응답 건수를 제한한다. 기본값 `selection=nearest`는 중심 거리순이다. `selection=distributed`는 넓은 지도에 표시할 핀을 공간별로 고른다. |
 | `GET /tour/recommendations` | 필수 `kind=rising` 또는 `kind=quiet`, 선택 `limit`. |
 | `GET /lodging/properties` | `attractionId` 또는 `bounds=서,남,동,북`. 숙박일은 `checkIn`, `checkOut`을 함께 넣는다. 인원 `guests`, 가격 범위, 정렬, 페이지 조건은 숙소 계약을 참조한다. |
 | `GET /lodging/properties/{lodgingId}` | 숙소 ID. 관광지와 날짜·인원을 선택적으로 지정할 수 있다. |

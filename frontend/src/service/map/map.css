@@ -4,6 +4,19 @@
 .map-screen button { cursor: pointer; }
 .map-screen button:disabled { cursor: default; }
 .map-viewport, .map-canvas { position: absolute; inset: 0; }
+.map-viewport[data-overview="true"] [data-pin-kind="tour"][data-route-target="false"] > .map-marker:not(.map-cluster) {
+  display: grid; place-items: center; width: 16px; height: 16px; min-height: 0; padding: 0;
+  border: 1px solid #f9f4e6; background: #36563d; color: #fff;
+}
+.map-viewport[data-overview="true"] [data-pin-kind="tour"][data-route-target="false"] > .map-marker > svg { width: 10px; height: 10px; }
+.map-viewport[data-overview="true"] [data-pin-kind="tour"][data-route-target="false"] > .map-marker > span {
+  display: none; position: absolute; top: 100%; left: 50%; translate: -50% 4px;
+  padding: 4px 7px; border-radius: 6px; color: var(--color-accent-strong); background: var(--map-surface); box-shadow: var(--shadow-panel);
+}
+.map-viewport[data-overview="true"] .maplibregl-marker:has([data-pin-kind="tour"] > .map-marker:is(:hover, :focus-visible)) { z-index: 3; }
+.map-viewport[data-overview="true"] [data-pin-kind="tour"][data-route-target="false"] > .map-marker:is(:hover, :focus-visible) > span {
+  display: block;
+}
 .map-screen .maplibregl-ctrl-bottom-right { bottom: 2px; right: 8px; }
 .map-screen .maplibregl-ctrl-bottom-right .maplibregl-ctrl-group { margin: 0 18px clamp(145px, 29vh, 270px) 0; }
 .map-screen .maplibregl-ctrl-attrib { font-size: 10px; background: #fffcf3e9; }

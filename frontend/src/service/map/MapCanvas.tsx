@@ -5,12 +5,13 @@ import { createPortal } from "react-dom";
 import Supercluster from "supercluster";
 import "../../common/map/maplibre";
 import { useReducedMotionPreference } from "../../common/design/motion";
-import { coincidentPoints, point, type MapPin, type Point, type Route, type RouteSelection, type Viewport } from "./model";
+import { coincidentPoints, isWideViewport, peninsulaBounds, point, type MapPin, type Point, type Route, type RouteSelection, type Viewport } from "./model";
 import { clayStyle, loadTileStyle } from "./theme";
 
 export type CameraTarget = { id: string | number; center: Point; zoom: number; bearing?: number };
 type Props = {
   target?: CameraTarget;
+  overview: boolean;
   route?: Route;
   routeSelection?: RouteSelection;
   routeHighlighted: boolean;
@@ -39,7 +40,7 @@ function mapViewport(map: LibreMap): Viewport {
   return [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()];
 }
 
-export function MapCanvas({ target, route, routeSelection, routeHighlighted, transportOpen, stayOpen, pins, hovered, onPin, onPinHover, onViewport }: Props) {
+export function MapCanvas({ target, overview, route, routeSelection, routeHighlighted, transportOpen, stayOpen, pins, hovered, onPin, onPinHover, onViewport }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<LibreMap>();
   const [ready, setReady] = useState(false);
@@ -47,14 +48,14 @@ export function MapCanvas({ target, route, routeSelection, routeHighlighted, tra
   const [failed, setFailed] = useState(false);
   const [tileError, setTileError] = useState(false);
   const [retry, setRetry] = useState(0);
-  const [zoom, setZoom] = useState(14.9);
+  const [{ zoom, wide }, setViewport] = useState({ zoom: 14.9, wide: false });
   const reduced = useReducedMotionPreference();
   const followed = useRef<CameraTarget | undefined>(undefined);
   const beforeRoute = useRef<ReturnType<typeof snapshot> | undefined>(undefined);
   const lastRoute = useRef<Route | RouteSelection | undefined>(undefined);
   const routeFocus = routeSelection ?? route;
-  const latest = useRef({ onViewport, target });
-  latest.current = { onViewport, target };
+  const latest = useRef({ onViewport, target, overview });
+  latest.current = { onViewport, target, overview };
 
   useEffect(() => {
     const container = host.current;
@@ -70,9 +71,20 @@ export function MapCanvas({ target, route, routeSelection, routeHighlighted, tra
       if (controller.signal.aborted) return;
       const desktop = !matchMedia("(max-width: 720px)").matches;
       const arrival = latest.current.target;
+      const fitPeninsula = latest.current.overview && !arrival;
+      const [west, south, east, north] = peninsulaBounds;
+      const height = container.clientHeight;
+      const padding = {
+        top: desktop ? Math.min(74, height * 0.3) : Math.min(186, height * 0.5),
+        bottom: Math.min(48, height * 0.15),
+        left: 20,
+        right: 20,
+      };
       const view = new LibreMap({ container, style: clayStyle(style, desktop), center: arrival?.center ?? [127.9, 36.1],
         zoom: arrival?.zoom ?? 6.6, pitch: arrival && desktop ? 57 : 0, bearing: arrival?.bearing ?? 0,
-        minZoom: 4.5, maxZoom: 19, maxPitch: desktop ? 65 : 0, renderWorldCopies: false,
+        bounds: fitPeninsula ? [west, south, east, north] : undefined,
+        fitBoundsOptions: { padding },
+        minZoom: fitPeninsula ? 2 : 4.5, maxZoom: 19, maxPitch: desktop ? 65 : 0, renderWorldCopies: false,
         locale: { "NavigationControl.ZoomIn": "지도 확대", "NavigationControl.ZoomOut": "지도 축소",
           "NavigationControl.ResetBearing": "지도 방향 초기화" } });
       instance = view;
@@ -81,8 +93,10 @@ export function MapCanvas({ target, route, routeSelection, routeHighlighted, tra
       lastRoute.current = undefined;
       view.addControl(new NavigationControl({ visualizePitch: true }), "bottom-right");
       const report = () => {
-        setZoom(view.getZoom());
-        latest.current.onViewport(mapViewport(view), view.getZoom());
+        const bounds = mapViewport(view);
+        const zoom = view.getZoom();
+        setViewport({ zoom, wide: isWideViewport(bounds) });
+        latest.current.onViewport(bounds, zoom);
       };
       view.on("error", () => { if (!controller.signal.aborted) setTileError(true); });
       view.on("moveend", report);
@@ -169,7 +183,7 @@ export function MapCanvas({ target, route, routeSelection, routeHighlighted, tra
     map.setPaintProperty(routeSource, "line-color", routeHighlighted ? "#a54334" : "#ad5847");
   }, [map, ready, route, routeHighlighted]);
 
-  return <div className="map-viewport" data-map-ready={ready} data-route={route && ready ? "active" : "none"}
+  return <div className="map-viewport" data-overview={wide} data-map-ready={ready} data-route={route && ready ? "active" : "none"}
     data-map-idle={idle} data-zoom={zoom.toFixed(2)}>
     <div className="map-canvas" ref={host} />
     {map && <Pins map={map} pins={pins} zoom={zoom} hovered={hovered} onPin={onPin} onPinHover={onPinHover} />}

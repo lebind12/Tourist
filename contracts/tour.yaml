@@ -78,9 +78,18 @@ paths:
         - { name: maxLat, in: query, required: true, schema: { $ref: '#/components/schemas/TourLatitude' } }
         - { name: maxLng, in: query, required: true, schema: { $ref: '#/components/schemas/TourLongitude' } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
+        - name: selection
+          in: query
+          description: Use distributed for wide map views.
+          schema: { type: string, enum: [nearest, distributed], default: nearest }
       responses:
         '200':
-          description: Pins ordered by great-circle distance to the viewport's geographic center, then by attraction ID for equal distances.
+          description: >
+            Nearest orders pins by great-circle distance to the viewport's geographic center, then by attraction ID.
+            Distributed visits the occupied half-degree cells in rounds, returning one pin per cell before the next round.
+            Within a cell, each distinct position is visited before colocated records.
+            The first pin comes from the occupied eighth-degree tile with the most distinct positions, with ties
+            settled by proximity to the tile center and then attraction ID. Pins retain their original coordinates.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/TourAttractionPins' }

@@ -17,7 +17,7 @@ public interface TourQueries {
     record Location(double lng, double lat) {
     }
 
-    Pins inBounds(Bounds bounds, int limit);
+    Pins inBounds(Bounds bounds, int limit, PinSelection selection);
 
     Recommendations recommendations(RecommendationKind kind, int limit);
 
@@ -30,6 +30,10 @@ public interface TourQueries {
     }
 
     record Bounds(double minLat, double minLng, double maxLat, double maxLng) {
+    }
+
+    enum PinSelection {
+        nearest, distributed
     }
 
     record Pins(List<Attraction> items) {

@@ -2,6 +2,7 @@ package dev.tourist.member.internal.tour;
 
 import dev.tourist.member.api.tour.TourQueries;
 import dev.tourist.member.api.tour.TourQueries.Bounds;
+import dev.tourist.member.api.tour.TourQueries.PinSelection;
 import dev.tourist.member.api.tour.TourQueries.RecommendationKind;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -44,10 +45,11 @@ class TourController {
 
     @GetMapping("/attractions/in-bounds")
     TourQueries.Pins bounds(@RequestParam("minLat") double minLat, @RequestParam("minLng") double minLng, @RequestParam("maxLat") double maxLat,
-                           @RequestParam("maxLng") double maxLng, @RequestParam(name = "limit", defaultValue = "100") int limit) {
+                           @RequestParam("maxLng") double maxLng, @RequestParam(name = "limit", defaultValue = "100") int limit,
+                           @RequestParam(name = "selection", defaultValue = "nearest") PinSelection selection) {
         require(-90 <= minLat && minLat <= maxLat && maxLat <= 90
                 && -180 <= minLng && minLng <= maxLng && maxLng <= 180 && limit >= 1 && limit <= 500);
-        return queries.inBounds(new Bounds(minLat, minLng, maxLat, maxLng), limit);
+        return queries.inBounds(new Bounds(minLat, minLng, maxLat, maxLng), limit, selection);
     }
 
     @GetMapping("/recommendations")

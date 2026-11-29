@@ -115,12 +115,47 @@ class JdbcTourQueries implements TourQueries {
     }
 
     @Override
-    public Pins inBounds(Bounds bounds, int limit) {
+    public Pins inBounds(Bounds bounds, int limit, PinSelection selection) {
+        String withinBounds = "a.lat BETWEEN :minLat AND :maxLat AND a.lng BETWEEN :minLng AND :maxLng";
+        if (selection == PinSelection.distributed) {
+            return new Pins(jdbc.sql("""
+                    WITH candidates AS (
+                        SELECT a.id, a.lat, a.lng,
+                               floor(a.lat * 8) AS tile_lat, floor(a.lng * 8) AS tile_lng,
+                               row_number() OVER (PARTITION BY a.lat, a.lng ORDER BY a.id) AS coordinate_rank
+                        FROM member.attraction a WHERE %s
+                    ), tiles AS (
+                        SELECT *, floor(tile_lat / 4)::integer AS cell_lat, floor(tile_lng / 4)::integer AS cell_lng,
+                               count(*) FILTER (WHERE coordinate_rank = 1) OVER tile AS tile_locations,
+                               power(lat - (tile_lat + 0.5) / 8, 2) +
+                               power((lng - (tile_lng + 0.5) / 8) * cos(radians((tile_lat + 0.5) / 8)), 2) AS tile_distance
+                        FROM candidates WINDOW tile AS (PARTITION BY tile_lat, tile_lng)
+                    ), tile_pins AS (
+                        SELECT *, row_number() OVER (
+                            PARTITION BY tile_lat, tile_lng ORDER BY coordinate_rank, tile_distance, id
+                        ) AS tile_rank
+                        FROM tiles
+                    ), ranked AS (
+                        SELECT id, cell_lat, cell_lng, row_number() OVER (
+                            PARTITION BY cell_lat, cell_lng
+                            ORDER BY coordinate_rank, tile_rank, tile_locations DESC, tile_distance, id
+                        ) AS cell_rank
+                        FROM tile_pins
+                    )
+                    SELECT %s FROM ranked r JOIN member.attraction a ON a.id = r.id
+                    ORDER BY r.cell_rank, mod((r.cell_lat + 180) * 257 + (r.cell_lng + 360) * 499, 521), r.cell_lat, r.cell_lng
+                    LIMIT :limit
+                    """.formatted(withinBounds, COLUMNS))
+                    .param("minLat", bounds.minLat()).param("maxLat", bounds.maxLat())
+                    .param("minLng", bounds.minLng()).param("maxLng", bounds.maxLng()).param("limit", limit)
+                    .query(JdbcTourQueries::attraction).list());
+        }
+
         return new Pins(jdbc.sql("SELECT " + COLUMNS + " " + """
-                 FROM member.attraction a
-                 WHERE a.lat BETWEEN :minLat AND :maxLat AND a.lng BETWEEN :minLng AND :maxLng
-                 ORDER BY %s, a.id LIMIT :limit
-                 """.formatted(DISTANCE_METERS)).param("minLat", bounds.minLat()).param("maxLat", bounds.maxLat())
+                FROM member.attraction a WHERE %s
+                ORDER BY %s, a.id LIMIT :limit
+                """.formatted(withinBounds, DISTANCE_METERS))
+                .param("minLat", bounds.minLat()).param("maxLat", bounds.maxLat())
                 .param("minLng", bounds.minLng()).param("maxLng", bounds.maxLng()).param("limit", limit)
                 .param("lat", (bounds.minLat() + bounds.maxLat()) / 2)
                 .param("lng", (bounds.minLng() + bounds.maxLng()) / 2)

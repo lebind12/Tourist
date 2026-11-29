@@ -30,6 +30,8 @@ import org.springframework.web.context.WebApplicationContext;
 
 import static com.atlassian.oai.validator.mockmvc.OpenApiValidationMatchers.openApi;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -126,6 +128,44 @@ class TourContractTest extends PostgresIntegrationTest {
                 .andExpect(jsonPath("$.items[0].id").value(94003))
                 .andExpect(jsonPath("$.items.length()").value(2));
         check(get("/tour/recommendations").param("kind", "popular"), 400);
+    }
+
+    @Test
+    @Transactional
+    void samplesOccupiedCellsBeforeReturningExtraPinsFromDenseCells() throws Exception {
+        jdbc.sql("""
+                INSERT INTO member.attraction (id, source, source_id, content_type, name, lat, lng)
+                VALUES (94005, 'tourapi', 'test-seoul', '12', '서울', 37.55, 126.98),
+                       (94006, 'tourapi', 'test-jeonju', '12', '전주', 35.82, 127.15),
+                       (94007, 'tourapi', 'test-center-duplicate', '12', '전주 같은 좌표', 35.82, 127.15),
+                       (94008, 'tourapi', 'test-center-neighbor', '12', '전주 인근', 35.84, 127.16)
+                """).update();
+
+        check(nationalBounds(), 200).andExpect(jsonPath("$.items[0].id").value(94006))
+                .andExpect(jsonPath("$.items[1].id").value(94007));
+
+        var distributed = check(nationalBounds().param("selection", "distributed"), 200)
+                .andExpect(jsonPath("$.items[*].id").value(containsInAnyOrder(
+                        94001, 94004, 94005, 94006)))
+                .andExpect(jsonPath("$.items[?(@.id == 94005)].lat").value(contains(37.55)))
+                .andExpect(jsonPath("$.items[?(@.id == 94006)].lng").value(contains(127.15)))
+                .andReturn().getResponse().getContentAsString();
+        check(nationalBounds().param("selection", "distributed"), 200).andExpect(content().string(distributed));
+        check(nationalBounds(8).param("selection", "distributed"), 200)
+                .andExpect(jsonPath("$.items[*].id").value(containsInAnyOrder(
+                        94001, 94002, 94003, 94004, 94005, 94006, 94007, 94008)))
+                .andExpect(jsonPath("$.items[?(@.id == 94006 || @.id == 94007 || @.id == 94008)].id")
+                        .value(contains(94006, 94008, 94007)));
+        check(nationalBounds().param("selection", "random"), 400);
+    }
+
+    private MockHttpServletRequestBuilder nationalBounds() {
+        return nationalBounds(4);
+    }
+
+    private MockHttpServletRequestBuilder nationalBounds(int limit) {
+        return get(ATTRACTIONS + "/in-bounds").param("minLat", "33").param("maxLat", "38.64")
+                .param("minLng", "124").param("maxLng", "130.3").param("limit", Integer.toString(limit));
     }
 
     @Test

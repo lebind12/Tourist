@@ -13,6 +13,7 @@
 | 화면 또는 API | 운영 URL |
 |---|---|
 | 서비스 홈 | [Tourist](https://tourist-ochre.vercel.app/) |
+| 전국 관광 지도 | [전국 관광 지도](https://tourist-ochre.vercel.app/?view=nationwide) |
 | 명절 예매 | [명절 예매](https://tourist-ochre.vercel.app/holiday) |
 | 관리자 | [관리자 로그인](https://tourist-ochre.vercel.app/admin) |
 | 공개 API Gateway | `https://tourist-lebind12.koreacentral.cloudapp.azure.com` · [상태 확인](https://tourist-lebind12.koreacentral.cloudapp.azure.com/system/ping) |

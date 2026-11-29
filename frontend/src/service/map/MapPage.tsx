@@ -67,7 +67,7 @@ function usePanelReturn(open: boolean) {
   };
 }
 
-export default function MapPage() {
+export default function MapPage({ overview }: { overview: boolean }) {
   const [params, setParams] = useSearchParams();
   const location = useLocation();
   const query = params.get("q") ?? "";
@@ -203,7 +203,7 @@ export default function MapPage() {
   const onViewport = useCallback((bounds: Viewport, zoom: number) => setView({ bounds, zoom }), []);
 
   return <section className="map-screen" aria-label="여행 지도" data-right-open={lodging} data-left-open={transport}>
-    <MapCanvas target={target} route={displayedRoute} routeSelection={route} routeHighlighted={highlight} transportOpen={transport}
+    <MapCanvas target={target} overview={overview} route={displayedRoute} routeSelection={route} routeHighlighted={highlight} transportOpen={transport}
       stayOpen={lodging} pins={pins} hovered={hovered ?? stayId} onPin={onPin} onPinHover={setHovered} onViewport={onViewport} />
     <AttractionSearch name={place?.name ?? query} onChoose={choose} />
     {!transport && place && <AttractionCard key={place.id} place={place} onStays={openLodging} />}

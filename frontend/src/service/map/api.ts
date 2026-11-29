@@ -1,7 +1,7 @@
 import { createApiClient } from "../../api/client";
 import type { RunRequest } from "../bookings/booking-retry";
 import { RequestFailure, requestData } from "../bookings/data";
-import { stayDates, viewportQuery, type AttractionDetail, type StayDates, type Stop, type StayFilters, type Viewport } from "./model";
+import { isWideViewport, stayDates, viewportQuery, type AttractionDetail, type StayDates, type Stop, type StayFilters, type Viewport } from "./model";
 
 const api = createApiClient();
 
@@ -28,7 +28,8 @@ export async function attractionDetail(id: number, signal: AbortSignal) {
 export async function tourPins(bounds: Viewport, signal: AbortSignal) {
   const query = viewportQuery(bounds);
   if (!query) return [];
-  return requestData(await api.GET("/tour/attractions/in-bounds", { params: { query }, signal }),
+  const selection = isWideViewport(bounds) ? "distributed" : undefined;
+  return requestData(await api.GET("/tour/attractions/in-bounds", { params: { query: { ...query, selection } }, signal }),
     "지도에서 관광지를 불러오지 못했어요.").items;
 }
 

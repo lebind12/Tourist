@@ -8357,6 +8357,8 @@ export interface operations {
                 maxLat: components["schemas"]["TourLatitude"];
                 maxLng: components["schemas"]["TourLongitude"];
                 limit?: number;
+                /** @description Use distributed for wide map views. */
+                selection?: "nearest" | "distributed";
             };
             header?: never;
             path?: never;
@@ -8364,7 +8366,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Pins ordered by great-circle distance to the viewport's geographic center, then by attraction ID for equal distances. */
+            /** @description Nearest orders pins by great-circle distance to the viewport's geographic center, then by attraction ID. Distributed visits the occupied half-degree cells in rounds, returning one pin per cell before the next round. Within a cell, each distinct position is visited before colocated records. The first pin comes from the occupied eighth-degree tile with the most distinct positions, with ties settled by proximity to the tile center and then attraction ID. Pins retain their original coordinates. */
             200: {
                 headers: {
                     [name: string]: unknown;

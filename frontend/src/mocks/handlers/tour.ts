@@ -41,6 +41,46 @@ const stations: Record<number, Schemas["TourNearestStation"][]> = {
     { sourceId: "NAEK700", kind: "bus", name: "부산", distanceM: 22073 },
   ],
 };
+function distributedPins(pins: Attraction[]) {
+  const tiles = new Map<string, { lat: number; lng: number; pins: Attraction[] }>();
+  for (const pin of pins) {
+    const lat = Math.floor(pin.lat * 8);
+    const lng = Math.floor(pin.lng * 8);
+    const key = lat + ":" + lng;
+    const tile = tiles.get(key);
+    if (tile) tile.pins.push(pin);
+    else tiles.set(key, { lat, lng, pins: [pin] });
+  }
+  const cells = new Map<string, { priority: number; lat: number; lng: number; pins: {
+    pin: Attraction; occurrence: number; tileRank: number; locations: number; distance: number;
+  }[] }>();
+  for (const tile of tiles.values()) {
+    const lat = Math.floor(tile.lat / 4);
+    const lng = Math.floor(tile.lng / 4);
+    const key = lat + ":" + lng;
+    const cell = cells.get(key) ?? { lat, lng, priority: ((lat + 180) * 257 + (lng + 360) * 499) % 521, pins: [] };
+    cells.set(key, cell);
+
+    const centerLat = (tile.lat + 0.5) / 8;
+    const centerLng = (tile.lng + 0.5) / 8;
+    const occurrences = new Map<string, number>();
+    const ranked = tile.pins.sort((a, b) => a.id - b.id).map((pin) => {
+      const coordinate = pin.lat + ":" + pin.lng;
+      const occurrence = (occurrences.get(coordinate) ?? 0) + 1;
+      occurrences.set(coordinate, occurrence);
+      const distance = (pin.lat - centerLat) ** 2 + ((pin.lng - centerLng) * Math.cos(centerLat * Math.PI / 180)) ** 2;
+      return { pin, occurrence, distance };
+    }).sort((a, b) => a.occurrence - b.occurrence || a.distance - b.distance || a.pin.id - b.pin.id);
+    ranked.forEach((row, tileRank) => cell.pins.push({ ...row, tileRank, locations: occurrences.size }));
+  }
+  const ranked = [...cells.values()].flatMap(({ lat, lng, priority, pins }) =>
+    pins.sort((a, b) => a.occurrence - b.occurrence || a.tileRank - b.tileRank || b.locations - a.locations
+      || a.distance - b.distance || a.pin.id - b.pin.id)
+      .map(({ pin }, cellRank) => ({ pin, cellRank, priority, lat, lng })));
+  return ranked.sort((a, b) => a.cellRank - b.cellRank || a.priority - b.priority || a.lat - b.lat || a.lng - b.lng)
+    .map(({ pin }) => pin);
+}
+
 const base = "*/api/tour";
 const dayMs = 86_400_000;
 
@@ -119,11 +159,13 @@ export const tourHandlers = [
     const maxLat = parseNumber(params.get("maxLat"));
     const maxLng = parseNumber(params.get("maxLng"));
     const limit = integer(params.get("limit"), 100, 1, 500);
-    if (limit === undefined || !(-90 <= minLat && minLat <= maxLat && maxLat <= 90
+    const selection = params.get("selection") || "nearest";
+    if (limit === undefined || (selection !== "nearest" && selection !== "distributed") || !(-90 <= minLat && minLat <= maxLat && maxLat <= 90
       && -180 <= minLng && minLng <= maxLng && maxLng <= 180)) return problem(400);
     const center = { lat: (minLat + maxLat) / 2, lng: (minLng + maxLng) / 2 };
-    const items = attractions.filter(({ lat, lng }) => minLat <= lat && lat <= maxLat
-      && minLng <= lng && lng <= maxLng)
+    const candidates = attractions.filter(({ lat, lng }) => minLat <= lat && lat <= maxLat
+      && minLng <= lng && lng <= maxLng);
+    const items = selection === "distributed" ? distributedPins(candidates).slice(0, limit) : candidates
       .map((item) => ({ item, distanceM: distance(item, center) }))
       .sort((a, b) => a.distanceM - b.distanceM || a.item.id - b.item.id)
       .slice(0, limit).map(({ item }) => item);

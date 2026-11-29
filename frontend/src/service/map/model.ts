@@ -5,6 +5,8 @@ import type { CartDraft } from "../bookings/data";
 type Schemas = components["schemas"];
 export type Point = [number, number];
 export type Viewport = [west: number, south: number, east: number, north: number];
+export const peninsulaBounds: Viewport = [124, 33, 132, 43.1];
+
 export type Attraction = Schemas["TourAttraction"];
 export type AttractionDetail = Schemas["TourAttractionDetail"];
 export type Stay = Schemas["LodgingCard"];
@@ -38,6 +40,10 @@ export function viewportQuery([west, south, east, north]: Viewport) {
   const maxLat = Math.min(90, north);
   if (minLng >= maxLng || minLat >= maxLat) return undefined;
   return { minLng, minLat, maxLng, maxLat, limit: 100 };
+}
+
+export function isWideViewport([west, south, east, north]: Viewport) {
+  return Math.max(east - west, north - south) >= 2;
 }
 
 export function lodgingBounds(bounds: Viewport) {
