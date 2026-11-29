@@ -54,8 +54,24 @@ spec:
               value: "4"
             - name: MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED
               value: "true"
-            - name: SPRING_KAFKA_BOOTSTRAP_SERVERS
+            - name: TOURIST_KAFKA_BOOTSTRAP_SERVERS
               value: tourist-kafka-bootstrap:9092
+            - name: SPRING_PROFILES_ACTIVE
+              value: reservation-events
+            - name: TOURIST_HOLIDAY_ADMISSION_JWKS_URL
+              value: http://queue-app:8081/holiday/.well-known/jwks.json
+            - name: TOURIST_ADMIN_OWNER_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: booking-admin
+                  key: TOURIST_ADMIN_OWNER_PASSWORD
+            - name: TOURIST_ADMIN_TRUSTED_PROXIES
+              valueFrom:
+                secretKeyRef:
+                  name: booking-admin
+                  key: TOURIST_ADMIN_TRUSTED_PROXIES
+            - name: JAVA_TOOL_OPTIONS
+              value: "-XX:MaxRAMPercentage=70"
             - name: OTEL_SERVICE_NAME
               value: booking-app
             - name: OTEL_RESOURCE_ATTRIBUTES
@@ -74,7 +90,7 @@ spec:
               mountPath: /run/ca/supabase
               readOnly: true
           resources:
-            requests: {cpu: 200m, memory: 384Mi}
+            requests: {cpu: 200m, memory: 640Mi}
             limits: {memory: 768Mi}
           startupProbe:
             httpGet: {path: /actuator/health, port: http}
@@ -169,16 +185,44 @@ spec:
           ports:
             - name: http
               containerPort: 8081
-          envFrom:
-            - secretRef:
-                name: queue-runtime
           env:
             - name: SPRING_DATA_REDIS_HOST
               value: queue-redis
             - name: MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED
               value: "true"
-            - name: SPRING_KAFKA_BOOTSTRAP_SERVERS
+            - name: TOURIST_KAFKA_BOOTSTRAP_SERVERS
               value: tourist-kafka-bootstrap:9092
+            - name: SPRING_PROFILES_ACTIVE
+              value: reservation-events
+            - name: TOURIST_QUEUE_TICKET_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: queue-runtime
+                  key: TOURIST_QUEUE_TICKET_SECRET
+            - name: TOURIST_QUEUE_JWT_KID
+              valueFrom:
+                secretKeyRef:
+                  name: queue-signing
+                  key: kid
+            - name: TOURIST_QUEUE_JWT_PRIVATE_KEY_PATH
+              value: /run/keys/admission/private.pem
+            - name: TOURIST_QUEUE_JWT_PUBLIC_KEY_PATH
+              value: /run/keys/admission/public.pem
+            - name: TOURIST_QUEUE_TRANSPORT_BASE_URL
+              value: http://booking-app:8080
+            - name: TOURIST_QUEUE_MONITOR_EVENT_ID
+              value: seollal
+            - name: TOURIST_QUEUE_ADMIN_JWKS_URL
+              value: http://booking-app:8080/member/.well-known/jwks.json
+            - name: TOURIST_QUEUE_CROWD_REMOTE_ENABLED
+              value: "true"
+            - name: TOURIST_QUEUE_CROWD_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: crowd-runtime
+                  key: TOURIST_QUEUE_CROWD_TOKEN
+            - name: JAVA_TOOL_OPTIONS
+              value: "-XX:MaxRAMPercentage=60"
             - name: OTEL_SERVICE_NAME
               value: queue-app
             - name: OTEL_RESOURCE_ATTRIBUTES
@@ -194,7 +238,7 @@ spec:
               mountPath: /run/keys/admission
               readOnly: true
           resources:
-            requests: {cpu: 150m, memory: 256Mi}
+            requests: {cpu: 150m, memory: 384Mi}
             limits: {memory: 512Mi}
           startupProbe:
             httpGet: {path: /actuator/health, port: http}
@@ -215,6 +259,8 @@ spec:
             items:
               - key: private.pem
                 path: private.pem
+              - key: public.pem
+                path: public.pem
 ---
 apiVersion: v1
 kind: Service
@@ -260,7 +306,7 @@ metadata:
   namespace: tourist
   name: support
 spec:
-  replicas: 1
+  replicas: 0
   selector:
     matchLabels:
       app: support
@@ -287,10 +333,21 @@ spec:
           ports:
             - name: http
               containerPort: 8000
-          envFrom:
-            - secretRef:
-                name: support-runtime
           env:
+            - name: SUPPORT_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: support-runtime
+                  key: SUPPORT_DATABASE_URL
+            - name: SUPPORT_SOCKET_ORIGINS
+              valueFrom:
+                secretKeyRef:
+                  name: support-runtime
+                  key: SUPPORT_SOCKET_ORIGINS
+            - name: SUPPORT_BOOKING_URL
+              value: http://booking-app:8080
+            - name: SUPPORT_DB_POOL_MAX
+              value: "4"
             - name: GOOGLE_APPLICATION_CREDENTIALS
               value: /run/keys/vertex/service-account.json
             - name: OTEL_SERVICE_NAME
@@ -302,10 +359,11 @@ spec:
             - name: OTEL_EXPORTER_OTLP_PROTOCOL
               value: http/protobuf
           resources:
-            requests: {cpu: 100m, memory: 128Mi}
+            requests: {cpu: 100m, memory: 256Mi}
             limits: {memory: 384Mi}
           readinessProbe:
-            httpGet: {path: /health, port: http}
+            httpGet: {path: /ready, port: http}
+            timeoutSeconds: 3
             periodSeconds: 5
           livenessProbe:
             httpGet: {path: /health, port: http}

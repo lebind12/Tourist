@@ -42,4 +42,4 @@ fi
 
 gh pr create --head "$branch" --base main \
   --title "chore(deploy): update Tourist images" \
-  --body "Use the four GHCR images built from $revision. Merging updates the Argo CD application."
+  --body "Use the five GHCR images built from $revision. Merging updates the Argo CD application."
