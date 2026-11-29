@@ -306,7 +306,7 @@ function exclusionLayoutDialogues() {
       }
     }
   }
-  const render = (layout: string, targets: string[]) => layout.replace("{first}", targets[0]).replace("{second}", targets[1] ?? "");
+  const render = (layout: string, targets: string[]) => layout.replaceAll("{first}", targets[0]).replaceAll("{second}", targets[1] ?? "");
   for (const { inquiry, excluded } of exclusionLayouts.scopeCases) {
     const inquiryForms = inquiry.length === 1 ? exclusionLayouts.inquiryLayouts[1] : exclusionLayouts.inquiryLayouts[2];
     const exclusionForms = excluded.length === 1 ? exclusionLayouts.exclusionLayouts[1] : exclusionLayouts.exclusionLayouts[2];

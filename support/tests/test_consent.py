@@ -424,7 +424,7 @@ async def test_explicit_lookup_target_survives_approval(case):
             transport=httpx.ASGITransport(app=app), base_url="http://fixture.test",
             headers={"Authorization": "Bearer fixture-owner"},
         ) as client:
-            created = await client.post("/support/conversations", json={"topic": case["id"]})
+            created = await client.post("/support/conversations", json={"topic": "예약 제외 확인"})
             assert created.status_code == 201
             cid = int(created.json()["id"])
             path = f"/support/conversations/{cid}"

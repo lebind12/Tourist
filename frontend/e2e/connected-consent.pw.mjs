@@ -356,6 +356,31 @@ test("excluded reservations stay blocked and an allowed number completes the nex
       text: "다음 두 예약의 취소 수수료가 궁금합니다.\n- R-3401\n\n- 그리고 R-2234\n그리고 R-222만 제외해 주세요.",
       inquiry: ["R-3401", "R-2234"], excluded: ["R-222"], separate: "R-2233",
     },
+    {
+      name: "inquiry-numbers-before-quantity",
+      text: "R-2234와 R-2233 두 예약의 취소 수수료가 궁금합니다.\n\nR-3401\n그리고 R-222 두 예약은 제외해 주세요.",
+      inquiry: ["R-2234", "R-2233"], excluded: ["R-3401", "R-222"], separate: "R-2285",
+    },
+    {
+      name: "inquiry-unnumbered-parenthesis",
+      text: "아래 예약(R-2234)의 취소 수수료가 궁금합니다.\n\nR-3401\n그리고 R-222 두 예약은 제외해 주세요.",
+      inquiry: ["R-2234"], excluded: ["R-3401", "R-222"], separate: "R-2233",
+    },
+    {
+      name: "fee-in-conditional-clause",
+      text: "두 예약의 수수료가 같다면 R-2234의 취소 수수료는 얼마인가요?\n\nR-3401\n그리고 R-222 두 예약은 제외해 주세요.",
+      inquiry: ["R-2234"], excluded: ["R-3401", "R-222"], separate: "R-2233",
+    },
+    {
+      name: "inquiry-refund-amount",
+      text: "다음 두 예약의 환불 금액이 궁금합니다.\nR-3401\nR-2234\n그리고 R-222만 제외해 주세요.",
+      inquiry: ["R-3401", "R-2234"], excluded: ["R-222"], separate: "R-2233",
+    },
+    {
+      name: "inquiry-cancellation-deadline",
+      text: "다음 두 예약의 취소 기한이 궁금합니다.\nR-3401\nR-2234\n그리고 R-222만 제외해 주세요.",
+      inquiry: ["R-3401", "R-2234"], excluded: ["R-222"], separate: "R-2233",
+    },
   ];
   for (const { name, text, inquiry, excluded, separate } of ownershipCases) {
     await t.test(name, async () => {

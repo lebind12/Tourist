@@ -22,6 +22,7 @@ RESERVATIONS = {
     "R-3401": RESERVATION,
     "R-2234": {**RESERVATION, "id": "R-2234", "title": "수수료 문의 숙소"},
     "R-2233": {**RESERVATION, "id": "R-2233", "title": "별도 숙소"},
+    "R-2285": {**RESERVATION, "id": "R-2285", "title": "별도 조회 숙소"},
 }
 
 

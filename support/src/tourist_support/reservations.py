@@ -1,6 +1,7 @@
 import json
 import re
 from dataclasses import dataclass
+from itertools import pairwise
 from pathlib import Path
 from typing import Literal
 
@@ -53,7 +54,8 @@ _blank_line = re.compile(r"\n[^\S\n]*\n")
 _paragraph_opener = re.compile(rf"{_blank_line.pattern}\s*(?:{_list_marker})?{_list_joiner}")
 _list_item_continuation = re.compile(rf"(?:{_list_connector.pattern}|(?:도)?\s*)")
 _list_item_end = re.compile(rf"{_policy['lookupTargetSuffix']}\s*[.!。！]?\s*")
-_exclusion_object_tail = _policy["reservationExclusionQuantity"] + _exclusion_particles + _policy["reservationExclusionModifiers"]
+_exclusion_quantity = re.compile(_policy["reservationExclusionQuantity"])
+_exclusion_object_tail = rf"(?:{_exclusion_quantity.pattern})?{_exclusion_particles}{_policy['reservationExclusionModifiers']}"
 _exclusion_command = _exclusion_object_tail + _policy["reservationExclusionInstruction"]
 _exclusion_instruction = re.compile(
     rf"{_exclusion_command}\s*(?={_policy['reservationExclusionBoundary']}|$)"
@@ -77,9 +79,10 @@ _inquiry_list_lead = re.compile(
 )
 _included_inquiry_ids = rf"{_list_label}{RESERVATION_ID.pattern}(?:\s*{_list_joiner}\s*{_list_label}{RESERVATION_ID.pattern})*"
 _inquiry_target = re.compile(
-    rf"(?:({_list_pointer})?{_policy['reservationInquiryCount']}|({_forward_reservations.pattern}))"
+    rf"(?:({_list_pointer})?{_policy['reservationInquiryCount']}|({_forward_reservations.pattern})|({_included_inquiry_ids}))"
     rf"(?:\s*[(（]\s*({_included_inquiry_ids})(?:\s*포함)?\s*[)）])?{_policy['reservationInquiryTargetTopic']}"
 )
+_dependent_inquiry_tail = re.compile(_policy["reservationInquiryDependentTail"])
 _inquiry_numbers = _policy["reservationInquiryNumbers"]
 _exclusion_list_end = re.compile(
     rf"{_exclusion_object_tail}{_policy['lookupTargetSuffix']}\s*(?=[{_policy['sentencePunctuation']}\r\n]|$)"
@@ -239,20 +242,36 @@ def _inquiry_target_count(speech: str, start: int) -> int | None:
     if not header or _paragraph_opener.search(header[2]):
         return 0
     clause = header[1]
-    targets = list(_inquiry_target.finditer(clause))
+    phrases = list(_inquiry_target.finditer(clause))
+    ends = [entry.start() for entry in phrases[1:]] + [len(clause)]
+    targets = [entry for entry, end in zip(phrases, ends) if not _dependent_inquiry_tail.match(clause, entry.end(), end)]
     target = next((entry for entry in targets if entry[1] or entry[4]), targets[0] if targets else None)
     if not target:
         return 0 if RESERVATION_ID.search(clause) else None
-    numeral = target[2] or target[3]
+    pointer, before, after, uncounted, inline_ids, annotation = target.groups()
+    included = _mentioned_reservation_ids(annotation or "")
+    if inline_ids:
+        return 0
+    numeral = before or after
     if not numeral:
+        if included:
+            return 0
         preceding = list(RESERVATION_ID.finditer(clause, 0, target.start()))
         return 1 if preceding and _list_connector.fullmatch(clause, preceding[-1].end(), target.start()) else None
+    if not (pointer or uncounted):
+        preceding = _same_line_list_groups(clause[:target.start()])
+        if preceding:
+            first, last = preceding[-1]
+            gap = clause[last:target.start()]
+            if not gap.strip() or _list_connector.fullmatch(gap):
+                included |= _mentioned_reservation_ids(clause[first:last])
     count = _inquiry_numbers.get(numeral)
-    included = _mentioned_reservation_ids(target[5] or "")
     return max(0, (count if count is not None else int(numeral)) - len(included))
 
 
-def _exclusion_lists(speech: str, predicate: re.Pattern[str]) -> list[_ReservationList]:
+def _exclusion_lists(
+    speech: str, predicate: re.Pattern[str], paragraph_operands: frozenset[int] = frozenset(),
+) -> list[_ReservationList]:
     lists: list[_ReservationList] = []
     next_item_start: int | None = None
     previous_tail = ""
@@ -268,13 +287,14 @@ def _exclusion_lists(speech: str, predicate: re.Pattern[str]) -> list[_Reservati
         complete = _list_item_end.fullmatch(tail)
         instruction = predicate.match(speech, end)
         eligible = plain_end or complete or instruction
-        inquiry_count = _inquiry_target_count(speech, start) if not header and not instruction and eligible else 0
+        paragraph_operand = start in paragraph_operands
+        inquiry_count = _inquiry_target_count(speech, start) if not paragraph_operand and not header and not instruction and eligible else 0
         previous = lists[-1] if lists else None
         gap = speech[next_item_start:line_start] if next_item_start is not None else ""
         between = gap.strip()
         connector = bool(between and _list_connector.fullmatch(between))
         adjacent = (
-            previous is not None and prefix and not header and inquiry_count == 0 and eligible
+            previous is not None and prefix and not paragraph_operand and not header and inquiry_count == 0 and eligible
             and next_item_start is not None and next_item_start <= line_start and (not between or connector)
         )
         if adjacent and previous.owner == "inquiry":
@@ -304,6 +324,31 @@ def _exclusion_lists(speech: str, predicate: re.Pattern[str]) -> list[_Reservati
     return [entry for entry in lists if entry.owner != "inquiry"]
 
 
+def _paragraph_exclusion_operands(speech: str) -> frozenset[int]:
+    breaks = list(_blank_line.finditer(speech))
+    ends = [line.start() for line in breaks[1:]] + [len(speech)]
+    starts = set()
+    for boundary, end in zip(breaks, ends):
+        paragraph = speech[boundary.end():end]
+        for scope in _exclusion_lists(paragraph, _exclusion_instruction):
+            if not _list_item_prefix.fullmatch(paragraph, 0, scope.start) or not _exclusion_instruction.match(paragraph, scope.end):
+                continue
+            refs = list(_exclusion_reference.finditer(paragraph, scope.start, scope.end))
+            quantity = _exclusion_quantity.match(paragraph, scope.end)
+            if quantity:
+                numeral = quantity[1]
+                complete = _inquiry_numbers.get(numeral) == len(refs) or numeral.lstrip("0") == str(len(refs))
+            else:
+                last_only = paragraph[scope.end:].lstrip().startswith("만")
+                gaps = [paragraph[first.end():second.start()] for first, second in pairwise(refs)]
+                complete = all(
+                    _list_connector.fullmatch(gap.partition("\n")[0] if last_only else gap) for gap in gaps
+                )
+            if complete:
+                starts.add(boundary.end() + scope.start)
+    return frozenset(starts)
+
+
 def lookup_intent(question: str) -> LookupIntent | LookupTargetRequired | None:
     normalized = normalize_lookup_references(question)
     signal = _has_exclusion_signal(normalized)
@@ -312,8 +357,9 @@ def lookup_intent(question: str) -> LookupIntent | LookupTargetRequired | None:
         return intent
     speech = _lookup_speech(normalized, quoted_text="\0").replace("\r\n", "\n").replace("\r", "\n")
     predicate = _mixed_exclusion if intent else _exclusion_instruction
+    paragraph_operands = frozenset() if intent else _paragraph_exclusion_operands(speech)
     objects = [
-        speech[entry.start:entry.end] for entry in _exclusion_lists(speech, predicate)
+        speech[entry.start:entry.end] for entry in _exclusion_lists(speech, predicate, paragraph_operands)
         if predicate.match(speech, entry.end) or (
             not intent and _exclusion_list_end.match(speech, entry.end) and entry.owner == "exclusion"
         )
