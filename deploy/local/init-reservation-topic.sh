@@ -8,7 +8,7 @@ kafka_topics() {
         /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 "$@"
 }
 
-for topic in tourist.lodging.reservation.v1 tourist.transport.reservation.v1; do
+for topic in tourist.lodging.reservation.v1 tourist.transport.reservation.v1 tourist.holiday.admission.v1; do
     kafka_topics --create --if-not-exists --topic "$topic" --partitions 3 --replication-factor 1
     description=$(kafka_topics --describe --topic "$topic")
     printf '%s\n' "$description"

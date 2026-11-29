@@ -175,6 +175,8 @@ spec:
           env:
             - name: SPRING_DATA_REDIS_HOST
               value: queue-redis
+            - name: TOURIST_QUEUE_ADMIN_JWKS_URL
+              value: http://booking-app:8080/member/.well-known/jwks.json
             - name: MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED
               value: "true"
             - name: SPRING_KAFKA_BOOTSTRAP_SERVERS

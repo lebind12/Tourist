@@ -44,6 +44,8 @@ T01 기반 구축이 끝나면 저장소 루트에서 아래 순서로 실행한
 
    `reservation-events` 프로필은 예약 이벤트를 Kafka로 전달하고 내 예약과 알림을 갱신한다. [예약 이벤트 로컬 실행 안내](deploy/local/reservation-events.md)
 
+   기존 교통 DB에 V20 이상이 적용됐고 V4가 없으면 명절 기능 통합 후 첫 기동에 `TOURIST_MIGRATION_TRANSPORT_OUT_OF_ORDER=true`를 예약 앱 환경에 추가한다. V4가 적용된 뒤에는 변수를 제거한다. [기존 교통 DB 갱신](deploy/local/holiday-booking.md)
+
    예약 앱에는 `BOOKING_APP_PASSWORD`, `TOURIST_MIGRATOR_PASSWORD`, 서명 키 파일과 키 ID가 필요하다. PostgreSQL 호스트 포트를 바꿨다면 `TOURIST_PG_PORT`도 사용한다.
 
    저장소 루트에서 아래 명령으로 개인 키와 공개 키를 생성한다. 이미 `local-1` 키를 만들었다면 이 단계는 건너뛴다.

@@ -23,7 +23,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ReservationMigrationTest {
     @Test
-    void upgradesExistingReservationsAndInstallsTheEarlierCartMigration(@TempDir Path legacyMember) throws Exception {
+    void upgradesExistingReservationsAndInstallsTheEarlierCartMigration(
+            @TempDir Path legacyMember, @TempDir Path legacyTransport) throws Exception {
         var image = DockerImageName.parse("pgvector/pgvector:0.8.7-pg17").asCompatibleSubstituteFor("postgres");
         String password = "test-migrator";
         try (var postgres = new PostgreSQLContainer(image)
@@ -52,8 +53,16 @@ class ReservationMigrationTest {
             Flyway.configure().dataSource(url, migrator, password).schemas("lodging")
                     .locations("classpath:db/migration/lodging").target("6").load().migrate();
 
+            for (var resource : new PathMatchingResourcePatternResolver()
+                    .getResources("classpath*:db/migration/transport/V*.sql")) {
+                String name = resource.getFilename();
+                if (!name.matches("V(1|2|3|20|21)__.*")) continue;
+                try (var source = resource.getInputStream()) {
+                    Files.copy(source, legacyTransport.resolve(name));
+                }
+            }
             Flyway.configure().dataSource(url, migrator, password).schemas("transport")
-                    .locations("classpath:db/migration/transport").target("20").load().migrate();
+                    .locations("filesystem:" + legacyTransport).target("20").load().migrate();
 
             var account = UUID.randomUUID();
             try (var connection = DriverManager.getConnection(url, migrator, password);
@@ -111,7 +120,7 @@ class ReservationMigrationTest {
             }
 
             Flyway.configure().dataSource(url, migrator, password).schemas("transport")
-                    .locations("classpath:db/migration/transport").target("21").load().migrate();
+                    .locations("filesystem:" + legacyTransport).target("21").load().migrate();
             try (var connection = DriverManager.getConnection(url, migrator, password);
                  var sql = connection.createStatement()) {
                 assertThat(sql.executeUpdate("UPDATE transport.outbox SET sent_at=now() WHERE aggregate_id='T-preview-rail'"))
@@ -119,10 +128,22 @@ class ReservationMigrationTest {
             }
 
             var config = new SchemaMigrationConfig();
-            assertThatThrownBy(() -> config.schemaMigrations(url, migrator, password, false).afterPropertiesSet())
+            assertThatThrownBy(() -> config.schemaMigrations(url, migrator, password, false, false).afterPropertiesSet())
                     .isInstanceOf(FlywayValidateException.class).hasMessageContaining("6");
-            config.schemaMigrations(url, migrator, password, true).afterPropertiesSet();
-            config.schemaMigrations(url, migrator, password, false).afterPropertiesSet();
+            assertThatThrownBy(() -> config.schemaMigrations(url, migrator, password, true, false).afterPropertiesSet())
+                    .isInstanceOf(FlywayValidateException.class).hasMessageContaining("not applied to database: 4");
+            config.schemaMigrations(url, migrator, password, false, true).afterPropertiesSet();
+            config.schemaMigrations(url, migrator, password, false, false).afterPropertiesSet();
+
+            try (var connection = DriverManager.getConnection(url, "booking_app", "test-booking");
+                 var sql = connection.createStatement()) {
+                assertThat(sql.executeUpdate("UPDATE transport.holiday_event SET capacity=121 WHERE id='seollal'"))
+                        .isEqualTo(1);
+                try (var events = sql.executeQuery("SELECT count(*) FROM transport.holiday_event_route")) {
+                    assertThat(events.next()).isTrue();
+                    assertThat(events.getInt(1)).isEqualTo(2);
+                }
+            }
 
             var consumer = new ReservationEventConsumer(new DriverManagerDataSource(url, "booking_app", "test-booking"));
             try (var connection = DriverManager.getConnection(url, migrator, password);
@@ -134,6 +155,14 @@ class ReservationMigrationTest {
                     var installed = new ArrayList<String>();
                     while (result.next()) installed.add(result.getString(1));
                     assertThat(installed).containsExactly("20", "21", "6");
+                }
+                try (var history = sql.executeQuery("""
+                        SELECT version FROM transport.flyway_schema_history
+                        WHERE version IN ('4','20','21','22','23') AND success ORDER BY installed_rank
+                        """)) {
+                    var installed = new ArrayList<String>();
+                    while (history.next()) installed.add(history.getString(1));
+                    assertThat(installed).containsExactly("20", "21", "4", "22", "23");
                 }
                 var types = new ArrayList<String>();
                 try (var result = sql.executeQuery("SELECT envelope, sent_at FROM lodging.outbox")) {

@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import type { components } from "../src/api/schema";
 import { adminHandlers, resetAdminMock } from "../src/mocks/handlers/admin";
 import { holidayHandlers, resetHolidayMock } from "../src/mocks/handlers/holiday";
+import { holidayStore } from "../src/mocks/handlers/holiday-state";
 import { memberAuthHandlers, resetMemberAuthMock } from "../src/mocks/handlers/member-auth";
 import { supportHandlers, resetSupportMock } from "../src/mocks/handlers/support";
 import { transportHandlers } from "../src/mocks/handlers/transport";
@@ -43,6 +44,20 @@ afterAll(async () => {
     "admin /admin/events/{eventId} delete 204", // Owner credentials and event deletion are backend-only.
     // The support server contract test exercises ticket issuance and authorization.
     ...[201, 401, 404, 503].map((status) => `support ${thread}/socket-ticket post ${status}`),
+    // Payment uses the live booking server and the local provider integration test.
+    ...[200, 401, 404, 409, 410].map((status) => `holiday /holiday/events/{eventId}/trips/{tripId}/hold/{holdId}/payment post ${status}`),
+    ...[200, 400, 401, 404, 409, 410, 503].map((status) => `holiday /holiday/events/{eventId}/trips/{tripId}/hold/{holdId}/payment/confirm post ${status}`),
+    // QueueCatalogContractTest covers startup before the backend receives its first catalog.
+    `holiday ${queue} post 503`,
+    `holiday ${ticket} get 503`,
+    `holiday ${admission} post 503`,
+    `admin ${admin}/queue get 503`,
+    `admin ${runs} post 502`,
+    `admin ${active} get 502`,
+    `admin ${runs}/{runId} delete 502`,
+    `admin ${runs} post 503`,
+    `admin ${active} get 503`,
+    `admin ${runs}/{runId} delete 503`,
   ]);
 });
 
@@ -146,13 +161,16 @@ it("limits an account to one window, checks stock and holds at most four seats u
   const update = (options = {}) => call<S["HolidayHold"]>("holiday", holdPath, "put", 200, { token, headers, url: rail + "/hold", body, ...options });
   const monitorToken = await adminLogin();
   const monitor = () => call<S["AdminQueueMonitor"]>("admin", admin + "/queue", "get", 200, { token: monitorToken });
-  expect((await monitor()).flows).toContainEqual(expect.objectContaining({ id: first.id, stage: "SEAT_SELECTION", actor: "ACTUAL" }));
+  const firstFingerprint = Array.from(new Uint8Array(await crypto.subtle.digest(
+    "SHA-256", new TextEncoder().encode(first.id),
+  )), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  expect((await monitor()).flows).toContainEqual(expect.objectContaining({ id: firstFingerprint, stage: "SEAT_SELECTION", actor: "ACTUAL" }));
   const hold = await update();
   expect(hold.seats).toEqual(body.seats);
   const holding = await monitor();
   expect(holding.stages.hold.actual).toBe(1);
   expect(holding.stages.paymentComplete.actual).toBe(0);
-  expect(holding.flows).toContainEqual(expect.objectContaining({ id: first.id, stage: "HOLD" }));
+  expect(holding.flows).toContainEqual(expect.objectContaining({ id: firstFingerprint, stage: "HOLD" }));
   expect(await update()).toEqual(hold);
   const selected = await call<S["HolidaySeatMap"]>("holiday", seatsPath, "get", 200, { token, headers, url: rail + "/seats" });
   expect(selected.coaches[0].seats[0].status).toBe("HELD_BY_YOU");
@@ -171,6 +189,46 @@ it("limits an account to one window, checks stock and holds at most four seats u
   expect(afterExpiry.coaches[0].seats[0].status).toBe("AVAILABLE");
   advance(300_000);
   await call("holiday", trips, "get", 410, { token, headers, url: tripsUrl, code: "ADMISSION_EXPIRED" });
+});
+
+it("supersedes only the named previous window and preserves holds until their original deadline", async () => {
+  const old = await join();
+  const other = await join();
+  const fresh = await join();
+  advance(6000);
+  const [oldAdmission, otherAdmission, newAdmission] = await Promise.all(
+    [old, other, fresh].map((row) => getAdmission(row.id)),
+  );
+  const member = await trial();
+  const otherMember = await trial();
+  const oldHeaders = entryHeaders(oldAdmission.token, "old-window");
+  const otherHeaders = { ...entryHeaders(otherAdmission.token, "other-window"), "X-Holiday-Abandoned-Window": "old-window" };
+  const newHeaders = entryHeaders(newAdmission.token, "new-window");
+  const tripsUrl = current + "/trips";
+  const train = tripsUrl + "/ktx-101";
+  const hold = trip + "/hold";
+  const seats = trip + "/seats";
+  const holdSeat = (token: string, headers: Record<string, string>, seatId: string) =>
+    call("holiday", hold, "put", 200, { token, headers, url: train + "/hold", body: { seats: [{ coach: 1, seatId }] } });
+  await holdSeat(member, oldHeaders, "1A");
+  await call("holiday", trips, "get", 200, { token: otherMember, headers: otherHeaders, url: tripsUrl });
+  await holdSeat(otherMember, otherHeaders, "1B");
+  await call("holiday", trips, "get", 409, {
+    token: member, headers: { ...newHeaders, "X-Holiday-Abandoned-Window": "other-window" }, url: tripsUrl, code: "OTHER_WINDOW",
+  });
+  await call("holiday", trips, "get", 200, {
+    token: member, headers: { ...newHeaders, "X-Holiday-Abandoned-Window": "old-window" }, url: tripsUrl,
+  });
+  await call("holiday", hold, "delete", 410, {
+    token: member, headers: oldHeaders, url: train + "/hold", code: "ADMISSION_EXPIRED",
+  });
+  await call("holiday", hold, "delete", 204, { token: member, headers: newHeaders, url: train + "/hold" });
+  const map = () => call<S["HolidaySeatMap"]>("holiday", seats, "get", 200, {
+    token: otherMember, headers: otherHeaders, url: train + "/seats",
+  });
+  expect((await map()).coaches[0].seats.slice(0, 2).map((seat) => seat.status)).toEqual(["HELD", "HELD_BY_YOU"]);
+  advance(300_000);
+  expect((await map()).coaches[0].seats[0].status).toBe("AVAILABLE");
 });
 
 it("runs conversation #1042 from member message through citation, reaction, handoff, reply and resolution", async () => {
@@ -312,7 +370,8 @@ it("shows metrics, rolling queue samples and payment reconciliation, and enforce
   expect(view.position).toBe(progress.waiting.simulated + 1);
   await call("admin", active, "get", 200, { token });
   await call("admin", runs + "/{runId}", "delete", 404, { token, url: runs + "/missing", code: "TRAFFIC_RUN_NOT_FOUND" });
-  await call("admin", runs + "/{runId}", "delete", 200, { token, url: runs + "/" + run.id });
+  const stoppedRun = await call<S["AdminTrafficRun"]>("admin", runs + "/{runId}", "delete", 200, { token, url: runs + "/" + run.id });
+  expect(stoppedRun.endReason).toBe("MANUAL");
   await call("admin", runs, "post", 429, { token, body: { preset: "NORMAL" }, code: "TRAFFIC_COOLDOWN" });
   advance(300_000);
   const stopped = await call<S["AdminQueueMonitor"]>("admin", admin + "/queue", "get", 200, { token });
@@ -323,9 +382,15 @@ it("shows metrics, rolling queue samples and payment reconciliation, and enforce
   expect(restarted.totals.admissionsIssued).toBe(stopped.totals.admissionsIssued);
   advance(600_000);
   await call("admin", active, "get", 401, { token, code: "ADMIN_AUTH_REQUIRED" });
-  expect((await call<S["AdminTrafficStatus"]>("admin", active, "get", 200, {
-    token: await adminLogin(),
-  })).run?.status).toBe("FINISHED");
+  const refreshedToken = await adminLogin();
+  expect((await call<S["AdminTrafficStatus"]>("admin", active, "get", 200, { token: refreshedToken })).run)
+    .toMatchObject({ status: "FINISHED", endReason: "FINISHED" });
+  await holidayStore.update((state) => {
+    state.traffic = { ...run, status: "STOPPED", endReason: "FAILED", endsAt: new Date().toISOString(), remainingSeconds: 0 };
+  });
+  const failed = await call<S["AdminTrafficStatus"]>("admin", active, "get", 200, { token: refreshedToken });
+  expect(failed.run?.endReason).toBe("FAILED");
+  expect(failed.cooldownUntil).toBe(new Date(Date.now() + 30_000).toISOString());
 });
 
 it("applies the admin login contract limit and opens a new window after a minute", async () => {

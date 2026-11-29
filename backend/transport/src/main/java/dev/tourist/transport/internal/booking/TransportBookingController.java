@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
@@ -40,8 +41,15 @@ class TransportBookingController {
     }
 
     @GetMapping("/reservations/{id}")
-    ResponseEntity<Reservation> detail(@CurrentMember UUID account, @PathVariable("id") String id) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(reservation(account, id));
+    ResponseEntity<Reservation> detail(@CurrentMember UUID account, @PathVariable("id") String id,
+            @RequestHeader(name = "X-Transport-Payment-Key", required = false) String paymentKey) {
+        var booking = reservation(account, id);
+        var response = ResponseEntity.ok().cacheControl(CacheControl.noStore());
+        if (paymentKey != null && !paymentKey.isBlank() && paymentKey.length() <= 200) {
+            payments.recordedDecline(id, paymentKey).ifPresent(result -> response.header("X-Transport-Payment-Result", result));
+        }
+        if (bookings.holdElapsed(booking)) response.header("X-Transport-Hold-Elapsed", "true");
+        return response.body(booking);
     }
 
     @PutMapping("/reservations/{id}/seats")
@@ -75,6 +83,11 @@ class TransportBookingController {
 
     @PostMapping("/payments/confirm")
     Reservation confirm(@CurrentMember UUID account, @RequestBody JsonNode body) {
+        var approval = paymentRequest(body);
+        return payments.approve(account, approval.orderId(), approval.paymentKey(), approval.amount());
+    }
+
+    static TransportPayments.Approval paymentRequest(JsonNode body) {
         var key = body.path("paymentKey");
         var order = body.path("orderId");
         var amount = body.path("amount");
@@ -83,7 +96,7 @@ class TransportBookingController {
                 || !amount.isIntegralNumber() || !amount.canConvertToLong() || amount.asLong() < 0) {
             throw new Rejected("INVALID_PAYMENT_REQUEST");
         }
-        return payments.approve(account, order.asString(), key.asString(), amount.asLong());
+        return new TransportPayments.Approval(order.asString(), key.asString(), amount.asLong());
     }
 
     @PostMapping("/payments/webhook")

@@ -2,6 +2,7 @@ package dev.tourist.booking.config;
 
 import dev.tourist.shared.api.events.KafkaEventPublisher;
 import dev.tourist.shared.api.events.OutboxRelay;
+import dev.tourist.shared.api.events.ReservationEventChannel;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.concurrent.Executors;
@@ -32,7 +33,13 @@ class ReservationRelayLifecycle implements SmartLifecycle {
         if (worker != null) return;
         publisher = new KafkaEventPublisher(servers, topic, Duration.ofSeconds(5));
         worker = Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().name(schema + "-outbox").daemon().factory());
-        new OutboxRelay(dataSource, schema, publisher, clock, Duration.ofSeconds(1), Duration.ofMinutes(1))
+        new OutboxRelay(dataSource, schema, (event, trace) -> {
+            if (ReservationEventChannel.HOLIDAY_ADMISSION_ENDED.equals(event.type())) {
+                publisher.publishTo(ReservationEventChannel.HOLIDAY_ADMISSION_TOPIC, event, trace);
+            } else {
+                publisher.publish(event, trace);
+            }
+        }, clock, Duration.ofSeconds(1), Duration.ofMinutes(1))
                 .schedule(worker, Duration.ofMillis(500), 25,
                         failure -> LOG.log(System.Logger.Level.WARNING, "Outbox poll for " + schema + " failed: {0}",
                                 failure.getClass().getSimpleName()));

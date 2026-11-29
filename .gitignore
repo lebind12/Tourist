@@ -30,3 +30,4 @@ data/
 
 # Account-specific Terraform backend configuration
 *.tfbackend
+.tourist-crowd/

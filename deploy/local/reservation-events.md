@@ -16,7 +16,7 @@ docker compose -f deploy/local/compose.yaml --env-file deploy/local/.env up -d -
 ./deploy/local/init-reservation-topic.sh
 ```
 
-`tourist.lodging.reservation.v1`과 `tourist.transport.reservation.v1`의 로컬 파티션은 각각 3개이고 복제 계수는 1이다. 스크립트는 두 토픽을 확인하며 다시 실행할 수 있다. 예약 번호를 Kafka 키로 쓰므로 운영 중인 토픽의 파티션 수를 바꾸면 기존 예약의 후속 이벤트가 다른 파티션으로 갈 수 있다.
+`tourist.lodging.reservation.v1`, `tourist.transport.reservation.v1`, `tourist.holiday.admission.v1`의 로컬 파티션은 각각 3개이고 복제 계수는 1이다. 스크립트는 세 토픽을 확인하며 다시 실행할 수 있다. 예약 토픽은 예약 번호, 명절 입장 종료 토픽은 입장권 ID를 Kafka 키로 사용한다. 운영 중에 파티션 수를 바꾸면 같은 키의 후속 이벤트가 다른 파티션으로 갈 수 있다.
 
 예약 앱을 시작하는 터미널에서 `.env`를 읽은 뒤 다음 환경 변수를 설정하고, 기존 예약 앱 실행 명령을 사용한다.
 
@@ -120,7 +120,7 @@ SELECT count(*) FROM transport.timetable WHERE depart_time = arrive_time;
 
 T06 지도 경로 표시(`5788bb6`)와 T08 명절 홀드 새로고침·재대기(`e69bfb5`)는 사용자 직접 확인을 마쳤다. 아래는 일반 교통 결제·취소·만료와 회원 화면 확인 순서다.
 
-1. PostgreSQL과 Kafka를 기동하고 두 토픽을 만든다. `reservation-events,reservation-events-demo` 프로필을 켠 예약 앱에서 Flyway를 실행하고 [부산 표본](../../docs/guides/data-collection.md)을 적재한다.
+1. PostgreSQL과 Kafka를 기동하고 초기화 스크립트로 토픽을 만든다. `reservation-events,reservation-events-demo` 프로필을 켠 예약 앱에서 Flyway를 실행하고 [부산 표본](../../docs/guides/data-collection.md)을 적재한다.
 2. 연결 프런트에 체험 계정으로 로그인한다. **교통편 검색 → 서울역 → 부산역 → 다음 월요일 → KTX 일반실 → 일정에 담기**를 선택한다. 장바구니의 **예약하기**에서 좌석을 고르고 결제한다. 결제 완료 뒤 **내 예약 보기**에서 노선, 좌석 및 결제 알림을 확인한다. 본인 예약의 표시가 지연되면 상세 API가 `409 RESERVATION_SYNCING`을 돌려주고 화면은 자동 갱신과 다시 시도를 안내한다. 30초 뒤에도 표시가 지연되면 안내를 바꾸고 이후 자동 조회는 60초 간격으로 실행한다.
 3. 위의 관리 명령으로 회원 소비자를 멈춘다. 상세의 **예약 취소**에서 환불 금액을 확인하고 취소한다. 취소 응답은 즉시 돌아오고 회원 API는 기존 상태를 유지한다. 소비자를 재개하고 상세를 새로고침하면 취소 상태와 취소 알림이 반영된다. 목록과 알림은 약 30초마다 갱신된다.
 4. 실제 테스트 결제창을 확인할 때 [T06 토스 테스트 설정](../../docs/changes/2026-11-29-T004-t06-checkout.md#연결-모드-실행과-직접-확인)을 사용한다. 로컬 WireMock 시험에서는 브라우저에 테스트 결제 복귀 URL을 입력하고, 승인과 환불을 WireMock에 보낸다.

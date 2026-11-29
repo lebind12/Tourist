@@ -3,6 +3,7 @@ package dev.tourist.transport.internal.booking;
 import dev.tourist.shared.api.events.EventEnvelope;
 import dev.tourist.shared.api.events.EventTrace;
 import dev.tourist.shared.api.events.JdbcOutbox;
+import dev.tourist.shared.api.events.ReservationEventChannel;
 import java.time.Instant;
 import java.util.UUID;
 import org.springframework.jdbc.core.ConnectionCallback;
@@ -50,8 +51,17 @@ class TransportReservationEvents {
             case EXPIRED -> "expired";
             case CANCELLED -> "cancelled";
         };
-        var event = new EventEnvelope(UUID.randomUUID(), "transport.reservation." + type, id,
-                row.account(), time, 1, payload);
+        append(new EventEnvelope(UUID.randomUUID(), "transport.reservation." + type, id, row.account(), time, 1, payload));
+    }
+
+    void admissionEnded(HolidayAdmissions.Binding admission, Instant now) {
+        var payload = json.createObjectNode().put("eventId", admission.event()).put("sequence", admission.sequence())
+                .put("admissionId", admission.id());
+        append(new EventEnvelope(UUID.randomUUID(), ReservationEventChannel.HOLIDAY_ADMISSION_ENDED,
+                admission.id(), admission.account(), now, 1, payload));
+    }
+
+    private void append(EventEnvelope event) {
         template.execute((ConnectionCallback<Void>) connection -> {
             outbox.append(connection, event, EventTrace.current());
             return null;

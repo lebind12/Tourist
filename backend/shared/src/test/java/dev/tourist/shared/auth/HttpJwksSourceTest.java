@@ -9,6 +9,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
@@ -17,6 +18,7 @@ import java.util.stream.IntStream;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import com.nimbusds.jose.jwk.Curve;
+import com.nimbusds.jose.jwk.JWK;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
 import com.sun.net.httpserver.HttpServer;
@@ -27,6 +29,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class HttpJwksSourceTest {
@@ -63,6 +66,57 @@ class HttpJwksSourceTest {
     @AfterEach
     void stopServer() {
         server.stop(0);
+    }
+
+    @Test
+    void availabilityCheckRecoversAnUnknownKeyAfterAnOutage() throws Exception {
+        var uri = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/jwks");
+        var required = HttpJwksSource.withAvailabilityCheck(uri, clock,
+                HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(1)).build());
+        assertEquals(1, requests.get());
+        assertTrue(required.find("active").isPresent());
+
+        response = exchange -> exchange.sendResponseHeaders(503, -1);
+        assertThrows(HttpJwksSource.Unavailable.class, () -> required.find("rotated"));
+        assertThrows(HttpJwksSource.Unavailable.class, () -> required.find("rotated"));
+        assertTrue(required.find("active").isPresent());
+        assertEquals(3, requests.get());
+
+        response = null;
+        publish("rotated");
+        clock.advance(Duration.ofSeconds(4));
+        assertThrows(HttpJwksSource.Unavailable.class, () -> required.find("rotated"));
+        clock.advance(Duration.ofSeconds(1));
+        assertTrue(required.find("rotated").isPresent());
+        assertTrue(required.find("missing").isEmpty());
+    }
+
+    @Test
+    void availabilityCheckAcceptsImmediateRotationAndUsesFreshKeysUntilCacheExpiry() throws Exception {
+        var uri = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/jwks");
+        var required = HttpJwksSource.withAvailabilityCheck(uri, clock,
+                HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(1)).build());
+
+        assertTrue(required.find("active").isPresent());
+        publish("active", "rotated");
+        assertTrue(required.find("rotated").isPresent());
+        assertTrue(required.find("active").isPresent());
+        assertTrue(required.find("missing").isEmpty());
+        assertEquals(3, requests.get());
+
+        response = exchange -> exchange.sendResponseHeaders(503, -1);
+        clock.advance(Duration.ofSeconds(30));
+        assertThrows(HttpJwksSource.Unavailable.class, () -> required.find("missing"));
+        clock.advance(Duration.ofSeconds(569));
+        assertTrue(required.find("active").isPresent());
+        clock.advance(Duration.ofSeconds(1));
+        assertThrows(HttpJwksSource.Unavailable.class, () -> required.find("active"));
+
+        response = null;
+        publish("rotated");
+        clock.advance(Duration.ofSeconds(5));
+        assertTrue(required.find("rotated").isPresent());
+        assertTrue(required.find("active").isEmpty());
     }
 
     @Test
@@ -200,9 +254,12 @@ class HttpJwksSourceTest {
         assertEquals(size, body.length);
     }
 
-    private void publish(String kid) throws Exception {
-        var key = new ECKeyGenerator(Curve.P_256).keyID(kid).generate().toPublicJWK();
-        body = new JWKSet(key).toString().getBytes(StandardCharsets.UTF_8);
+    private void publish(String... kids) throws Exception {
+        var keys = new ArrayList<JWK>();
+        for (String kid : kids) {
+            keys.add(new ECKeyGenerator(Curve.P_256).keyID(kid).generate().toPublicJWK());
+        }
+        body = new JWKSet(keys).toString().getBytes(StandardCharsets.UTF_8);
     }
 
     private static final class AdjustableClock extends Clock {

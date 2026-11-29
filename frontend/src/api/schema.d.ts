@@ -512,7 +512,7 @@ export interface paths {
         put?: never;
         /**
          * Exchange an eligible ticket for a ten-minute admission
-         * @description The pending slot expires ten seconds after the queue reaches the ticket.
+         * @description The pending slot expires ten seconds after the queue reaches the ticket. Retrying with the same ticket returns the original admission until its expiry.
          */
         post: operations["issueHolidayAdmission"];
         delete?: never;
@@ -530,7 +530,7 @@ export interface paths {
         };
         /**
          * List exclusive trips after signing in with an admission
-         * @description First use binds the admission to the member and window. An account can use one admission per event.
+         * @description First use binds the admission to the member and window. An account can use one admission per event. A newly queued admission may replace the departed window of the same member. Its prior holds keep their original expiry.
          */
         get: operations["listHolidayTrips"];
         put?: never;
@@ -571,6 +571,40 @@ export interface paths {
         post?: never;
         /** Release the member hold */
         delete: operations["releaseHolidayHold"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/holiday/events/{eventId}/trips/{tripId}/hold/{holdId}/payment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Prepare payment for an active holiday seat hold */
+        post: operations["prepareHolidayPayment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/holiday/events/{eventId}/trips/{tripId}/hold/{holdId}/payment/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm the payment with the provider */
+        post: operations["confirmHolidayPayment"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1497,6 +1531,11 @@ export interface components {
             preset: "NORMAL" | "BUSY" | "OPENING" | "CUSTOM";
             /** @enum {string} */
             status: "RUNNING" | "STOPPED" | "FINISHED";
+            /**
+             * @description 실행 종료 사유. 실행 중이거나 이전 실행 기록에 사유가 없으면 생략한다.
+             * @enum {string}
+             */
+            endReason?: "MANUAL" | "FINISHED" | "FAILED";
             targetWaiting: number;
             arrivalsPerSecond: number;
             /** Format: date-time */
@@ -1507,7 +1546,10 @@ export interface components {
         };
         AdminTrafficStatus: {
             run?: components["schemas"]["AdminTrafficRun"];
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description 공개 계정이 다시 실행할 수 있는 시각. 장애 종료 뒤에는 30초, 수동 중지와 정상 완료 뒤에는 5분을 기다린다.
+             */
             cooldownUntil: string | null;
         };
         AdminProblem: {
@@ -1515,7 +1557,7 @@ export interface components {
             title: string;
             status: number;
             /** @enum {string} */
-            code: "ADMIN_AUTH_REQUIRED" | "INVALID_REQUEST" | "INVALID_CREDENTIALS" | "LOGIN_RATE_LIMITED" | "CONVERSATION_NOT_FOUND" | "INVALID_CONVERSATION_STATE" | "EVENT_NOT_FOUND" | "DEMO_FORBIDDEN" | "TRAFFIC_ALREADY_RUNNING" | "TRAFFIC_COOLDOWN" | "TRAFFIC_RUN_NOT_FOUND";
+            code: "ADMIN_AUTH_REQUIRED" | "ADMIN_JWKS_UNAVAILABLE" | "QUEUE_CATALOG_UNAVAILABLE" | "INVALID_REQUEST" | "INVALID_CREDENTIALS" | "LOGIN_RATE_LIMITED" | "CONVERSATION_NOT_FOUND" | "INVALID_CONVERSATION_STATE" | "EVENT_NOT_FOUND" | "DEMO_FORBIDDEN" | "TRAFFIC_ALREADY_RUNNING" | "TRAFFIC_COOLDOWN" | "TRAFFIC_RUN_NOT_FOUND" | "UPSTREAM_UNAVAILABLE";
             detail?: string;
         };
         /** @enum {string} */
@@ -1839,7 +1881,8 @@ export interface components {
         HolidayCoach: {
             number: number;
             /** @enum {string} */
-            layout: "RAIL_2_2" | "RAIL_2_1" | "BUS_1_2";
+            layout: "RAIL_2_2" | "RAIL_2_1" | "BUS_1_2" | "BUS_2_2";
+            fare?: number;
             remaining: number;
             seats: components["schemas"]["HolidaySeat"][];
         };
@@ -1861,12 +1904,28 @@ export interface components {
             /** Format: date-time */
             expiresAt: string;
         };
+        HolidayPaymentOrder: {
+            orderId: string;
+            amount: number;
+            orderName: string;
+            customerKey: string;
+        };
+        HolidayPaymentApproval: {
+            orderId: string;
+            paymentKey: string;
+            amount: number;
+        };
+        HolidayPaymentResult: {
+            id: string;
+            /** @enum {string} */
+            status: "CONFIRMED";
+        };
         HolidayProblem: {
             type: string;
             title: string;
             status: number;
             /** @enum {string} */
-            code: "INVALID_TOKEN" | "EVENT_NOT_FOUND" | "EVENT_NOT_OPEN" | "QUEUE_TICKET_NOT_FOUND" | "QUEUE_TICKET_EXPIRED" | "NOT_YOUR_TURN" | "OTHER_WINDOW" | "ADMISSION_EXPIRED" | "TRIP_NOT_FOUND" | "SOLD_OUT" | "INVALID_SEATS" | "SEAT_LIMIT_EXCEEDED";
+            code: "INVALID_TOKEN" | "EVENT_NOT_FOUND" | "EVENT_NOT_OPEN" | "QUEUE_TICKET_NOT_FOUND" | "QUEUE_TICKET_EXPIRED" | "QUEUE_CATALOG_UNAVAILABLE" | "NOT_YOUR_TURN" | "OTHER_WINDOW" | "BOOKING_ACTIVE" | "RESERVATION_NOT_FOUND" | "HOLD_EXPIRED" | "INVALID_PAYMENT_REQUEST" | "AMOUNT_MISMATCH" | "PAYMENT_NOT_AVAILABLE" | "PAYMENT_DECLINED" | "PAYMENT_UNKNOWN" | "ADMISSION_EXPIRED" | "TRIP_NOT_FOUND" | "SOLD_OUT" | "INVALID_SEATS" | "SEAT_LIMIT_EXCEEDED";
             detail?: string;
         };
         LodgingPhoto: {
@@ -2305,8 +2364,11 @@ export interface components {
         };
         TransportBooking: {
             id: string;
-            /** Format: uuid */
-            cartItemId: string;
+            /**
+             * Format: uuid
+             * @description Null for a holiday reservation made with an admission.
+             */
+            cartItemId: string | null;
             /** @enum {string} */
             status: "SEAT_SELECTION" | "PAYMENT_PENDING" | "CONFIRMING" | "CONFIRMED" | "EXPIRED" | "CANCELLED";
             selection: components["schemas"]["TransportSelection"];
@@ -2452,6 +2514,40 @@ export interface components {
         };
     };
     responses: {
+        /** @description Admin signing keys cannot be fetched. Retry the request. */
+        AdminSigningKeysUnavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "type": "about:blank",
+                 *       "title": "Service Unavailable",
+                 *       "status": 503,
+                 *       "code": "UPSTREAM_UNAVAILABLE"
+                 *     }
+                 */
+                "application/problem+json": components["schemas"]["AdminProblem"];
+            };
+        };
+        /** @description An upstream service is unavailable. Retry the request. */
+        AdminUpstreamUnavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "type": "about:blank",
+                 *       "title": "Bad Gateway",
+                 *       "status": 502,
+                 *       "code": "UPSTREAM_UNAVAILABLE"
+                 *     }
+                 */
+                "application/problem+json": components["schemas"]["AdminProblem"];
+            };
+        };
         /** @description The reservation service is at capacity. */
         CartBookingBusy: {
             headers: {
@@ -2472,6 +2568,40 @@ export interface components {
                  *     }
                  */
                 "application/problem+json": components["schemas"]["CartProblem"];
+            };
+        };
+        /** @description The payment could not proceed or still awaits provider confirmation. */
+        HolidayPaymentProblem: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "type": "about:blank",
+                 *       "title": "Service Unavailable",
+                 *       "status": 503,
+                 *       "code": "PAYMENT_UNKNOWN"
+                 *     }
+                 */
+                "application/problem+json": components["schemas"]["HolidayProblem"];
+            };
+        };
+        /** @description The queue event catalog or current queue snapshot is unavailable. Retry with the same ticket if one was already issued. */
+        QueueCatalogUnavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "type": "about:blank",
+                 *       "title": "Service Unavailable",
+                 *       "status": 503,
+                 *       "code": "QUEUE_CATALOG_UNAVAILABLE"
+                 *     }
+                 */
+                "application/problem+json": components["schemas"]["HolidayProblem"];
             };
         };
         /** @description Unauthorized */
@@ -2617,6 +2747,11 @@ export interface components {
         };
     };
     parameters: {
+        HolidayEventId: string;
+        HolidayTripId: string;
+        HolidayHoldId: string;
+        HolidayAdmissionHeader: string;
+        HolidayWindowHeader: string;
         LodgingReservationId: string;
         /** @description The browser sends the refresh cookie when present. */
         MemberRefreshToken: string;
@@ -3385,6 +3520,23 @@ export interface operations {
                     "application/problem+json": components["schemas"]["AdminProblem"];
                 };
             };
+            /** @description The queue event catalog (QUEUE_CATALOG_UNAVAILABLE) or administrator signing keys (ADMIN_JWKS_UNAVAILABLE) are temporarily unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Service Unavailable",
+                     *       "status": 503,
+                     *       "code": "ADMIN_JWKS_UNAVAILABLE"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["AdminProblem"];
+                };
+            };
         };
     };
     getAdminPayments: {
@@ -3778,6 +3930,8 @@ export interface operations {
                     "application/problem+json": components["schemas"]["AdminProblem"];
                 };
             };
+            502: components["responses"]["AdminUpstreamUnavailable"];
+            503: components["responses"]["AdminSigningKeysUnavailable"];
         };
     };
     getAdminTrafficRun: {
@@ -3830,6 +3984,8 @@ export interface operations {
                     "application/problem+json": components["schemas"]["AdminProblem"];
                 };
             };
+            502: components["responses"]["AdminUpstreamUnavailable"];
+            503: components["responses"]["AdminSigningKeysUnavailable"];
         };
     };
     stopAdminTrafficRun: {
@@ -3898,6 +4054,8 @@ export interface operations {
                     "application/problem+json": components["schemas"]["AdminProblem"];
                 };
             };
+            502: components["responses"]["AdminUpstreamUnavailable"];
+            503: components["responses"]["AdminSigningKeysUnavailable"];
         };
     };
     listCartItems: {
@@ -5040,6 +5198,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["HolidayProblem"];
                 };
             };
+            503: components["responses"]["QueueCatalogUnavailable"];
         };
     };
     getHolidayQueuePosition: {
@@ -5108,6 +5267,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["HolidayProblem"];
                 };
             };
+            503: components["responses"]["QueueCatalogUnavailable"];
         };
     };
     issueHolidayAdmission: {
@@ -5122,7 +5282,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Exchange an eligible ticket for a ten-minute admission. */
+            /** @description Returns the admission and its original expiry, including on retry. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -5188,6 +5348,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["HolidayProblem"];
                 };
             };
+            503: components["responses"]["QueueCatalogUnavailable"];
         };
     };
     listHolidayTrips: {
@@ -5196,6 +5357,8 @@ export interface operations {
             header: {
                 "X-Holiday-Admission": string;
                 "X-Holiday-Window": string;
+                /** @description Identifier of the previous window from the same member's abandoned attempt. Requires a fresh admission for this event. */
+                "X-Holiday-Abandoned-Window"?: string;
             };
             path: {
                 eventId: string;
@@ -5633,6 +5796,88 @@ export interface operations {
                     "application/problem+json": components["schemas"]["HolidayProblem"];
                 };
             };
+        };
+    };
+    prepareHolidayPayment: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Holiday-Admission": components["parameters"]["HolidayAdmissionHeader"];
+                "X-Holiday-Window": components["parameters"]["HolidayWindowHeader"];
+            };
+            path: {
+                eventId: components["parameters"]["HolidayEventId"];
+                tripId: components["parameters"]["HolidayTripId"];
+                holdId: components["parameters"]["HolidayHoldId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Prepare payment for an active holiday seat hold. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "orderId": "transport-T-845a5b27-e7ad-42a0-93ae-03dca985204f",
+                     *       "amount": 59800,
+                     *       "orderName": "KTX 서울 → 부산",
+                     *       "customerKey": "demo-customer"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["HolidayPaymentOrder"];
+                };
+            };
+            401: components["responses"]["HolidayPaymentProblem"];
+            404: components["responses"]["HolidayPaymentProblem"];
+            409: components["responses"]["HolidayPaymentProblem"];
+            410: components["responses"]["HolidayPaymentProblem"];
+        };
+    };
+    confirmHolidayPayment: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Holiday-Admission": components["parameters"]["HolidayAdmissionHeader"];
+                "X-Holiday-Window": components["parameters"]["HolidayWindowHeader"];
+            };
+            path: {
+                eventId: components["parameters"]["HolidayEventId"];
+                tripId: components["parameters"]["HolidayTripId"];
+                holdId: components["parameters"]["HolidayHoldId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HolidayPaymentApproval"];
+            };
+        };
+        responses: {
+            /** @description Confirm the payment with the provider. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "T-845a5b27-e7ad-42a0-93ae-03dca985204f",
+                     *       "status": "CONFIRMED"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["HolidayPaymentResult"];
+                };
+            };
+            400: components["responses"]["HolidayPaymentProblem"];
+            401: components["responses"]["HolidayPaymentProblem"];
+            404: components["responses"]["HolidayPaymentProblem"];
+            409: components["responses"]["HolidayPaymentProblem"];
+            410: components["responses"]["HolidayPaymentProblem"];
+            503: components["responses"]["HolidayPaymentProblem"];
         };
     };
     searchLodging: {
@@ -7867,7 +8112,10 @@ export interface operations {
     getTransportBooking: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Read a recorded outcome for this payment attempt on the owner's reservation. */
+                "X-Transport-Payment-Key"?: string;
+            };
             path: {
                 id: string;
             };
@@ -7878,6 +8126,10 @@ export interface operations {
             /** @description Current reservation. */
             200: {
                 headers: {
+                    /** @description Present when a payment-pending hold has elapsed according to the booking server clock. */
+                    "X-Transport-Hold-Elapsed"?: boolean;
+                    /** @description Recorded rejection for the supplied payment key. Omitted when no rejection is recorded. */
+                    "X-Transport-Payment-Result"?: "PAYMENT_DECLINED" | "HOLD_EXPIRED";
                     [name: string]: unknown;
                 };
                 content: {

@@ -33,7 +33,11 @@ public final class KafkaEventPublisher implements OutboxRelay.Publisher, AutoClo
 
     @Override
     public void publish(EventEnvelope event, EventTrace trace) throws InterruptedException {
-        var record = new ProducerRecord<>(topic, event.aggregateId(), EventJson.write(event));
+        publishTo(topic, event, trace);
+    }
+
+    public void publishTo(String destination, EventEnvelope event, EventTrace trace) throws InterruptedException {
+        var record = new ProducerRecord<>(destination, event.aggregateId(), EventJson.write(event));
         if (trace.traceparent() != null) {
             record.headers().add(EventTrace.PARENT, trace.traceparent().getBytes(StandardCharsets.UTF_8));
         }

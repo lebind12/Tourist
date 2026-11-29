@@ -1,9 +1,9 @@
 import { Clock3, Radio } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Countdown } from "../common/ui/indicators";
-import { observeQueuePresence, queueFingerprint } from "../common/holiday-queue-presence";
+import { observeQueuePresence } from "../common/holiday-queue-presence";
 import { Chart } from "./Chart";
-import { clock, int, readAdmin, type AdminApi, type AdminSchemas, useAdminData } from "./data";
+import { clock, int, readAdmin, trafficPresetLabels, type AdminApi, type AdminSchemas, useAdminData } from "./data";
 import { CardTitle, LoadNotice, PageTitle, Tag } from "./parts";
 
 type Monitor = AdminSchemas["AdminQueueMonitor"];
@@ -17,7 +17,6 @@ const stops = [
 
 function useMyFlows(flows: Flow[]) {
   const [fingerprints, setFingerprints] = useState<ReadonlySet<string>>(new Set());
-  const [mine, setMine] = useState<ReadonlySet<string>>(new Set());
   useEffect(() => {
     if (typeof BroadcastChannel === "undefined" || !crypto.subtle) return;
     return observeQueuePresence((fingerprint, present) => setFingerprints((current) => {
@@ -27,35 +26,28 @@ function useMyFlows(flows: Flow[]) {
       return next;
     }));
   }, []);
-  useEffect(() => {
-    if (!fingerprints.size) { setMine(new Set()); return; }
-    let active = true;
-    const actual = flows.filter(({ actor }) => actor === "ACTUAL");
-    void Promise.all(actual.map(async ({ id }) => ({ id, match: fingerprints.has(await queueFingerprint(id)) })))
-      .then((rows) => { if (active) setMine(new Set(rows.filter(({ match }) => match).map(({ id }) => id))); });
-    return () => { active = false; };
-  }, [flows, fingerprints]);
-  return mine;
+  return new Set(flows.filter(({ actor, id }) => actor === "ACTUAL" && fingerprints.has(id)).map(({ id }) => id));
 }
 
 const pollAfter = (data: Monitor) => data.pollAfterMs;
-export function QueueMonitor({ api }: { api: AdminApi }) {
+export function QueueMonitor({ api, connected, showTraffic }: { api: AdminApi; connected: boolean; showTraffic: boolean }) {
   const load = useCallback(async (signal: AbortSignal) => readAdmin(await api.GET("/admin/queue", { signal })), [api]);
-  const loadTraffic = useCallback(async (signal: AbortSignal) => readAdmin(await api.GET("/admin/traffic/runs/current", { signal })), [api]);
+  const loadTraffic = useCallback(async (signal: AbortSignal) =>
+    showTraffic ? readAdmin(await api.GET("/admin/traffic/runs/current", { signal })) : null, [api, showTraffic]);
   const { resource, refresh } = useAdminData(load, pollAfter);
-  const traffic = useAdminData(loadTraffic, 2000).resource;
-  const run = traffic.kind === "ready" ? traffic.data.run : undefined;
+  const traffic = useAdminData(loadTraffic, showTraffic ? 2000 : undefined).resource;
+  const run = traffic.kind === "ready" && !traffic.stale ? traffic.data?.run : undefined;
   return <>
-    <PageTitle title="대기열 관제" summary="2027 설 특별 예매의 대기열과 좌석 흐름">{run?.status === "RUNNING" && <span className="ops-traffic-clock"><Tag tone="mint">트래픽 프리셋 실행 중</Tag>
+    <PageTitle title="대기열 관제" summary={connected ? "대기열과 좌석 예매 현황" : "2027 설 특별 예매의 대기열과 좌석 흐름"}>{run?.status === "RUNNING" && <span className="ops-traffic-clock"><Tag tone="mint">{run.preset === "CUSTOM" ? "트래픽 세부 설정 실행 중" : `${trafficPresetLabels[run.preset]} 프리셋 실행 중`}</Tag>
       <Clock3 size={13} aria-hidden /><Countdown endsAt={Date.parse(run.endsAt)} label="트래픽 남은 시간" /></span>}</PageTitle>
     {resource.kind !== "ready" ? <LoadNotice kind={resource.kind} refresh={refresh} /> : <>
       {resource.stale && <LoadNotice kind="failed" refresh={refresh} />}
-      <QueueContent data={resource.data} />
+      <QueueContent data={resource.data} connected={connected} />
     </>}
   </>;
 }
 
-function QueueContent({ data }: { data: Monitor }) {
+function QueueContent({ data, connected }: { data: Monitor; connected: boolean }) {
   const { waiting, trend, admissionsPerSecond, activeAdmissions, pendingAdmissions, expiredAdmissions, remainingSeats, stages, totals, flows, pollAfterMs } = data;
   const step = Math.max(1, Math.ceil(Math.max(0, ...trend.flatMap(({ issued, expired }) => [issued, expired])) / 3));
   const total = waiting.actual + waiting.simulated;
@@ -65,7 +57,9 @@ function QueueContent({ data }: { data: Monitor }) {
     { title: "입장 속도", amount: admissionsPerSecond, unit: "명/초", description: "현재 입장 속도" },
     { title: "입장권 발급", amount: totals.admissionsIssued, unit: "건", description: `현재 행사 누적 · 입장 ${int.format(activeAdmissions)}명 · 발급 대기 ${int.format(pendingAdmissions)}명`, color: "mint" },
     { title: "만료", amount: expiredAdmissions, unit: "건", description: "현재 행사 누적", color: "coral" },
-    { title: "남은 좌석", amount: remainingSeats, unit: "석", description: "대상 운행편 합계" },
+    connected
+      ? { title: "남은 입장 정원", amount: remainingSeats, unit: "명", description: "행사 정원에서 입장·발급 대기 제외" }
+      : { title: "남은 좌석", amount: remainingSeats, unit: "석", description: "대상 운행편 합계" },
   ];
   return <div className="ops-stack">
     <section className="ops-card ops-stat-strip ops-queue-stats">{stats.map(({ title, amount, unit, description, color }) =>

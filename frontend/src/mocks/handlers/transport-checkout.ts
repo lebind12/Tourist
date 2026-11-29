@@ -69,7 +69,7 @@ function seatMap(tripId: string, claims: ReturnType<typeof seatClaims>): Schemas
 function finish(state: CartState, booking: Booking) {
   booking.status = "CONFIRMED";
   booking.paidAt = new Date().toISOString();
-  delete state.items[booking.cartItemId];
+  if (booking.cartItemId) delete state.items[booking.cartItemId];
   state.reservations[booking.id] = {
     kind: "TRANSPORT", id: booking.id, status: "CONFIRMED", selection: booking.selection,
     title: booking.title, detail: booking.detail + " · " + booking.seats.map((seat) =>

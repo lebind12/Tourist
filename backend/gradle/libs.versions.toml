@@ -5,6 +5,7 @@ swagger-validator = "3.0.0"
 nimbus = "10.10"
 bouncycastle = "1.85"
 wiremock = "3.13.2"
+blockhound = "1.0.18.RELEASE"
 
 [libraries]
 archunit-junit = { module = "com.tngtech.archunit:archunit-junit6", version.ref = "archunit" }
@@ -30,6 +31,10 @@ testcontainers-kafka = { module = "org.testcontainers:testcontainers-kafka" }
 testcontainers-postgresql = { module = "org.testcontainers:testcontainers-postgresql" }
 swagger-validator-mockmvc = { module = "com.atlassian.oai:swagger-request-validator-mockmvc", version.ref = "swagger-validator" }
 wiremock-standalone = { module = "org.wiremock:wiremock-standalone", version.ref = "wiremock" }
+swagger-validator-core = { module = "com.atlassian.oai:swagger-request-validator-core", version.ref = "swagger-validator" }
+spring-boot-redis-reactive = { module = "org.springframework.boot:spring-boot-starter-data-redis-reactive" }
+testcontainers-core = { module = "org.testcontainers:testcontainers" }
+blockhound = { module = "io.projectreactor.tools:blockhound", version.ref = "blockhound" }
 
 [plugins]
 spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }

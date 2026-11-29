@@ -88,6 +88,7 @@ class TransportBookingService implements TransportBookings {
             var row = owned(account, id, true);
             var booking = row.reservation();
             Instant now = clock.instant();
+            if (row.admissionId() != null) throw new Rejected("HOLIDAY_ONLY");
             requireOrdinary(row.trip(), now);
             if (!booking.startsAt().isAfter(now)) throw new Rejected("HOLD_EXPIRED");
             if (booking.status() == Status.PAYMENT_PENDING && booking.holdExpiresAt().isAfter(now)
@@ -112,8 +113,21 @@ class TransportBookingService implements TransportBookings {
 
     @Override
     public Optional<Reservation> find(UUID account, String id) {
+        var snapshot = store.find(id, false).filter(row -> row.account().equals(account));
+        if (snapshot.isEmpty() || snapshot.get().admissionId() != null) {
+            return snapshot.map(Stored::reservation);
+        }
         return tx.execute(transaction -> store.find(id, true).filter(row -> row.account().equals(account)).map(row ->
                 expireIfDue(row, clock.instant()) ? store.find(id, false).orElseThrow().reservation() : row.reservation()));
+    }
+
+    boolean holdElapsed(Reservation reservation) {
+        return holdElapsed(reservation, clock.instant());
+    }
+
+    private static boolean holdElapsed(Reservation reservation, Instant now) {
+        return reservation.status() == Status.PAYMENT_PENDING && reservation.holdExpiresAt() != null
+                && !reservation.holdExpiresAt().isAfter(now);
     }
 
     @Override
@@ -141,7 +155,7 @@ class TransportBookingService implements TransportBookings {
     }
 
     boolean expireIfDue(Stored row, Instant now) {
-        if (row.reservation().status() != Status.PAYMENT_PENDING || row.reservation().holdExpiresAt().isAfter(now)) return false;
+        if (!holdElapsed(row.reservation(), now)) return false;
         expire(row, now, false);
         return true;
     }

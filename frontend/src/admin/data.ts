@@ -5,6 +5,10 @@ import type { components } from "../api/schema";
 export type AdminSchemas = components["schemas"];
 export type AdminApi = ReturnType<typeof createApiClient>;
 
+export const trafficPresetLabels = {
+  NORMAL: "보통", BUSY: "혼잡", OPENING: "오픈 직후", CUSTOM: "세부 설정",
+} satisfies Record<AdminSchemas["AdminTrafficRun"]["preset"], string>;
+
 export class AdminRequestError extends Error {
   constructor(readonly code: string) { super(code); }
 }
@@ -40,7 +44,10 @@ export function useAdminData<T>(load: (signal: AbortSignal) => Promise<T>, poll?
     void update();
     return () => { controller.abort(); window.clearTimeout(timeout); };
   }, [load, poll, revision]);
-  return { resource, refresh: () => setRevision((value) => value + 1) };
+  return { resource, refresh: (reset = false) => {
+    if (reset === true) setResource({ kind: "loading" });
+    setRevision((value) => value + 1);
+  } };
 }
 
 export const int = new Intl.NumberFormat("ko-KR");

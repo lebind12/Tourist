@@ -1,12 +1,16 @@
 import { ScreenTitle } from "./ScreenTitle";
 import { AlertTriangle, ArrowLeft, ArrowRight, Check, Clock3 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { authSession } from "../common/auth/session";
 import { Button } from "../common/ui/controls";
 import { Countdown } from "../common/ui/indicators";
 import { Modal } from "../common/ui/overlays";
+import { mockEnabled } from "../mocks";
+import { openTossPayment } from "../service/bookings/toss-payment";
 import { bookingApi, bookingHeaders, returnToEntry, type BookingAccess } from "./booking-api";
 import { clock, dayLabel, number, type Failure, type Hold, type Seat, type SeatMap as SeatMapData, type SeatReference, type Trip } from "./data";
 import { SeatMap } from "./SeatMap";
+import { clearCheckout, saveCheckout } from "./payment-session";
 
 type Resource = { kind: "loading" } | { kind: "error" } | { kind: "ready"; map: SeatMapData; stale: boolean };
 
@@ -104,10 +108,36 @@ export default function SeatSelection({ access, trip, maxSeats, back, fail, requ
   }
 
   function goBack() { if (hold) void change([], true); else back(); }
-  function pay() {
+  async function pay() {
     if (!hold || busy) return;
-    if (Date.now() >= Date.parse(hold.expiresAt)) expireHold();
-    else setCheckout(true);
+    if (Date.now() >= Date.parse(hold.expiresAt)) { expireHold(); return; }
+    if (mockEnabled) { setCheckout(true); return; }
+    const member = authSession.getMember();
+    if (!member) { requireSignIn(); return; }
+    const controller = new AbortController();
+    writing.current = controller;
+    setBusy(true);
+    setError("");
+    let saved = false;
+    try {
+      const { data, error: problem } = await bookingApi.POST("/holiday/events/{eventId}/trips/{tripId}/hold/{holdId}/payment", {
+        params: { ...params, path: { ...params.path, holdId: hold.id } }, signal: controller.signal,
+      });
+      if (controller.signal.aborted || returnToEntry(problem?.code, fail, requireSignIn)) return;
+      if (problem?.code === "HOLD_EXPIRED") { expireHold(); return; }
+      if (!data || data.orderId !== `transport-${hold.id}` || authSession.getMember()?.id !== member.id) {
+        throw new Error("결제를 준비하지 못했어요.");
+      }
+      saveCheckout({ eventId, tripId, holdId: hold.id, windowId, admission: admission.token, amount: data.amount, memberId: member.id });
+      saved = true;
+      await openTossPayment(data, `/holiday/${encodeURIComponent(eventId)}/payment-return`);
+    } catch {
+      if (saved) clearCheckout(eventId, hold.id);
+      if (!controller.signal.aborted) setError("결제창을 열지 못했어요. 좌석과 연결 상태를 확인해 주세요.");
+    } finally {
+      writing.current = null;
+      if (!controller.signal.aborted) setBusy(false);
+    }
   }
 
   return <div className="holiday-selection">
@@ -121,7 +151,7 @@ export default function SeatSelection({ access, trip, maxSeats, back, fail, requ
     <div className="holiday-seat-grid">
       <section className="holiday-card holiday-seat-card">
         <header><h2>{bus ? "버스 좌석 배치도" : "호차 및 좌석 배치도"}</h2>{coach && <span className="holiday-tag">{
-          coach.layout === "BUS_1_2" ? `${coach.seats.length}인승 우등` : coach.layout === "RAIL_2_1" ? "특실 2-1" : "KTX"
+          coach.layout === "BUS_1_2" ? `${coach.seats.length}인승 우등` : coach.layout === "BUS_2_2" ? "일반 버스" : coach.layout === "RAIL_2_1" ? "특실 2-1" : "일반실"
         }</span>}</header>
         {resource.kind === "loading" && <p role="status">좌석 배치도를 불러오는 중이에요.</p>}
         {resource.kind === "error" && <div className="holiday-error" role="alert">좌석 배치도를 불러오지 못했어요. <Button variant="secondary" onClick={() => setRevision((value) => value + 1)}>다시 시도</Button></div>}
@@ -136,13 +166,13 @@ export default function SeatSelection({ access, trip, maxSeats, back, fail, requ
         <header><h2>선택한 좌석</h2><span className="holiday-tag" aria-live="polite">{seats.length} / {maxSeats}매</span></header>
         {seats.length ? <ul>{seats.map((seat) => <li key={`${seat.coach}/${seat.seatId}`} className="holiday-tag"><Check size={12} aria-hidden />{bus ? `${seat.seatId}번` : `${seat.coach}호차 ${seat.seatId}`}</li>)}</ul>
           : <p>배치도에서 좌석을 선택해 주세요.</p>}
-        <dl><dt>예상 결제 금액</dt><dd>{number.format(trip.fare * seats.length)}원</dd></dl>
+        <dl><dt>예상 결제 금액</dt><dd>{number.format(seats.reduce((sum, seat) => sum + (coaches.find((row) => row.number === seat.coach)?.fare ?? trip.fare), 0))}원</dd></dl>
         {error && <p className="holiday-warning" role="alert"><AlertTriangle size={16} aria-hidden />{error}</p>}
         <Button disabled={!hold || busy} onClick={pay}>결제하기 <ArrowRight size={16} aria-hidden /></Button>
       </section>
     </div>
     {checkout && <Modal open title="결제 안내" onClose={() => setCheckout(false)}>
-      <p>실제 결제 연결은 T05에서 열려요. 지금은 좌석 선택까지 체험할 수 있어요.</p>
+      <p>이 모드에서는 좌석 선택까지 체험할 수 있어요.</p>
     </Modal>}
   </div>;
 }
