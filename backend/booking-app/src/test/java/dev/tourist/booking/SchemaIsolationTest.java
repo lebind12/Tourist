@@ -1,8 +1,10 @@
 package dev.tourist.booking;
 
 import java.sql.SQLException;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import javax.sql.DataSource;
 
 import org.junit.jupiter.api.Test;
@@ -40,16 +42,20 @@ class SchemaIsolationTest extends PostgresIntegrationTest {
 
     @Test
     void flywayInstallsTourDataInEveryServerSchema() throws SQLException {
-        var migrations = Map.of("member", "30", "lodging", "6", "transport", "3");
+        var migrations = Map.of("member", Set.of("6", "30"), "lodging", Set.of("6"), "transport", Set.of("3"));
         try (var connection = connectAsMigrator(); var statement = connection.createStatement()) {
             for (var migration : migrations.entrySet()) {
+                var applied = new HashSet<String>();
                 try (var result = statement.executeQuery("select version, success from "
-                        + migration.getKey() + ".flyway_schema_history where version is not null "
-                        + "order by installed_rank desc limit 1")) {
-                    assertTrue(result.next(), migration.getKey());
-                    assertEquals(migration.getValue(), result.getString("version"), migration.getKey());
-                    assertTrue(result.getBoolean("success"), migration.getKey());
+                        + migration.getKey() + ".flyway_schema_history")) {
+                    while (result.next()) {
+                        String version = result.getString("version");
+                        assertTrue(result.getBoolean("success"), migration.getKey() + " version " + version);
+                        applied.add(version);
+                    }
                 }
+                assertTrue(applied.containsAll(migration.getValue()),
+                        () -> migration.getKey() + " expected " + migration.getValue() + " in " + applied);
             }
             for (String table : List.of("member.attraction", "member.admin_account", "lodging.room_inventory", "lodging.review",
                     "transport.seat_inventory")) {

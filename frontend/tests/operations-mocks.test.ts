@@ -51,6 +51,7 @@ async function adminLogin() {
     body: { username: "admin-demo", password: "tourist-demo" },
   });
   expect(auth.role).toBe("DEMO");
+  expect(auth.expiresIn).toBe(900);
   return auth.accessToken;
 }
 async function join() {
@@ -321,5 +322,19 @@ it("shows metrics, rolling queue samples and payment reconciliation, and enforce
   expect(restarted.totals.simulatedArrivals).toBe(stopped.totals.simulatedArrivals + 1500);
   expect(restarted.totals.admissionsIssued).toBe(stopped.totals.admissionsIssued);
   advance(600_000);
-  expect((await call<S["AdminTrafficStatus"]>("admin", active, "get", 200, { token })).run?.status).toBe("FINISHED");
+  await call("admin", active, "get", 401, { token, code: "ADMIN_AUTH_REQUIRED" });
+  expect((await call<S["AdminTrafficStatus"]>("admin", active, "get", 200, {
+    token: await adminLogin(),
+  })).run?.status).toBe("FINISHED");
+});
+
+it("applies the admin login contract limit and opens a new window after a minute", async () => {
+  const path = admin + "/auth/login";
+  const body = { username: "admin-demo", password: "bad" };
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    await call("admin", path, "post", 401, { body, code: "INVALID_CREDENTIALS" });
+  }
+  await call("admin", path, "post", 429, { body, code: "LOGIN_RATE_LIMITED" });
+  advance(60_000);
+  await adminLogin();
 });

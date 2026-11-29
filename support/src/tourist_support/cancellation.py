@@ -81,6 +81,15 @@ CONNECTOR = r"(?:라면|이면|에는|에|은|는|부터는|의)?\s*(?:취소(?:
 DIFFERENCE = re.compile(
     rf"(?:(?:수수료(?:율)?\s*)?차이(?:는|가)?\s*)?{PERCENT_VALUE}\s*포인트(?:\s*차이)?{ENDING}"
 )
+LODGING_PERIOD = r"(?:" + "|".join(PERIODS["2.3"].values()) + r")"
+LODGING_RESPECTIVELY = re.compile(
+    rf"(?P<first>{LODGING_PERIOD})(?:과|와|,\s*)\s*(?P<second>{LODGING_PERIOD}){CONNECTOR}"
+    rf"각각\s*(?P<rate1>\d+(?:\.\d+)?)\s*%\s*(?:,|와|과)\s*{PERCENT_VALUE}"
+)
+LODGING_RATE_FIRST = re.compile(
+    rf"{TOPIC}(?:{REFUND_TERM}[은는이가]?\s*)?{PERCENT_VALUE}[은는이가]\s*"
+    rf"(?P<period>{LODGING_PERIOD}){ENDING}"
+)
 ASKED_DAY = re.compile(r"(?<![\d~–-])(\d+)\s*일\s*(?:전|뒤|후|남|앞으로)")
 SINGLE_DAY = re.compile(r"(?:(?:체크인|입실|출발)\s*)?(?:(\d+)\s*일\s*전|전날)")
 LEAD_TIME = re.compile(r"(\d+)\s*(시간|분)\s*(?:전|뒤|후|남)")
@@ -356,14 +365,21 @@ def rate_claims_match(number: str, facts: dict[str, str], required: list[str], t
 
 
 def lodging_pairs_match(facts: dict[str, str], text: str) -> bool:
-    clauses = CLAUSE_BREAK.split(normalize_rate_prose(text))
+    canonical_text = LODGING_RESPECTIVELY.sub(
+        r"\g<first>에는 \g<rate1>%, \g<second>에는 \g<percent>%", normalize_rate_prose(text),
+    )
+    clauses = []
+    for clause in CLAUSE_BREAK.split(canonical_text):
+        candidate = LEADING_EXPLANATION.sub("", clause.strip())
+        if reverse := LODGING_RATE_FIRST.fullmatch(candidate):
+            candidate = f"{reverse['period']}에는 {reverse['percent']}%"
+        clauses.append(candidate)
     for key, period in PERIODS["2.3"].items():
         rule = rate_clause(period, "refund")
         canonical = rule.fullmatch(facts[key].removesuffix("."))
         if canonical is None:
             raise ValueError(f"규정 2.3의 {key} 기준 문장에서 환불률을 읽을 수 없습니다")
         for clause in clauses:
-            candidate = LEADING_EXPLANATION.sub("", clause.strip())
-            if (assertion := rule.fullmatch(candidate)) and clause_rate(assertion) != clause_rate(canonical):
+            if (assertion := rule.fullmatch(clause)) and clause_rate(assertion) != clause_rate(canonical):
                 return False
     return True

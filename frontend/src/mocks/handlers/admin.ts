@@ -4,7 +4,13 @@ import { currentTraffic, holidayEvent, holidayEvents, holidayStore, queueMonitor
 import { isInteger, isString, problem, requestObject, textField, type Schemas } from "./mock-http";
 import { append, listSupportRecords, supportRecord, supportStore, touchConversation, type SupportRecord } from "./support-state";
 
-export function resetAdminMock() { clearAdminTokens(); }
+const loginWindowMs = 60_000;
+let loginWindow = { until: 0, attempts: 0 };
+
+export function resetAdminMock() {
+  clearAdminTokens();
+  loginWindow = { until: 0, attempts: 0 };
+}
 
 const root = "*/api/admin";
 const inbox = root + "/support/conversations";
@@ -42,6 +48,12 @@ export const adminHandlers = [
     const body = await requestObject(request);
     if (!body || Object.keys(body).length !== 2 || !isString(body.username) || !isString(body.password)
       || body.username.length > 100 || body.password.length > 1024) return problem(400, "INVALID_REQUEST");
+    const now = Date.now();
+    if (loginWindow.until <= now) loginWindow = { until: now + loginWindowMs, attempts: 0 };
+    if (loginWindow.attempts >= 8) return problem(429, "LOGIN_RATE_LIMITED", undefined, {
+      headers: { "Retry-After": String(Math.ceil((loginWindow.until - now) / 1000)) },
+    });
+    loginWindow.attempts += 1;
     if (body.username !== publicAdmin.id || body.password !== "tourist-demo") return problem(401, "INVALID_CREDENTIALS");
     return HttpResponse.json(createAdminSession());
   }),

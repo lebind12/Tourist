@@ -85,6 +85,8 @@ async def test_public_inbox_metrics_and_trace_hide_the_same_conversation_fields(
         notice = "시연"
 
         async def answer(self, text, token, previous):
+            if text == "상담원 연결":
+                return Answer("handoff", "상담원에게 연결할게요.")
             return Answer(
                 "answer", f"{private_name}님의 {private_reservation}을 확인했어요.",
                 (Article("1.3", "예약 조회", "본인의 예약을 조회할 수 있다.", None),),
@@ -109,6 +111,16 @@ async def test_public_inbox_metrics_and_trace_hide_the_same_conversation_fields(
         trace_id = await store.pool.fetchval(
             "SELECT id FROM support.turn_trace WHERE conversation_id=$1", cid,
         )
+        await service.send(cid, visitor, "상담원 연결")
+        await store.pool.execute(
+            "UPDATE support.conversation SET handoff=jsonb_set(handoff, '{reason}', to_jsonb($2::text)) WHERE id=$1",
+            cid, "가상 자유 입력 인계 사유",
+        )
+        await store.pool.execute(
+            """UPDATE support.turn_trace
+               SET stages=jsonb_set(stages, '{0,summary,futureField}', to_jsonb($2::text)) WHERE id=$1""",
+            trace_id, "가상 신규 추적 필드",
+        )
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=create_app(Runtime(service, verify, profile))), base_url="http://test",
         ) as api:
@@ -123,6 +135,12 @@ async def test_public_inbox_metrics_and_trace_hide_the_same_conversation_fields(
                 assert owner.status_code == demo.status_code == 200
                 assert private_reservation in owner.text and private_name in owner.text, path
                 assert private_reservation not in demo.text and private_name not in demo.text, path
+                if path.endswith(str(trace_id)):
+                    assert "가상 신규 추적 필드" in owner.text
+                    assert "futureField" not in demo.text
+                if path.startswith("/admin/support/conversations"):
+                    assert "가상 자유 입력 인계 사유" in owner.text
+                    assert "가상 자유 입력 인계 사유" not in demo.text
             customer = await api.get(f"/support/conversations/{cid}/messages",
                                      headers={"Authorization": "Bearer visitor"})
             assert private_reservation in customer.text

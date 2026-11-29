@@ -56,8 +56,10 @@ function Login({ onLogin, expired }: { onLogin: (session: Session) => void; expi
     try {
       onLogin(readAdmin(await anonymous.POST("/admin/auth/login", { body: { username, password } })));
     } catch (error) {
-      setMessage(error instanceof AdminRequestError && error.code === "INVALID_CREDENTIALS"
-        ? "아이디와 비밀번호를 확인해 주세요." : "로그인할 수 없어요. 잠시 후 다시 시도해 주세요.");
+      const code = error instanceof AdminRequestError ? error.code : undefined;
+      if (code === "INVALID_CREDENTIALS") setMessage("아이디와 비밀번호를 확인해 주세요.");
+      else if (code === "LOGIN_RATE_LIMITED") setMessage("로그인 시도가 너무 많아요. 1분 뒤 다시 시도해 주세요.");
+      else setMessage("로그인할 수 없어요. 잠시 후 다시 시도해 주세요.");
     } finally { setPending(false); }
   }
   async function copy(value: string) {

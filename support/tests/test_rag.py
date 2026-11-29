@@ -301,7 +301,14 @@ def test_grounding_accepts_numeric_equivalent_of_korean_day_in_question():
 
 
 @pytest.mark.asyncio
-async def test_rejects_swapped_refund_period_and_rate_in_service():
+@pytest.mark.parametrize(("text", "accepted"), [
+    ("체크인 3일 전에는 50%, 2일 전에는 70% 환불합니다.", False),
+    ("50%는 체크인 3일 전, 70%는 2일 전이에요.", False),
+    ("체크인 3일 전과 2일 전은 각각 50%, 70%예요.", False),
+    ("70%는 체크인 3일 전, 50%는 2일 전이에요.", True),
+    ("체크인 3일 전과 2일 전은 각각 70%, 50%예요.", True),
+])
+async def test_rejects_swapped_refund_period_and_rate_in_service(text, accepted):
     root = Path(__file__).resolve().parents[1]
     company = load_company(root / "config/company.yaml")
     article = next(a for a in parse_document((root / "regulations/policy.md").read_text(), company) if a.number == "2.3")
@@ -310,8 +317,8 @@ async def test_rejects_swapped_refund_period_and_rate_in_service():
         async def search(self, *_):
             return [article]
 
-    model = Model({"kind": "answer", "text": "체크인 3일 전에는 50%, 2일 전에는 70% 환불합니다.",
+    model = Model({"kind": "answer", "text": text,
                    "evidence": [{"article": article.number, "quote": article.text}]})
     result = await Rag(model, PolicyIndex(), company).answer("체크인 사흘 전과 이틀 전에 취소하면 각각 몇 퍼센트인가요?")
-    assert result.text == FALLBACK
-    assert not result.citations
+    assert result.kind == ("answer" if accepted else "fallback")
+    assert bool(result.citations) is accepted

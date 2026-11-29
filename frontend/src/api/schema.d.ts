@@ -1339,7 +1339,7 @@ export interface components {
             title: string;
             status: number;
             /** @enum {string} */
-            code: "ADMIN_AUTH_REQUIRED" | "INVALID_REQUEST" | "INVALID_CREDENTIALS" | "CONVERSATION_NOT_FOUND" | "INVALID_CONVERSATION_STATE" | "EVENT_NOT_FOUND" | "DEMO_FORBIDDEN" | "TRAFFIC_ALREADY_RUNNING" | "TRAFFIC_COOLDOWN" | "TRAFFIC_RUN_NOT_FOUND";
+            code: "ADMIN_AUTH_REQUIRED" | "INVALID_REQUEST" | "INVALID_CREDENTIALS" | "LOGIN_RATE_LIMITED" | "CONVERSATION_NOT_FOUND" | "INVALID_CONVERSATION_STATE" | "EVENT_NOT_FOUND" | "DEMO_FORBIDDEN" | "TRAFFIC_ALREADY_RUNNING" | "TRAFFIC_COOLDOWN" | "TRAFFIC_RUN_NOT_FOUND";
             detail?: string;
         };
         /** @enum {string} */
@@ -2275,7 +2275,7 @@ export interface operations {
                      * @example {
                      *       "accessToken": "admin-demo-token",
                      *       "tokenType": "Bearer",
-                     *       "expiresIn": 3600,
+                     *       "expiresIn": 900,
                      *       "role": "DEMO",
                      *       "displayName": "민지"
                      *     }
@@ -2312,6 +2312,25 @@ export interface operations {
                      *       "title": "Unauthorized",
                      *       "status": 401,
                      *       "code": "INVALID_CREDENTIALS"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["AdminProblem"];
+                };
+            };
+            /** @description Login attempt limit exceeded for the source address. */
+            429: {
+                headers: {
+                    /** @description Seconds until another login attempt can be accepted. */
+                    "Retry-After": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Too Many Requests",
+                     *       "status": 429,
+                     *       "code": "LOGIN_RATE_LIMITED"
                      *     }
                      */
                     "application/problem+json": components["schemas"]["AdminProblem"];

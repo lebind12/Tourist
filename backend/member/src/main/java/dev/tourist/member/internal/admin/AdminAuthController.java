@@ -2,12 +2,15 @@ package dev.tourist.member.internal.admin;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.Clock;
 import java.util.Map;
 import java.util.UUID;
 
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -24,20 +27,26 @@ class AdminAuthController {
     private final JdbcTemplate jdbc;
     private final AdminTokens tokens;
     private final String ownerPassword;
+    private final AdminLoginLimit loginLimit;
 
-    AdminAuthController(JdbcTemplate jdbc, AdminTokens tokens,
+    AdminAuthController(JdbcTemplate jdbc, AdminTokens tokens, Clock clock,
             @Value("${tourist.admin.owner-password:${TOURIST_ADMIN_OWNER_PASSWORD:}}") String ownerPassword) {
         this.jdbc = jdbc;
         this.tokens = tokens;
         this.ownerPassword = ownerPassword;
+        this.loginLimit = new AdminLoginLimit(clock);
     }
 
     @PostMapping("/admin/auth/login")
-    ResponseEntity<?> login(@RequestBody Map<String, Object> input) {
+    ResponseEntity<?> login(@RequestBody Map<String, Object> input, HttpServletRequest request) {
         if (input.size() != 2 || !(input.get("username") instanceof String username)
                 || !(input.get("password") instanceof String password)
                 || username.isEmpty() || username.length() > 100 || password.isEmpty() || password.length() > 1024) {
             return invalidRequest();
+        }
+        long retryAfter = loginLimit.retryAfter(request.getRemoteAddr());
+        if (retryAfter > 0) {
+            return error(HttpStatus.TOO_MANY_REQUESTS, "LOGIN_RATE_LIMITED", retryAfter);
         }
         var accounts = jdbc.query("""
                 SELECT id, display_name, role FROM member.admin_account WHERE username = ?
@@ -64,10 +73,16 @@ class AdminAuthController {
     }
 
     private static ResponseEntity<ProblemDetail> error(HttpStatus status, String code) {
+        return error(status, code, 0);
+    }
+
+    private static ResponseEntity<ProblemDetail> error(HttpStatus status, String code, long retryAfter) {
         var problem = ProblemDetail.forStatus(status);
         problem.setProperty("code", code);
-        return ResponseEntity.status(status).contentType(MediaType.APPLICATION_PROBLEM_JSON)
-                .cacheControl(CacheControl.noStore()).body(problem);
+        var response = ResponseEntity.status(status).contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .cacheControl(CacheControl.noStore());
+        if (retryAfter > 0) response.header(HttpHeaders.RETRY_AFTER, Long.toString(retryAfter));
+        return response.body(problem);
     }
 
     private record Account(UUID id, String name, AdminRole role) {}

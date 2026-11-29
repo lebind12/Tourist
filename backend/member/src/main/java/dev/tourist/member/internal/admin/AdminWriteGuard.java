@@ -3,6 +3,7 @@ package dev.tourist.member.internal.admin;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 import jakarta.servlet.FilterChain;
@@ -11,11 +12,15 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.util.UrlPathHelper;
 
 @Component
 class AdminWriteGuard extends OncePerRequestFilter {
 
-    private static final Pattern EVENT = Pattern.compile("^/admin/events/[^/]+/?$");
+    private static final Set<String> READ_METHODS = Set.of("GET", "HEAD", "OPTIONS");
+    private static final Pattern DEMO_POST = Pattern.compile("^/admin/(?:support/conversations/[^/]+/messages|traffic/runs)/?$");
+    private static final Pattern DEMO_PUT = Pattern.compile("^/admin/support/conversations/[^/]+/(?:assignment|resolution)/?$");
+    private static final Pattern DEMO_DELETE = Pattern.compile("^/admin/traffic/runs/[^/]+/?$");
     private static final Pattern BEARER = Pattern.compile("^Bearer ([^,\\s]+)$", Pattern.CASE_INSENSITIVE);
     private final AdminTokens tokens;
 
@@ -25,8 +30,10 @@ class AdminWriteGuard extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        String path = request.getRequestURI().substring(request.getContextPath().length());
-        return !request.getMethod().equals("DELETE") || !EVENT.matcher(path).matches();
+        String path = UrlPathHelper.defaultInstance.getPathWithinApplication(request);
+        String method = request.getMethod();
+        return !(path.equals("/admin") || path.startsWith("/admin/")) || READ_METHODS.contains(method)
+                || (method.equals("POST") && path.equals("/admin/auth/login"));
     }
 
     @Override
@@ -35,7 +42,8 @@ class AdminWriteGuard extends OncePerRequestFilter {
         var headers = Collections.list(request.getHeaders("Authorization"));
         var bearer = BEARER.matcher(headers.size() == 1 ? headers.getFirst() : "");
         var role = bearer.matches() ? tokens.role(bearer.group(1)) : null;
-        if (role == AdminRole.OWNER) {
+        String path = UrlPathHelper.defaultInstance.getPathWithinApplication(request);
+        if (role == AdminRole.OWNER || (role == AdminRole.DEMO && allowsDemo(request.getMethod(), path))) {
             chain.doFilter(request, response);
             return;
         }
@@ -54,5 +62,14 @@ class AdminWriteGuard extends OncePerRequestFilter {
                     {"type":"about:blank","title":"Unauthorized","status":401,"code":"ADMIN_AUTH_REQUIRED"}
                     """);
         }
+    }
+
+    private static boolean allowsDemo(String method, String path) {
+        return switch (method) {
+            case "POST" -> DEMO_POST.matcher(path).matches();
+            case "PUT" -> DEMO_PUT.matcher(path).matches();
+            case "DELETE" -> DEMO_DELETE.matcher(path).matches();
+            default -> false;
+        };
     }
 }

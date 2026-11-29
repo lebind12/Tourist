@@ -2,7 +2,7 @@ import { dayMs, shiftDate, today, type Schemas } from "./mock-http";
 import { rules, supportStore, listSupportRecords } from "./support-state";
 
 export const publicAdmin = { id: "admin-demo", displayName: "민지", role: "DEMO" } as const;
-const durationSeconds = 3600;
+const durationSeconds = 900;
 const tokenKey = "tourist-mock-admin-tokens";
 let memoryTokens: Record<string, number> = {};
 

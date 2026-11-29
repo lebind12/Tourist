@@ -26,7 +26,7 @@ paths:
               example:
                 accessToken: admin-demo-token
                 tokenType: Bearer
-                expiresIn: 3600
+                expiresIn: 900
                 role: DEMO
                 displayName: 민지
         "400":
@@ -51,6 +51,24 @@ paths:
                 title: Unauthorized
                 status: 401
                 code: INVALID_CREDENTIALS
+        "429":
+          description: Login attempt limit exceeded for the source address.
+          headers:
+            Retry-After:
+              required: true
+              description: Seconds until another login attempt can be accepted.
+              schema:
+                type: integer
+                minimum: 1
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/AdminProblem"
+              example:
+                type: about:blank
+                title: Too Many Requests
+                status: 429
+                code: LOGIN_RATE_LIMITED
   /admin/support/conversations:
     get:
       operationId: listAdminInbox
@@ -1517,6 +1535,7 @@ components:
             - ADMIN_AUTH_REQUIRED
             - INVALID_REQUEST
             - INVALID_CREDENTIALS
+            - LOGIN_RATE_LIMITED
             - CONVERSATION_NOT_FOUND
             - INVALID_CONVERSATION_STATE
             - EVENT_NOT_FOUND
