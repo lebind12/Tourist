@@ -245,4 +245,19 @@ test("excluded reservations stay blocked and an allowed number completes the nex
   assert.equal(await details.count(), 1);
   assert.equal(await reads(), before + 2);
   await capture(page, "t10-prior-card-exclusion-with-modifiers");
+
+  await send("제외 취소");
+  await send("다음 예약의 취소 수수료가 궁금합니다.\nR-3401\n\nR-222만 제외해 주세요.");
+  const excluded = await send("제 예약 R-222를 조회해 주세요.");
+  assert.equal(excluded.consent, undefined);
+  assert.match(excluded.items.at(-1).text, /제외하신 예약으로 인식했어요/);
+  const inquiry = await send("제 예약 R-3401을 조회해 주세요.");
+  assert.ok(inquiry.consent);
+  assert.equal(await reads(), before + 2);
+  await approve.waitFor();
+  await approve.click();
+  await details.nth(1).waitFor();
+  assert.match(await details.last().getAttribute("href"), /\/reservations\/R-3401$/);
+  assert.equal(await reads(), before + 3);
+  await capture(page, "t10-fee-inquiry-number-approved");
 });

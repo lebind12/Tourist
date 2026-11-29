@@ -61,6 +61,13 @@ _exclusion_list_lead = re.compile(
     rf"{_policy['reservationExclusionListHeader']}{_exclusion_command}"
     rf"{_policy['reservationExclusionListLead']}(?:{_list_marker})?{_list_label}$"
 )
+_inquiry_boundary = rf"{_policy['sentencePunctuation']}:：;；？\r\n"
+_inquiry_text = rf"[^{_inquiry_boundary}]"
+_inquiry_list_lead = re.compile(
+    rf"(?:^|[{_inquiry_boundary}])(?={_inquiry_text}*{_policy['reservationInquiryTopic']})"
+    rf"(?={_inquiry_text}*{_policy['reservationInquiryCue']})"
+    rf"{_inquiry_text}+[{_inquiry_boundary}]+\s*(?:{_list_marker})?{_list_label}$"
+)
 _exclusion_list_end = re.compile(
     rf"{_exclusion_object_tail}{_policy['lookupTargetSuffix']}\s*(?=[{_policy['sentencePunctuation']}\r\n]|$)"
 )
@@ -191,6 +198,9 @@ def starts_with_lookup_request(question: str) -> bool:
     return False
 
 
+_ListOwner = Literal["implicit", "exclusion", "inquiry"]
+
+
 def _exclusion_lists(speech: str, predicate: re.Pattern[str]) -> list[tuple[int, int]]:
     groups: list[tuple[int, int]] = []
     for reference in _exclusion_reference.finditer(speech):
@@ -201,9 +211,8 @@ def _exclusion_lists(speech: str, predicate: re.Pattern[str]) -> list[tuple[int,
         else:
             groups.append((start, end))
 
-    lists: list[tuple[int, int]] = []
+    lists: list[tuple[int, int, _ListOwner]] = []
     next_item_start: int | None = None
-    announced_list = False
     for start, end in groups:
         line_start = speech.rfind("\n", 0, start) + 1
         line_end = speech.find("\n", end)
@@ -213,20 +222,25 @@ def _exclusion_lists(speech: str, predicate: re.Pattern[str]) -> list[tuple[int,
         header = _exclusion_list_lead.search(speech, 0, start)
         plain_end = _list_item_continuation.fullmatch(speech, end, line_end)
         complete = _list_item_end.fullmatch(speech, end, line_end)
+        inquiry = not header and (plain_end or complete) and _inquiry_list_lead.search(speech, 0, start)
+        instruction = predicate.match(speech, end)
         if (
-            prefix and next_item_start is not None and next_item_start <= line_start
+            prefix and not header and not inquiry
+            and next_item_start is not None and next_item_start <= line_start
             and not speech[next_item_start:line_start].strip()
-            and (plain_end or complete or predicate.match(speech, end))
+            and (plain_end or complete or instruction)
+            and not (lists[-1][2] == "inquiry" and instruction)
         ):
-            lists[-1] = lists[-1][0], end
+            origin, _, owner = lists[-1]
+            lists[-1] = origin, end, owner
         else:
-            lists.append((start, end))
-            announced_list = bool(header)
-        continuation = (prefix or header) and (
-            plain_end or (complete and (announced_list or (prefix and prefix[1])))
+            owner = "exclusion" if header else "inquiry" if inquiry else "implicit"
+            lists.append((start, end, owner))
+        continuation = (prefix or header or inquiry) and (
+            plain_end or (complete and (owner != "implicit" or (prefix and prefix[1])))
         )
         next_item_start = line_end + 1 if continuation else None
-    return lists
+    return [(start, end) for start, end, owner in lists if owner != "inquiry"]
 
 
 def lookup_intent(question: str) -> LookupIntent | LookupTargetRequired | None:

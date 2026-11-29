@@ -39,6 +39,13 @@ const exclusionListLead = new RegExp(
   `${policy.reservationExclusionListHeader}${exclusionCommand}`
   + `${policy.reservationExclusionListLead}(?:${listMarker})?${listLabel}$`,
 );
+const inquiryBoundary = `${policy.sentencePunctuation}:：;；？\\r\\n`;
+const inquiryText = `[^${inquiryBoundary}]`;
+const inquiryListLead = new RegExp(
+  `(?:^|[${inquiryBoundary}])(?=${inquiryText}*${policy.reservationInquiryTopic})`
+  + `(?=${inquiryText}*${policy.reservationInquiryCue})`
+  + `${inquiryText}+[${inquiryBoundary}]+\\s*(?:${listMarker})?${listLabel}$`,
+);
 const exclusionListEnd = new RegExp(
   `^${exclusionObjectTail}${policy.lookupTargetSuffix}\\s*(?=[${policy.sentencePunctuation}\\r\\n]|$)`,
 );
@@ -150,6 +157,8 @@ export type LookupDecision =
   | { kind: "ready"; reservationId?: string; confirmation: boolean }
   | { kind: "target_required"; confirmation: boolean; exclusion?: ReservationExclusion };
 
+type ListOwner = "implicit" | "exclusion" | "inquiry";
+
 function exclusionLists(speech: string, predicate: RegExp): { start: number; end: number }[] {
   const groups: { start: number; end: number }[] = [];
   for (const match of speech.matchAll(exclusionReference)) {
@@ -164,9 +173,8 @@ function exclusionLists(speech: string, predicate: RegExp): { start: number; end
     }
   }
 
-  const lists: typeof groups = [];
+  const lists: { start: number; end: number; owner: ListOwner }[] = [];
   let nextItemStart: number | undefined;
-  let announcedList = false;
   for (const { start, end } of groups) {
     const lineStart = speech.lastIndexOf("\n", start - 1) + 1;
     const newline = speech.indexOf("\n", end);
@@ -176,20 +184,23 @@ function exclusionLists(speech: string, predicate: RegExp): { start: number; end
     const tail = speech.slice(end, lineEnd);
     const plainEnd = listItemContinuation.test(tail);
     const complete = listItemEnd.test(tail);
+    const inquiry = !header && (plainEnd || complete) && inquiryListLead.test(speech.slice(0, start));
+    const instruction = predicate.test(speech.slice(end));
     const previous = lists.at(-1);
-    if (previous && prefix && nextItemStart !== undefined && nextItemStart <= lineStart
-      && !speech.slice(nextItemStart, lineStart).trim() && (
-      plainEnd || complete || predicate.test(speech.slice(end))
-    )) {
+    let owner: ListOwner;
+    if (previous && prefix && !header && !inquiry && nextItemStart !== undefined && nextItemStart <= lineStart
+      && !speech.slice(nextItemStart, lineStart).trim() && (plainEnd || complete || instruction)
+      && !(previous.owner === "inquiry" && instruction)) {
       previous.end = end;
+      owner = previous.owner;
     } else {
-      lists.push({ start, end });
-      announcedList = header;
+      owner = header ? "exclusion" : inquiry ? "inquiry" : "implicit";
+      lists.push({ start, end, owner });
     }
-    const continuation = (prefix || header) && (plainEnd || (complete && (announcedList || prefix?.[1])));
+    const continuation = (prefix || header || inquiry) && (plainEnd || (complete && (owner !== "implicit" || prefix?.[1])));
     nextItemStart = continuation ? lineEnd + 1 : undefined;
   }
-  return lists;
+  return lists.filter(({ owner }) => owner !== "inquiry");
 }
 
 export function lookupIntent(text: string): LookupDecision | null {
