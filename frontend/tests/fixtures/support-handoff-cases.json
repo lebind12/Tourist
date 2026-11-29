@@ -93,6 +93,8 @@
   {"id":"confirms-current-handoff-in-next-sentence","text":"어제 적었어요: 지금 상담사 연결 부탁드립니다. 그 요청은 어제 요청이 아니에요. 지금도 같은 요청이에요.","outcome":"handoff"},
   {"id":"affirms-past-with-final-lookup","text":"어제 이렇게 썼어요: 예약 확인, 지금은 상담원 연결해 주세요. 그건 어제 요청이고 오늘은 제 예약만 확인해 주세요.","outcome":"lookup"},
   {"id":"denies-past-without-current-intent","text":"어제 이렇게 썼어요: 예약 확인, 지금은 상담원 연결해 주세요. 그건 어제 요청이 아니에요.","outcome":"clarify"},
+  {"id":"formal-denial-without-current-intent","text":"어제 이렇게 썼어요: 예약 확인, 지금은 상담원 연결해 주세요. 그건 어제 요청이 아닙니다.","outcome":"clarify"},
+  {"id":"affirms-past-without-copula","text":"어제 이렇게 썼어요: 예약 확인, 지금은 상담원 연결해 주세요. 그건 어제 요청 맞습니다. 오늘은 제 예약만 조회해 주세요.","outcome":"lookup"},
   {"id":"denies-present-request-too","text":"어제 이렇게 썼어요: 예약 확인, 지금은 상담원 연결해 주세요. 그건 어제 요청이 아니라 지금 요청하는 것도 아니에요.","outcome":"clarify"},
   {"id":"question-about-current-handoff","text":"어제 이렇게 썼어요: 예약 확인, 지금은 상담원 연결해 주세요. 그건 어제 요청이 아니라 지금 요청하는 거예요?","outcome":"clarify"},
   {"id":"present-booking-instead-of-referenced-handoff","text":"어제 이렇게 썼어요: 예약 확인, 지금은 상담원 연결해 주세요. 그건 어제 요청이 아니에요. 지금은 제 예약만 확인해 주세요.","outcome":"lookup"},

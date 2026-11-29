@@ -1,14 +1,21 @@
 import policy from "../../../../support/src/tourist_support/handoff_policy.json";
 
 const shortRequest = new RegExp(`^${policy.target}\\s*${policy.shortRequest}$`);
-const request = new RegExp(`${policy.targetBoundary}${policy.target}\\s*(?:${policy.requestEndings.join("|")})$`);
+const requestPhrase = `${policy.targetBoundary}${policy.target}\\s*(?:${policy.requestEndings.join("|")})`;
+const request = new RegExp(`${requestPhrase}$`);
 const sentenceEnd = `[${policy.sentencePunctuation}]`;
 const speechBoundary = `${sentenceEnd}|${policy.currentTurnBoundary}`;
 const clauses = new RegExp(`${speechBoundary}|${policy.clauseSeparator}`);
 const delimitedQuote = policy.quotedSpeech;
 const quoteBoundary = `${sentenceEnd}|${policy.unmarkedQuoteBoundary}`;
-const attributedQuote = `[^${policy.sentencePunctuation}]+(?=${sentenceEnd}+\\s*${policy.pastQuoteReference})`;
-const unmarkedQuote = `${attributedQuote}|[\\s\\S]*?(?=${quoteBoundary}|$)`;
+const sentenceContent = `[^${policy.sentencePunctuation}]*`;
+const pastQuoteReference = `${sentenceEnd}+\\s*${policy.pastQuoteReference}`;
+const currentConfirmation = `${policy.currentQuoteTime}${policy.currentQuoteConfirmation}`;
+const quoteCorrection = `${pastQuoteReference}${policy.pastQuoteDenial}${currentConfirmation}`;
+const currentHandoff = `(?<![^\\s,，:：])(?=${policy.currentQuoteTime})${sentenceContent}${requestPhrase}`;
+const correctedQuote = `${sentenceContent}?(?=${currentHandoff}\\s*${quoteCorrection})`;
+const referencedQuote = `${sentenceContent}(?=${pastQuoteReference})`;
+const unmarkedQuote = `${correctedQuote}|${referencedQuote}|[\\s\\S]*?(?=${quoteBoundary}|$)`;
 const introducedQuote = `${policy.quoteIntro}\\s*(?:${delimitedQuote}|${unmarkedQuote})`;
 const quoted = new RegExp(`${introducedQuote}|${delimitedQuote}`, "g");
 const quoteTail = new RegExp(policy.quoteTail);
