@@ -373,3 +373,93 @@ test("demo stock allows four concurrent holds, reports sold out, and reopens aft
     await delay(250);
   }
 });
+
+const demoStayPath = "/?view=stay-dates&lodgingId=900000001";
+const demoLinkTest = {
+  ...connectedTest, skip: connectedTest.skip || !process.env.TOURIST_LODGING_DEMO_TEST,
+};
+
+for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+  test("demo detail keeps dates and guests on reload, copied links, login and back at " + viewport.width, demoLinkTest, async (t) => {
+    assert.equal(new URL(service).hostname, "127.0.0.1");
+    const { context, page } = await browser(t);
+    await page.setViewportSize(viewport);
+    const expected = { checkIn: daysFromNow(15), checkOut: daysFromNow(16), guests: 2 };
+    const fields = (tab) => tab.locator(".map-stay-detail-view .map-date-fields");
+    const detail = (tab) => tab.locator(".map-stay-detail-view");
+    const inUrl = (key) => (url) => url.searchParams.get(key) === String(expected[key]);
+    const assertSelection = async (tab) => {
+      await detail(tab).getByRole("heading", { name: "해운대 예약 데모 숙소" }).waitFor();
+      await detail(tab).getByLabel("인원", { exact: true }).filter({ hasText: "2명" }).waitFor();
+      assert.equal(await fields(tab).getByLabel("체크인", { exact: true }).inputValue(), expected.checkIn);
+      assert.equal(await fields(tab).getByLabel("체크아웃", { exact: true }).inputValue(), expected.checkOut);
+      assert.equal(await detail(tab).getByLabel("인원", { exact: true }).textContent(), "2명");
+      await detail(tab).locator(".map-purchase").getByText("₩12,300", { exact: true }).waitFor();
+    };
+
+    await page.goto(demoStayPath);
+    await fields(page).getByLabel("체크인", { exact: true }).fill(expected.checkIn);
+    await page.waitForURL(inUrl("checkIn"));
+    await fields(page).getByLabel("체크아웃", { exact: true }).fill(expected.checkOut);
+    await page.waitForURL(inUrl("checkOut"));
+    await detail(page).getByRole("button", { name: "인원 늘리기" }).click();
+    await page.waitForURL(inUrl("guests"));
+    await assertSelection(page);
+    await page.reload();
+    await assertSelection(page);
+    const selectionUrl = page.url();
+    const query = new URL(selectionUrl).searchParams;
+    for (const [key, value] of Object.entries(expected)) assert.equal(query.get(key), String(value));
+
+    const copied = await context.newPage();
+    await copied.setViewportSize(viewport);
+    await copied.goto(selectionUrl);
+    await assertSelection(copied);
+    await copied.close();
+
+    await detail(page).getByRole("button", { name: "날짜 선택 닫기" }).click();
+    const add = responseFor(page, "POST", (url) => url.pathname === "/api/cart/items", 201);
+    await detail(page).getByRole("button", { name: "일정에 담기" }).click();
+    await page.getByRole("button", { name: /체험 계정으로/ }).click();
+    const item = await (await add).json();
+    assert.deepEqual(
+      { checkIn: item.selection.checkIn, checkOut: item.selection.checkOut, guests: item.selection.guests },
+      expected,
+    );
+    assert.equal(page.url(), selectionUrl);
+    await page.getByRole("link", { name: "장바구니 1개" }).click();
+    await page.getByRole("article").filter({ hasText: "해운대 예약 데모 숙소" })
+      .getByText("₩12,300", { exact: true }).waitFor();
+    await page.goBack();
+    assert.equal(page.url(), selectionUrl);
+    await assertSelection(page);
+    await capture(page, "lodging-demo-dates-" + viewport.width);
+    await page.getByRole("button", { name: "목록", exact: true }).click();
+    await page.getByRole("link", { name: "숙소 예약 데모" }).click();
+    await detail(page).getByRole("heading", { name: "해운대 예약 데모 숙소" }).waitFor({ timeout: 5000 });
+  });
+}
+
+test("demo detail validates incomplete, impossible, reversed, stale and oversize date links", demoLinkTest, async (t) => {
+  assert.equal(new URL(service).hostname, "127.0.0.1");
+  const { page } = await browser(t);
+  const invalid = [
+    { checkIn: daysFromNow(15), guests: "NaN" },
+    { checkIn: "2026-02-30", checkOut: daysFromNow(16), guests: "0" },
+    { checkIn: daysFromNow(16), checkOut: daysFromNow(15), guests: "9" },
+    { checkIn: daysFromNow(-2), checkOut: daysFromNow(1), guests: "2e0" },
+    { checkIn: daysFromNow(1), checkOut: daysFromNow(32), guests: "Infinity" },
+  ];
+  for (const params of invalid) {
+    const url = demoStayPath + "&" + new URLSearchParams(params);
+    const ready = responseFor(page, "GET", (requested) =>
+      requested.pathname === "/api/lodging/properties/900000001"
+      && requested.searchParams.get("checkIn") === daysFromNow(1)
+      && requested.searchParams.get("checkOut") === daysFromNow(3)
+      && requested.searchParams.get("guests") === "1", 200, 10_000);
+    await page.goto(url);
+    await ready;
+    const detail = page.locator(".map-stay-detail-view");
+    await detail.locator(".map-purchase").getByText("₩24,600", { exact: true }).waitFor();
+  }
+});

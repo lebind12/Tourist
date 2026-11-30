@@ -111,6 +111,20 @@ export function searchCount(value: string | null) {
   return Number.isSafeInteger(count) && count >= 1 && count <= 8 ? count : 1;
 }
 export function defaultVisit() { return dateOffset(seoulCalendarDay(), 1); }
+
+export function demoStayDates(params: URLSearchParams): StayDates {
+  const today = seoulCalendarDay();
+  const checkIn = searchDate(params.get("checkIn"));
+  const checkOut = searchDate(params.get("checkOut"));
+  const count = params.get("guests");
+  const guests = count && /^[1-8]$/.test(count) ? Number(count) : 1;
+  if (checkIn && checkOut && today <= checkIn && checkIn < checkOut
+    && Date.parse(checkOut) - Date.parse(checkIn) <= 30 * 86_400_000) {
+    return { checkIn, checkOut, guests };
+  }
+  return { checkIn: dateOffset(today, 1), checkOut: dateOffset(today, 3), guests };
+}
+
 export function stayDates({ checkIn, checkOut, guests }: StayDates) {
   return { checkIn: checkIn || undefined, checkOut: checkOut || undefined, guests };
 }

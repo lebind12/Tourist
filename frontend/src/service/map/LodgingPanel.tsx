@@ -11,7 +11,7 @@ import { useService } from "../state";
 import { stayDetail, stayReviews } from "./api";
 import { AddToPlan, type MapCart } from "./CartDock";
 import { Counter } from "./MapFields";
-import { dateOffset, defaultVisit, type Stay, type StayDates, type StayFilters } from "./model";
+import { dateOffset, defaultVisit, searchDate, type Stay, type StayDates, type StayFilters } from "./model";
 
 const labels = { HOTEL: "호텔", MOTEL: "모텔", PENSION: "펜션", GUESTHOUSE: "게스트하우스" } as const;
 const stayTypes = Object.keys(labels) as Stay["type"][];
@@ -31,7 +31,7 @@ function StayPeriod({ values, setValues, clear = false, initiallyOpen = false }:
     <Counter label="인원" value={guests} suffix="명" onChange={(guests) => setValues({ ...values, guests })} />
     {open && <div className="map-date-fields" onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); setOpen(false); } }}>
       <label>체크인<input type="date" value={checkIn} onChange={(event) => {
-        const value = event.target.value;
+        const value = searchDate(event.target.value) ?? "";
         const next = value && (checkOut > value ? checkOut : dateOffset(value, 2));
         setValues({ ...values, checkIn: value, checkOut: next });
       }} /></label>
@@ -99,9 +99,12 @@ function StayCard({ property, active, onHover, onSelect }: {
   </button>;
 }
 
+type DetailDates = { values: StayDates; onChange: (dates: StayDates) => void };
+
 export type LodgingPanelProps = {
   name: string; attractionId?: string; filters: StayFilters; onFilter: (value: StayFilters) => void; items: Stay[];
   openDates?: boolean;
+  detailDates?: DetailDates;
   result: { retryAt?: number; loading?: boolean; error?: string; total: number }; retry: () => void; pageSize: number;
   hovered?: string; selected?: string; onSelect: (id?: string) => void; onHover: (id?: string) => void; close: () => void; cart: MapCart;
 };
@@ -134,21 +137,25 @@ export function LodgingPanel(props: LodgingPanelProps) {
         </nav>}
       </div>
     </div>
-    {selected && <StayDetails key={selected} id={selected} attractionId={props.attractionId} filters={filters} cart={props.cart} openDates={props.openDates} />}
+    {selected && <StayDetails key={selected} id={selected} attractionId={props.attractionId} filters={filters}
+      cart={props.cart} openDates={props.openDates} detailDates={props.detailDates} />}
   </Panel>;
 }
 
-function StayDetails({ id, attractionId, filters, cart, openDates }: {
-  id: string; attractionId?: string; filters: StayFilters; cart: MapCart; openDates?: boolean;
+function StayDetails({ id, attractionId, filters, cart, openDates, detailDates }: {
+  id: string; attractionId?: string; filters: StayFilters; cart: MapCart; openDates?: boolean; detailDates?: DetailDates;
 }) {
-  const [dates, setDates] = useState<StayDates>(() => {
+  const [localDates, setLocalDates] = useState<StayDates>(() => {
     const checkIn = filters.checkIn || defaultVisit();
     return { checkIn, checkOut: filters.checkOut || dateOffset(checkIn, 2), guests: filters.guests };
   });
+  const dates = detailDates?.values ?? localDates;
   const [roomId, setRoomId] = useState<string>();
-  const load = useCallback((signal: AbortSignal, run: RunRequest) => stayDetail(id, dates, signal, run, attractionId), [id, dates, attractionId]);
+  const load = useCallback(async (signal: AbortSignal, run: RunRequest) => ({
+    dates, detail: await stayDetail(id, dates, signal, run, attractionId),
+  }), [id, dates, attractionId]);
   const { result, retry, retryAt } = useBookingData(load);
-  const detail = result.state === "ready" ? result.data : undefined;
+  const detail = result.state === "ready" && result.data.dates === dates ? result.data.detail : undefined;
   const rooms = detail?.rooms ?? [];
   const room = rooms.find((entry) => entry.id === roomId) ?? rooms[0];
   const draft = room && dates.checkIn && dates.checkOut
@@ -188,7 +195,7 @@ function StayDetails({ id, attractionId, filters, cart, openDates }: {
       </div>}
     </div>
     <footer className="ui-frame-footer">
-      <StayPeriod values={dates} setValues={setDates} initiallyOpen={openDates} />
+      <StayPeriod values={dates} setValues={detailDates?.onChange ?? setLocalDates} initiallyOpen={openDates} />
       <label className="map-room-select">객실<select aria-label="객실" value={room?.id ?? ""} disabled={!room}
         onChange={(event) => setRoomId(event.currentTarget.value)}>
         {!room && <option value="">선택 가능한 객실 없음</option>}

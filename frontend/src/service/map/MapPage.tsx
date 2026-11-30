@@ -1,16 +1,17 @@
 import { AnimatePresence } from "motion/react";
 import { BedDouble, MapPin as PinIcon, TrainFront, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useLocation, useSearchParams } from "react-router";
+import { useLocation, useNavigationType, useSearchParams } from "react-router";
 import type { RunRequest } from "../bookings/booking-retry";
 import { useBookingData, won } from "../bookings/data";
+import { isLodgingDemoDetail } from "../lodging-demo";
 import { attractionDetail, routeDetail, searchAttractions, stayDetail, stayResults, nearbyStops, tourPins } from "./api";
 import { AttractionSearch } from "./AttractionSearch";
 import { CartDock, useMapCart } from "./CartDock";
 import { LodgingPanel } from "./LodgingPanel";
 import { MapCanvas, type CameraTarget } from "./MapCanvas";
 import { browseCamera, initialFilters, pinMode, point, tourPoint, lodgingBounds, searchCount, searchDate, type Attraction, type AttractionDetail,
-  type MapPin, type Point, type RouteSelection, type Viewport } from "./model";
+  demoStayDates, type MapPin, type Point, type RouteSelection, type StayDates, type Viewport } from "./model";
 import { TransportPanel } from "./TransportPanel";
 import "./map.css";
 
@@ -70,6 +71,7 @@ function usePanelReturn(open: boolean) {
 export default function MapPage({ overview }: { overview: boolean }) {
   const [params, setParams] = useSearchParams();
   const location = useLocation();
+  const navigationType = useNavigationType();
   const query = params.get("q") ?? "";
   const explicitId = Number(params.get("attractionId")) || undefined;
   const linkedStay = params.get("lodgingId") ?? undefined;
@@ -80,6 +82,7 @@ export default function MapPage({ overview }: { overview: boolean }) {
   const stayDatesOpen = searchView === "stay-dates";
   const nearbyStays = searchView === "nearby-stays";
   const transportSearch = searchView === "transport";
+  const demoDetail = isLodgingDemoDetail(params);
   const [lodging, setLodging] = useState(Boolean(linkedStay) || stayDatesOpen || nearbyStays);
   const [stayId, setStayId] = useState<string | undefined>(nearbyStays ? undefined : linkedStay);
   const [hovered, setHovered] = useState<string>();
@@ -94,7 +97,7 @@ export default function MapPage({ overview }: { overview: boolean }) {
   const [view, setView] = useState<{ bounds: Viewport; zoom: number }>();
   const [filters, setFilters] = useState(() => {
     const defaults = initialFilters();
-    if (!stayDatesOpen && !nearbyStays) return defaults;
+    if (demoDetail || !stayDatesOpen && !nearbyStays) return defaults;
     const checkIn = searchDate(params.get("checkIn"));
     const checkOut = searchDate(params.get("checkOut"));
     const guests = searchCount(params.get("guests"));
@@ -102,6 +105,22 @@ export default function MapPage({ overview }: { overview: boolean }) {
   });
   const near = params.get("near");
   const cart = useMapCart(location.pathname + location.search);
+  const demoDates = useMemo(() => demoDetail ? demoStayDates(params) : undefined, [demoDetail, params]);
+
+  useEffect(() => {
+    if (demoDetail && navigationType !== "REPLACE") {
+      setLodging(true);
+      setStayId(linkedStay);
+    }
+  }, [demoDetail, linkedStay, location.key, navigationType]);
+
+  function changeDemoDates(dates: StayDates) {
+    const next = new URLSearchParams(params);
+    next.set("checkIn", dates.checkIn);
+    next.set("checkOut", dates.checkOut);
+    next.set("guests", String(dates.guests));
+    setParams(next, { replace: true, preventScrollReset: true });
+  }
 
   const attractionKey = explicitId ? "id-" + explicitId : "query-" + query;
   const loadAttraction = useCallback(async (signal: AbortSignal) => {
@@ -233,6 +252,7 @@ export default function MapPage({ overview }: { overview: boolean }) {
       {showLinkedRoute && !route && <button type="button" aria-label="경로 닫기" onClick={() => setShowLinkedRoute(false)}><X size={14} aria-hidden /></button>}
     </div>}
     <AnimatePresence>{lodging && <LodgingPanel attractionId={place && String(place.id)} name={place?.name ?? "지도 범위"} selected={stayId} hovered={hovered} openDates={stayDatesOpen}
+      detailDates={demoDates && stayId === linkedStay ? { values: demoDates, onChange: changeDemoDates } : undefined}
       onSelect={(id) => setStayId(id)} onHover={setHovered} filters={filters} onFilter={setFilters} items={stays.items}
       pageSize={stays.limit} retry={stay.retry} result={{ total: stays.total, retryAt: stay.retryAt, loading: stay.result.state === "loading",
         error: stay.result.state === "error" ? stay.result.message : undefined }} close={closeLodging} cart={cart} />}</AnimatePresence>

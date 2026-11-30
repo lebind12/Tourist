@@ -8,6 +8,7 @@ import { App } from "./App";
 import { CartPage } from "./bookings/CartPage";
 import { CheckoutPage } from "./bookings/CheckoutPage";
 import { ReservationPage, ReservationsPage } from "./bookings/ReservationPages";
+import { isLodgingDemoDetail, lodgingDemoId } from "./lodging-demo";
 import { HomePage } from "./pages/HomePage";
 import { AccessPage, LoginPage, RequireMember } from "./pages/LoginPage";
 import { MePage } from "./pages/MePage";
@@ -46,8 +47,9 @@ function Home() {
   const { key } = useLocation();
   const nationwide = params.get("view") === "nationwide";
   if (!opensMap(params)) return <HomePage />;
+  const mapKey = isLodgingDemoDetail(params) ? lodgingDemoId : params.has("view") && !nationwide ? key : "map";
   return <Suspense fallback={<p className="service-map-loading" role="status">여행 지도를 준비하고 있어요.</p>}>
-    <MapPage key={params.has("view") && !nationwide ? key : "map"} overview={nationwide} />
+    <MapPage key={mapKey} overview={nationwide} />
   </Suspense>;
 }
 

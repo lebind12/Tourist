@@ -1,0 +1,49 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  namespace: tourist
+  name: booking-lodging-v9
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 300
+  template:
+    spec:
+      serviceAccountName: booking-app
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      nodeSelector:
+        tourist.dev/pool: services
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: migration
+          image: ghcr.io/lebind12/tourist-booking-app:pin-approved-sha
+          args: ["--migrate-lodging-v9"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          env:
+            - name: TOURIST_MIGRATION_ENABLED
+              value: "true"
+            - name: TOURIST_MIGRATION_URL
+              valueFrom:
+                secretKeyRef: {name: booking-db, key: TOURIST_MIGRATION_URL}
+            - name: TOURIST_MIGRATION_USERNAME
+              valueFrom:
+                secretKeyRef: {name: booking-db, key: TOURIST_MIGRATION_USERNAME}
+            - name: TOURIST_MIGRATOR_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: booking-db, key: TOURIST_MIGRATOR_PASSWORD}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 512Mi}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+            - {name: supabase-ca, mountPath: /run/ca/supabase, readOnly: true}
+      volumes:
+        - {name: tmp, emptyDir: {}}
+        - {name: supabase-ca, configMap: {name: supabase-ca}}
