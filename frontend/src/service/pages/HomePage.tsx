@@ -3,6 +3,7 @@ import { ArrowRight, Compass, Pause, Play, Search } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import { useRef, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router";
+import { lodgingDemoPath } from "../lodging-demo";
 import { useMember } from "../session";
 import { useService } from "../state";
 
@@ -64,6 +65,7 @@ export function HomePage() {
       </form>
       <div className="landing-recommendations" aria-label="추천 관광지">
         {recommendations.map(({ label, value }) => <button type="button" key={value} onClick={() => select(value)}><Compass size={13} aria-hidden />{label}</button>)}
+        <Link to={lodgingDemoPath}>숙소 예약 데모 <ArrowRight size={13} aria-hidden /></Link>
       </div>
       {developmentFeatures && <Link to="/project" className="landing-project-link">프로젝트 문서 검색과 질문 <ArrowRight size={13} aria-hidden /></Link>}
     </div>

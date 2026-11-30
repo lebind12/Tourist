@@ -16,6 +16,7 @@ import java.util.Optional;
 import java.util.stream.Stream;
 
 import dev.tourist.lodging.api.LodgingQueries;
+import dev.tourist.lodging.internal.demo.DemoLodging;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -84,7 +85,8 @@ class JdbcLodgingQueries implements LodgingQueries {
                            %s AS distance_m, offer.nightly_price, offer.total_price
                     FROM lodging.lodging l
                     JOIN LATERAL (%s ORDER BY nightly_price, id LIMIT 1) offer ON true
-                    WHERE %s AND l.lng BETWEEN :west AND :east AND l.lat BETWEEN :south AND :north
+                    WHERE %s AND l.source <> 'tourist_demo'
+                      AND l.lng BETWEEN :west AND :east AND l.lat BETWEEN :south AND :north
                 ), matches AS (
                     SELECT * FROM cards WHERE distance_m <= :distance
                         AND nightly_price BETWEEN :minPrice AND :maxPrice
@@ -192,7 +194,9 @@ class JdbcLodgingQueries implements LodgingQueries {
                 .orElse((long) property.baseRate() * stay.nights());
         var items = new ArrayList<Alternative>();
         findAlternative(stay, property, roomId, referencePrice, Step.SAME_PROPERTY).ifPresent(items::add);
-        findAlternative(stay, property, roomId, referencePrice, Step.NEARBY_PROPERTY).ifPresent(items::add);
+        if (lodgingId != DemoLodging.ID) {
+            findAlternative(stay, property, roomId, referencePrice, Step.NEARBY_PROPERTY).ifPresent(items::add);
+        }
 
         LocalDate today = LocalDate.now(clock.withZone(SEOUL));
         for (int days : new int[]{1, -1}) {
@@ -210,7 +214,7 @@ class JdbcLodgingQueries implements LodgingQueries {
     private Optional<Alternative> findAlternative(Stay stay, Original original, long roomId, long referencePrice, Step step) {
         String propertyFilter = switch (step) {
             case SAME_PROPERTY, OTHER_DATE -> "l.id = :lodging";
-            case NEARBY_PROPERTY -> "l.id <> :lodging";
+            case NEARBY_PROPERTY -> "l.id <> :lodging AND l.source <> 'tourist_demo'";
         };
         String roomFilter = switch (step) {
             case SAME_PROPERTY -> "AND t.id <> :room";

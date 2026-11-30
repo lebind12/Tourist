@@ -29,11 +29,13 @@ public final class TossGateway {
     private final HttpClient client;
     private final URI origin;
     private final String authorization;
+    private final boolean testMode;
     private final Duration timeout;
 
     public TossGateway(JsonMapper json, URI origin, String secret, long timeoutMs) {
         this.json = json;
         this.origin = origin;
+        this.testMode = secret.startsWith("test_sk_") || secret.startsWith("test_gsk_");
         this.authorization = secret.isBlank() ? null : "Basic " + Base64.getEncoder()
                 .encodeToString((secret + ":").getBytes(StandardCharsets.UTF_8));
         this.timeout = Duration.ofMillis(timeoutMs);
@@ -41,6 +43,8 @@ public final class TossGateway {
     }
 
     public boolean configured() { return authorization != null; }
+
+    public boolean testMode() { return testMode; }
 
     public long approvalLeaseSeconds(int delay) {
         return Math.max(1, timeout.toSeconds() * 2 + delay + 5);

@@ -1,9 +1,11 @@
 import { ArrowLeft, BedDouble, CalendarDays, MapPin, SlidersHorizontal } from "lucide-react";
 import { useCallback, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { Link } from "react-router";
 import { seoulCalendarDay } from "../../common/seoul-date";
 import { Badge, EmptyImage, Panel, PhotoSlider, Tabs } from "../../common/ui";
 import { CapacityNotice, retryAtCapacity, useRequestScope, type RunRequest } from "../bookings/booking-retry";
 import { bookingApi, RequestFailure, requestData, shortDate, useBookingData, won } from "../bookings/data";
+import { lodgingDemoPath } from "../lodging-demo";
 import { useMember } from "../session";
 import { useService } from "../state";
 import { stayDetail, stayReviews } from "./api";
@@ -118,6 +120,7 @@ export function LodgingPanel(props: LodgingPanelProps) {
     <div hidden={Boolean(selected)}>
       <StayFiltersForm values={filters} onChange={onFilter} openDates={props.openDates && !selected} />
       <div className="map-stay-list">
+        <Link className="service-text-link" to={lodgingDemoPath}>숙소 예약 데모</Link>
         {result.retryAt !== undefined ? <CapacityNotice compact retryAt={result.retryAt} />
           : result.loading && <p role="status">숙소를 불러오는 중이에요.</p>}
         {result.error && <p role="status">{result.error} <button className="service-text-link" onClick={props.retry}>다시 시도</button></p>}

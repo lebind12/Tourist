@@ -1,6 +1,7 @@
 package dev.tourist.lodging.internal.reservation;
 
 import dev.tourist.shared.api.payment.TossGateway;
+import dev.tourist.lodging.internal.demo.DemoLodging;
 import dev.tourist.lodging.api.LodgingBookings.Status;
 import dev.tourist.lodging.api.LodgingReservations;
 import dev.tourist.lodging.internal.reservation.ReservationStore.Stored;
@@ -54,6 +55,9 @@ class CancellationService implements LodgingReservations {
             var now = clock.instant();
             var quote = refund(row, now);
             if (quote.refundAmount() == 0) return new RefundAttempt(quote, null);
+            if (row.reservation().selection().property() == DemoLodging.ID && !toss.testMode()) {
+                throw new Rejected(Reason.REFUND_FAILED);
+            }
             var request = toss.prepareCancellation(row.paymentKey(), quote.refundAmount(), "cancel-" + id, "고객의 숙소 예약 취소")
                     .orElseThrow(() -> new Rejected(Reason.REFUND_FAILED));
             if (row.cancellationQuoteAt() == null) {

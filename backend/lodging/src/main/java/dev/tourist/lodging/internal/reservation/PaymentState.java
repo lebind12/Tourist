@@ -1,6 +1,7 @@
 package dev.tourist.lodging.internal.reservation;
 
 import dev.tourist.shared.api.payment.TossGateway;
+import dev.tourist.lodging.internal.demo.DemoLodging;
 import dev.tourist.lodging.api.LodgingBookings.Reservation;
 import dev.tourist.lodging.api.LodgingBookings.Status;
 import dev.tourist.lodging.internal.reservation.ReservationStore.Stored;
@@ -20,12 +21,14 @@ class PaymentState {
     private final JdbcClient jdbc;
     private final Clock clock;
     private final ReservationEvents events;
+    private final TossGateway toss;
 
-    PaymentState(ReservationStore reservations, JdbcClient jdbc, Clock clock, ReservationEvents events) {
+    PaymentState(ReservationStore reservations, JdbcClient jdbc, Clock clock, ReservationEvents events, TossGateway toss) {
         this.reservations = reservations;
         this.jdbc = jdbc;
         this.clock = clock;
         this.events = events;
+        this.toss = toss;
     }
 
     record Prepared(String orderId, long amount, String orderName, String customerKey) { }
@@ -39,6 +42,7 @@ class PaymentState {
         var row = owned(account, id);
         var now = clock.instant();
         requirePayable(row.reservation(), now);
+        requireTestPaymentForDemo(row.reservation());
         jdbc.sql("UPDATE lodging.reservation SET guest_name=:guest,updated_at=:now WHERE id=:id")
                 .param("guest", name).param("now", utc(now)).param("id", id).update();
         String customer = jdbc.sql("""
@@ -62,6 +66,7 @@ class PaymentState {
         }
         Instant now = clock.instant();
         requirePayable(reservation, now);
+        requireTestPaymentForDemo(reservation);
         if (reservation.guestName() == null) throw new PaymentRejected("PAYMENT_NOT_AVAILABLE");
         // Persist a confirming reservation before the request can reach Toss.
         jdbc.sql("""
@@ -71,6 +76,12 @@ class PaymentState {
                 .param("id", id).update();
         events.changed(id, now);
         return new Claim(reservations.find(id, false).orElseThrow(), true);
+    }
+
+    private void requireTestPaymentForDemo(Reservation reservation) {
+        if (reservation.selection().property() == DemoLodging.ID && !toss.testMode()) {
+            throw new PaymentRejected("PAYMENT_NOT_AVAILABLE");
+        }
     }
 
     @Transactional

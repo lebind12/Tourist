@@ -7,6 +7,7 @@ import { CapacityNotice, retryAtCapacity, useRequestScope, useSecondsUntil, wait
 import { CheckoutSteps } from "./CheckoutSteps";
 import { bookingApi, checkoutPath, dateLabel, requestData, RequestFailure, reservationPath, useBookingData, won } from "./data";
 import { openTossPayment, returnedPayment } from "./toss-payment";
+import { lodgingDemoId } from "../lodging-demo";
 import "./checkout.css";
 
 type LodgingReservation = components["schemas"]["LodgingReservation"];
@@ -225,12 +226,16 @@ function Checkout({ id }: { id: string }) {
 
   function prepare(openWindow = false) {
     if (!reservation) return;
+    const testOnly = reservation.selection.lodgingId === lodgingDemoId;
     act(async (run, signal) => {
       const guestName = name.trim();
       if (!guestName) throw new RequestFailure(400, "투숙자 이름을 입력해 주세요.");
       const prepared = await run(() => bookingApi.POST("/lodging/reservations/{id}/payment", {
         params: { path: { id } }, body: { guestName }, signal,
       }));
+      if (testOnly && prepared.error?.code === "PAYMENT_NOT_AVAILABLE") {
+        throw new RequestFailure(409, "데모 결제에는 테스트 결제 설정이 필요해요.");
+      }
       if (prepared.error?.code === "HOLD_EXPIRED" || prepared.error?.code === "PAYMENT_NOT_AVAILABLE") {
         setReservation(await readReservation(id, signal, run));
         return;
@@ -241,7 +246,7 @@ function Checkout({ id }: { id: string }) {
       setPayment(order);
       if (!openWindow) return;
       if (order.demo) setWindowOpen(true);
-      else await openTossPayment(order, checkoutPath(id)).catch(() => {
+      else await openTossPayment(order, checkoutPath(id), testOnly).catch(() => {
         throw new RequestFailure(502, "테스트 결제창을 열지 못했어요. 다시 시도해 주세요.");
       });
     });

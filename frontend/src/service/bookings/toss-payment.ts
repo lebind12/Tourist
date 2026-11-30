@@ -36,9 +36,10 @@ function loadToss() {
   return sdk;
 }
 
-export async function openTossPayment(payment: Schemas["LodgingPayment"], path: string) {
+export async function openTossPayment(payment: Schemas["LodgingPayment"], path: string, testOnly = false) {
   const key: unknown = import.meta.env.VITE_TOSS_CLIENT_KEY;
   if (typeof key !== "string" || !key) throw new Error("테스트 결제창 설정을 확인해 주세요.");
+  if (testOnly && !/^test_(ck|gck)_/.test(key)) throw new Error("테스트 결제창 설정을 확인해 주세요.");
   const tossPayments = (await loadToss())(key);
   const success = new URL(path, window.location.origin);
   const failure = new URL(path, window.location.origin);

@@ -29,7 +29,10 @@ def generate_rooms(conn, day: date, end: date, holidays: set[date], *, prune: bo
     stats = _prune_rooms(conn, day) if prune else {}
     definitions = []
     for lodging_id, source, source_id, kind, area, district, address in conn.execute(
-        "SELECT id, source, source_id, type, area_code, sigungu_code, address FROM lodging.lodging ORDER BY id"
+        """
+        SELECT id, source, source_id, type, area_code, sigungu_code, address
+        FROM lodging.lodging WHERE source <> 'tourist_demo' ORDER BY id
+        """
     ):
         definitions.extend(
             (lodging_id, room.code, room.name, room.capacity, room.base_rate)

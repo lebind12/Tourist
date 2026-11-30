@@ -36,7 +36,7 @@ def generate_reviews(settings: DbSettings) -> dict[str, int]:
     with settings.connect("lodging") as conn:
         properties = conn.execute("""
             SELECT id, source, source_id, address, lat, lng, checkin_time, facilities
-            FROM lodging.lodging ORDER BY id
+            FROM lodging.lodging WHERE source <> 'tourist_demo' ORDER BY id
         """)
         rows = []
         for lodging_id, source, source_id, address, lat, lng, check_in, facilities in properties:

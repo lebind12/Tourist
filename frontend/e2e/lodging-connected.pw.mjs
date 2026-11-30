@@ -268,3 +268,108 @@ test("honors a real Retry-After and recovers a lost approval via lookup on the r
     response: { status: 200, jsonBody: payment, headers: { "Content-Type": "application/json" } } });
   await page.getByRole("heading", { name: "예약 완료" }).waitFor({ timeout: 25_000 });
 });
+
+test("public lodging demo books and cancels a room with a test provider", {
+  ...connectedTest, skip: connectedTest.skip || !process.env.TOURIST_LODGING_DEMO_TEST,
+}, async (t) => {
+  assert.equal(new URL(service).hostname, "127.0.0.1");
+  assert.equal(new URL(provider).hostname, "127.0.0.1");
+  const { context, page } = await browser(t);
+  await page.goto("/");
+  const demo = page.getByRole("link", { name: "숙소 예약 데모" });
+  await demo.waitFor();
+  const link = await demo.getAttribute("href");
+  await demo.click();
+  const title = "해운대 예약 데모 숙소";
+  await page.getByRole("heading", { name: title }).waitFor();
+  await page.getByText(/실제 숙박이 제공되지 않아요/).waitFor();
+  await capture(page, "lodging-demo-entry");
+
+  const fields = page.locator(".map-stay-detail-view .map-date-fields");
+  assert.equal(await fields.getByLabel("체크인", { exact: true }).inputValue(), daysFromNow(1));
+  const checkIn = daysFromNow(10);
+  const checkOut = daysFromNow(11);
+  await fields.getByLabel("체크인", { exact: true }).fill(checkIn);
+  await fields.getByLabel("체크아웃", { exact: true }).fill(checkOut);
+  await page.getByRole("button", { name: "날짜 선택 닫기" }).click();
+  await page.getByLabel("객실", { exact: true }).selectOption({ label: "데모 스탠더드 더블" });
+  await page.getByRole("button", { name: "일정에 담기" }).click();
+  const signedIn = responseFor(page, "POST", (url) => url.pathname === "/api/member/auth/trial", 201);
+  await page.getByRole("button", { name: /체험 계정으로/ }).click();
+  const member = await (await signedIn).json();
+  await page.getByRole("link", { name: "장바구니 1개" }).click();
+  const item = { title };
+  const { order, path } = await startAndPrepare(page, item);
+  assert.equal(order.amount, 12_300);
+  await capture(page, "lodging-demo-payment");
+
+  const payment = donePayment(order, "wiremock-" + randomUUID());
+  await approveMapping(payment);
+  await context.route("https://js.tosspayments.com/v2/standard", (route) => route.fulfill({
+    contentType: "application/javascript",
+    body: `window.TossPayments = (key) => ({ payment: () => ({ requestPayment: (options) => {
+      if (key !== "test_ck_lodging_local" || options.amount.value !== 12300) throw new Error("wrong test checkout");
+      const url = new URL(options.successUrl);
+      url.search = ${JSON.stringify(new URL(providerReturn(path, payment), service).search)};
+      location.assign(url);
+    } }) });`,
+  }));
+  const callback = responseFor(page, "POST", (url) => url.pathname === "/api/lodging/payments/confirm", 200);
+  await page.getByRole("button", { name: "테스트 결제창 열기" }).click();
+  const approved = await (await callback).json();
+  assert.equal(approved.status, "CONFIRMED");
+  await page.getByRole("heading", { name: "예약 완료" }).waitFor();
+  await capture(page, "lodging-demo-confirmed");
+  await waitForProjection(page, member, "reservations",
+    ({ id, status }) => id === approved.id && status === "CONFIRMED", { period: "UPCOMING" });
+  await page.getByRole("link", { name: "내 예약 보기" }).click();
+  await page.getByRole("heading", { name: title, exact: true }).waitFor();
+  await capture(page, "lodging-demo-history");
+
+  const quoteReady = responseFor(page, "GET", (url) => url.pathname.endsWith("/cancellation-quote"), 200);
+  await page.getByRole("button", { name: "예약 취소", exact: true }).click();
+  const quote = await (await quoteReady).json();
+  assert.equal(quote.refundAmount, 12_000);
+  await mapping({ request: { method: "POST", urlPath: "/v1/payments/" + payment.paymentKey + "/cancel" },
+    response: { status: 200, jsonBody: { ...payment, status: "PARTIAL_CANCELED", balanceAmount: 300 },
+      headers: { "Content-Type": "application/json" } } });
+  await page.getByRole("button", { name: "예약 취소 확정" }).click();
+  await page.getByRole("dialog", { name: "예약 취소 완료" }).waitFor();
+  await waitForProjection(page, member, "reservations",
+    ({ id, status }) => id === approved.id && status === "CANCELLED", { period: "PAST" });
+  await page.goto(link);
+  await page.getByRole("heading", { name: title }).waitFor();
+});
+
+const demoRaceApi = process.env.TOURIST_LODGING_DEMO_RACE_API;
+test("demo stock allows four concurrent holds, reports sold out, and reopens after expiry", {
+  skip: !demoRaceApi, timeout: 45_000,
+}, async () => {
+  assert.equal(new URL(demoRaceApi).hostname, "127.0.0.1");
+  const lodgingId = "900000001";
+  const dates = { checkIn: daysFromNow(20), checkOut: daysFromNow(22), guests: 1 };
+  const available = async (selection = dates) => {
+    const result = await fetch(demoRaceApi + "/lodging/properties/" + lodgingId + "?" + new URLSearchParams(selection));
+    assert.equal(result.status, 200);
+    return (await result.json()).rooms;
+  };
+  const [room] = await available();
+  assert.equal(room.totalPrice, 24_600);
+  const members = await Promise.all(Array.from({ length: 5 }, () =>
+    post(demoRaceApi + "/member/auth/trial", {}, 201)));
+  const reservations = await Promise.all(members.map(({ accessToken }) => fetch(demoRaceApi + "/lodging/reservations", {
+    method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + accessToken },
+    body: JSON.stringify({ lodgingId, roomId: room.id, ...dates }),
+  })));
+  assert.deepEqual(reservations.map(({ status }) => status).sort(), [201, 201, 201, 201, 409]);
+  const rejected = await reservations.find(({ status }) => status === 409).json();
+  assert.equal(rejected.code, "SOLD_OUT");
+  assert.deepEqual(await available(), []);
+  const nextDay = await available({ checkIn: dates.checkOut, checkOut: daysFromNow(23), guests: 1 });
+  assert.equal(nextDay[0].id, room.id);
+  const deadline = Date.now() + 30_000;
+  while ((await available()).length === 0) {
+    assert.ok(Date.now() < deadline, "Use a demo race server with hold-seconds=12 and hold-sweep-ms=1000");
+    await delay(250);
+  }
+});
