@@ -5,13 +5,38 @@ export type ScreenRect = { left: number; top: number; right: number; bottom: num
 type ScreenPoint = { x: number; y: number };
 type Frame = { width: number; height: number };
 type AttractionGroup = { representative: TourPin; members: TourPin[]; width: number; offset: ScreenPoint };
-type Candidate = { pin: TourPin; position: ScreenPoint; box: ScreenRect; offset: ScreenPoint };
+type Candidate = { pin: TourPin; position: ScreenPoint; original: ScreenRect; box?: ScreenRect; offset: ScreenPoint };
 
 export const attractionLabelHeight = 44;
+const attractionMarkerLimit = 20;
 const gap = 4;
 
 function overlap(a: ScreenRect, b: ScreenRect) {
   return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+}
+
+function distanceSquared(a: ScreenPoint, b: ScreenPoint) {
+  return (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
+}
+
+function clearLabel(original: ScreenRect, frame: Frame, reserved: ScreenRect[]) {
+  const blockers = reserved.filter((rect) => overlap(original, rect));
+  if (!blockers.length) return original;
+
+  let best: ScreenRect | undefined;
+  let distance = 120 ** 2;
+  for (const rect of blockers) {
+    for (const [x, y] of [[rect.left - original.right, 0], [rect.right - original.left, 0],
+      [0, rect.top - original.bottom], [0, rect.bottom - original.top]]) {
+      const shifted = { left: original.left + x, right: original.right + x, top: original.top + y, bottom: original.bottom + y };
+      const squared = x * x + y * y;
+      if (squared >= distance || shifted.left < 0 || shifted.top < 0
+        || shifted.right > frame.width || shifted.bottom > frame.height || reserved.some((other) => overlap(shifted, other))) continue;
+      distance = squared;
+      best = shifted;
+    }
+  }
+  return best;
 }
 
 export function layoutAttractions(pins: TourPin[], project: (point: Point) => ScreenPoint,
@@ -25,31 +50,44 @@ export function layoutAttractions(pins: TourPin[], project: (point: Point) => Sc
     const { x, y } = position;
     if (x < 0 || x >= frame.width || y < 0 || y >= frame.height) continue;
     const centerX = Math.max(halfWidth + gap, Math.min(x, frame.width - halfWidth - gap));
-    const centerY = Math.max(halfHeight + gap, Math.min(y, frame.height - halfHeight - gap));
-    candidates.push({ pin, position, offset: { x: centerX - x, y: centerY - y },
-      box: { left: centerX - halfWidth - gap, right: centerX + halfWidth + gap,
-        top: centerY - halfHeight - gap, bottom: centerY + halfHeight + gap } });
+    const labelY = pin.routeTarget ? y - 39 : y;
+    const centerY = Math.max(halfHeight + gap, Math.min(labelY, frame.height - halfHeight - gap));
+    const original = { left: centerX - halfWidth - gap, right: centerX + halfWidth + gap,
+      top: centerY - halfHeight - gap, bottom: centerY + halfHeight + gap };
+    const box = clearLabel(original, frame, reserved);
+    candidates.push({ pin, position, original, box, offset: {
+      x: centerX - x + (box ? box.left - original.left : 0),
+      y: centerY - y + (box ? box.top - original.top : 0),
+    } });
   }
 
-  const placed: { candidate: Candidate; group: AttractionGroup }[] = [];
-  const remaining: Candidate[] = [];
-  for (const candidate of candidates) {
-    if (reserved.some((rect) => overlap(candidate.box, rect)) || placed.some((other) => overlap(candidate.box, other.candidate.box))) {
-      remaining.push(candidate);
-    } else {
-      const { pin, offset } = candidate;
-      placed.push({ candidate, group: { representative: pin, members: [pin], width, offset } });
+  const placed: { candidate: Candidate; box: ScreenRect; group: AttractionGroup }[] = [];
+  const representatives = new Set<Candidate>();
+  let eligible = candidates.flatMap((candidate) =>
+    candidate.box ? [{ candidate, box: candidate.box, nearest: Infinity }] : []);
+  while (eligible.length && placed.length < attractionMarkerLimit) {
+    const chosen = eligible.find((entry) => entry.candidate.pin.selected)
+      ?? (placed.length ? undefined : eligible.find((entry) => entry.box === entry.candidate.original))
+      ?? eligible.reduce((best, entry) => entry.nearest > best.nearest ? entry : best);
+    const { candidate, box } = chosen;
+    const { pin, offset, position } = candidate;
+    representatives.add(candidate);
+    placed.push({ candidate, box, group: { representative: pin, members: [pin], width, offset } });
+    eligible = eligible.filter((entry) => !overlap(entry.box, box) && !overlap(entry.candidate.original, box));
+    for (const entry of eligible) {
+      entry.nearest = Math.min(entry.nearest, distanceSquared(entry.candidate.position, position));
     }
   }
 
-  for (const candidate of remaining) {
+  const full = placed.length === attractionMarkerLimit;
+  for (const candidate of candidates) {
+    if (representatives.has(candidate)) continue;
     let nearest: AttractionGroup | undefined;
     let minDistance = Infinity;
     for (const other of placed) {
-      if (!overlap(candidate.box, other.candidate.box)) continue;
-      const dx = candidate.position.x - other.candidate.position.x;
-      const dy = candidate.position.y - other.candidate.position.y;
-      const distance = dx * dx + dy * dy;
+      if ((!full || !candidate.box) && !overlap(candidate.original, other.box)
+        && !(candidate.box && overlap(candidate.box, other.box))) continue;
+      const distance = distanceSquared(candidate.position, other.candidate.position);
       if (distance < minDistance) {
         minDistance = distance;
         nearest = other.group;

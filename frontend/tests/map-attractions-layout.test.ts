@@ -26,3 +26,40 @@ it("separates a group once its projected labels have room and honors reserved co
     [representative, members])).toEqual([[b, [b, a]]]);
   expect(layoutAttractions([a, b], ([x, y]) => ({ x: x * 3 - 180, y }), frame, [])).toHaveLength(2);
 });
+
+it("spreads at most twenty buttons across the map and keeps each displayed area's places reachable", () => {
+  const frame = { width: 1440, height: 900 };
+  const dense = Array.from({ length: 25 }, (_, index) =>
+    pin(index + 1, 78 + (index % 5) * 145, 36 + Math.floor(index / 5) * 60));
+  const west = pin(26, 30, 770);
+  const east = pin(27, 1410, 770);
+  const selected = { ...pin(28, 1200, 600), selected: true };
+  const pins = [...dense, west, east, selected];
+  const groups = layoutAttractions(pins, project, frame, []);
+
+  expect(groups).toHaveLength(20);
+  expect(groups.map(({ representative }) => representative)).toEqual(expect.arrayContaining([west, east, selected]));
+  expect(groups.flatMap(({ members }) => members.map(({ id }) => id)).sort())
+    .toEqual(pins.map(({ id }) => id).sort());
+});
+
+it("keeps isolated edge places reachable by moving their labels clear of controls", () => {
+  const frame = { width: 390, height: 844 };
+  const beach = pin(12599, 134, 111);
+  const village = pin(5781, 292, 12);
+  const search = { left: 12, top: 71, right: 378, bottom: 117 };
+  const account = { left: 256, top: 17, right: 378, bottom: 62 };
+  const groups = layoutAttractions([beach, village], project, frame, [search, account]);
+
+  expect(groups.map(({ representative }) => representative)).toEqual(expect.arrayContaining([beach, village]));
+  for (const { representative, offset, width } of groups) {
+    const [x, y] = representative.point;
+    const left = x + offset.x - width / 2;
+    const top = y + offset.y - 22;
+    expect(left).toBeGreaterThanOrEqual(0);
+    expect(top).toBeGreaterThanOrEqual(0);
+    for (const box of [search, account]) {
+      expect(left + width <= box.left || left >= box.right || top + 44 <= box.top || top >= box.bottom).toBe(true);
+    }
+  }
+});

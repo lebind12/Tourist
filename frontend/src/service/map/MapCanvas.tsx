@@ -1,4 +1,4 @@
-import { BedDouble, MapPin as PinIcon, TrainFront } from "lucide-react";
+import { BedDouble, TrainFront } from "lucide-react";
 import { LngLatBounds, Map as LibreMap, NavigationControl, type GeoJSONSource, type MapMouseEvent } from "maplibre-gl";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Supercluster from "supercluster";
@@ -60,8 +60,8 @@ export function MapCanvas({ target, overview, initialCamera, route, routeSelecti
   const routeFocus = routeSelection ?? route;
   const latest = useRef({ onViewport, target, overview, initialCamera });
   latest.current = { onViewport, target, overview, initialCamera };
-  const tourPins = useMemo(() => pins.filter((pin): pin is TourPin => pin.kind === "tour" && !pin.routeTarget), [pins]);
-  const otherPins = useMemo(() => pins.filter((pin) => pin.kind !== "tour" || pin.routeTarget), [pins]);
+  const tourPins = useMemo(() => pins.filter((pin): pin is TourPin => pin.kind === "tour"), [pins]);
+  const otherPins = useMemo(() => pins.filter((pin) => pin.kind !== "tour"), [pins]);
 
   useEffect(() => {
     const container = host.current;
@@ -236,15 +236,13 @@ function Pins({ map, pins, zoom, hovered, onPin, onPinHover }: {
     const first = choices[0];
     const key = coordinates.join(",");
     const active = choices.some((entry) => entry.kind === "stay" && entry.propertyId === hovered);
-    const Icon = first.kind === "stay" ? BedDouble : first.kind === "stop" ? TrainFront : PinIcon;
+    const Icon = first.kind === "stay" ? BedDouble : TrainFront;
     return <MapMarker key={key} map={map} coordinates={coordinates}>
       <div className="map-marker-wrap" data-highlighted={active} data-pin-kind={first.kind}
-        data-route-target={first.kind === "tour" && first.routeTarget === true}
         onMouseEnter={() => onPinHover(first.kind === "stay" && choices.length === 1 ? first.propertyId : undefined)}
         onMouseLeave={() => onPinHover()}>
         <button type="button" className={choices.length > 1 ? "map-marker map-cluster" : "map-marker"}
           aria-label={choices.length > 1 ? "같은 위치 " + choices.length + "곳" : first.label}
-          aria-description={first.kind === "tour" ? first.detail : undefined}
           aria-expanded={choices.length > 1 ? expanded === key : undefined}
           onKeyDown={(event) => { if (event.key === "Escape") setExpanded(undefined); }}
           onClick={(event) => {
@@ -254,8 +252,7 @@ function Pins({ map, pins, zoom, hovered, onPin, onPinHover }: {
             } else onPin(first, event.currentTarget);
           }}>
           {choices.length > 1 ? choices.length : first.kind === "stay" && first.price ? first.price
-            : <><Icon size={14} aria-hidden /><span>{first.kind !== "stay" && first.label}{first.kind === "tour" && first.detail
-              && <small className="map-scenic-description" title={first.detail}>{first.detail}</small>}</span></>}
+            : <><Icon size={14} aria-hidden />{first.kind === "stop" && <span>{first.label}</span>}</>}
         </button>
         {expanded === key && <div className="map-pin-popover" onKeyDown={(event) => {
           if (event.key === "Escape") { setExpanded(undefined); event.currentTarget.previousElementSibling instanceof HTMLElement

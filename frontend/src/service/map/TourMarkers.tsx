@@ -67,7 +67,11 @@ export function TourMarkers({ map, pins, onPin }: {
   return <>
     {groups.map(({ representative: pin, members, width, offset }) => {
       const grouped = members.length > 1;
+      const displaced = Math.abs(offset.x) > width / 2 || Math.abs(offset.y) > attractionLabelHeight / 2;
       return <MapMarker key={pin.id} map={map} coordinates={pin.point}>
+        {displaced && <span className="map-tour-anchor" aria-hidden="true">
+          <span style={{ width: Math.hypot(offset.x, offset.y), rotate: Math.atan2(offset.y, offset.x) + "rad" }} />
+        </span>}
         <button type="button" className="map-tour-marker" data-selected={pin.selected} data-point={pin.point.join(",")}
           style={{ width, height: attractionLabelHeight, translate: `${offset.x}px ${offset.y}px` }}
           aria-label={grouped ? pin.label + " 주변 관광지" : pin.label} aria-description={pin.detail}
