@@ -313,3 +313,48 @@ test("announces DEM tile failures once while map actions remain usable", async (
   await page.getByRole("complementary", { name: /주변 숙소/ }).getByRole("button", { name: /해운대 물결호텔/ }).waitFor();
   assert.equal(await warning.count(), 1);
 });
+
+test("keeps the selected attraction tappable beside a rail route across mobile rotation", async (t) => {
+  const portrait = { width: 390, height: 844 };
+  const { page } = await mapBrowser(t, { viewport: portrait, hasTouch: true, reducedMotion: "reduce" });
+  await page.goto("/?q=해운대해수욕장");
+  const selected = page.locator('.map-tour-marker[data-selected="true"]');
+  await selected.waitFor();
+  const coordinates = await selected.getAttribute("data-point");
+  const opener = page.getByRole("button", { name: "교통편 검색", exact: true });
+  const panel = page.getByRole("complementary", { name: /가는 교통편/ });
+  const touchable = async () => {
+    await page.waitForFunction(() => {
+      const node = document.querySelector('.map-tour-marker[data-selected="true"]');
+      if (!node) return false;
+      const rect = node.getBoundingClientRect();
+      return node.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+    }, undefined, { timeout: 5000 });
+    assert.equal(await selected.getAttribute("data-point"), coordinates);
+    assert.ok(await page.locator(".map-tour-marker").count() <= 20);
+  };
+  const search = async () => {
+    await opener.tap();
+    for (const [label, stop] of [["출발지", "서울역"], ["도착지", "부산역"]]) {
+      await panel.getByLabel(label, { exact: true }).fill(stop);
+      await panel.getByRole("button", { name: stop, exact: true }).tap();
+    }
+    await panel.getByLabel("출발 날짜").fill("2026-12-01");
+    await panel.getByRole("button", { name: "검색", exact: true }).tap();
+    await page.locator('[data-route="active"]').waitFor();
+    await page.waitForFunction(() => Number(document.querySelector(".map-viewport")?.dataset.zoom) < 13);
+  };
+  await search();
+  await touchable();
+  await page.setViewportSize({ width: 844, height: 390 });
+  await touchable();
+  assert.equal(await panel.getByLabel("출발지", { exact: true }).inputValue(), "서울역");
+  await page.setViewportSize(portrait);
+  await touchable();
+  await panel.getByRole("button", { name: "닫기", exact: true }).tap();
+  await touchable();
+  await search();
+  await selected.tap();
+  await panel.waitFor({ state: "hidden" });
+  await page.locator(".map-attraction-toggle").getByText("해운대해수욕장", { exact: true }).waitFor();
+});

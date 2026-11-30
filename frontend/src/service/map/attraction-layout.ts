@@ -19,22 +19,37 @@ function distanceSquared(a: ScreenPoint, b: ScreenPoint) {
   return (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
 }
 
-function clearLabel(original: ScreenRect, frame: Frame, reserved: ScreenRect[]) {
+function clearLabel(original: ScreenRect, frame: Frame, reserved: ScreenRect[], selected: boolean) {
   const blockers = reserved.filter((rect) => overlap(original, rect));
   if (!blockers.length) return original;
 
   let best: ScreenRect | undefined;
   let distance = 120 ** 2;
+  const consider = (x: number, y: number) => {
+    const shifted = { left: original.left + x, right: original.right + x, top: original.top + y, bottom: original.bottom + y };
+    const squared = x * x + y * y;
+    if (squared >= distance || shifted.left < 0 || shifted.top < 0
+      || shifted.right > frame.width || shifted.bottom > frame.height || reserved.some((other) => overlap(shifted, other))) return;
+    distance = squared;
+    best = shifted;
+  };
   for (const rect of blockers) {
-    for (const [x, y] of [[rect.left - original.right, 0], [rect.right - original.left, 0],
-      [0, rect.top - original.bottom], [0, rect.bottom - original.top]]) {
-      const shifted = { left: original.left + x, right: original.right + x, top: original.top + y, bottom: original.bottom + y };
-      const squared = x * x + y * y;
-      if (squared >= distance || shifted.left < 0 || shifted.top < 0
-        || shifted.right > frame.width || shifted.bottom > frame.height || reserved.some((other) => overlap(shifted, other))) continue;
-      distance = squared;
-      best = shifted;
-    }
+    consider(rect.left - original.right, 0);
+    consider(rect.right - original.left, 0);
+    consider(0, rect.top - original.bottom);
+    consider(0, rect.bottom - original.top);
+  }
+  if (best || !selected) return best;
+
+  distance = Infinity;
+  const horizontal = [0, -original.left, frame.width - original.right];
+  const vertical = [0, -original.top, frame.height - original.bottom];
+  for (const rect of reserved) {
+    horizontal.push(rect.left - original.right, rect.right - original.left);
+    vertical.push(rect.top - original.bottom, rect.bottom - original.top);
+  }
+  for (const x of horizontal) {
+    for (const y of vertical) consider(x, y);
   }
   return best;
 }
@@ -54,7 +69,7 @@ export function layoutAttractions(pins: TourPin[], project: (point: Point) => Sc
     const centerY = Math.max(halfHeight + gap, Math.min(labelY, frame.height - halfHeight - gap));
     const original = { left: centerX - halfWidth - gap, right: centerX + halfWidth + gap,
       top: centerY - halfHeight - gap, bottom: centerY + halfHeight + gap };
-    const box = clearLabel(original, frame, reserved);
+    const box = clearLabel(original, frame, reserved, pin.selected === true);
     candidates.push({ pin, position, original, box, offset: {
       x: centerX - x + (box ? box.left - original.left : 0),
       y: centerY - y + (box ? box.top - original.top : 0),

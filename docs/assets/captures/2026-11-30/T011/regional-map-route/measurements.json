@@ -1,0 +1,1305 @@
+{
+  "before": [
+    {
+      "width": 390,
+      "stage": "route",
+      "viewport": [
+        390,
+        844
+      ],
+      "id": "897",
+      "zoom": 5.856762071826526,
+      "coordinate": [
+        129.160279,
+        35.159084
+      ],
+      "projected": [
+        288.3567495597924,
+        375.5355601987682
+      ],
+      "padding": {
+        "top": 130,
+        "bottom": 464,
+        "left": 35,
+        "right": 35
+      },
+      "selectedHit": null,
+      "panel": {
+        "x": 10,
+        "y": 276.96875,
+        "width": 370,
+        "height": 557.03125,
+        "top": 276.96875,
+        "right": 380,
+        "bottom": 834,
+        "left": 10
+      },
+      "formHit": {
+        "left": 27,
+        "top": 364.796875,
+        "right": 192,
+        "bottom": 398.796875,
+        "hit": true,
+        "target": ""
+      },
+      "count": 0,
+      "peak": 3,
+      "frames": 230,
+      "route": "active",
+      "pathPoints": 204,
+      "stops": [
+        [
+          "서울",
+          {
+            "left": 81.27618408203125,
+            "top": 104,
+            "right": 134.30743408203125,
+            "bottom": 134,
+            "hit": true,
+            "target": ""
+          }
+        ],
+        [
+          "부산",
+          {
+            "left": 252.16641235351562,
+            "top": 353.95416259765625,
+            "right": 305.1976623535156,
+            "bottom": 383.95416259765625,
+            "hit": false,
+            "target": ""
+          }
+        ]
+      ]
+    },
+    {
+      "width": 1440,
+      "stage": "route",
+      "viewport": [
+        1440,
+        900
+      ],
+      "id": "897",
+      "zoom": 6.835273695080256,
+      "coordinate": [
+        129.160279,
+        35.159084
+      ],
+      "projected": [
+        1087.4733602651938,
+        678.5621067321756
+      ],
+      "padding": {
+        "top": 135,
+        "bottom": 115,
+        "left": 442,
+        "right": 115
+      },
+      "selectedPoint": "129.160279,35.159084",
+      "selectedHit": {
+        "left": 1021.473388671875,
+        "top": 613.4553833007812,
+        "right": 1153.473388671875,
+        "bottom": 657.4553833007812,
+        "hit": true,
+        "target": ""
+      },
+      "panel": {
+        "x": 18,
+        "y": 84,
+        "width": 420,
+        "height": 798,
+        "top": 84,
+        "right": 438,
+        "bottom": 882,
+        "left": 18
+      },
+      "formHit": {
+        "left": 35,
+        "top": 171.828125,
+        "right": 225,
+        "bottom": 205.828125,
+        "hit": true,
+        "target": ""
+      },
+      "count": 1,
+      "peak": 12,
+      "frames": 214,
+      "route": "active",
+      "pathPoints": 204,
+      "stops": [
+        [
+          "서울",
+          {
+            "left": 701.0864868164062,
+            "top": 248.92974853515625,
+            "right": 754.1177368164062,
+            "bottom": 278.92974853515625,
+            "hit": true,
+            "target": ""
+          }
+        ],
+        [
+          "부산",
+          {
+            "left": 1040.55908203125,
+            "top": 661.4553833007812,
+            "right": 1093.59033203125,
+            "bottom": 691.4553833007812,
+            "hit": true,
+            "target": ""
+          }
+        ]
+      ]
+    }
+  ],
+  "after": [
+    {
+      "width": 390,
+      "stage": "form-open",
+      "viewport": [
+        390,
+        844
+      ],
+      "id": "897",
+      "zoom": 13.821211543226237,
+      "coordinate": [
+        129.160279,
+        35.159084
+      ],
+      "projected": [
+        217.63167197745747,
+        257.2303624492121
+      ],
+      "padding": {
+        "top": 0,
+        "bottom": 397,
+        "left": 0,
+        "right": 0
+      },
+      "selectedPoint": "129.160279,35.159084",
+      "selectedHit": {
+        "left": 171.6316680908203,
+        "top": 193.40626525878906,
+        "right": 263.63165283203125,
+        "bottom": 237.40626525878906,
+        "hit": true,
+        "target": ""
+      },
+      "panel": {
+        "x": 10,
+        "y": 276.96875,
+        "width": 370,
+        "height": 557.03125,
+        "top": 276.96875,
+        "right": 380,
+        "bottom": 834,
+        "left": 10
+      },
+      "formHit": {
+        "left": 27,
+        "top": 364.796875,
+        "right": 192,
+        "bottom": 398.796875,
+        "hit": true,
+        "target": ""
+      },
+      "count": 3,
+      "peak": 8,
+      "frames": 104,
+      "route": "none",
+      "stops": []
+    },
+    {
+      "width": 390,
+      "stage": "route",
+      "viewport": [
+        390,
+        844
+      ],
+      "id": "897",
+      "zoom": 4.3072475316876355,
+      "coordinate": [
+        129.160279,
+        35.159084
+      ],
+      "projected": [
+        226.89299956836265,
+        227.88108575290457
+      ],
+      "padding": {
+        "top": 144,
+        "bottom": 614.59375,
+        "left": 35,
+        "right": 35
+      },
+      "selectedPoint": "129.160279,35.159084",
+      "selectedHit": {
+        "left": 40.828125,
+        "top": 166.88108825683594,
+        "right": 132.828125,
+        "bottom": 210.88108825683594,
+        "hit": true,
+        "target": ""
+      },
+      "panel": {
+        "x": 10,
+        "y": 276.96875,
+        "width": 370,
+        "height": 557.03125,
+        "top": 276.96875,
+        "right": 380,
+        "bottom": 834,
+        "left": 10
+      },
+      "formHit": {
+        "left": 27,
+        "top": 364.796875,
+        "right": 192,
+        "bottom": 398.796875,
+        "hit": true,
+        "target": ""
+      },
+      "count": 1,
+      "peak": 8,
+      "frames": 281,
+      "route": "active",
+      "pathPoints": 204,
+      "stops": [
+        [
+          "서울",
+          {
+            "left": 138.69187927246094,
+            "top": 118,
+            "right": 191.72312927246094,
+            "bottom": 148,
+            "hit": true,
+            "target": ""
+          }
+        ],
+        [
+          "부산",
+          {
+            "left": 197.07225036621094,
+            "top": 203.39059448242188,
+            "right": 250.10350036621094,
+            "bottom": 233.39059448242188,
+            "hit": true,
+            "target": ""
+          }
+        ]
+      ]
+    },
+    {
+      "width": 390,
+      "stage": "route-landscape",
+      "viewport": [
+        844,
+        390
+      ],
+      "id": "897",
+      "zoom": 4.620260804109395,
+      "coordinate": [
+        129.160279,
+        35.159084
+      ],
+      "projected": [
+        555.1206641329325,
+        256.1553687251284
+      ],
+      "padding": {
+        "top": 135,
+        "bottom": 115,
+        "left": 302,
+        "right": 115
+      },
+      "selectedPoint": "129.160279,35.159084",
+      "selectedHit": {
+        "left": 489.12066650390625,
+        "top": 184.03060913085938,
+        "right": 621.1206665039062,
+        "bottom": 228.03060913085938,
+        "hit": true,
+        "target": ""
+      },
+      "panel": {
+        "x": 18,
+        "y": 84,
+        "width": 261.625,
+        "height": 288,
+        "top": 84,
+        "right": 279.625,
+        "bottom": 372,
+        "left": 18
+      },
+      "formHit": {
+        "left": 35,
+        "top": 171.828125,
+        "right": 145.8125,
+        "bottom": 205.828125,
+        "hit": true,
+        "target": ""
+      },
+      "count": 1,
+      "peak": 8,
+      "frames": 320,
+      "route": "active",
+      "pathPoints": 204,
+      "stops": [
+        [
+          "서울",
+          {
+            "left": 451.9731750488281,
+            "top": 125.94992065429688,
+            "right": 505.0044250488281,
+            "bottom": 155.94992065429688,
+            "hit": true,
+            "target": ""
+          }
+        ],
+        [
+          "부산",
+          {
+            "left": 524.4990844726562,
+            "top": 232.03060913085938,
+            "right": 577.5303344726562,
+            "bottom": 262.0306091308594,
+            "hit": true,
+            "target": ""
+          }
+        ]
+      ]
+    },
+    {
+      "width": 390,
+      "stage": "route-short-landscape",
+      "viewport": [
+        667,
+        375
+      ],
+      "id": "897",
+      "zoom": 4.2129058820518015,
+      "coordinate": [
+        129.160279,
+        35.159084
+      ],
+      "projected": [
+        363.37415985913077,
+        83.82137926360633
+      ],
+      "padding": {
+        "top": 5.25,
+        "bottom": 289.75,
+        "left": 35,
+        "right": 35
+      },
+      "selectedPoint": "129.160279,35.159084",
+      "selectedHit": {
+        "left": 390.79388427734375,
+        "top": 22.821380615234375,
+        "right": 482.79388427734375,
+        "bottom": 66.82138061523438,
+        "hit": true,
+        "target": ""
+      },
+      "panel": {
+        "x": 10,
+        "y": 117.5,
+        "width": 647,
+        "height": 247.5,
+        "top": 117.5,
+        "right": 657,
+        "bottom": 365,
+        "left": 10
+      },
+      "formHit": {
+        "left": 27,
+        "top": 205.328125,
+        "right": 330.5,
+        "bottom": 239.328125,
+        "hit": true,
+        "target": ""
+      },
+      "count": 1,
+      "peak": 8,
+      "frames": 357,
+      "route": "active",
+      "pathPoints": 204,
+      "stops": [
+        [
+          "서울",
+          {
+            "left": 279.0777587890625,
+            "top": -20.75,
+            "right": 332.1090087890625,
+            "bottom": 9.25,
+            "hit": false
+          }
+        ],
+        [
+          "부산",
+          {
+            "left": 333.76263427734375,
+            "top": 59.235328674316406,
+            "right": 386.79388427734375,
+            "bottom": 89.2353286743164,
+            "hit": false,
+            "target": ""
+          }
+        ]
+      ]
+    },
+    {
+      "width": 390,
+      "stage": "route-portrait-again",
+      "viewport": [
+        390,
+        844
+      ],
+      "id": "897",
+      "zoom": 4.307247531687629,
+      "coordinate": [
+        129.160279,
+        35.159084
+      ],
+      "projected": [
+        226.8929995683656,
+        227.88108575290457
+      ],
+      "padding": {
+        "top": 144,
+        "bottom": 614.59375,
+        "left": 35,
+        "right": 35
+      },
+      "selectedPoint": "129.160279,35.159084",
+      "selectedHit": {
+        "left": 40.828125,
+        "top": 166.88108825683594,
+        "right": 132.828125,
+        "bottom": 210.88108825683594,
+        "hit": true,
+        "target": ""
+      },
+      "panel": {
+        "x": 10,
+        "y": 276.96875,
+        "width": 370,
+        "height": 557.03125,
+        "top": 276.96875,
+        "right": 380,
+        "bottom": 834,
+        "left": 10
+      },
+      "formHit": {
+        "left": 27,
+        "top": 364.796875,
+        "right": 192,
+        "bottom": 398.796875,
+        "hit": true,
+        "target": ""
+      },
+      "count": 1,
+      "peak": 8,
+      "frames": 393,
+      "route": "active",
+      "pathPoints": 204,
+      "stops": [
+        [
+          "서울",
+          {
+            "left": 138.69187927246094,
+            "top": 118,
+            "right": 191.72312927246094,
+            "bottom": 148,
+            "hit": true,
+            "target": ""
+          }
+        ],
+        [
+          "부산",
+          {
+            "left": 197.07225036621094,
+            "top": 203.39059448242188,
+            "right": 250.10350036621094,
+            "bottom": 233.39059448242188,
+            "hit": true,
+            "target": ""
+          }
+        ]
+      ]
+    },
+    {
+      "width": 390,
+      "stage": "panel-closed",
+      "viewport": [
+        390,
+        844
+      ],
+      "id": "897",
+      "zoom": 13.821211543226237,
+      "coordinate": [
+        129.160279,
+        35.159084
+      ],
+      "projected": [
+        217.63167197745747,
+        455.7303624492121
+      ],
+      "padding": {
+        "top": 0,
+        "bottom": 0,
+        "left": 0,
+        "right": 0
+      },
+      "selectedPoint": "129.160279,35.159084",
+      "selectedHit": {
+        "left": 171.6316680908203,
+        "top": 433.7303771972656,
+        "right": 263.63165283203125,
+        "bottom": 477.7303771972656,
+        "hit": true,
+        "target": ""
+      },
+      "formHit": null,
+      "count": 7,
+      "peak": 8,
+      "frames": 486,
+      "route": "none",
+      "stops": []
+    },
+    {
+      "width": 390,
+      "stage": "form-open",
+      "viewport": [
+        390,
+        844
+      ],
+      "id": "897",
+      "zoom": 13.821211543226237,
+      "coordinate": [
+        129.160279,
+        35.159084
+      ],
+      "projected": [
+        217.63167197745747,
+        257.2303624492121
+      ],
+      "padding": {
+        "top": 0,
+        "bottom": 397,
+        "left": 0,
+        "right": 0
+      },
+      "selectedPoint": "129.160279,35.159084",
+      "selectedHit": {
+        "left": 171.6316680908203,
+        "top": 193.40626525878906,
+        "right": 263.63165283203125,
+        "bottom": 237.40626525878906,
+        "hit": true,
+        "target": ""
+      },
+      "panel": {
+        "x": 8.998929977416992,
+        "y": 276.96875,
+        "width": 370,
+        "height": 557.03125,
+        "top": 276.96875,
+        "right": 378.998929977417,
+        "bottom": 834,
+        "left": 8.998929977416992
+      },
+      "formHit": {
+        "left": 25.998929977416992,
+        "top": 364.796875,
+        "right": 190.998929977417,
+        "bottom": 398.796875,
+        "hit": true,
+        "target": ""
+      },
+      "count": 3,
+      "peak": 8,
+      "frames": 519,
+      "route": "none",
+      "stops": []
+    },
+    {
+      "width": 390,
+      "stage": "route-reopened",
+      "viewport": [
+        390,
+        844
+      ],
+      "id": "897",
+      "zoom": 4.3072475316876355,
+      "coordinate": [
+        129.160279,
+        35.159084
+      ],
+      "projected": [
+        226.89299956836265,
+        227.88108575290457
+      ],
+      "padding": {
+        "top": 144,
+        "bottom": 614.59375,
+        "left": 35,
+        "right": 35
+      },
+      "selectedPoint": "129.160279,35.159084",
+      "selectedHit": {
+        "left": 40.828125,
+        "top": 166.88108825683594,
+        "right": 132.828125,
+        "bottom": 210.88108825683594,
+        "hit": true,
+        "target": ""
+      },
+      "panel": {
+        "x": 10,
+        "y": 276.96875,
+        "width": 370,
+        "height": 557.03125,
+        "top": 276.96875,
+        "right": 380,
+        "bottom": 834,
+        "left": 10
+      },
+      "formHit": {
+        "left": 27,
+        "top": 364.796875,
+        "right": 192,
+        "bottom": 398.796875,
+        "hit": true,
+        "target": ""
+      },
+      "count": 1,
+      "peak": 8,
+      "frames": 729,
+      "route": "active",
+      "pathPoints": 204,
+      "stops": [
+        [
+          "서울",
+          {
+            "left": 138.69187927246094,
+            "top": 118,
+            "right": 191.72312927246094,
+            "bottom": 148,
+            "hit": true,
+            "target": ""
+          }
+        ],
+        [
+          "부산",
+          {
+            "left": 197.07225036621094,
+            "top": 203.39059448242188,
+            "right": 250.10350036621094,
+            "bottom": 233.39059448242188,
+            "hit": true,
+            "target": ""
+          }
+        ]
+      ]
+    },
+    {
+      "width": 390,
+      "stage": "selected-tapped",
+      "id": "897"
+    },
+    {
+      "width": 1440,
+      "stage": "form-open",
+      "viewport": [
+        1440,
+        900
+      ],
+      "id": "897",
+      "zoom": 13.285363707095819,
+      "coordinate": [
+        129.160279,
+        35.159084
+      ],
+      "projected": [
+        941.501990290307,
+        467.34183530031873
+      ],
+      "padding": {
+        "top": 0,
+        "bottom": 0,
+        "left": 420,
+        "right": 0
+      },
+      "selectedPoint": "129.160279,35.159084",
+      "selectedHit": {
+        "left": 875.5031127929688,
+        "top": 445.2059020996094,
+        "right": 1007.5031127929688,
+        "bottom": 489.2059020996094,
+        "hit": true,
+        "target": ""
+      },
+      "panel": {
+        "x": 18,
+        "y": 84,
+        "width": 420,
+        "height": 798,
+        "top": 84,
+        "right": 438,
+        "bottom": 882,
+        "left": 18
+      },
+      "formHit": {
+        "left": 35,
+        "top": 171.828125,
+        "right": 225,
+        "bottom": 205.828125,
+        "hit": true,
+        "target": ""
+      },
+      "count": 15,
+      "peak": 15,
+      "frames": 97,
+      "route": "none",
+      "stops": []
+    },
+    {
+      "width": 1440,
+      "stage": "route",
+      "viewport": [
+        1440,
+        900
+      ],
+      "id": "897",
+      "zoom": 6.8352736950802395,
+      "coordinate": [
+        129.160279,
+        35.159084
+      ],
+      "projected": [
+        1096.4733602652163,
+        678.5621067321675
+      ],
+      "padding": {
+        "top": 135,
+        "bottom": 115,
+        "left": 460,
+        "right": 115
+      },
+      "selectedPoint": "129.160279,35.159084",
+      "selectedHit": {
+        "left": 1030.473388671875,
+        "top": 613.4553833007812,
+        "right": 1162.473388671875,
+        "bottom": 657.4553833007812,
+        "hit": true,
+        "target": ""
+      },
+      "panel": {
+        "x": 18,
+        "y": 84,
+        "width": 420,
+        "height": 798,
+        "top": 84,
+        "right": 438,
+        "bottom": 882,
+        "left": 18
+      },
+      "formHit": {
+        "left": 35,
+        "top": 171.828125,
+        "right": 225,
+        "bottom": 205.828125,
+        "hit": true,
+        "target": ""
+      },
+      "count": 1,
+      "peak": 15,
+      "frames": 242,
+      "route": "active",
+      "pathPoints": 204,
+      "stops": [
+        [
+          "서울",
+          {
+            "left": 710.0864868164062,
+            "top": 248.92974853515625,
+            "right": 763.1177368164062,
+            "bottom": 278.92974853515625,
+            "hit": true,
+            "target": ""
+          }
+        ],
+        [
+          "부산",
+          {
+            "left": 1049.55908203125,
+            "top": 661.4553833007812,
+            "right": 1102.59033203125,
+            "bottom": 691.4553833007812,
+            "hit": true,
+            "target": ""
+          }
+        ]
+      ]
+    },
+    {
+      "width": 1440,
+      "stage": "panel-closed",
+      "viewport": [
+        1440,
+        900
+      ],
+      "id": "897",
+      "zoom": 13.285363707095819,
+      "coordinate": [
+        129.160279,
+        35.159084
+      ],
+      "projected": [
+        731.5019902905236,
+        467.34183530031873
+      ],
+      "padding": {
+        "top": 0,
+        "bottom": 0,
+        "left": 0,
+        "right": 0
+      },
+      "selectedPoint": "129.160279,35.159084",
+      "selectedHit": {
+        "left": 665.5020141601562,
+        "top": 445.3418273925781,
+        "right": 797.5020141601562,
+        "bottom": 489.3418273925781,
+        "hit": true,
+        "target": ""
+      },
+      "formHit": null,
+      "count": 20,
+      "peak": 20,
+      "frames": 332,
+      "route": "none",
+      "stops": []
+    },
+    {
+      "width": 1440,
+      "stage": "form-open",
+      "viewport": [
+        1440,
+        900
+      ],
+      "id": "897",
+      "zoom": 13.285363707095819,
+      "coordinate": [
+        129.160279,
+        35.159084
+      ],
+      "projected": [
+        941.501990290307,
+        467.34183530031873
+      ],
+      "padding": {
+        "top": 0,
+        "bottom": 0,
+        "left": 420,
+        "right": 0
+      },
+      "selectedPoint": "129.160279,35.159084",
+      "selectedHit": {
+        "left": 875.5020141601562,
+        "top": 445.3418273925781,
+        "right": 1007.5020141601562,
+        "bottom": 489.3418273925781,
+        "hit": true,
+        "target": ""
+      },
+      "panel": {
+        "x": 17.242998123168945,
+        "y": 84,
+        "width": 420,
+        "height": 798,
+        "top": 84,
+        "right": 437.24299812316895,
+        "bottom": 882,
+        "left": 17.242998123168945
+      },
+      "formHit": {
+        "left": 34.24299621582031,
+        "top": 171.828125,
+        "right": 224.2429962158203,
+        "bottom": 205.828125,
+        "hit": true,
+        "target": ""
+      },
+      "count": 15,
+      "peak": 20,
+      "frames": 364,
+      "route": "none",
+      "stops": []
+    },
+    {
+      "width": 1440,
+      "stage": "route-reopened",
+      "viewport": [
+        1440,
+        900
+      ],
+      "id": "897",
+      "zoom": 6.8352736950802395,
+      "coordinate": [
+        129.160279,
+        35.159084
+      ],
+      "projected": [
+        1096.4733602652163,
+        678.5621067321675
+      ],
+      "padding": {
+        "top": 135,
+        "bottom": 115,
+        "left": 460,
+        "right": 115
+      },
+      "selectedPoint": "129.160279,35.159084",
+      "selectedHit": {
+        "left": 1030.473388671875,
+        "top": 613.4553833007812,
+        "right": 1162.473388671875,
+        "bottom": 657.4553833007812,
+        "hit": true,
+        "target": ""
+      },
+      "panel": {
+        "x": 18,
+        "y": 84,
+        "width": 420,
+        "height": 798,
+        "top": 84,
+        "right": 438,
+        "bottom": 882,
+        "left": 18
+      },
+      "formHit": {
+        "left": 35,
+        "top": 171.828125,
+        "right": 225,
+        "bottom": 205.828125,
+        "hit": true,
+        "target": ""
+      },
+      "count": 1,
+      "peak": 20,
+      "frames": 504,
+      "route": "active",
+      "pathPoints": 204,
+      "stops": [
+        [
+          "서울",
+          {
+            "left": 710.0864868164062,
+            "top": 248.92974853515625,
+            "right": 763.1177368164062,
+            "bottom": 278.92974853515625,
+            "hit": true,
+            "target": ""
+          }
+        ],
+        [
+          "부산",
+          {
+            "left": 1049.55908203125,
+            "top": 661.4553833007812,
+            "right": 1102.59033203125,
+            "bottom": 691.4553833007812,
+            "hit": true,
+            "target": ""
+          }
+        ]
+      ]
+    },
+    {
+      "width": 1440,
+      "stage": "selected-tapped",
+      "id": "897"
+    }
+  ],
+  "distribution": {
+    "1440": [
+      {
+        "scene": "national",
+        "count": 4,
+        "available": 2,
+        "represented": 2,
+        "reachable": 2,
+        "collisions": 0,
+        "hits": 4
+      },
+      {
+        "scene": "national-near",
+        "count": 20,
+        "available": 9,
+        "represented": 9,
+        "reachable": 9,
+        "collisions": 0,
+        "hits": 20
+      },
+      {
+        "scene": "wide",
+        "count": 20,
+        "available": 8,
+        "represented": 8,
+        "reachable": 8,
+        "collisions": 0,
+        "hits": 20
+      },
+      {
+        "scene": "regional",
+        "count": 20,
+        "available": 11,
+        "represented": 10,
+        "reachable": 11,
+        "collisions": 0,
+        "hits": 20
+      },
+      {
+        "scene": "regional-near",
+        "count": 20,
+        "available": 12,
+        "represented": 11,
+        "reachable": 12,
+        "collisions": 0,
+        "hits": 20
+      },
+      {
+        "scene": "city",
+        "count": 20,
+        "available": 12,
+        "represented": 11,
+        "reachable": 12,
+        "collisions": 0,
+        "hits": 20
+      },
+      {
+        "scene": "city-near",
+        "count": 20,
+        "available": 9,
+        "represented": 9,
+        "reachable": 9,
+        "collisions": 0,
+        "hits": 20
+      },
+      {
+        "scene": "neighborhood-far",
+        "count": 20,
+        "available": 9,
+        "represented": 8,
+        "reachable": 9,
+        "collisions": 0,
+        "hits": 20
+      },
+      {
+        "scene": "neighborhood",
+        "count": 20,
+        "available": 9,
+        "represented": 8,
+        "reachable": 9,
+        "collisions": 0,
+        "hits": 20
+      },
+      {
+        "scene": "detail-far",
+        "count": 14,
+        "available": 9,
+        "represented": 9,
+        "reachable": 9,
+        "collisions": 0,
+        "hits": 14
+      },
+      {
+        "scene": "detail",
+        "count": 6,
+        "available": 4,
+        "represented": 4,
+        "reachable": 4,
+        "collisions": 0,
+        "hits": 6
+      },
+      {
+        "scene": "ocean",
+        "count": 0,
+        "available": 0,
+        "represented": 0,
+        "reachable": 0,
+        "collisions": 0,
+        "hits": 0
+      },
+      {
+        "scene": "sparse",
+        "count": 15,
+        "available": 9,
+        "represented": 9,
+        "reachable": 9,
+        "collisions": 0,
+        "hits": 15
+      },
+      {
+        "scene": "regional-return",
+        "count": 20,
+        "available": 11,
+        "represented": 10,
+        "reachable": 11,
+        "collisions": 0,
+        "hits": 20
+      },
+      {
+        "scene": "disabled",
+        "count": 1,
+        "available": 1,
+        "represented": 1,
+        "reachable": 1,
+        "collisions": 0,
+        "hits": 1
+      }
+    ],
+    "390": [
+      {
+        "scene": "national",
+        "count": 5,
+        "available": 4,
+        "represented": 3,
+        "reachable": 4,
+        "collisions": 0,
+        "hits": 5
+      },
+      {
+        "scene": "national-near",
+        "count": 20,
+        "available": 12,
+        "represented": 11,
+        "reachable": 12,
+        "collisions": 0,
+        "hits": 20
+      },
+      {
+        "scene": "wide",
+        "count": 18,
+        "available": 10,
+        "represented": 9,
+        "reachable": 10,
+        "collisions": 0,
+        "hits": 18
+      },
+      {
+        "scene": "regional",
+        "count": 20,
+        "available": 12,
+        "represented": 10,
+        "reachable": 12,
+        "collisions": 0,
+        "hits": 20
+      },
+      {
+        "scene": "regional-near",
+        "count": 16,
+        "available": 11,
+        "represented": 9,
+        "reachable": 11,
+        "collisions": 0,
+        "hits": 16
+      },
+      {
+        "scene": "city",
+        "count": 16,
+        "available": 11,
+        "represented": 9,
+        "reachable": 11,
+        "collisions": 0,
+        "hits": 16
+      },
+      {
+        "scene": "city-near",
+        "count": 11,
+        "available": 7,
+        "represented": 7,
+        "reachable": 7,
+        "collisions": 0,
+        "hits": 11
+      },
+      {
+        "scene": "neighborhood-far",
+        "count": 7,
+        "available": 5,
+        "represented": 5,
+        "reachable": 5,
+        "collisions": 0,
+        "hits": 7
+      },
+      {
+        "scene": "neighborhood",
+        "count": 7,
+        "available": 5,
+        "represented": 5,
+        "reachable": 5,
+        "collisions": 0,
+        "hits": 7
+      },
+      {
+        "scene": "detail-far",
+        "count": 2,
+        "available": 2,
+        "represented": 2,
+        "reachable": 2,
+        "collisions": 0,
+        "hits": 2
+      },
+      {
+        "scene": "detail",
+        "count": 2,
+        "available": 2,
+        "represented": 2,
+        "reachable": 2,
+        "collisions": 0,
+        "hits": 2
+      },
+      {
+        "scene": "ocean",
+        "count": 0,
+        "available": 0,
+        "represented": 0,
+        "reachable": 0,
+        "collisions": 0,
+        "hits": 0
+      },
+      {
+        "scene": "sparse",
+        "count": 7,
+        "available": 6,
+        "represented": 6,
+        "reachable": 6,
+        "collisions": 0,
+        "hits": 7
+      },
+      {
+        "scene": "regional-return",
+        "count": 20,
+        "available": 12,
+        "represented": 10,
+        "reachable": 12,
+        "collisions": 0,
+        "hits": 20
+      },
+      {
+        "scene": "disabled",
+        "count": 1,
+        "available": 2,
+        "represented": 1,
+        "reachable": 2,
+        "collisions": 0,
+        "hits": 1
+      }
+    ]
+  }
+}

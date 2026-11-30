@@ -63,3 +63,20 @@ it("keeps isolated edge places reachable by moving their labels clear of control
     }
   }
 });
+
+it("places the selected route landmark in the nearest free corner when crossing controls cover both axes", () => {
+  const selected = { ...pin(897, 195, 439), selected: true, routeTarget: true };
+  const controls = [
+    { left: 137, top: 0, right: 252, bottom: 844 },
+    { left: 0, top: 365, right: 390, bottom: 450 },
+  ];
+  const groups = layoutAttractions([selected], project, { width: 390, height: 844 }, controls);
+  expect(groups).toHaveLength(1);
+  const [{ representative, offset, width }] = groups;
+  expect(representative.point).toEqual(selected.point);
+  const left = selected.point[0] + offset.x - width / 2;
+  const top = selected.point[1] + offset.y - 22;
+  for (const box of controls) {
+    expect(left + width <= box.left || left >= box.right || top + 44 <= box.top || top >= box.bottom).toBe(true);
+  }
+});

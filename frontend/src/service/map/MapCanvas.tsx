@@ -38,6 +38,23 @@ function panelPadding(map: LibreMap, transportOpen: boolean, stayOpen: boolean) 
     ? { top: 0, bottom: transportOpen || stayOpen ? Math.round(height * 0.47) : 0, left: 0, right: 0 }
     : { top: 0, bottom: 0, left: transportOpen ? Math.min(420, width * 0.31) : 0, right: stayOpen ? Math.min(420, width * 0.31) : 0 };
 }
+function routePadding(container: HTMLElement, transportOpen: boolean, stayOpen: boolean) {
+  const { clientWidth: width, clientHeight: height } = container;
+  const screen = container.closest(".map-screen");
+  const transport = transportOpen ? screen?.querySelector<HTMLElement>('.ui-panel[data-side="left"]') : null;
+  const stay = stayOpen ? screen?.querySelector<HTMLElement>('.ui-panel[data-side="right"]') : null;
+  if (width > 720) return {
+    top: 135, bottom: 115, left: transport ? transport.offsetWidth + 40 : 120, right: stay ? stay.offsetWidth + 40 : 115,
+  };
+  const sheet = Math.max(transport?.offsetHeight ?? 0, stay?.offsetHeight ?? 0);
+  // The sheet's layout height excludes the translation used while it slides into view.
+  const inset = Number.parseFloat(getComputedStyle(transport ?? stay ?? container).bottom) || 0;
+  const attribution = container.querySelector<HTMLElement>(".maplibregl-ctrl-attrib");
+  const attributionBottom = attribution && attribution.offsetWidth > width / 2
+    ? container.getBoundingClientRect().bottom - attribution.getBoundingClientRect().top + 12 : 0;
+  const bottom = Math.min(height - 56, Math.max(72, sheet + inset + 22, attributionBottom));
+  return { top: Math.min(144, Math.max(0, height - bottom - 80)), bottom, left: 35, right: 35 };
+}
 function mapViewport(map: LibreMap): Viewport {
   const bounds = map.getBounds();
   return [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()];
@@ -56,11 +73,11 @@ export function MapCanvas({ target, overview, initialCamera, route, routeSelecti
   const followed = useRef<CameraTarget | undefined>(undefined);
   const browseStart = useRef<ReturnType<typeof snapshot> | undefined>(undefined);
   const beforeRoute = useRef<ReturnType<typeof snapshot> | undefined>(undefined);
-  const lastRoute = useRef<Route | RouteSelection | undefined>(undefined);
   const routeFocus = routeSelection ?? route;
   const latest = useRef({ onViewport, target, overview, initialCamera });
   latest.current = { onViewport, target, overview, initialCamera };
   const tourPins = useMemo(() => pins.filter((pin): pin is TourPin => pin.kind === "tour"), [pins]);
+  const [selectedLng, selectedLat] = tourPins.find((pin) => pin.selected)?.point ?? [];
   const otherPins = useMemo(() => pins.filter((pin) => pin.kind !== "tour"), [pins]);
 
   useEffect(() => {
@@ -98,7 +115,6 @@ export function MapCanvas({ target, overview, initialCamera, route, routeSelecti
       followed.current = arrival;
       browseStart.current = !arrival ? snapshot(view) : undefined;
       beforeRoute.current = undefined;
-      lastRoute.current = undefined;
       view.addControl(new NavigationControl({ visualizePitch: true }), "bottom-right");
       const report = () => {
         const bounds = mapViewport(view);
@@ -149,35 +165,47 @@ export function MapCanvas({ target, overview, initialCamera, route, routeSelecti
       beforeRoute.current = undefined;
       map.flyTo({ center: target.center, zoom: target.zoom, bearing: target.bearing ?? 0,
         pitch: map.getMaxPitch() ? 57 : 0, duration: reduced ? 0 : 950, padding: panelPadding(map, transportOpen, stayOpen) });
+    }
+  }, [map, target, overview, routeFocus, transportOpen, stayOpen, reduced]);
+
+  useEffect(() => {
+    if (!map) return;
+    const minimum = overview ? 2 : 4.5;
+    if (!routeFocus) {
+      if (beforeRoute.current) {
+        map.jumpTo(beforeRoute.current);
+        beforeRoute.current = undefined;
+      }
+      if (map.getMinZoom() !== minimum) map.setMinZoom(minimum);
       return;
     }
-    if (routeFocus && routeFocus !== lastRoute.current) {
-      lastRoute.current = routeFocus;
-      beforeRoute.current ??= snapshot(map);
-      const bounds = new LngLatBounds();
-      for (const coordinate of route?.geometry.coordinates ?? []) bounds.extend(point(coordinate));
-      if (routeSelection) {
-        bounds.extend(point(routeSelection.from.point));
-        bounds.extend(point(routeSelection.to.point));
-      }
-      if (bounds.isEmpty()) return;
-      const width = map.getContainer().clientWidth;
-      const height = map.getContainer().clientHeight;
-      const mobile = width <= 720;
-      const panel = Math.min(420, width * 0.31);
-      const padding = mobile ? { top: 130, bottom: Math.round(height * 0.55), left: 35, right: 35 }
-        : { top: 135, bottom: 115, left: transportOpen ? panel + 22 : 120, right: stayOpen ? panel + 22 : 115 };
+    const bounds = new LngLatBounds();
+    for (const coordinate of route?.geometry.coordinates ?? []) bounds.extend(point(coordinate));
+    if (routeSelection) {
+      bounds.extend(point(routeSelection.from.point));
+      bounds.extend(point(routeSelection.to.point));
+    }
+    if (bounds.isEmpty()) return;
+    if (selectedLng !== undefined && selectedLat !== undefined) bounds.extend([selectedLng, selectedLat]);
+    beforeRoute.current ??= snapshot(map);
+    const fit = (duration: number) => {
+      const container = map.getContainer();
+      const mobile = container.clientWidth <= 720;
+      const padding = routePadding(container, transportOpen, stayOpen);
       const fitted = map.cameraForBounds(bounds, { absolutePadding: true, bearing: 0, padding, maxZoom: 13 });
       if (fitted?.zoom !== undefined) {
         // Leave room for the perspective tilt and the station labels around both endpoints.
-        map.flyTo({ ...fitted, zoom: mobile ? fitted.zoom : fitted.zoom - 0.4, pitch: mobile ? 0 : 34, duration: reduced ? 0 : 1080 });
+        const zoom = mobile ? fitted.zoom : fitted.zoom - 0.4;
+        const routeMinimum = Math.max(2, Math.min(minimum, zoom));
+        if (map.getMinZoom() !== routeMinimum) map.setMinZoom(routeMinimum);
+        map.flyTo({ ...fitted, zoom, pitch: mobile ? 0 : 34, duration });
       }
-    } else if (!routeFocus && beforeRoute.current) {
-      map.jumpTo(beforeRoute.current);
-      beforeRoute.current = undefined;
-      lastRoute.current = undefined;
-    }
-  }, [map, target, overview, route, routeSelection, routeFocus, transportOpen, stayOpen, reduced]);
+    };
+    const resize = () => fit(0);
+    fit(reduced ? 0 : 1080);
+    map.on("resize", resize);
+    return () => { map.off("resize", resize); };
+  }, [map, route, routeSelection, routeFocus, selectedLng, selectedLat, transportOpen, stayOpen, reduced, overview]);
 
   useEffect(() => {
     if (!map || routeFocus) return;
