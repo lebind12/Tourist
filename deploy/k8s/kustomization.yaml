@@ -58,10 +58,10 @@ replacements:
           - spec.provider.kubernetes.envoyService.annotations.[service.beta.kubernetes.io/azure-pip-name]
 images:
   - name: ghcr.io/lebind12/tourist-booking-app
-    newTag: 966196bcb4c5364de0c0ae7cbfe545ab218b57f5
+    newTag: 85e1282e2cae8628dbbf9eb67a292290f0a92d9a
   - name: ghcr.io/lebind12/tourist-queue-app
-    newTag: 1283ec5ec081d3c96445d4aefe7d520d1cdc7053
+    newTag: 85e1282e2cae8628dbbf9eb67a292290f0a92d9a
   - name: ghcr.io/lebind12/tourist-collector
-    newTag: 1283ec5ec081d3c96445d4aefe7d520d1cdc7053
+    newTag: 85e1282e2cae8628dbbf9eb67a292290f0a92d9a
   - name: ghcr.io/lebind12/tourist-crowd
-    newTag: 1283ec5ec081d3c96445d4aefe7d520d1cdc7053
+    newTag: 85e1282e2cae8628dbbf9eb67a292290f0a92d9a
