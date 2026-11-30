@@ -117,6 +117,33 @@ class JdbcTourQueries implements TourQueries {
     @Override
     public Pins inBounds(Bounds bounds, int limit, PinSelection selection) {
         String withinBounds = "a.lat BETWEEN :minLat AND :maxLat AND a.lng BETWEEN :minLng AND :maxLng";
+        if (selection == PinSelection.viewport) {
+            return new Pins(jdbc.sql("""
+                    WITH candidates AS (
+                        SELECT a.id,
+                               coalesce((a.lng - :minLng) / nullif(:lngSpan, 0), 0) * 16 AS x,
+                               coalesce((a.lat - :minLat) / nullif(:latSpan, 0), 0) * 16 AS y,
+                               row_number() OVER (PARTITION BY a.lat, a.lng ORDER BY a.id) AS coordinate_rank
+                        FROM member.attraction a WHERE %s
+                    ), cells AS (
+                        SELECT *, least(15, floor(x)) AS col, least(15, floor(y)) AS row
+                        FROM candidates
+                    ), ranked AS (
+                        SELECT id, row, col, row_number() OVER (
+                            PARTITION BY row, col ORDER BY coordinate_rank,
+                                power(x - col - 0.5, 2) + power(y - row - 0.5, 2), id
+                        ) AS cell_rank
+                        FROM cells
+                    )
+                    SELECT %s FROM ranked r JOIN member.attraction a ON a.id = r.id
+                    ORDER BY r.cell_rank, r.row, r.col
+                    LIMIT :limit
+                    """.formatted(withinBounds, COLUMNS))
+                    .param("minLat", bounds.minLat()).param("maxLat", bounds.maxLat())
+                    .param("minLng", bounds.minLng()).param("maxLng", bounds.maxLng())
+                    .param("latSpan", bounds.maxLat() - bounds.minLat()).param("lngSpan", bounds.maxLng() - bounds.minLng())
+                    .param("limit", limit).query(JdbcTourQueries::attraction).list());
+        }
         if (selection == PinSelection.distributed) {
             return new Pins(jdbc.sql("""
                     WITH candidates AS (

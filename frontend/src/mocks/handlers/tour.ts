@@ -86,6 +86,28 @@ const dayMs = 86_400_000;
 
 type Coordinates = Pick<Attraction, "lat" | "lng">;
 
+function viewportPins(pins: Attraction[], min: Coordinates, max: Coordinates) {
+  const cells = new Map<number, { pin: Attraction; distance: number; occurrence: number }[]>();
+  const occurrences = new Map<string, number>();
+  for (const pin of [...pins].sort((a, b) => a.id - b.id)) {
+    const x = (pin.lng - min.lng) / (max.lng - min.lng || 1) * 16;
+    const y = (pin.lat - min.lat) / (max.lat - min.lat || 1) * 16;
+    const col = Math.min(15, Math.floor(x));
+    const row = Math.min(15, Math.floor(y));
+    const key = row * 16 + col;
+    const coordinate = [pin.lng, pin.lat].join(",");
+    const occurrence = occurrences.get(coordinate) ?? 0;
+    occurrences.set(coordinate, occurrence + 1);
+    const entries = cells.get(key) ?? [];
+    entries.push({ pin, occurrence, distance: (x - col - 0.5) ** 2 + (y - row - 0.5) ** 2 });
+    cells.set(key, entries);
+  }
+  return [...cells].flatMap(([cell, entries]) =>
+    entries.sort((a, b) => a.occurrence - b.occurrence || a.distance - b.distance || a.pin.id - b.pin.id)
+      .map(({ pin }, rank) => ({ pin, cell, rank })))
+    .sort((a, b) => a.rank - b.rank || a.cell - b.cell).map(({ pin }) => pin);
+}
+
 function distance(a: Coordinates, b: Coordinates): number {
   const radians = Math.PI / 180;
   const h = Math.sin((a.lat - b.lat) * radians / 2) ** 2
@@ -160,12 +182,13 @@ export const tourHandlers = [
     const maxLng = parseNumber(params.get("maxLng"));
     const limit = integer(params.get("limit"), 100, 1, 500);
     const selection = params.get("selection") || "nearest";
-    if (limit === undefined || (selection !== "nearest" && selection !== "distributed") || !(-90 <= minLat && minLat <= maxLat && maxLat <= 90
+    if (limit === undefined || !["nearest", "distributed", "viewport"].includes(selection) || !(-90 <= minLat && minLat <= maxLat && maxLat <= 90
       && -180 <= minLng && minLng <= maxLng && maxLng <= 180)) return problem(400);
     const center = { lat: (minLat + maxLat) / 2, lng: (minLng + maxLng) / 2 };
     const candidates = attractions.filter(({ lat, lng }) => minLat <= lat && lat <= maxLat
       && minLng <= lng && lng <= maxLng);
-    const items = selection === "distributed" ? distributedPins(candidates).slice(0, limit) : candidates
+    const items = selection === "viewport" ? viewportPins(candidates, { lat: minLat, lng: minLng }, { lat: maxLat, lng: maxLng }).slice(0, limit)
+      : selection === "distributed" ? distributedPins(candidates).slice(0, limit) : candidates
       .map((item) => ({ item, distanceM: distance(item, center) }))
       .sort((a, b) => a.distanceM - b.distanceM || a.item.id - b.item.id)
       .slice(0, limit).map(({ item }) => item);

@@ -1,0 +1,6409 @@
+{
+  "1440": {
+    "before": [
+      {
+        "name": "national",
+        "width": 1440,
+        "height": 900,
+        "received": 100,
+        "request": "?minLng=105.52669950151909&minLat=24.0923512570739&maxLng=150.2733004984799&maxLat=46.605366647393026&limit=100&selection=distributed",
+        "moving": [
+          "rgba(0, 0, 0, 0)",
+          "rgb(54, 86, 61)",
+          "1"
+        ],
+        "focus": "rgba(0, 0, 0, 0)",
+        "camera": [
+          127.9,
+          36.15,
+          4.5,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            105.52669950152244,
+            24.09235125707353
+          ],
+          [
+            150.27330049848342,
+            46.60536664739283
+          ]
+        ],
+        "available": 2,
+        "sourceCount": 18248,
+        "sampled": 2,
+        "represented": 2,
+        "count": 100,
+        "groupCount": 0,
+        "allCount": 100,
+        "collisions": 95,
+        "hits": 66,
+        "valid": 100,
+        "center": 100,
+        "token": "",
+        "searchHit": {
+          "ok": false,
+          "target": "service-header"
+        },
+        "rest": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgb(54, 86, 61)",
+          "color": "rgb(255, 255, 255)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(255, 255, 255)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [
+          {
+            "id": 15539,
+            "name": "자산어보 촬영지",
+            "point": "125.918086,34.694408",
+            "cell": "1,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 9102,
+            "name": "배낭기미해수욕장",
+            "point": "125.426692,34.688919",
+            "cell": "1,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 2891,
+            "name": "울릉도 유람선",
+            "point": "130.909708,37.481563",
+            "cell": "2,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 17468,
+            "name": "백령도 콩돌해변",
+            "point": "124.698081,37.92335",
+            "cell": "1,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 10334,
+            "name": "썬빌리지펜션캠핑장",
+            "point": "129.57328,36.061787",
+            "cell": "2,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 13306,
+            "name": "삼척항 대게거리",
+            "point": "129.188098,37.436399",
+            "cell": "2,1",
+            "hit": false,
+            "group": false
+          }
+        ]
+      },
+      {
+        "name": "national-near",
+        "width": 1440,
+        "height": 900,
+        "received": 100,
+        "request": "?minLng=122.30667487537568&minLat=33.27698453458717&maxLng=133.49332512461524&maxLat=38.92150896891175&limit=100&selection=distributed",
+        "moving": [
+          "rgba(0, 0, 0, 0)",
+          "rgb(54, 86, 61)",
+          "1"
+        ],
+        "focus": "rgba(0, 0, 0, 0)",
+        "camera": [
+          127.9,
+          36.15,
+          6.5,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            122.30667487537852,
+            33.2769845345874
+          ],
+          [
+            133.49332512461808,
+            38.92150896891201
+          ]
+        ],
+        "available": 9,
+        "sourceCount": 18248,
+        "sampled": 9,
+        "represented": 9,
+        "count": 100,
+        "groupCount": 0,
+        "allCount": 100,
+        "collisions": 17,
+        "hits": 98,
+        "valid": 100,
+        "center": 63,
+        "token": "",
+        "searchHit": {
+          "ok": false,
+          "target": "service-header"
+        },
+        "rest": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgb(54, 86, 61)",
+          "color": "rgb(255, 255, 255)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(255, 255, 255)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [
+          {
+            "id": 15539,
+            "name": "자산어보 촬영지",
+            "point": "125.918086,34.694408",
+            "cell": "1,2",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 9102,
+            "name": "배낭기미해수욕장",
+            "point": "125.426692,34.688919",
+            "cell": "1,2",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 2891,
+            "name": "울릉도 유람선",
+            "point": "130.909708,37.481563",
+            "cell": "3,0",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 17468,
+            "name": "백령도 콩돌해변",
+            "point": "124.698081,37.92335",
+            "cell": "0,0",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 10334,
+            "name": "썬빌리지펜션캠핑장",
+            "point": "129.57328,36.061787",
+            "cell": "2,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 13306,
+            "name": "삼척항 대게거리",
+            "point": "129.188098,37.436399",
+            "cell": "2,0",
+            "hit": true,
+            "group": false
+          }
+        ]
+      },
+      {
+        "name": "wide",
+        "width": 1440,
+        "height": 900,
+        "received": 100,
+        "request": "?minLng=126.95246093750052&minLat=34.204034963832115&maxLng=130.90753906250035&maxLat=36.22340496252633&limit=100&selection=distributed",
+        "moving": [
+          "rgba(0, 0, 0, 0)",
+          "rgb(54, 86, 61)",
+          "1"
+        ],
+        "focus": "rgba(0, 0, 0, 0)",
+        "camera": [
+          128.93,
+          35.22,
+          8,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            126.95246093750234,
+            34.20403496383199
+          ],
+          [
+            130.90753906250217,
+            36.22340496252622
+          ]
+        ],
+        "available": 8,
+        "sourceCount": 5990,
+        "sampled": 8,
+        "represented": 8,
+        "count": 100,
+        "groupCount": 0,
+        "allCount": 100,
+        "collisions": 16,
+        "hits": 79,
+        "valid": 100,
+        "center": 21,
+        "token": "",
+        "searchHit": {
+          "ok": false,
+          "target": "service-header"
+        },
+        "rest": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgb(54, 86, 61)",
+          "color": "rgb(255, 255, 255)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(255, 255, 255)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [
+          {
+            "id": 10334,
+            "name": "썬빌리지펜션캠핑장",
+            "point": "129.57328,36.061787",
+            "cell": "2,0",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 10086,
+            "name": "도음산 산림문화수련장",
+            "point": "129.304337,36.080466",
+            "cell": "2,0",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 4417,
+            "name": "부산 아시아드주경기장",
+            "point": "129.058204,35.190184",
+            "cell": "2,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 11371,
+            "name": "동산계곡펜션",
+            "point": "128.665718,36.046529",
+            "cell": "1,0",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 12644,
+            "name": "남산녹지공원",
+            "point": "128.699879,35.202268",
+            "cell": "1,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 9311,
+            "name": "대성글램핑",
+            "point": "128.299812,36.065049",
+            "cell": "1,0",
+            "hit": false,
+            "group": false
+          }
+        ]
+      },
+      {
+        "name": "regional",
+        "width": 1440,
+        "height": 900,
+        "received": 100,
+        "request": "?minLng=128.23083435942027&minLat=34.862229248801256&maxLng=129.6291656405764&maxLat=35.57620058194149&limit=100",
+        "moving": [
+          "rgba(0, 0, 0, 0)",
+          "rgb(54, 86, 61)",
+          "1"
+        ],
+        "focus": "rgba(0, 0, 0, 0)",
+        "camera": [
+          128.93,
+          35.22,
+          9.5,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            128.23083435942254,
+            34.86222924880022
+          ],
+          [
+            129.62916564057866,
+            35.57620058194048
+          ]
+        ],
+        "available": 11,
+        "sourceCount": 1558,
+        "sampled": 2,
+        "represented": 2,
+        "count": 99,
+        "groupCount": 1,
+        "allCount": 99,
+        "collisions": 99,
+        "hits": 14,
+        "valid": 98,
+        "center": 99,
+        "token": "",
+        "searchHit": {
+          "ok": false,
+          "target": "service-header"
+        },
+        "rest": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(54, 86, 61)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(255, 255, 255)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [
+          {
+            "id": 14363,
+            "name": "부산자연곤충마을",
+            "point": "128.945222,35.22156",
+            "cell": "2,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 12535,
+            "name": "수안마을",
+            "point": "128.936048,35.231384",
+            "cell": "2,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 5715,
+            "name": "초선대 마애여래좌상",
+            "point": "128.909563,35.226926",
+            "cell": "1,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 6331,
+            "name": "김해 산해정",
+            "point": "128.941924,35.247031",
+            "cell": "2,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 6637,
+            "name": "김해 예안리 고분군",
+            "point": "128.9659,35.2384",
+            "cell": "2,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 14365,
+            "name": "강서체육공원",
+            "point": "128.973868,35.207818",
+            "cell": "2,1",
+            "hit": false,
+            "group": false
+          }
+        ]
+      },
+      {
+        "name": "regional-near",
+        "width": 1440,
+        "height": 900,
+        "received": 100,
+        "request": "?minLng=128.681088258197&minLat=35.09280875593973&maxLng=129.17891174180613&maxLat=35.34699223053006&limit=100",
+        "moving": [
+          "rgba(0, 0, 0, 0)",
+          "rgba(0, 0, 0, 0)",
+          "1"
+        ],
+        "focus": "rgba(0, 0, 0, 0)",
+        "camera": [
+          128.93,
+          35.22,
+          10.99,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            128.6810882581969,
+            35.092808755940354
+          ],
+          [
+            129.17891174180602,
+            35.346992230530674
+          ]
+        ],
+        "available": 12,
+        "sourceCount": 556,
+        "sampled": 6,
+        "represented": 6,
+        "count": 99,
+        "groupCount": 1,
+        "allCount": 99,
+        "collisions": 95,
+        "hits": 46,
+        "valid": 98,
+        "center": 86,
+        "token": "",
+        "searchHit": {
+          "ok": false,
+          "target": "service-header"
+        },
+        "rest": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(54, 86, 61)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(255, 255, 255)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [
+          {
+            "id": 12535,
+            "name": "수안마을",
+            "point": "128.936048,35.231384",
+            "cell": "2,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 14363,
+            "name": "부산자연곤충마을",
+            "point": "128.945222,35.22156",
+            "cell": "2,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 5715,
+            "name": "초선대 마애여래좌상",
+            "point": "128.909563,35.226926",
+            "cell": "1,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 6331,
+            "name": "김해 산해정",
+            "point": "128.941924,35.247031",
+            "cell": "2,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 6637,
+            "name": "김해 예안리 고분군",
+            "point": "128.9659,35.2384",
+            "cell": "2,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 14365,
+            "name": "강서체육공원",
+            "point": "128.973868,35.207818",
+            "cell": "2,1",
+            "hit": false,
+            "group": false
+          }
+        ]
+      },
+      {
+        "name": "city",
+        "width": 1440,
+        "height": 900,
+        "received": 100,
+        "request": "?minLng=128.6828076171857&minLat=35.093688011916626&maxLng=129.17719238281023&maxLat=35.346115714426006&limit=100",
+        "moving": [
+          "rgba(0, 0, 0, 0)",
+          "rgba(0, 0, 0, 0)",
+          "1"
+        ],
+        "focus": "rgba(0, 0, 0, 0)",
+        "camera": [
+          128.93,
+          35.22,
+          11,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            128.6828076171857,
+            35.093688011916626
+          ],
+          [
+            129.17719238281023,
+            35.346115714426006
+          ]
+        ],
+        "available": 12,
+        "sourceCount": 543,
+        "sampled": 6,
+        "represented": 6,
+        "count": 15,
+        "groupCount": 0,
+        "allCount": 33,
+        "collisions": 8,
+        "hits": 15,
+        "valid": 15,
+        "center": 9,
+        "token": "",
+        "searchHit": {
+          "ok": false,
+          "target": "service-header"
+        },
+        "rest": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(54, 86, 61)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(255, 255, 255)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [
+          {
+            "id": 5715,
+            "name": "초선대 마애여래좌상",
+            "point": "128.909563,35.226926",
+            "cell": "1,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 6331,
+            "name": "김해 산해정",
+            "point": "128.941924,35.247031",
+            "cell": "2,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 17015,
+            "name": "러블리가든(사계, 나를심다)",
+            "point": "128.92309,35.179083",
+            "cell": "1,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 14364,
+            "name": "두루팜",
+            "point": "128.899389,35.183508",
+            "cell": "1,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 14985,
+            "name": "비케이승마장",
+            "point": "128.9791,35.2674",
+            "cell": "2,0",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 12693,
+            "name": "대법륜사",
+            "point": "128.850806,35.22469",
+            "cell": "1,1",
+            "hit": true,
+            "group": false
+          }
+        ]
+      },
+      {
+        "name": "city-near",
+        "width": 1440,
+        "height": 900,
+        "received": 100,
+        "request": "?minLng=129.03540380859044&minLat=35.09582114510893&maxLng=129.28259619140277&maxLat=35.22212982364182&limit=100",
+        "moving": [
+          "rgba(0, 0, 0, 0)",
+          "rgba(0, 0, 0, 0)",
+          "1"
+        ],
+        "focus": "rgba(0, 0, 0, 0)",
+        "camera": [
+          129.159,
+          35.159,
+          12,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            129.03540380859232,
+            35.09582114511021
+          ],
+          [
+            129.28259619140465,
+            35.22212982364313
+          ]
+        ],
+        "available": 9,
+        "sourceCount": 248,
+        "sampled": 4,
+        "represented": 0,
+        "count": 0,
+        "groupCount": 0,
+        "allCount": 17,
+        "collisions": 0,
+        "hits": 0,
+        "valid": 0,
+        "center": 0,
+        "token": "",
+        "searchHit": {
+          "ok": false,
+          "target": "service-header"
+        },
+        "rest": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": null,
+        "navigation": {
+          "bg": "rgb(255, 255, 255)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": []
+      },
+      {
+        "name": "neighborhood-far",
+        "width": 1440,
+        "height": 900,
+        "received": 83,
+        "request": "?minLng=129.11499820486068&minLat=35.13651315346819&maxLng=129.20300179513538&maxLat=35.181480632067206&limit=100",
+        "moving": [
+          "rgba(0, 0, 0, 0)",
+          null,
+          null
+        ],
+        "focus": "rgba(0, 0, 0, 0)",
+        "camera": [
+          129.159,
+          35.159,
+          13.49,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            129.1149982048612,
+            35.13651315346897
+          ],
+          [
+            129.20300179513578,
+            35.181480632068045
+          ]
+        ],
+        "available": 9,
+        "sourceCount": 82,
+        "sampled": 9,
+        "represented": 6,
+        "count": 11,
+        "groupCount": 0,
+        "allCount": 30,
+        "collisions": 0,
+        "hits": 11,
+        "valid": 11,
+        "center": 3,
+        "token": "",
+        "searchHit": {
+          "ok": false,
+          "target": "service-header"
+        },
+        "rest": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(54, 86, 61)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(255, 255, 255)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [
+          {
+            "id": 12599,
+            "name": "해리단길",
+            "point": "129.157601,35.164839",
+            "cell": "1,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 5747,
+            "name": "누리마루 APEC하우스",
+            "point": "129.151282,35.152354",
+            "cell": "1,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 12519,
+            "name": "책방봄봄",
+            "point": "129.168475,35.167337",
+            "cell": "2,0",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 5510,
+            "name": "해운대문화회관",
+            "point": "129.174002,35.171141",
+            "cell": "2,0",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 3675,
+            "name": "추리문학관",
+            "point": "129.183301,35.161654",
+            "cell": "3,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 1462,
+            "name": "민락수변공원",
+            "point": "129.133,35.1545",
+            "cell": "0,1",
+            "hit": true,
+            "group": false
+          }
+        ]
+      },
+      {
+        "name": "neighborhood",
+        "width": 1440,
+        "height": 900,
+        "received": 80,
+        "request": "?minLng=129.11530214746085&minLat=35.13666850277454&maxLng=129.20269785253413&maxLat=35.18132536831794&limit=100",
+        "moving": [
+          "rgba(0, 0, 0, 0)",
+          "rgba(0, 0, 0, 0)",
+          "1"
+        ],
+        "focus": "rgba(0, 0, 0, 0)",
+        "camera": [
+          129.159,
+          35.159,
+          13.5,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            129.11530214746085,
+            35.13666850277454
+          ],
+          [
+            129.20269785253413,
+            35.18132536831794
+          ]
+        ],
+        "available": 9,
+        "sourceCount": 80,
+        "sampled": 9,
+        "represented": 9,
+        "count": 77,
+        "groupCount": 3,
+        "allCount": 77,
+        "collisions": 65,
+        "hits": 44,
+        "valid": 74,
+        "center": 32,
+        "token": "",
+        "searchHit": {
+          "ok": false,
+          "target": "service-header"
+        },
+        "rest": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(54, 86, 61)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(255, 255, 255)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [
+          {
+            "id": 1632,
+            "name": "해운대 관광특구",
+            "point": "129.15984,35.158398",
+            "cell": "2,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 897,
+            "name": "해운대해수욕장",
+            "point": "129.160279,35.159084",
+            "cell": "2,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 6584,
+            "name": "씨라이프부산아쿠아리움",
+            "point": "129.161003,35.159156",
+            "cell": "2,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 14561,
+            "name": "송림공원",
+            "point": "129.154126,35.157116",
+            "cell": "1,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 13361,
+            "name": "갤러리이알디 부산",
+            "point": "129.163962,35.161029",
+            "cell": "2,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 12599,
+            "name": "해리단길",
+            "point": "129.157601,35.164839",
+            "cell": "1,1",
+            "hit": true,
+            "group": false
+          }
+        ]
+      },
+      {
+        "name": "detail-far",
+        "width": 1440,
+        "height": 900,
+        "received": 25,
+        "request": "?minLng=129.1424416102481&minLat=35.15053866602598&maxLng=129.1755583897526&maxLat=35.16746045393877&limit=100",
+        "moving": [
+          "rgba(0, 0, 0, 0)",
+          "rgba(0, 0, 0, 0)",
+          "1"
+        ],
+        "focus": "rgba(0, 0, 0, 0)",
+        "camera": [
+          129.159,
+          35.159,
+          14.9,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            129.1424416102475,
+            35.150538666027046
+          ],
+          [
+            129.17555838975193,
+            35.16746045393984
+          ]
+        ],
+        "available": 9,
+        "sourceCount": 25,
+        "sampled": 9,
+        "represented": 9,
+        "count": 24,
+        "groupCount": 1,
+        "allCount": 24,
+        "collisions": 14,
+        "hits": 18,
+        "valid": 23,
+        "center": 9,
+        "token": "",
+        "searchHit": {
+          "ok": false,
+          "target": "service-header"
+        },
+        "rest": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(54, 86, 61)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(255, 255, 255)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [
+          {
+            "id": 1632,
+            "name": "해운대 관광특구",
+            "point": "129.15984,35.158398",
+            "cell": "2,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 897,
+            "name": "해운대해수욕장",
+            "point": "129.160279,35.159084",
+            "cell": "2,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 6584,
+            "name": "씨라이프부산아쿠아리움",
+            "point": "129.161003,35.159156",
+            "cell": "2,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 14561,
+            "name": "송림공원",
+            "point": "129.154126,35.157116",
+            "cell": "1,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 13361,
+            "name": "갤러리이알디 부산",
+            "point": "129.163962,35.161029",
+            "cell": "2,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 12599,
+            "name": "해리단길",
+            "point": "129.157601,35.164839",
+            "cell": "1,0",
+            "hit": true,
+            "group": false
+          }
+        ]
+      },
+      {
+        "name": "detail",
+        "width": 1440,
+        "height": 900,
+        "received": 9,
+        "request": "?minLng=129.15127523803733&minLat=35.155052757631466&maxLng=129.16672476196288&maxLat=35.162947050842305&limit=100",
+        "moving": [
+          "rgba(0, 0, 0, 0)",
+          "rgba(0, 0, 0, 0)",
+          "1"
+        ],
+        "focus": "rgba(0, 0, 0, 0)",
+        "camera": [
+          129.159,
+          35.159,
+          16,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            129.15127523803733,
+            35.155052757631466
+          ],
+          [
+            129.16672476196288,
+            35.162947050842305
+          ]
+        ],
+        "available": 4,
+        "sourceCount": 9,
+        "sampled": 4,
+        "represented": 4,
+        "count": 8,
+        "groupCount": 1,
+        "allCount": 8,
+        "collisions": 4,
+        "hits": 6,
+        "valid": 7,
+        "center": 3,
+        "token": "",
+        "searchHit": {
+          "ok": false,
+          "target": "service-header"
+        },
+        "rest": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(54, 86, 61)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(255, 255, 255)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [
+          {
+            "id": 1632,
+            "name": "해운대 관광특구",
+            "point": "129.15984,35.158398",
+            "cell": "2,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 897,
+            "name": "해운대해수욕장",
+            "point": "129.160279,35.159084",
+            "cell": "2,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 6584,
+            "name": "씨라이프부산아쿠아리움",
+            "point": "129.161003,35.159156",
+            "cell": "2,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 14561,
+            "name": "송림공원",
+            "point": "129.154126,35.157116",
+            "cell": "0,2",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 13361,
+            "name": "갤러리이알디 부산",
+            "point": "129.163962,35.161029",
+            "cell": "3,0",
+            "hit": true,
+            "group": false
+          },
+          {
+            "name": "같은 위치 2곳",
+            "point": "129.152069,35.156584",
+            "cell": "0,2",
+            "hit": false,
+            "group": true
+          }
+        ]
+      },
+      {
+        "name": "ocean",
+        "width": 1440,
+        "height": 900,
+        "received": 0,
+        "request": "?minLng=130.6764038085965&minLat=34.53639034188346&maxLng=130.92359619140876&maxLat=34.66356097840115&limit=100",
+        "moving": [
+          "rgba(0, 0, 0, 0)",
+          "rgba(0, 0, 0, 0)",
+          "1"
+        ],
+        "focus": "rgba(0, 0, 0, 0)",
+        "camera": [
+          130.8,
+          34.6,
+          12,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            130.67640380859604,
+            34.53639034188356
+          ],
+          [
+            130.9235961914083,
+            34.66356097840125
+          ]
+        ],
+        "available": 0,
+        "sourceCount": 0,
+        "sampled": 0,
+        "represented": 0,
+        "count": 0,
+        "groupCount": 0,
+        "allCount": 0,
+        "collisions": 0,
+        "hits": 0,
+        "valid": 0,
+        "center": 0,
+        "token": "",
+        "searchHit": {
+          "ok": false,
+          "target": "service-header"
+        },
+        "rest": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": null,
+        "navigation": {
+          "bg": "rgb(255, 255, 255)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": []
+      },
+      {
+        "name": "sparse",
+        "width": 1440,
+        "height": 900,
+        "received": 58,
+        "request": "?minLng=127.69940380859072&minLat=35.84040385409415&maxLng=127.94659619140293&maxLat=35.965546675762454&limit=100",
+        "moving": [
+          "rgba(0, 0, 0, 0)",
+          null,
+          null
+        ],
+        "focus": "rgba(0, 0, 0, 0)",
+        "camera": [
+          127.823,
+          35.903,
+          12,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            127.69940380859242,
+            35.84040385409445
+          ],
+          [
+            127.9465961914047,
+            35.96554667576274
+          ]
+        ],
+        "available": 9,
+        "sourceCount": 61,
+        "sampled": 9,
+        "represented": 8,
+        "count": 15,
+        "groupCount": 1,
+        "allCount": 21,
+        "collisions": 0,
+        "hits": 12,
+        "valid": 14,
+        "center": 7,
+        "token": "",
+        "searchHit": {
+          "ok": false,
+          "target": "service-header"
+        },
+        "rest": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(54, 86, 61)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(255, 255, 255)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [
+          {
+            "id": 341,
+            "name": "국립 덕유산자연휴양림",
+            "point": "127.8144,35.9066",
+            "cell": "1,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 5668,
+            "name": "샤또무주",
+            "point": "127.839477,35.900333",
+            "cell": "2,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 10019,
+            "name": "무주 더 스위트 글램핑",
+            "point": "127.829566,35.890301",
+            "cell": "2,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 10656,
+            "name": "무주네버랜드",
+            "point": "127.822086,35.877213",
+            "cell": "1,2",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 4642,
+            "name": "삼봉산",
+            "point": "127.852579,35.883551",
+            "cell": "2,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 17750,
+            "name": "무주 삼공리 반송",
+            "point": "127.777166,35.911158",
+            "cell": "1,1",
+            "hit": true,
+            "group": false
+          }
+        ]
+      },
+      {
+        "name": "regional-return",
+        "width": 1440,
+        "height": 900,
+        "received": 100,
+        "request": "?minLng=128.23083435942254&minLat=34.86222924880022&maxLng=129.62916564057866&maxLat=35.57620058194048&limit=100",
+        "moving": [
+          "rgba(0, 0, 0, 0)",
+          "rgba(0, 0, 0, 0)",
+          "1"
+        ],
+        "focus": "rgba(0, 0, 0, 0)",
+        "camera": [
+          128.93,
+          35.22,
+          9.5,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            128.23083435942254,
+            34.86222924880022
+          ],
+          [
+            129.62916564057866,
+            35.57620058194048
+          ]
+        ],
+        "available": 11,
+        "sourceCount": 1558,
+        "sampled": 2,
+        "represented": 2,
+        "count": 99,
+        "groupCount": 1,
+        "allCount": 99,
+        "collisions": 99,
+        "hits": 14,
+        "valid": 98,
+        "center": 99,
+        "token": "",
+        "searchHit": {
+          "ok": false,
+          "target": "service-header"
+        },
+        "rest": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(54, 86, 61)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(255, 255, 255)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [
+          {
+            "id": 14363,
+            "name": "부산자연곤충마을",
+            "point": "128.945222,35.22156",
+            "cell": "2,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 12535,
+            "name": "수안마을",
+            "point": "128.936048,35.231384",
+            "cell": "2,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 5715,
+            "name": "초선대 마애여래좌상",
+            "point": "128.909563,35.226926",
+            "cell": "1,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 6331,
+            "name": "김해 산해정",
+            "point": "128.941924,35.247031",
+            "cell": "2,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 6637,
+            "name": "김해 예안리 고분군",
+            "point": "128.9659,35.2384",
+            "cell": "2,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 14365,
+            "name": "강서체육공원",
+            "point": "128.973868,35.207818",
+            "cell": "2,1",
+            "hit": false,
+            "group": false
+          }
+        ]
+      },
+      {
+        "name": "disabled",
+        "width": 1440,
+        "height": 900,
+        "received": 100,
+        "request": "?minLng=-73.12500000010064&minLat=-38.2282980231159&maxLng=179.99999999990138&maxLat=75.15526673596324&limit=100&selection=distributed",
+        "moving": [
+          "rgba(0, 0, 0, 0)",
+          "rgba(0, 0, 0, 0)",
+          "1"
+        ],
+        "focus": "rgba(0, 0, 0, 0)",
+        "camera": [
+          53.437499999899956,
+          35.22,
+          2,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            -73.12500000010007,
+            -38.22829802311594
+          ],
+          [
+            179.9999999999012,
+            75.1552667359631
+          ]
+        ],
+        "available": 1,
+        "sourceCount": 18248,
+        "sampled": 1,
+        "represented": 1,
+        "count": 100,
+        "groupCount": 0,
+        "allCount": 100,
+        "collisions": 100,
+        "hits": 5,
+        "valid": 100,
+        "center": 0,
+        "token": "",
+        "searchHit": {
+          "ok": false,
+          "target": "service-header"
+        },
+        "rest": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgb(54, 86, 61)",
+          "color": "rgb(255, 255, 255)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(255, 255, 255)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgba(16, 16, 16, 0.3)",
+          "composites": []
+        },
+        "examples": [
+          {
+            "id": 15539,
+            "name": "자산어보 촬영지",
+            "point": "125.918086,34.694408",
+            "cell": "3,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 9102,
+            "name": "배낭기미해수욕장",
+            "point": "125.426692,34.688919",
+            "cell": "3,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 2891,
+            "name": "울릉도 유람선",
+            "point": "130.909708,37.481563",
+            "cell": "3,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 17468,
+            "name": "백령도 콩돌해변",
+            "point": "124.698081,37.92335",
+            "cell": "3,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 10334,
+            "name": "썬빌리지펜션캠핑장",
+            "point": "129.57328,36.061787",
+            "cell": "3,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 13306,
+            "name": "삼척항 대게거리",
+            "point": "129.188098,37.436399",
+            "cell": "3,1",
+            "hit": false,
+            "group": false
+          }
+        ]
+      }
+    ],
+    "after": [
+      {
+        "name": "national",
+        "width": 1440,
+        "height": 900,
+        "received": 500,
+        "request": "?minLng=105.52669950151909&minLat=24.0923512570739&maxLng=150.2733004984799&maxLat=46.605366647393026&limit=500&selection=viewport",
+        "moving": [
+          "rgb(252, 250, 243)",
+          "rgb(232, 242, 237)",
+          "1"
+        ],
+        "focus": "rgb(252, 250, 243)",
+        "camera": [
+          127.9,
+          36.15,
+          4.5,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            105.52669950152244,
+            24.09235125707353
+          ],
+          [
+            150.27330049848342,
+            46.60536664739283
+          ]
+        ],
+        "available": 2,
+        "sourceCount": 18248,
+        "sampled": 2,
+        "represented": 2,
+        "count": 4,
+        "groupCount": 4,
+        "allCount": 4,
+        "collisions": 0,
+        "hits": 4,
+        "valid": 4,
+        "center": 4,
+        "token": "#fcfaf3",
+        "searchHit": {
+          "ok": true,
+          "target": ""
+        },
+        "rest": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgb(232, 242, 237)",
+          "color": "rgb(54, 86, 61)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [
+          {
+            "id": 3028,
+            "name": "신안 소흑산도 등대",
+            "point": "125.0992,34.0947",
+            "cell": "1,1",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 1091,
+            "name": "연도(군산)",
+            "point": "126.434819,36.083074",
+            "cell": "1,1",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 18119,
+            "name": "소청도 등대",
+            "point": "124.728277,37.7604",
+            "cell": "1,1",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 2946,
+            "name": "비치조각공원",
+            "point": "129.18588,37.456725",
+            "cell": "2,1",
+            "hit": true,
+            "group": true
+          }
+        ],
+        "reachable": 2
+      },
+      {
+        "name": "national-near",
+        "width": 1440,
+        "height": 900,
+        "received": 500,
+        "request": "?minLng=122.30667487537568&minLat=33.27698453458717&maxLng=133.49332512461524&maxLat=38.92150896891175&limit=500&selection=viewport",
+        "moving": [
+          "rgb(252, 250, 243)",
+          "rgb(232, 242, 237)",
+          "1"
+        ],
+        "focus": "rgb(252, 250, 243)",
+        "camera": [
+          127.9,
+          36.15,
+          6.5,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            122.30667487537852,
+            33.2769845345874
+          ],
+          [
+            133.49332512461808,
+            38.92150896891201
+          ]
+        ],
+        "available": 9,
+        "sourceCount": 18248,
+        "sampled": 9,
+        "represented": 9,
+        "count": 32,
+        "groupCount": 32,
+        "allCount": 32,
+        "collisions": 0,
+        "hits": 32,
+        "valid": 32,
+        "center": 20,
+        "token": "#fcfaf3",
+        "searchHit": {
+          "ok": true,
+          "target": ""
+        },
+        "rest": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgb(232, 242, 237)",
+          "color": "rgb(54, 86, 61)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [
+          {
+            "id": 3028,
+            "name": "신안 소흑산도 등대",
+            "point": "125.0992,34.0947",
+            "cell": "0,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 7950,
+            "name": "봄의 왈츠 드라마 촬영지",
+            "point": "126.862366,34.170076",
+            "cell": "1,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 2191,
+            "name": "태도",
+            "point": "125.289405,34.442451",
+            "cell": "1,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 17511,
+            "name": "천태산(강진)",
+            "point": "126.858785,34.527045",
+            "cell": "1,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 12344,
+            "name": "새에덴동산",
+            "point": "128.235954,34.613659",
+            "cell": "2,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 7029,
+            "name": "신안 1004요트",
+            "point": "126.156795,34.861882",
+            "cell": "1,2",
+            "hit": true,
+            "group": true
+          }
+        ],
+        "reachable": 9
+      },
+      {
+        "name": "wide",
+        "width": 1440,
+        "height": 900,
+        "received": 500,
+        "request": "?minLng=126.95246093750052&minLat=34.204034963832115&maxLng=130.90753906250035&maxLat=36.22340496252633&limit=500&selection=viewport",
+        "moving": [
+          "rgb(252, 250, 243)",
+          "rgb(232, 242, 237)",
+          "1"
+        ],
+        "focus": "rgb(252, 250, 243)",
+        "camera": [
+          128.93,
+          35.22,
+          8,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            126.95246093750234,
+            34.20403496383199
+          ],
+          [
+            130.90753906250217,
+            36.22340496252622
+          ]
+        ],
+        "available": 8,
+        "sourceCount": 5990,
+        "sampled": 8,
+        "represented": 8,
+        "count": 52,
+        "groupCount": 52,
+        "allCount": 52,
+        "collisions": 0,
+        "hits": 52,
+        "valid": 52,
+        "center": 18,
+        "token": "#fcfaf3",
+        "searchHit": {
+          "ok": true,
+          "target": ""
+        },
+        "rest": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgb(232, 242, 237)",
+          "color": "rgb(54, 86, 61)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [
+          {
+            "id": 14304,
+            "name": "용출리해안갯돌밭",
+            "point": "126.992906,34.312116",
+            "cell": "0,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 3034,
+            "name": "소리도 등대",
+            "point": "127.800729,34.411311",
+            "cell": "0,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 3004,
+            "name": "군학마을",
+            "point": "127.057872,34.650365",
+            "cell": "0,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 14213,
+            "name": "여자만 해넘이 전망대",
+            "point": "127.575942,34.636999",
+            "cell": "0,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 6493,
+            "name": "조도",
+            "point": "128.050842,34.697574",
+            "cell": "1,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 902,
+            "name": "매물도",
+            "point": "128.5726,34.6401",
+            "cell": "1,2",
+            "hit": true,
+            "group": true
+          }
+        ],
+        "reachable": 8
+      },
+      {
+        "name": "regional",
+        "width": 1440,
+        "height": 900,
+        "received": 500,
+        "request": "?minLng=128.23083435942027&minLat=34.862229248801256&maxLng=129.6291656405764&maxLat=35.57620058194149&limit=500&selection=viewport",
+        "moving": [
+          "rgb(252, 250, 243)",
+          "rgb(232, 242, 237)",
+          "1"
+        ],
+        "focus": "rgb(252, 250, 243)",
+        "camera": [
+          128.93,
+          35.22,
+          9.5,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            128.23083435942254,
+            34.86222924880022
+          ],
+          [
+            129.62916564057866,
+            35.57620058194048
+          ]
+        ],
+        "available": 11,
+        "sourceCount": 1558,
+        "sampled": 11,
+        "represented": 10,
+        "count": 56,
+        "groupCount": 56,
+        "allCount": 56,
+        "collisions": 0,
+        "hits": 56,
+        "valid": 56,
+        "center": 21,
+        "token": "#fcfaf3",
+        "searchHit": {
+          "ok": true,
+          "target": ""
+        },
+        "rest": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgb(232, 242, 237)",
+          "color": "rgb(54, 86, 61)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [
+          {
+            "id": 8495,
+            "name": "더 카트 인 통영",
+            "point": "128.351681,34.898086",
+            "cell": "0,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 8407,
+            "name": "옥동 힐링가든",
+            "point": "128.546216,34.870446",
+            "cell": "0,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 12356,
+            "name": "옥포항",
+            "point": "128.699148,34.890669",
+            "cell": "1,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 1364,
+            "name": "벽방산",
+            "point": "128.383228,34.948556",
+            "cell": "0,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 11145,
+            "name": "가조도선착장",
+            "point": "128.526192,34.928575",
+            "cell": "0,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 7834,
+            "name": "동해면 작은 구학포 공룡 화석지",
+            "point": "128.459698,34.990663",
+            "cell": "0,2",
+            "hit": true,
+            "group": true
+          }
+        ],
+        "reachable": 11
+      },
+      {
+        "name": "regional-near",
+        "width": 1440,
+        "height": 900,
+        "received": 500,
+        "request": "?minLng=128.681088258197&minLat=35.09280875593973&maxLng=129.17891174180613&maxLat=35.34699223053006&limit=500&selection=viewport",
+        "moving": [
+          "rgb(252, 250, 243)",
+          "rgb(232, 242, 237)",
+          "1"
+        ],
+        "focus": "rgb(252, 250, 243)",
+        "camera": [
+          128.93,
+          35.22,
+          10.99,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            128.6810882581969,
+            35.092808755940354
+          ],
+          [
+            129.17891174180602,
+            35.346992230530674
+          ]
+        ],
+        "available": 12,
+        "sourceCount": 556,
+        "sampled": 12,
+        "represented": 12,
+        "count": 55,
+        "groupCount": 51,
+        "allCount": 55,
+        "collisions": 0,
+        "hits": 55,
+        "valid": 55,
+        "center": 16,
+        "token": "#fcfaf3",
+        "searchHit": {
+          "ok": true,
+          "target": ""
+        },
+        "rest": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgb(232, 242, 237)",
+          "color": "rgb(54, 86, 61)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [
+          {
+            "id": 2737,
+            "name": "수치해안",
+            "point": "128.7035,35.106",
+            "cell": "0,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 1807,
+            "name": "웅천왜성",
+            "point": "128.761656,35.096203",
+            "cell": "0,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 7167,
+            "name": "망산도·유주암",
+            "point": "128.820898,35.096685",
+            "cell": "1,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 12969,
+            "name": "화전공원",
+            "point": "128.879106,35.105612",
+            "cell": "1,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 17648,
+            "name": "낙동강하구에코센터",
+            "point": "128.945867,35.104389",
+            "cell": "2,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 17132,
+            "name": "동주 책방",
+            "point": "129.02015,35.1132",
+            "cell": "2,2",
+            "hit": true,
+            "group": true
+          }
+        ],
+        "reachable": 12
+      },
+      {
+        "name": "city",
+        "width": 1440,
+        "height": 900,
+        "received": 500,
+        "request": "?minLng=128.6828076171857&minLat=35.093688011916626&maxLng=129.17719238281023&maxLat=35.346115714426006&limit=500&selection=viewport",
+        "moving": [
+          "rgb(252, 250, 243)",
+          "rgb(232, 242, 237)",
+          "1"
+        ],
+        "focus": "rgb(252, 250, 243)",
+        "camera": [
+          128.93,
+          35.22,
+          11,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            128.6828076171857,
+            35.093688011916626
+          ],
+          [
+            129.17719238281023,
+            35.346115714426006
+          ]
+        ],
+        "available": 12,
+        "sourceCount": 543,
+        "sampled": 12,
+        "represented": 12,
+        "count": 54,
+        "groupCount": 49,
+        "allCount": 54,
+        "collisions": 0,
+        "hits": 54,
+        "valid": 54,
+        "center": 15,
+        "token": "#fcfaf3",
+        "searchHit": {
+          "ok": true,
+          "target": ""
+        },
+        "rest": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgb(232, 242, 237)",
+          "color": "rgb(54, 86, 61)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [
+          {
+            "id": 2737,
+            "name": "수치해안",
+            "point": "128.7035,35.106",
+            "cell": "0,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 1807,
+            "name": "웅천왜성",
+            "point": "128.761656,35.096203",
+            "cell": "0,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 7167,
+            "name": "망산도·유주암",
+            "point": "128.820898,35.096685",
+            "cell": "1,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 12969,
+            "name": "화전공원",
+            "point": "128.879106,35.105612",
+            "cell": "1,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 17648,
+            "name": "낙동강하구에코센터",
+            "point": "128.945867,35.104389",
+            "cell": "2,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 17132,
+            "name": "동주 책방",
+            "point": "129.02015,35.1132",
+            "cell": "2,2",
+            "hit": true,
+            "group": true
+          }
+        ],
+        "reachable": 12
+      },
+      {
+        "name": "city-near",
+        "width": 1440,
+        "height": 900,
+        "received": 248,
+        "request": "?minLng=129.03540380859044&minLat=35.09582114510893&maxLng=129.28259619140277&maxLat=35.22212982364182&limit=500&selection=viewport",
+        "moving": [
+          "rgb(252, 250, 243)",
+          "rgb(232, 242, 237)",
+          "1"
+        ],
+        "focus": "rgb(252, 250, 243)",
+        "camera": [
+          129.159,
+          35.159,
+          12,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            129.03540380859232,
+            35.09582114511021
+          ],
+          [
+            129.28259619140465,
+            35.22212982364313
+          ]
+        ],
+        "available": 9,
+        "sourceCount": 248,
+        "sampled": 9,
+        "represented": 9,
+        "count": 38,
+        "groupCount": 36,
+        "allCount": 38,
+        "collisions": 0,
+        "hits": 38,
+        "valid": 38,
+        "center": 12,
+        "token": "#fcfaf3",
+        "searchHit": {
+          "ok": true,
+          "target": ""
+        },
+        "rest": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgb(232, 242, 237)",
+          "color": "rgb(54, 86, 61)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [
+          {
+            "id": 16134,
+            "name": "영도 마리노 오토캠핑장",
+            "point": "129.060541,35.101505",
+            "cell": "0,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 5842,
+            "name": "신선대(부산)",
+            "point": "129.103349,35.103278",
+            "cell": "1,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 12880,
+            "name": "감만시민부두",
+            "point": "129.068722,35.109669",
+            "cell": "0,2",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 14187,
+            "name": "감만창의 문화촌",
+            "point": "129.081328,35.118446",
+            "cell": "0,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 5866,
+            "name": "이기대",
+            "point": "129.123566,35.115449",
+            "cell": "1,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 4836,
+            "name": "문화공감 수정(부산 수정동 일본식 가옥)",
+            "point": "129.042636,35.125555",
+            "cell": "0,2",
+            "hit": true,
+            "group": true
+          }
+        ],
+        "reachable": 9
+      },
+      {
+        "name": "neighborhood-far",
+        "width": 1440,
+        "height": 900,
+        "received": 83,
+        "request": "?minLng=129.11499820486068&minLat=35.13651315346819&maxLng=129.20300179513538&maxLat=35.181480632067206&limit=500&selection=viewport",
+        "moving": [
+          "rgb(252, 250, 243)",
+          "rgb(232, 242, 237)",
+          "1"
+        ],
+        "focus": "rgb(252, 250, 243)",
+        "camera": [
+          129.159,
+          35.159,
+          13.49,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            129.1149982048612,
+            35.13651315346897
+          ],
+          [
+            129.20300179513578,
+            35.181480632068045
+          ]
+        ],
+        "available": 9,
+        "sourceCount": 82,
+        "sampled": 9,
+        "represented": 8,
+        "count": 26,
+        "groupCount": 18,
+        "allCount": 26,
+        "collisions": 0,
+        "hits": 26,
+        "valid": 26,
+        "center": 10,
+        "token": "#fcfaf3",
+        "searchHit": {
+          "ok": true,
+          "target": ""
+        },
+        "rest": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgb(232, 242, 237)",
+          "color": "rgb(54, 86, 61)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [
+          {
+            "id": 12503,
+            "name": "삼익비치수변공원",
+            "point": "129.1169,35.1462",
+            "cell": "0,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 2475,
+            "name": "광안대교",
+            "point": "129.130067,35.14747",
+            "cell": "0,2",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 16641,
+            "name": "아크앤북 광안리",
+            "point": "129.115077,35.150449",
+            "cell": "0,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 893,
+            "name": "광안리해수욕장",
+            "point": "129.118976,35.153193",
+            "cell": "0,1",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 5747,
+            "name": "누리마루 APEC하우스",
+            "point": "129.151282,35.152354",
+            "cell": "1,1",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 1462,
+            "name": "민락수변공원",
+            "point": "129.133,35.1545",
+            "cell": "0,1",
+            "hit": true,
+            "group": false
+          }
+        ],
+        "reachable": 9
+      },
+      {
+        "name": "neighborhood",
+        "width": 1440,
+        "height": 900,
+        "received": 80,
+        "request": "?minLng=129.11530214746085&minLat=35.13666850277454&maxLng=129.20269785253413&maxLat=35.18132536831794&limit=500&selection=viewport",
+        "moving": [
+          "rgb(252, 250, 243)",
+          "rgb(232, 242, 237)",
+          "1"
+        ],
+        "focus": "rgb(252, 250, 243)",
+        "camera": [
+          129.159,
+          35.159,
+          13.5,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            129.11530214746085,
+            35.13666850277454
+          ],
+          [
+            129.20269785253413,
+            35.18132536831794
+          ]
+        ],
+        "available": 9,
+        "sourceCount": 80,
+        "sampled": 9,
+        "represented": 8,
+        "count": 24,
+        "groupCount": 18,
+        "allCount": 24,
+        "collisions": 0,
+        "hits": 24,
+        "valid": 24,
+        "center": 9,
+        "token": "#fcfaf3",
+        "searchHit": {
+          "ok": true,
+          "target": ""
+        },
+        "rest": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgb(232, 242, 237)",
+          "color": "rgb(54, 86, 61)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [
+          {
+            "id": 12503,
+            "name": "삼익비치수변공원",
+            "point": "129.1169,35.1462",
+            "cell": "0,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 2475,
+            "name": "광안대교",
+            "point": "129.130067,35.14747",
+            "cell": "0,2",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 893,
+            "name": "광안리해수욕장",
+            "point": "129.118976,35.153193",
+            "cell": "0,1",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 5747,
+            "name": "누리마루 APEC하우스",
+            "point": "129.151282,35.152354",
+            "cell": "1,1",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 1462,
+            "name": "민락수변공원",
+            "point": "129.133,35.1545",
+            "cell": "0,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 13866,
+            "name": "부산 영화의 거리",
+            "point": "129.144437,35.15495",
+            "cell": "1,1",
+            "hit": true,
+            "group": true
+          }
+        ],
+        "reachable": 9
+      },
+      {
+        "name": "detail-far",
+        "width": 1440,
+        "height": 900,
+        "received": 25,
+        "request": "?minLng=129.1424416102481&minLat=35.15053866602598&maxLng=129.1755583897526&maxLat=35.16746045393877&limit=500&selection=viewport",
+        "moving": [
+          "rgb(252, 250, 243)",
+          "rgb(232, 242, 237)",
+          "1"
+        ],
+        "focus": "rgb(252, 250, 243)",
+        "camera": [
+          129.159,
+          35.159,
+          14.9,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            129.1424416102475,
+            35.150538666027046
+          ],
+          [
+            129.17555838975193,
+            35.16746045393984
+          ]
+        ],
+        "available": 9,
+        "sourceCount": 25,
+        "sampled": 9,
+        "represented": 9,
+        "count": 14,
+        "groupCount": 7,
+        "allCount": 14,
+        "collisions": 0,
+        "hits": 14,
+        "valid": 14,
+        "center": 4,
+        "token": "#fcfaf3",
+        "searchHit": {
+          "ok": true,
+          "target": ""
+        },
+        "rest": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(54, 86, 61)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [
+          {
+            "id": 5747,
+            "name": "누리마루 APEC하우스",
+            "point": "129.151282,35.152354",
+            "cell": "1,2",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 18233,
+            "name": "해운대 동백섬",
+            "point": "129.152152,35.153951",
+            "cell": "1,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 13866,
+            "name": "부산 영화의 거리",
+            "point": "129.144437,35.15495",
+            "cell": "0,2",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 8020,
+            "name": "마린시티",
+            "point": "129.143627,35.155992",
+            "cell": "0,2",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 13338,
+            "name": "요트탈래",
+            "point": "129.152068,35.156581",
+            "cell": "1,1",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 3954,
+            "name": "부산공간화랑",
+            "point": "129.150171,35.157637",
+            "cell": "0,1",
+            "hit": true,
+            "group": false
+          }
+        ],
+        "reachable": 9
+      },
+      {
+        "name": "detail",
+        "width": 1440,
+        "height": 900,
+        "received": 9,
+        "request": "?minLng=129.15127523803733&minLat=35.155052757631466&maxLng=129.16672476196288&maxLat=35.162947050842305&limit=500&selection=viewport",
+        "moving": [
+          "rgb(252, 250, 243)",
+          "rgb(252, 250, 243)",
+          "1"
+        ],
+        "focus": "rgb(252, 250, 243)",
+        "camera": [
+          129.159,
+          35.159,
+          16,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            129.15127523803733,
+            35.155052757631466
+          ],
+          [
+            129.16672476196288,
+            35.162947050842305
+          ]
+        ],
+        "available": 4,
+        "sourceCount": 9,
+        "sampled": 4,
+        "represented": 4,
+        "count": 6,
+        "groupCount": 2,
+        "allCount": 6,
+        "collisions": 0,
+        "hits": 6,
+        "valid": 6,
+        "center": 2,
+        "token": "#fcfaf3",
+        "searchHit": {
+          "ok": true,
+          "target": ""
+        },
+        "rest": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgb(232, 242, 237)",
+          "color": "rgb(54, 86, 61)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [
+          {
+            "id": 6657,
+            "name": "더베이101",
+            "point": "129.152069,35.156584",
+            "cell": "0,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 14561,
+            "name": "송림공원",
+            "point": "129.154126,35.157116",
+            "cell": "0,2",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 1632,
+            "name": "해운대 관광특구",
+            "point": "129.15984,35.158398",
+            "cell": "2,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 897,
+            "name": "해운대해수욕장",
+            "point": "129.160279,35.159084",
+            "cell": "2,1",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 17255,
+            "name": "닷노트 해운대",
+            "point": "129.166579,35.160202",
+            "cell": "3,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 13361,
+            "name": "갤러리이알디 부산",
+            "point": "129.163962,35.161029",
+            "cell": "3,0",
+            "hit": true,
+            "group": false
+          }
+        ],
+        "reachable": 4
+      },
+      {
+        "name": "ocean",
+        "width": 1440,
+        "height": 900,
+        "received": 0,
+        "request": "?minLng=130.6764038085965&minLat=34.53639034188346&maxLng=130.92359619140876&maxLat=34.66356097840115&limit=500&selection=viewport",
+        "moving": [
+          "rgb(252, 250, 243)",
+          "rgb(232, 242, 237)",
+          "1"
+        ],
+        "focus": "rgb(252, 250, 243)",
+        "camera": [
+          130.8,
+          34.6,
+          12,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            130.67640380859604,
+            34.53639034188356
+          ],
+          [
+            130.9235961914083,
+            34.66356097840125
+          ]
+        ],
+        "available": 0,
+        "sourceCount": 0,
+        "sampled": 0,
+        "represented": 0,
+        "count": 0,
+        "groupCount": 0,
+        "allCount": 0,
+        "collisions": 0,
+        "hits": 0,
+        "valid": 0,
+        "center": 0,
+        "token": "#fcfaf3",
+        "searchHit": {
+          "ok": true,
+          "target": ""
+        },
+        "rest": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": null,
+        "navigation": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [],
+        "reachable": 0
+      },
+      {
+        "name": "sparse",
+        "width": 1440,
+        "height": 900,
+        "received": 58,
+        "request": "?minLng=127.69940380859072&minLat=35.84040385409415&maxLng=127.94659619140293&maxLat=35.965546675762454&limit=500&selection=viewport",
+        "moving": [
+          "rgb(252, 250, 243)",
+          null,
+          null
+        ],
+        "focus": "rgb(252, 250, 243)",
+        "camera": [
+          127.823,
+          35.903,
+          12,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            127.69940380859242,
+            35.84040385409445
+          ],
+          [
+            127.9465961914047,
+            35.96554667576274
+          ]
+        ],
+        "available": 9,
+        "sourceCount": 61,
+        "sampled": 9,
+        "represented": 7,
+        "count": 13,
+        "groupCount": 7,
+        "allCount": 13,
+        "collisions": 0,
+        "hits": 13,
+        "valid": 13,
+        "center": 7,
+        "token": "#fcfaf3",
+        "searchHit": {
+          "ok": true,
+          "target": ""
+        },
+        "rest": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgb(232, 242, 237)",
+          "color": "rgb(54, 86, 61)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [
+          {
+            "id": 5484,
+            "name": "향적봉(덕유산)",
+            "point": "127.746352,35.859903",
+            "cell": "0,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 16682,
+            "name": "거창산림레포츠파크",
+            "point": "127.830223,35.859514",
+            "cell": "2,2",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 4229,
+            "name": "무주덕유산리조트 스키장",
+            "point": "127.744359,35.879037",
+            "cell": "0,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 10656,
+            "name": "무주네버랜드",
+            "point": "127.822086,35.877213",
+            "cell": "1,2",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 7669,
+            "name": "인월담",
+            "point": "127.779683,35.881176",
+            "cell": "1,2",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 4642,
+            "name": "삼봉산",
+            "point": "127.852579,35.883551",
+            "cell": "2,1",
+            "hit": true,
+            "group": true
+          }
+        ],
+        "reachable": 8
+      },
+      {
+        "name": "regional-return",
+        "width": 1440,
+        "height": 900,
+        "received": 500,
+        "request": "?minLng=128.23083435942254&minLat=34.86222924880022&maxLng=129.62916564057866&maxLat=35.57620058194048&limit=500&selection=viewport",
+        "moving": [
+          "rgb(252, 250, 243)",
+          "rgb(232, 242, 237)",
+          "1"
+        ],
+        "focus": "rgb(252, 250, 243)",
+        "camera": [
+          128.93,
+          35.22,
+          9.5,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            128.23083435942254,
+            34.86222924880022
+          ],
+          [
+            129.62916564057866,
+            35.57620058194048
+          ]
+        ],
+        "available": 11,
+        "sourceCount": 1558,
+        "sampled": 11,
+        "represented": 10,
+        "count": 56,
+        "groupCount": 56,
+        "allCount": 56,
+        "collisions": 0,
+        "hits": 56,
+        "valid": 56,
+        "center": 21,
+        "token": "#fcfaf3",
+        "searchHit": {
+          "ok": true,
+          "target": ""
+        },
+        "rest": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgb(232, 242, 237)",
+          "color": "rgb(54, 86, 61)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [
+          {
+            "id": 8495,
+            "name": "더 카트 인 통영",
+            "point": "128.351681,34.898086",
+            "cell": "0,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 8407,
+            "name": "옥동 힐링가든",
+            "point": "128.546216,34.870446",
+            "cell": "0,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 12356,
+            "name": "옥포항",
+            "point": "128.699148,34.890669",
+            "cell": "1,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 1364,
+            "name": "벽방산",
+            "point": "128.383228,34.948556",
+            "cell": "0,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 11145,
+            "name": "가조도선착장",
+            "point": "128.526192,34.928575",
+            "cell": "0,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 7834,
+            "name": "동해면 작은 구학포 공룡 화석지",
+            "point": "128.459698,34.990663",
+            "cell": "0,2",
+            "hit": true,
+            "group": true
+          }
+        ],
+        "reachable": 11
+      },
+      {
+        "name": "disabled",
+        "width": 1440,
+        "height": 900,
+        "received": 500,
+        "request": "?minLng=-73.12500000010064&minLat=-38.2282980231159&maxLng=179.99999999990138&maxLat=75.15526673596324&limit=500&selection=viewport",
+        "moving": [
+          "rgb(252, 250, 243)",
+          "rgb(232, 242, 237)",
+          "1"
+        ],
+        "focus": "rgb(252, 250, 243)",
+        "camera": [
+          53.437499999899956,
+          35.22,
+          2,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            -73.12500000010007,
+            -38.22829802311594
+          ],
+          [
+            179.9999999999012,
+            75.1552667359631
+          ]
+        ],
+        "available": 1,
+        "sourceCount": 18248,
+        "sampled": 1,
+        "represented": 1,
+        "count": 1,
+        "groupCount": 1,
+        "allCount": 1,
+        "collisions": 0,
+        "hits": 1,
+        "valid": 1,
+        "center": 0,
+        "token": "#fcfaf3",
+        "searchHit": {
+          "ok": true,
+          "target": ""
+        },
+        "rest": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgb(232, 242, 237)",
+          "color": "rgb(54, 86, 61)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": {
+          "bg": "rgb(247, 249, 240)",
+          "color": "rgba(16, 16, 16, 0.3)",
+          "composites": []
+        },
+        "examples": [
+          {
+            "id": 3024,
+            "name": "어청도 등대",
+            "point": "125.968431,36.125211",
+            "cell": "3,1",
+            "hit": true,
+            "group": true
+          }
+        ],
+        "reachable": 1
+      }
+    ]
+  },
+  "390": {
+    "before": [
+      {
+        "name": "national",
+        "width": 390,
+        "height": 844,
+        "received": 100,
+        "request": "?minLng=121.84056444832441&minLat=24.884148867396007&maxLng=133.95943555166838&maxLat=46.00431057366555&limit=100&selection=distributed",
+        "moving": [
+          "rgba(0, 0, 0, 0)",
+          "rgb(54, 86, 61)",
+          "1"
+        ],
+        "focus": "rgba(0, 0, 0, 0)",
+        "camera": [
+          127.9,
+          36.15,
+          4.5,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            121.84056444832441,
+            24.884148867396007
+          ],
+          [
+            133.95943555166838,
+            46.00431057366555
+          ]
+        ],
+        "available": 4,
+        "sourceCount": 18248,
+        "sampled": 4,
+        "represented": 4,
+        "count": 100,
+        "groupCount": 0,
+        "allCount": 100,
+        "collisions": 95,
+        "hits": 66,
+        "valid": 100,
+        "center": 97,
+        "token": "",
+        "searchHit": {
+          "ok": false,
+          "target": ""
+        },
+        "rest": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgb(54, 86, 61)",
+          "color": "rgb(255, 255, 255)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(255, 255, 255)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [
+          {
+            "id": 15539,
+            "name": "자산어보 촬영지",
+            "point": "125.918086,34.694408",
+            "cell": "1,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 9102,
+            "name": "배낭기미해수욕장",
+            "point": "125.426692,34.688919",
+            "cell": "1,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 2891,
+            "name": "울릉도 유람선",
+            "point": "130.909708,37.481563",
+            "cell": "2,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 17468,
+            "name": "백령도 콩돌해변",
+            "point": "124.698081,37.92335",
+            "cell": "0,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 10334,
+            "name": "썬빌리지펜션캠핑장",
+            "point": "129.57328,36.061787",
+            "cell": "2,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 13306,
+            "name": "삼척항 대게거리",
+            "point": "129.188098,37.436399",
+            "cell": "2,1",
+            "hit": false,
+            "group": false
+          }
+        ]
+      },
+      {
+        "name": "national-near",
+        "width": 390,
+        "height": 844,
+        "received": 100,
+        "request": "?minLng=126.38514111207843&minLat=33.45864622875946&maxLng=129.4148588879143&maxLat=38.752076479008224&limit=100&selection=distributed",
+        "moving": [
+          "rgba(0, 0, 0, 0)",
+          "rgb(54, 86, 61)",
+          "1"
+        ],
+        "focus": "rgba(0, 0, 0, 0)",
+        "camera": [
+          127.9,
+          36.15,
+          6.5,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            126.38514111207843,
+            33.45864622875946
+          ],
+          [
+            129.4148588879143,
+            38.752076479008224
+          ]
+        ],
+        "available": 12,
+        "sourceCount": 17366,
+        "sampled": 12,
+        "represented": 12,
+        "count": 100,
+        "groupCount": 0,
+        "allCount": 100,
+        "collisions": 19,
+        "hits": 81,
+        "valid": 100,
+        "center": 29,
+        "token": "",
+        "searchHit": {
+          "ok": false,
+          "target": ""
+        },
+        "rest": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgb(54, 86, 61)",
+          "color": "rgb(255, 255, 255)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(255, 255, 255)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [
+          {
+            "id": 13306,
+            "name": "삼척항 대게거리",
+            "point": "129.188098,37.436399",
+            "cell": "3,0",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 10086,
+            "name": "도음산 산림문화수련장",
+            "point": "129.304337,36.080466",
+            "cell": "3,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 4417,
+            "name": "부산 아시아드주경기장",
+            "point": "129.058204,35.190184",
+            "cell": "3,2",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 1853,
+            "name": "청대산",
+            "point": "128.5696,38.1779",
+            "cell": "2,0",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 7744,
+            "name": "태백 추전역",
+            "point": "128.950088,37.200265",
+            "cell": "3,0",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 11371,
+            "name": "동산계곡펜션",
+            "point": "128.665718,36.046529",
+            "cell": "3,1",
+            "hit": true,
+            "group": false
+          }
+        ]
+      },
+      {
+        "name": "wide",
+        "width": 390,
+        "height": 844,
+        "received": 100,
+        "request": "?minLng=128.39441650390546&minLat=34.26761396748192&maxLng=129.46558349609302&maxLat=36.161340207463866&limit=100",
+        "moving": [
+          "rgba(0, 0, 0, 0)",
+          "rgb(54, 86, 61)",
+          "1"
+        ],
+        "focus": "rgba(0, 0, 0, 0)",
+        "camera": [
+          128.93,
+          35.22,
+          8,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            128.39441650390546,
+            34.26761396748192
+          ],
+          [
+            129.46558349609302,
+            36.161340207463866
+          ]
+        ],
+        "available": 10,
+        "sourceCount": 2839,
+        "sampled": 2,
+        "represented": 2,
+        "count": 99,
+        "groupCount": 1,
+        "allCount": 99,
+        "collisions": 99,
+        "hits": 5,
+        "valid": 98,
+        "center": 99,
+        "token": "",
+        "searchHit": {
+          "ok": false,
+          "target": ""
+        },
+        "rest": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(54, 86, 61)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(255, 255, 255)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [
+          {
+            "id": 14363,
+            "name": "부산자연곤충마을",
+            "point": "128.945222,35.22156",
+            "cell": "2,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 12535,
+            "name": "수안마을",
+            "point": "128.936048,35.231384",
+            "cell": "2,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 5715,
+            "name": "초선대 마애여래좌상",
+            "point": "128.909563,35.226926",
+            "cell": "1,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 6331,
+            "name": "김해 산해정",
+            "point": "128.941924,35.247031",
+            "cell": "2,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 17015,
+            "name": "러블리가든(사계, 나를심다)",
+            "point": "128.92309,35.179083",
+            "cell": "1,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 14365,
+            "name": "강서체육공원",
+            "point": "128.973868,35.207818",
+            "cell": "2,1",
+            "hit": false,
+            "group": false
+          }
+        ]
+      },
+      {
+        "name": "regional",
+        "width": 390,
+        "height": 844,
+        "received": 100,
+        "request": "?minLng=128.74064263901062&minLat=34.88453621793363&maxLng=129.11935736099008&maxLat=35.55408293014946&limit=100",
+        "moving": [
+          "rgba(0, 0, 0, 0)",
+          "rgba(0, 0, 0, 0)",
+          "1"
+        ],
+        "focus": "rgba(0, 0, 0, 0)",
+        "camera": [
+          128.93,
+          35.22,
+          9.5,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            128.74064263901062,
+            34.88453621793363
+          ],
+          [
+            129.11935736099008,
+            35.55408293014946
+          ]
+        ],
+        "available": 12,
+        "sourceCount": 670,
+        "sampled": 4,
+        "represented": 4,
+        "count": 99,
+        "groupCount": 1,
+        "allCount": 99,
+        "collisions": 99,
+        "hits": 14,
+        "valid": 98,
+        "center": 97,
+        "token": "",
+        "searchHit": {
+          "ok": false,
+          "target": ""
+        },
+        "rest": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(54, 86, 61)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(255, 255, 255)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [
+          {
+            "id": 14363,
+            "name": "부산자연곤충마을",
+            "point": "128.945222,35.22156",
+            "cell": "2,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 12535,
+            "name": "수안마을",
+            "point": "128.936048,35.231384",
+            "cell": "2,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 5715,
+            "name": "초선대 마애여래좌상",
+            "point": "128.909563,35.226926",
+            "cell": "1,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 6331,
+            "name": "김해 산해정",
+            "point": "128.941924,35.247031",
+            "cell": "2,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 6637,
+            "name": "김해 예안리 고분군",
+            "point": "128.9659,35.2384",
+            "cell": "2,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 14365,
+            "name": "강서체육공원",
+            "point": "128.973868,35.207818",
+            "cell": "2,1",
+            "hit": false,
+            "group": false
+          }
+        ]
+      },
+      {
+        "name": "regional-near",
+        "width": 390,
+        "height": 844,
+        "received": 100,
+        "request": "?minLng=128.86258640326133&minLat=35.100728678142275&maxLng=128.99741359673817&maxLat=35.3390963039145&limit=100",
+        "moving": [
+          "rgba(0, 0, 0, 0)",
+          "rgba(0, 0, 0, 0)",
+          "1"
+        ],
+        "focus": "rgba(0, 0, 0, 0)",
+        "camera": [
+          128.93,
+          35.22,
+          10.99,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            128.86258640326133,
+            35.100728678142275
+          ],
+          [
+            128.99741359673817,
+            35.3390963039145
+          ]
+        ],
+        "available": 11,
+        "sourceCount": 101,
+        "sampled": 11,
+        "represented": 11,
+        "count": 100,
+        "groupCount": 0,
+        "allCount": 100,
+        "collisions": 90,
+        "hits": 36,
+        "valid": 100,
+        "center": 13,
+        "token": "",
+        "searchHit": {
+          "ok": false,
+          "target": ""
+        },
+        "rest": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(54, 86, 61)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(255, 255, 255)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [
+          {
+            "id": 12535,
+            "name": "수안마을",
+            "point": "128.936048,35.231384",
+            "cell": "2,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 14363,
+            "name": "부산자연곤충마을",
+            "point": "128.945222,35.22156",
+            "cell": "2,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 5715,
+            "name": "초선대 마애여래좌상",
+            "point": "128.909563,35.226926",
+            "cell": "1,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 6331,
+            "name": "김해 산해정",
+            "point": "128.941924,35.247031",
+            "cell": "2,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 6637,
+            "name": "김해 예안리 고분군",
+            "point": "128.9659,35.2384",
+            "cell": "3,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 14365,
+            "name": "강서체육공원",
+            "point": "128.973868,35.207818",
+            "cell": "3,1",
+            "hit": false,
+            "group": false
+          }
+        ]
+      },
+      {
+        "name": "city",
+        "width": 390,
+        "height": 844,
+        "received": 100,
+        "request": "?minLng=128.8630520629887&minLat=35.10155314504371&maxLng=128.99694793701138&maxLat=35.338274246532265&limit=100",
+        "moving": [
+          "rgba(0, 0, 0, 0)",
+          "rgba(0, 0, 0, 0)",
+          "1"
+        ],
+        "focus": "rgba(0, 0, 0, 0)",
+        "camera": [
+          128.93,
+          35.22,
+          11,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            128.8630520629887,
+            35.10155314504371
+          ],
+          [
+            128.99694793701138,
+            35.338274246532265
+          ]
+        ],
+        "available": 11,
+        "sourceCount": 101,
+        "sampled": 11,
+        "represented": 11,
+        "count": 20,
+        "groupCount": 0,
+        "allCount": 35,
+        "collisions": 7,
+        "hits": 15,
+        "valid": 20,
+        "center": 4,
+        "token": "",
+        "searchHit": {
+          "ok": false,
+          "target": ""
+        },
+        "rest": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(54, 86, 61)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(255, 255, 255)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [
+          {
+            "id": 5715,
+            "name": "초선대 마애여래좌상",
+            "point": "128.909563,35.226926",
+            "cell": "1,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 6331,
+            "name": "김해 산해정",
+            "point": "128.941924,35.247031",
+            "cell": "2,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 17015,
+            "name": "러블리가든(사계, 나를심다)",
+            "point": "128.92309,35.179083",
+            "cell": "1,2",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 14364,
+            "name": "두루팜",
+            "point": "128.899389,35.183508",
+            "cell": "1,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 10714,
+            "name": "대저수문 생태공원",
+            "point": "128.9924,35.23",
+            "cell": "3,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 14985,
+            "name": "비케이승마장",
+            "point": "128.9791,35.2674",
+            "cell": "3,0",
+            "hit": true,
+            "group": false
+          }
+        ]
+      },
+      {
+        "name": "city-near",
+        "width": 390,
+        "height": 844,
+        "received": 70,
+        "request": "?minLng=129.1255260314939&minLat=35.099753703629574&maxLng=129.19247396850602&maxLat=35.21820317695544&limit=100",
+        "moving": [
+          "rgba(0, 0, 0, 0)",
+          "rgba(0, 0, 0, 0)",
+          "1"
+        ],
+        "focus": "rgba(0, 0, 0, 0)",
+        "camera": [
+          129.159,
+          35.159,
+          12,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            129.1255260314939,
+            35.099753703629574
+          ],
+          [
+            129.19247396850602,
+            35.21820317695544
+          ]
+        ],
+        "available": 7,
+        "sourceCount": 70,
+        "sampled": 7,
+        "represented": 3,
+        "count": 3,
+        "groupCount": 0,
+        "allCount": 14,
+        "collisions": 0,
+        "hits": 1,
+        "valid": 3,
+        "center": 0,
+        "token": "",
+        "searchHit": {
+          "ok": false,
+          "target": ""
+        },
+        "rest": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(54, 86, 61)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(255, 255, 255)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [
+          {
+            "id": 4076,
+            "name": "반여도서관",
+            "point": "129.133816,35.201995",
+            "cell": "0,0",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 14183,
+            "name": "이기대해안산책로",
+            "point": "129.1278,35.1182",
+            "cell": "0,2",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 15948,
+            "name": "안적사(부산)",
+            "point": "129.169859,35.214236",
+            "cell": "2,0",
+            "hit": false,
+            "group": false
+          }
+        ]
+      },
+      {
+        "name": "neighborhood-far",
+        "width": 390,
+        "height": 844,
+        "received": 23,
+        "request": "?minLng=129.14708284714834&minLat=35.13791251630478&maxLng=129.17091715284812&maxLat=35.180082018523905&limit=100",
+        "moving": [
+          "rgba(0, 0, 0, 0)",
+          "rgba(0, 0, 0, 0)",
+          "1"
+        ],
+        "focus": "rgba(0, 0, 0, 0)",
+        "camera": [
+          129.159,
+          35.159,
+          13.49,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            129.14708284714834,
+            35.13791251630478
+          ],
+          [
+            129.17091715284812,
+            35.180082018523905
+          ]
+        ],
+        "available": 5,
+        "sourceCount": 23,
+        "sampled": 5,
+        "represented": 3,
+        "count": 4,
+        "groupCount": 0,
+        "allCount": 8,
+        "collisions": 0,
+        "hits": 3,
+        "valid": 4,
+        "center": 1,
+        "token": "",
+        "searchHit": {
+          "ok": false,
+          "target": ""
+        },
+        "rest": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(54, 86, 61)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(255, 255, 255)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [
+          {
+            "id": 12599,
+            "name": "해리단길",
+            "point": "129.157601,35.164839",
+            "cell": "1,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 5747,
+            "name": "누리마루 APEC하우스",
+            "point": "129.151282,35.152354",
+            "cell": "0,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 12519,
+            "name": "책방봄봄",
+            "point": "129.168475,35.167337",
+            "cell": "3,0",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 4051,
+            "name": "부산 해운대도서관",
+            "point": "129.168958,35.177882",
+            "cell": "3,0",
+            "hit": false,
+            "group": false
+          }
+        ]
+      },
+      {
+        "name": "neighborhood",
+        "width": 390,
+        "height": 844,
+        "received": 23,
+        "request": "?minLng=129.14716516493405&minLat=35.13805819693725&maxLng=129.17083483505843&maxLat=35.179936413133845&limit=100",
+        "moving": [
+          "rgba(0, 0, 0, 0)",
+          "rgba(0, 0, 0, 0)",
+          "1"
+        ],
+        "focus": "rgba(0, 0, 0, 0)",
+        "camera": [
+          129.159,
+          35.159,
+          13.5,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            129.14716516493405,
+            35.13805819693725
+          ],
+          [
+            129.17083483505843,
+            35.179936413133845
+          ]
+        ],
+        "available": 5,
+        "sourceCount": 23,
+        "sampled": 5,
+        "represented": 5,
+        "count": 22,
+        "groupCount": 1,
+        "allCount": 22,
+        "collisions": 19,
+        "hits": 12,
+        "valid": 21,
+        "center": 8,
+        "token": "",
+        "searchHit": {
+          "ok": false,
+          "target": ""
+        },
+        "rest": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(54, 86, 61)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(255, 255, 255)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [
+          {
+            "id": 1632,
+            "name": "해운대 관광특구",
+            "point": "129.15984,35.158398",
+            "cell": "2,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 897,
+            "name": "해운대해수욕장",
+            "point": "129.160279,35.159084",
+            "cell": "2,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 6584,
+            "name": "씨라이프부산아쿠아리움",
+            "point": "129.161003,35.159156",
+            "cell": "2,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 14561,
+            "name": "송림공원",
+            "point": "129.154126,35.157116",
+            "cell": "1,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 13361,
+            "name": "갤러리이알디 부산",
+            "point": "129.163962,35.161029",
+            "cell": "2,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 12599,
+            "name": "해리단길",
+            "point": "129.157601,35.164839",
+            "cell": "1,1",
+            "hit": true,
+            "group": false
+          }
+        ]
+      },
+      {
+        "name": "detail-far",
+        "width": 390,
+        "height": 844,
+        "received": 4,
+        "request": "?minLng=129.15451543610573&minLat=35.151065174703604&maxLng=129.16348456388857&maxLat=35.16693405137198&limit=100",
+        "moving": [
+          "rgba(0, 0, 0, 0)",
+          "rgba(0, 0, 0, 0)",
+          "1"
+        ],
+        "focus": "rgba(0, 0, 0, 0)",
+        "camera": [
+          129.159,
+          35.159,
+          14.9,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            129.15451543610573,
+            35.151065174703604
+          ],
+          [
+            129.16348456388857,
+            35.16693405137198
+          ]
+        ],
+        "available": 2,
+        "sourceCount": 4,
+        "sampled": 2,
+        "represented": 2,
+        "count": 4,
+        "groupCount": 0,
+        "allCount": 4,
+        "collisions": 2,
+        "hits": 2,
+        "valid": 4,
+        "center": 3,
+        "token": "",
+        "searchHit": {
+          "ok": false,
+          "target": ""
+        },
+        "rest": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(54, 86, 61)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(255, 255, 255)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [
+          {
+            "id": 1632,
+            "name": "해운대 관광특구",
+            "point": "129.15984,35.158398",
+            "cell": "2,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 897,
+            "name": "해운대해수욕장",
+            "point": "129.160279,35.159084",
+            "cell": "2,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 6584,
+            "name": "씨라이프부산아쿠아리움",
+            "point": "129.161003,35.159156",
+            "cell": "2,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 12599,
+            "name": "해리단길",
+            "point": "129.157601,35.164839",
+            "cell": "1,0",
+            "hit": false,
+            "group": false
+          }
+        ]
+      },
+      {
+        "name": "detail",
+        "width": 390,
+        "height": 844,
+        "received": 3,
+        "request": "?minLng=129.1569078769703&minLat=35.15529836940874&maxLng=129.1610921230328&maxLat=35.16270146215349&limit=100",
+        "moving": [
+          "rgba(0, 0, 0, 0)",
+          "rgba(0, 0, 0, 0)",
+          "1"
+        ],
+        "focus": "rgba(0, 0, 0, 0)",
+        "camera": [
+          129.159,
+          35.159,
+          16,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            129.1569078769703,
+            35.15529836940874
+          ],
+          [
+            129.1610921230328,
+            35.16270146215349
+          ]
+        ],
+        "available": 2,
+        "sourceCount": 3,
+        "sampled": 2,
+        "represented": 2,
+        "count": 3,
+        "groupCount": 0,
+        "allCount": 3,
+        "collisions": 2,
+        "hits": 2,
+        "valid": 3,
+        "center": 1,
+        "token": "",
+        "searchHit": {
+          "ok": false,
+          "target": ""
+        },
+        "rest": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(54, 86, 61)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(255, 255, 255)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [
+          {
+            "id": 1632,
+            "name": "해운대 관광특구",
+            "point": "129.15984,35.158398",
+            "cell": "2,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 897,
+            "name": "해운대해수욕장",
+            "point": "129.160279,35.159084",
+            "cell": "3,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 6584,
+            "name": "씨라이프부산아쿠아리움",
+            "point": "129.161003,35.159156",
+            "cell": "3,1",
+            "hit": true,
+            "group": false
+          }
+        ]
+      },
+      {
+        "name": "ocean",
+        "width": 390,
+        "height": 844,
+        "received": 0,
+        "request": "?minLng=130.76652603149512&minLat=34.54034969563705&maxLng=130.83347396850718&maxLat=34.65960749409612&limit=100",
+        "moving": [
+          "rgba(0, 0, 0, 0)",
+          "rgba(0, 0, 0, 0)",
+          "1"
+        ],
+        "focus": "rgba(0, 0, 0, 0)",
+        "camera": [
+          130.8,
+          34.6,
+          12,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            130.76652603149512,
+            34.54034969563705
+          ],
+          [
+            130.83347396850718,
+            34.65960749409612
+          ]
+        ],
+        "available": 0,
+        "sourceCount": 0,
+        "sampled": 0,
+        "represented": 0,
+        "count": 0,
+        "groupCount": 0,
+        "allCount": 0,
+        "collisions": 0,
+        "hits": 0,
+        "valid": 0,
+        "center": 0,
+        "token": "",
+        "searchHit": {
+          "ok": false,
+          "target": ""
+        },
+        "rest": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": null,
+        "navigation": {
+          "bg": "rgb(255, 255, 255)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": []
+      },
+      {
+        "name": "sparse",
+        "width": 390,
+        "height": 844,
+        "received": 7,
+        "request": "?minLng=127.78952603149457&minLat=35.84430016802982&maxLng=127.85647396850669&maxLat=35.96165632657723&limit=100",
+        "moving": [
+          "rgba(0, 0, 0, 0)",
+          null,
+          null
+        ],
+        "focus": "rgba(0, 0, 0, 0)",
+        "camera": [
+          127.823,
+          35.903,
+          12,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            127.78952603149457,
+            35.84430016802982
+          ],
+          [
+            127.85647396850669,
+            35.96165632657723
+          ]
+        ],
+        "available": 6,
+        "sourceCount": 7,
+        "sampled": 6,
+        "represented": 6,
+        "count": 7,
+        "groupCount": 0,
+        "allCount": 7,
+        "collisions": 0,
+        "hits": 6,
+        "valid": 7,
+        "center": 4,
+        "token": "",
+        "searchHit": {
+          "ok": false,
+          "target": ""
+        },
+        "rest": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(54, 86, 61)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(255, 255, 255)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [
+          {
+            "id": 341,
+            "name": "국립 덕유산자연휴양림",
+            "point": "127.8144,35.9066",
+            "cell": "1,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 5668,
+            "name": "샤또무주",
+            "point": "127.839477,35.900333",
+            "cell": "2,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 10019,
+            "name": "무주 더 스위트 글램핑",
+            "point": "127.829566,35.890301",
+            "cell": "2,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 10656,
+            "name": "무주네버랜드",
+            "point": "127.822086,35.877213",
+            "cell": "1,2",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 4642,
+            "name": "삼봉산",
+            "point": "127.852579,35.883551",
+            "cell": "3,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 16682,
+            "name": "거창산림레포츠파크",
+            "point": "127.830223,35.859514",
+            "cell": "2,2",
+            "hit": true,
+            "group": false
+          }
+        ]
+      },
+      {
+        "name": "regional-return",
+        "width": 390,
+        "height": 844,
+        "received": 100,
+        "request": "?minLng=128.74064263901062&minLat=34.88453621793363&maxLng=129.11935736099008&maxLat=35.55408293014946&limit=100",
+        "moving": [
+          "rgba(0, 0, 0, 0)",
+          "rgba(0, 0, 0, 0)",
+          "1"
+        ],
+        "focus": "rgba(0, 0, 0, 0)",
+        "camera": [
+          128.93,
+          35.22,
+          9.5,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            128.74064263901062,
+            34.88453621793363
+          ],
+          [
+            129.11935736099008,
+            35.55408293014946
+          ]
+        ],
+        "available": 12,
+        "sourceCount": 670,
+        "sampled": 4,
+        "represented": 4,
+        "count": 99,
+        "groupCount": 1,
+        "allCount": 99,
+        "collisions": 99,
+        "hits": 14,
+        "valid": 98,
+        "center": 97,
+        "token": "",
+        "searchHit": {
+          "ok": false,
+          "target": ""
+        },
+        "rest": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(54, 86, 61)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(255, 255, 255)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [
+          {
+            "id": 14363,
+            "name": "부산자연곤충마을",
+            "point": "128.945222,35.22156",
+            "cell": "2,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 12535,
+            "name": "수안마을",
+            "point": "128.936048,35.231384",
+            "cell": "2,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 5715,
+            "name": "초선대 마애여래좌상",
+            "point": "128.909563,35.226926",
+            "cell": "1,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 6331,
+            "name": "김해 산해정",
+            "point": "128.941924,35.247031",
+            "cell": "2,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 6637,
+            "name": "김해 예안리 고분군",
+            "point": "128.9659,35.2384",
+            "cell": "2,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 14365,
+            "name": "강서체육공원",
+            "point": "128.973868,35.207818",
+            "cell": "2,1",
+            "hit": false,
+            "group": false
+          }
+        ]
+      },
+      {
+        "name": "disabled",
+        "width": 390,
+        "height": 844,
+        "received": 100,
+        "request": "?minLng=94.65265624999984&minLat=-34.26043882579452&maxLng=163.20734375000018&maxLat=73.84055962047421&limit=100&selection=distributed",
+        "moving": [
+          "rgba(0, 0, 0, 0)",
+          "rgba(0, 0, 0, 0)",
+          "1"
+        ],
+        "focus": "rgba(0, 0, 0, 0)",
+        "camera": [
+          128.93,
+          35.22,
+          2,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            94.65265624999984,
+            -34.26043882579452
+          ],
+          [
+            163.20734375000018,
+            73.84055962047421
+          ]
+        ],
+        "available": 2,
+        "sourceCount": 18248,
+        "sampled": 2,
+        "represented": 2,
+        "count": 100,
+        "groupCount": 0,
+        "allCount": 100,
+        "collisions": 100,
+        "hits": 5,
+        "valid": 100,
+        "center": 100,
+        "token": "",
+        "searchHit": {
+          "ok": false,
+          "target": ""
+        },
+        "rest": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgb(54, 86, 61)",
+          "color": "rgb(255, 255, 255)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(255, 255, 255)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": {
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgba(16, 16, 16, 0.3)",
+          "composites": []
+        },
+        "examples": [
+          {
+            "id": 15539,
+            "name": "자산어보 촬영지",
+            "point": "125.918086,34.694408",
+            "cell": "1,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 9102,
+            "name": "배낭기미해수욕장",
+            "point": "125.426692,34.688919",
+            "cell": "1,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 2891,
+            "name": "울릉도 유람선",
+            "point": "130.909708,37.481563",
+            "cell": "2,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 17468,
+            "name": "백령도 콩돌해변",
+            "point": "124.698081,37.92335",
+            "cell": "1,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 10334,
+            "name": "썬빌리지펜션캠핑장",
+            "point": "129.57328,36.061787",
+            "cell": "2,1",
+            "hit": false,
+            "group": false
+          },
+          {
+            "id": 13306,
+            "name": "삼척항 대게거리",
+            "point": "129.188098,37.436399",
+            "cell": "2,1",
+            "hit": false,
+            "group": false
+          }
+        ]
+      }
+    ],
+    "after": [
+      {
+        "name": "national",
+        "width": 390,
+        "height": 844,
+        "received": 500,
+        "request": "?minLng=121.84056444832441&minLat=24.884148867396007&maxLng=133.95943555166838&maxLat=46.00431057366555&limit=500&selection=viewport",
+        "moving": [
+          "rgb(252, 250, 243)",
+          "rgb(232, 242, 237)",
+          "1"
+        ],
+        "focus": "rgb(252, 250, 243)",
+        "camera": [
+          127.9,
+          36.15,
+          4.5,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            121.84056444832441,
+            24.884148867396007
+          ],
+          [
+            133.95943555166838,
+            46.00431057366555
+          ]
+        ],
+        "available": 4,
+        "sourceCount": 18248,
+        "sampled": 4,
+        "represented": 3,
+        "count": 6,
+        "groupCount": 6,
+        "allCount": 6,
+        "collisions": 0,
+        "hits": 6,
+        "valid": 6,
+        "center": 5,
+        "token": "#fcfaf3",
+        "searchHit": {
+          "ok": true,
+          "target": ""
+        },
+        "rest": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgb(232, 242, 237)",
+          "color": "rgb(54, 86, 61)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [
+          {
+            "id": 14254,
+            "name": "동개해수욕장",
+            "point": "125.131644,34.049454",
+            "cell": "1,1",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 1706,
+            "name": "통영 추도",
+            "point": "128.298031,34.756018",
+            "cell": "2,1",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 1090,
+            "name": "어청도",
+            "point": "125.979193,36.120627",
+            "cell": "1,1",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 13790,
+            "name": "서풍받이",
+            "point": "124.6854,37.808",
+            "cell": "0,1",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 604,
+            "name": "천은사(삼척)",
+            "point": "129.042364,37.444481",
+            "cell": "2,1",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 3048,
+            "name": "호미곶 등대",
+            "point": "129.569401,36.077268",
+            "cell": "2,1",
+            "hit": true,
+            "group": true
+          }
+        ],
+        "reachable": 4
+      },
+      {
+        "name": "national-near",
+        "width": 390,
+        "height": 844,
+        "received": 500,
+        "request": "?minLng=126.38514111207843&minLat=33.45864622875946&maxLng=129.4148588879143&maxLat=38.752076479008224&limit=500&selection=viewport",
+        "moving": [
+          "rgb(252, 250, 243)",
+          "rgb(232, 242, 237)",
+          "1"
+        ],
+        "focus": "rgb(252, 250, 243)",
+        "camera": [
+          127.9,
+          36.15,
+          6.5,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            126.38514111207843,
+            33.45864622875946
+          ],
+          [
+            129.4148588879143,
+            38.752076479008224
+          ]
+        ],
+        "available": 12,
+        "sourceCount": 17366,
+        "sampled": 12,
+        "represented": 10,
+        "count": 23,
+        "groupCount": 23,
+        "allCount": 23,
+        "collisions": 0,
+        "hits": 23,
+        "valid": 23,
+        "center": 10,
+        "token": "#fcfaf3",
+        "searchHit": {
+          "ok": true,
+          "target": ""
+        },
+        "rest": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgb(232, 242, 237)",
+          "color": "rgb(54, 86, 61)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [
+          {
+            "id": 3032,
+            "name": "당사도 등대",
+            "point": "126.602179,34.098032",
+            "cell": "0,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 2474,
+            "name": "여수 백도",
+            "point": "127.5849,34.053865",
+            "cell": "1,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 3034,
+            "name": "소리도 등대",
+            "point": "127.800729,34.411311",
+            "cell": "1,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 17192,
+            "name": "노송사소장고문서고",
+            "point": "126.504238,34.620529",
+            "cell": "0,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 16563,
+            "name": "에코왕곡마을",
+            "point": "126.673149,34.967618",
+            "cell": "0,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 8373,
+            "name": "광양와인동굴",
+            "point": "127.608599,34.96131",
+            "cell": "1,2",
+            "hit": true,
+            "group": true
+          }
+        ],
+        "reachable": 12
+      },
+      {
+        "name": "wide",
+        "width": 390,
+        "height": 844,
+        "received": 500,
+        "request": "?minLng=128.39441650390546&minLat=34.26761396748192&maxLng=129.46558349609302&maxLat=36.161340207463866&limit=500&selection=viewport",
+        "moving": [
+          "rgb(252, 250, 243)",
+          "rgb(232, 242, 237)",
+          "1"
+        ],
+        "focus": "rgb(252, 250, 243)",
+        "camera": [
+          128.93,
+          35.22,
+          8,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            128.39441650390546,
+            34.26761396748192
+          ],
+          [
+            129.46558349609302,
+            36.161340207463866
+          ]
+        ],
+        "available": 10,
+        "sourceCount": 2839,
+        "sampled": 10,
+        "represented": 8,
+        "count": 19,
+        "groupCount": 19,
+        "allCount": 19,
+        "collisions": 0,
+        "hits": 19,
+        "valid": 19,
+        "center": 8,
+        "token": "#fcfaf3",
+        "searchHit": {
+          "ok": true,
+          "target": ""
+        },
+        "rest": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgb(232, 242, 237)",
+          "color": "rgb(54, 86, 61)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [
+          {
+            "id": 3037,
+            "name": "소매물도 등대섬",
+            "point": "128.548064,34.619517",
+            "cell": "0,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 5117,
+            "name": "나폴리농원",
+            "point": "128.423967,34.801695",
+            "cell": "0,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 6972,
+            "name": "통영가스홍보관",
+            "point": "128.4148,34.9457",
+            "cell": "0,1",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 8920,
+            "name": "가덕도",
+            "point": "128.82839,35.039873",
+            "cell": "1,1",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 13423,
+            "name": "모산공원",
+            "point": "128.821918,35.167271",
+            "cell": "1,1",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 13361,
+            "name": "갤러리이알디 부산",
+            "point": "129.163962,35.161029",
+            "cell": "2,1",
+            "hit": true,
+            "group": true
+          }
+        ],
+        "reachable": 10
+      },
+      {
+        "name": "regional",
+        "width": 390,
+        "height": 844,
+        "received": 500,
+        "request": "?minLng=128.74064263901062&minLat=34.88453621793363&maxLng=129.11935736099008&maxLat=35.55408293014946&limit=500&selection=viewport",
+        "moving": [
+          "rgb(252, 250, 243)",
+          "rgb(232, 242, 237)",
+          "1"
+        ],
+        "focus": "rgb(252, 250, 243)",
+        "camera": [
+          128.93,
+          35.22,
+          9.5,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            128.74064263901062,
+            34.88453621793363
+          ],
+          [
+            129.11935736099008,
+            35.55408293014946
+          ]
+        ],
+        "available": 12,
+        "sourceCount": 670,
+        "sampled": 12,
+        "represented": 11,
+        "count": 22,
+        "groupCount": 22,
+        "allCount": 22,
+        "collisions": 0,
+        "hits": 22,
+        "valid": 22,
+        "center": 7,
+        "token": "#fcfaf3",
+        "searchHit": {
+          "ok": true,
+          "target": ""
+        },
+        "rest": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgb(232, 242, 237)",
+          "color": "rgb(54, 86, 61)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [
+          {
+            "id": 14366,
+            "name": "가덕도외양포전망대",
+            "point": "128.828903,34.989747",
+            "cell": "0,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 9184,
+            "name": "가덕도 연대봉",
+            "point": "128.821671,35.031752",
+            "cell": "0,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 7908,
+            "name": "몰운대(부산)",
+            "point": "128.9701,35.0405",
+            "cell": "2,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 2738,
+            "name": "웅천안골왜성",
+            "point": "128.802105,35.091333",
+            "cell": "0,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 15014,
+            "name": "몽키몽키롤러장",
+            "point": "128.905372,35.093685",
+            "cell": "1,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 12810,
+            "name": "하리선착장(부산)",
+            "point": "129.081445,35.070554",
+            "cell": "3,2",
+            "hit": true,
+            "group": true
+          }
+        ],
+        "reachable": 12
+      },
+      {
+        "name": "regional-near",
+        "width": 390,
+        "height": 844,
+        "received": 101,
+        "request": "?minLng=128.86258640326133&minLat=35.100728678142275&maxLng=128.99741359673817&maxLat=35.3390963039145&limit=500&selection=viewport",
+        "moving": [
+          "rgb(252, 250, 243)",
+          "rgb(232, 242, 237)",
+          "1"
+        ],
+        "focus": "rgb(252, 250, 243)",
+        "camera": [
+          128.93,
+          35.22,
+          10.99,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            128.86258640326133,
+            35.100728678142275
+          ],
+          [
+            128.99741359673817,
+            35.3390963039145
+          ]
+        ],
+        "available": 11,
+        "sourceCount": 101,
+        "sampled": 11,
+        "represented": 10,
+        "count": 15,
+        "groupCount": 11,
+        "allCount": 15,
+        "collisions": 0,
+        "hits": 15,
+        "valid": 15,
+        "center": 5,
+        "token": "#fcfaf3",
+        "searchHit": {
+          "ok": true,
+          "target": ""
+        },
+        "rest": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(54, 86, 61)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [
+          {
+            "id": 11793,
+            "name": "부산자원순환협력센터",
+            "point": "128.882266,35.133197",
+            "cell": "0,2",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 12970,
+            "name": "에코델타시티 전망대",
+            "point": "128.922029,35.136371",
+            "cell": "1,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 6878,
+            "name": "렛츠런파크 부산경남",
+            "point": "128.881896,35.154604",
+            "cell": "0,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 11315,
+            "name": "삼락수상레포츠타운",
+            "point": "128.968035,35.172545",
+            "cell": "3,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 14983,
+            "name": "김해승마클럽",
+            "point": "128.8645,35.1807",
+            "cell": "0,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 17015,
+            "name": "러블리가든(사계, 나를심다)",
+            "point": "128.92309,35.179083",
+            "cell": "1,2",
+            "hit": true,
+            "group": true
+          }
+        ],
+        "reachable": 11
+      },
+      {
+        "name": "city",
+        "width": 390,
+        "height": 844,
+        "received": 101,
+        "request": "?minLng=128.8630520629887&minLat=35.10155314504371&maxLng=128.99694793701138&maxLat=35.338274246532265&limit=500&selection=viewport",
+        "moving": [
+          "rgb(252, 250, 243)",
+          "rgb(252, 250, 243)",
+          "1"
+        ],
+        "focus": "rgb(252, 250, 243)",
+        "camera": [
+          128.93,
+          35.22,
+          11,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            128.8630520629887,
+            35.10155314504371
+          ],
+          [
+            128.99694793701138,
+            35.338274246532265
+          ]
+        ],
+        "available": 11,
+        "sourceCount": 101,
+        "sampled": 11,
+        "represented": 10,
+        "count": 15,
+        "groupCount": 11,
+        "allCount": 15,
+        "collisions": 0,
+        "hits": 15,
+        "valid": 15,
+        "center": 5,
+        "token": "#fcfaf3",
+        "searchHit": {
+          "ok": true,
+          "target": ""
+        },
+        "rest": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(54, 86, 61)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [
+          {
+            "id": 11793,
+            "name": "부산자원순환협력센터",
+            "point": "128.882266,35.133197",
+            "cell": "0,2",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 12970,
+            "name": "에코델타시티 전망대",
+            "point": "128.922029,35.136371",
+            "cell": "1,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 13429,
+            "name": "녹산고향동산",
+            "point": "128.885974,35.154277",
+            "cell": "0,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 11315,
+            "name": "삼락수상레포츠타운",
+            "point": "128.968035,35.172545",
+            "cell": "3,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 14983,
+            "name": "김해승마클럽",
+            "point": "128.8645,35.1807",
+            "cell": "0,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 17015,
+            "name": "러블리가든(사계, 나를심다)",
+            "point": "128.92309,35.179083",
+            "cell": "1,2",
+            "hit": true,
+            "group": true
+          }
+        ],
+        "reachable": 11
+      },
+      {
+        "name": "city-near",
+        "width": 390,
+        "height": 844,
+        "received": 70,
+        "request": "?minLng=129.1255260314939&minLat=35.099753703629574&maxLng=129.19247396850602&maxLat=35.21820317695544&limit=500&selection=viewport",
+        "moving": [
+          "rgb(252, 250, 243)",
+          "rgb(252, 250, 243)",
+          "1"
+        ],
+        "focus": "rgb(252, 250, 243)",
+        "camera": [
+          129.159,
+          35.159,
+          12,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            129.1255260314939,
+            35.099753703629574
+          ],
+          [
+            129.19247396850602,
+            35.21820317695544
+          ]
+        ],
+        "available": 7,
+        "sourceCount": 70,
+        "sampled": 7,
+        "represented": 4,
+        "count": 8,
+        "groupCount": 7,
+        "allCount": 8,
+        "collisions": 0,
+        "hits": 8,
+        "valid": 8,
+        "center": 4,
+        "token": "#fcfaf3",
+        "searchHit": {
+          "ok": true,
+          "target": ""
+        },
+        "rest": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(54, 86, 61)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [
+          {
+            "id": 14183,
+            "name": "이기대해안산책로",
+            "point": "129.1278,35.1182",
+            "cell": "0,2",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 2475,
+            "name": "광안대교",
+            "point": "129.130067,35.14747",
+            "cell": "0,1",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 13866,
+            "name": "부산 영화의 거리",
+            "point": "129.144437,35.15495",
+            "cell": "1,1",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 12706,
+            "name": "미포항",
+            "point": "129.17065,35.158416",
+            "cell": "2,1",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 15527,
+            "name": "벡스코 상상체험 키즈월드",
+            "point": "129.134948,35.165766",
+            "cell": "0,1",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 12519,
+            "name": "책방봄봄",
+            "point": "129.168475,35.167337",
+            "cell": "2,1",
+            "hit": true,
+            "group": true
+          }
+        ],
+        "reachable": 6
+      },
+      {
+        "name": "neighborhood-far",
+        "width": 390,
+        "height": 844,
+        "received": 23,
+        "request": "?minLng=129.14708284714834&minLat=35.13791251630478&maxLng=129.17091715284812&maxLat=35.180082018523905&limit=500&selection=viewport",
+        "moving": [
+          "rgb(252, 250, 243)",
+          "rgb(252, 250, 243)",
+          "1"
+        ],
+        "focus": "rgb(252, 250, 243)",
+        "camera": [
+          129.159,
+          35.159,
+          13.49,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            129.14708284714834,
+            35.13791251630478
+          ],
+          [
+            129.17091715284812,
+            35.180082018523905
+          ]
+        ],
+        "available": 5,
+        "sourceCount": 23,
+        "sampled": 5,
+        "represented": 5,
+        "count": 7,
+        "groupCount": 5,
+        "allCount": 7,
+        "collisions": 0,
+        "hits": 7,
+        "valid": 7,
+        "center": 3,
+        "token": "#fcfaf3",
+        "searchHit": {
+          "ok": true,
+          "target": ""
+        },
+        "rest": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgb(232, 242, 237)",
+          "color": "rgb(54, 86, 61)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [
+          {
+            "id": 5747,
+            "name": "누리마루 APEC하우스",
+            "point": "129.151282,35.152354",
+            "cell": "0,1",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 6657,
+            "name": "더베이101",
+            "point": "129.152069,35.156584",
+            "cell": "0,1",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 1632,
+            "name": "해운대 관광특구",
+            "point": "129.15984,35.158398",
+            "cell": "2,1",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 12706,
+            "name": "미포항",
+            "point": "129.17065,35.158416",
+            "cell": "3,1",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 13361,
+            "name": "갤러리이알디 부산",
+            "point": "129.163962,35.161029",
+            "cell": "2,1",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 12599,
+            "name": "해리단길",
+            "point": "129.157601,35.164839",
+            "cell": "1,1",
+            "hit": true,
+            "group": false
+          }
+        ],
+        "reachable": 5
+      },
+      {
+        "name": "neighborhood",
+        "width": 390,
+        "height": 844,
+        "received": 23,
+        "request": "?minLng=129.14716516493405&minLat=35.13805819693725&maxLng=129.17083483505843&maxLat=35.179936413133845&limit=500&selection=viewport",
+        "moving": [
+          "rgb(252, 250, 243)",
+          "rgb(232, 242, 237)",
+          "1"
+        ],
+        "focus": "rgb(252, 250, 243)",
+        "camera": [
+          129.159,
+          35.159,
+          13.5,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            129.14716516493405,
+            35.13805819693725
+          ],
+          [
+            129.17083483505843,
+            35.179936413133845
+          ]
+        ],
+        "available": 5,
+        "sourceCount": 23,
+        "sampled": 5,
+        "represented": 5,
+        "count": 7,
+        "groupCount": 5,
+        "allCount": 7,
+        "collisions": 0,
+        "hits": 7,
+        "valid": 7,
+        "center": 3,
+        "token": "#fcfaf3",
+        "searchHit": {
+          "ok": true,
+          "target": ""
+        },
+        "rest": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgb(232, 242, 237)",
+          "color": "rgb(54, 86, 61)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [
+          {
+            "id": 5747,
+            "name": "누리마루 APEC하우스",
+            "point": "129.151282,35.152354",
+            "cell": "0,1",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 6657,
+            "name": "더베이101",
+            "point": "129.152069,35.156584",
+            "cell": "0,1",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 1632,
+            "name": "해운대 관광특구",
+            "point": "129.15984,35.158398",
+            "cell": "2,1",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 12706,
+            "name": "미포항",
+            "point": "129.17065,35.158416",
+            "cell": "3,1",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 13361,
+            "name": "갤러리이알디 부산",
+            "point": "129.163962,35.161029",
+            "cell": "2,1",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 12599,
+            "name": "해리단길",
+            "point": "129.157601,35.164839",
+            "cell": "1,1",
+            "hit": true,
+            "group": false
+          }
+        ],
+        "reachable": 5
+      },
+      {
+        "name": "detail-far",
+        "width": 390,
+        "height": 844,
+        "received": 4,
+        "request": "?minLng=129.15451543610573&minLat=35.151065174703604&maxLng=129.16348456388857&maxLat=35.16693405137198&limit=500&selection=viewport",
+        "moving": [
+          "rgb(252, 250, 243)",
+          "rgb(232, 242, 237)",
+          "1"
+        ],
+        "focus": "rgb(252, 250, 243)",
+        "camera": [
+          129.159,
+          35.159,
+          14.9,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            129.15451543610573,
+            35.151065174703604
+          ],
+          [
+            129.16348456388857,
+            35.16693405137198
+          ]
+        ],
+        "available": 2,
+        "sourceCount": 4,
+        "sampled": 2,
+        "represented": 1,
+        "count": 1,
+        "groupCount": 1,
+        "allCount": 1,
+        "collisions": 0,
+        "hits": 1,
+        "valid": 1,
+        "center": 1,
+        "token": "#fcfaf3",
+        "searchHit": {
+          "ok": true,
+          "target": ""
+        },
+        "rest": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgb(232, 242, 237)",
+          "color": "rgb(54, 86, 61)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [
+          {
+            "id": 1632,
+            "name": "해운대 관광특구",
+            "point": "129.15984,35.158398",
+            "cell": "2,1",
+            "hit": true,
+            "group": true
+          }
+        ],
+        "reachable": 1
+      },
+      {
+        "name": "detail",
+        "width": 390,
+        "height": 844,
+        "received": 3,
+        "request": "?minLng=129.1569078769703&minLat=35.15529836940874&maxLng=129.1610921230328&maxLat=35.16270146215349&limit=500&selection=viewport",
+        "moving": [
+          "rgb(252, 250, 243)",
+          "rgb(232, 242, 237)",
+          "1"
+        ],
+        "focus": "rgb(252, 250, 243)",
+        "camera": [
+          129.159,
+          35.159,
+          16,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            129.1569078769703,
+            35.15529836940874
+          ],
+          [
+            129.1610921230328,
+            35.16270146215349
+          ]
+        ],
+        "available": 2,
+        "sourceCount": 3,
+        "sampled": 2,
+        "represented": 2,
+        "count": 2,
+        "groupCount": 1,
+        "allCount": 2,
+        "collisions": 0,
+        "hits": 2,
+        "valid": 2,
+        "center": 1,
+        "token": "#fcfaf3",
+        "searchHit": {
+          "ok": true,
+          "target": ""
+        },
+        "rest": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(54, 86, 61)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [
+          {
+            "id": 1632,
+            "name": "해운대 관광특구",
+            "point": "129.15984,35.158398",
+            "cell": "2,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 897,
+            "name": "해운대해수욕장",
+            "point": "129.160279,35.159084",
+            "cell": "3,1",
+            "hit": true,
+            "group": true
+          }
+        ],
+        "reachable": 2
+      },
+      {
+        "name": "ocean",
+        "width": 390,
+        "height": 844,
+        "received": 0,
+        "request": "?minLng=130.76652603149512&minLat=34.54034969563705&maxLng=130.83347396850718&maxLat=34.65960749409612&limit=500&selection=viewport",
+        "moving": [
+          "rgb(252, 250, 243)",
+          "rgb(252, 250, 243)",
+          "1"
+        ],
+        "focus": "rgb(252, 250, 243)",
+        "camera": [
+          130.8,
+          34.6,
+          12,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            130.76652603149512,
+            34.54034969563705
+          ],
+          [
+            130.83347396850718,
+            34.65960749409612
+          ]
+        ],
+        "available": 0,
+        "sourceCount": 0,
+        "sampled": 0,
+        "represented": 0,
+        "count": 0,
+        "groupCount": 0,
+        "allCount": 0,
+        "collisions": 0,
+        "hits": 0,
+        "valid": 0,
+        "center": 0,
+        "token": "#fcfaf3",
+        "searchHit": {
+          "ok": true,
+          "target": ""
+        },
+        "rest": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": null,
+        "navigation": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [],
+        "reachable": 0
+      },
+      {
+        "name": "sparse",
+        "width": 390,
+        "height": 844,
+        "received": 7,
+        "request": "?minLng=127.78952603149457&minLat=35.84430016802982&maxLng=127.85647396850669&maxLat=35.96165632657723&limit=500&selection=viewport",
+        "moving": [
+          "rgb(252, 250, 243)",
+          null,
+          null
+        ],
+        "focus": "rgb(252, 250, 243)",
+        "camera": [
+          127.823,
+          35.903,
+          12,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            127.78952603149457,
+            35.84430016802982
+          ],
+          [
+            127.85647396850669,
+            35.96165632657723
+          ]
+        ],
+        "available": 6,
+        "sourceCount": 7,
+        "sampled": 6,
+        "represented": 5,
+        "count": 6,
+        "groupCount": 0,
+        "allCount": 6,
+        "collisions": 0,
+        "hits": 6,
+        "valid": 6,
+        "center": 4,
+        "token": "#fcfaf3",
+        "searchHit": {
+          "ok": true,
+          "target": ""
+        },
+        "rest": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(54, 86, 61)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [
+          {
+            "id": 16682,
+            "name": "거창산림레포츠파크",
+            "point": "127.830223,35.859514",
+            "cell": "2,2",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 10656,
+            "name": "무주네버랜드",
+            "point": "127.822086,35.877213",
+            "cell": "1,2",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 4642,
+            "name": "삼봉산",
+            "point": "127.852579,35.883551",
+            "cell": "3,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 10019,
+            "name": "무주 더 스위트 글램핑",
+            "point": "127.829566,35.890301",
+            "cell": "2,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 5668,
+            "name": "샤또무주",
+            "point": "127.839477,35.900333",
+            "cell": "2,1",
+            "hit": true,
+            "group": false
+          },
+          {
+            "id": 341,
+            "name": "국립 덕유산자연휴양림",
+            "point": "127.8144,35.9066",
+            "cell": "1,1",
+            "hit": true,
+            "group": false
+          }
+        ],
+        "reachable": 5
+      },
+      {
+        "name": "regional-return",
+        "width": 390,
+        "height": 844,
+        "received": 500,
+        "request": "?minLng=128.74064263901062&minLat=34.88453621793363&maxLng=129.11935736099008&maxLat=35.55408293014946&limit=500&selection=viewport",
+        "moving": [
+          "rgb(252, 250, 243)",
+          "rgb(252, 250, 243)",
+          "1"
+        ],
+        "focus": "rgb(252, 250, 243)",
+        "camera": [
+          128.93,
+          35.22,
+          9.5,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            128.74064263901062,
+            34.88453621793363
+          ],
+          [
+            129.11935736099008,
+            35.55408293014946
+          ]
+        ],
+        "available": 12,
+        "sourceCount": 670,
+        "sampled": 12,
+        "represented": 11,
+        "count": 22,
+        "groupCount": 22,
+        "allCount": 22,
+        "collisions": 0,
+        "hits": 22,
+        "valid": 22,
+        "center": 7,
+        "token": "#fcfaf3",
+        "searchHit": {
+          "ok": true,
+          "target": ""
+        },
+        "rest": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgb(232, 242, 237)",
+          "color": "rgb(54, 86, 61)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": null,
+        "examples": [
+          {
+            "id": 14366,
+            "name": "가덕도외양포전망대",
+            "point": "128.828903,34.989747",
+            "cell": "0,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 9184,
+            "name": "가덕도 연대봉",
+            "point": "128.821671,35.031752",
+            "cell": "0,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 7908,
+            "name": "몰운대(부산)",
+            "point": "128.9701,35.0405",
+            "cell": "2,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 2738,
+            "name": "웅천안골왜성",
+            "point": "128.802105,35.091333",
+            "cell": "0,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 15014,
+            "name": "몽키몽키롤러장",
+            "point": "128.905372,35.093685",
+            "cell": "1,2",
+            "hit": true,
+            "group": true
+          },
+          {
+            "id": 12810,
+            "name": "하리선착장(부산)",
+            "point": "129.081445,35.070554",
+            "cell": "3,2",
+            "hit": true,
+            "group": true
+          }
+        ],
+        "reachable": 12
+      },
+      {
+        "name": "disabled",
+        "width": 390,
+        "height": 844,
+        "received": 500,
+        "request": "?minLng=94.65265624999984&minLat=-34.26043882579452&maxLng=163.20734375000018&maxLat=73.84055962047421&limit=500&selection=viewport",
+        "moving": [
+          "rgb(252, 250, 243)",
+          "rgb(232, 242, 237)",
+          "1"
+        ],
+        "focus": "rgb(252, 250, 243)",
+        "camera": [
+          128.93,
+          35.22,
+          2,
+          0,
+          0
+        ],
+        "bounds": [
+          [
+            94.65265624999984,
+            -34.26043882579452
+          ],
+          [
+            163.20734375000018,
+            73.84055962047421
+          ]
+        ],
+        "available": 2,
+        "sourceCount": 18248,
+        "sampled": 2,
+        "represented": 1,
+        "count": 1,
+        "groupCount": 1,
+        "allCount": 1,
+        "collisions": 0,
+        "hits": 1,
+        "valid": 1,
+        "center": 1,
+        "token": "#fcfaf3",
+        "searchHit": {
+          "ok": true,
+          "target": ""
+        },
+        "rest": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(23, 98, 113)",
+          "composites": []
+        },
+        "label": {
+          "bg": "rgb(232, 242, 237)",
+          "color": "rgb(54, 86, 61)",
+          "composites": []
+        },
+        "navigation": {
+          "bg": "rgb(252, 250, 243)",
+          "color": "rgb(32, 56, 52)",
+          "composites": []
+        },
+        "disabled": {
+          "bg": "rgb(247, 249, 240)",
+          "color": "rgba(16, 16, 16, 0.3)",
+          "composites": []
+        },
+        "examples": [
+          {
+            "id": 17467,
+            "name": "옹진 백령도 두무진",
+            "point": "124.619457,37.974211",
+            "cell": "1,1",
+            "hit": true,
+            "group": true
+          }
+        ],
+        "reachable": 2
+      }
+    ]
+  },
+  "motion_before": [
+    {
+      "phase": "before",
+      "width": 1440,
+      "frames": {
+        "frames": 88,
+        "colors": {
+          "search": [
+            "rgba(0, 0, 0, 0)"
+          ],
+          "labels": [
+            "rgba(0, 0, 0, 0)"
+          ],
+          "marker": [
+            "1"
+          ]
+        }
+      },
+      "disabled": {
+        "button": "rgba(0, 0, 0, 0)",
+        "buttonOpacity": "1",
+        "iconOpacity": "0.25"
+      }
+    },
+    {
+      "phase": "before",
+      "width": 390,
+      "frames": {
+        "frames": 76,
+        "colors": {
+          "search": [
+            "rgba(0, 0, 0, 0)"
+          ],
+          "labels": [
+            "rgba(0, 0, 0, 0)"
+          ],
+          "marker": [
+            "1"
+          ]
+        }
+      },
+      "disabled": {
+        "button": "rgba(0, 0, 0, 0)",
+        "buttonOpacity": "1",
+        "iconOpacity": "0.25"
+      }
+    }
+  ],
+  "motion_after": [
+    {
+      "phase": "after",
+      "width": 1440,
+      "frames": {
+        "frames": 85,
+        "colors": {
+          "search": [
+            "rgb(252, 250, 243)"
+          ],
+          "labels": [
+            "rgb(232, 242, 237)",
+            "rgb(252, 250, 243)"
+          ],
+          "marker": [
+            "1"
+          ]
+        }
+      },
+      "disabled": {
+        "button": "rgb(247, 249, 240)",
+        "buttonOpacity": "1",
+        "iconOpacity": "0.25"
+      }
+    },
+    {
+      "phase": "after",
+      "width": 390,
+      "frames": {
+        "frames": 88,
+        "colors": {
+          "search": [
+            "rgb(252, 250, 243)"
+          ],
+          "labels": [
+            "rgb(232, 242, 237)"
+          ],
+          "marker": [
+            "1"
+          ]
+        }
+      },
+      "disabled": {
+        "button": "rgb(247, 249, 240)",
+        "buttonOpacity": "1",
+        "iconOpacity": "0.25"
+      }
+    }
+  ],
+  "group_selection": [
+    {
+      "width": 1440,
+      "representative": "더 카트 인 통영",
+      "p": [
+        128.351681,
+        34.898086
+      ],
+      "members": 4,
+      "selection": {
+        "id": 9190,
+        "name": "블루웨일글램핑",
+        "contentType": "28",
+        "lat": 34.923452,
+        "lng": 128.3015,
+        "areaCode": "48",
+        "sigunguCode": "820",
+        "address": "경상남도 고성군 삼산면 두포5길 113-139",
+        "imageUrl": "http://tong.visitkorea.or.kr/cms/resource/21/2727321_image2_1.jpg"
+      },
+      "retainedInOcean": true,
+      "restoredZoom": 9.5
+    },
+    {
+      "width": 390,
+      "representative": "가덕도외양포전망대",
+      "p": [
+        128.828903,
+        34.989747
+      ],
+      "members": 3,
+      "selection": {
+        "id": 3039,
+        "name": "가덕도 등대",
+        "contentType": "12",
+        "lat": 35.000608,
+        "lng": 128.829567,
+        "areaCode": "26",
+        "sigunguCode": "440",
+        "address": "부산광역시 강서구 외양포로 10",
+        "imageUrl": "https://tong.visitkorea.or.kr/cms/resource/81/3342781_image2_1.jpg"
+      },
+      "retainedInOcean": true,
+      "restoredZoom": 9.5
+    }
+  ]
+}

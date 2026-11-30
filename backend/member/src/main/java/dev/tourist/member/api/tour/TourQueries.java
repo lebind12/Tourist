@@ -33,7 +33,7 @@ public interface TourQueries {
     }
 
     enum PinSelection {
-        nearest, distributed
+        nearest, distributed, viewport
     }
 
     record Pins(List<Attraction> items) {

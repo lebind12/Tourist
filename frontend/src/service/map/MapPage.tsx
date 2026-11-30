@@ -9,7 +9,7 @@ import { AttractionSearch } from "./AttractionSearch";
 import { CartDock, useMapCart } from "./CartDock";
 import { LodgingPanel } from "./LodgingPanel";
 import { MapCanvas, type CameraTarget } from "./MapCanvas";
-import { initialFilters, pinMode, point, tourPoint, lodgingBounds, searchCount, searchDate, type Attraction, type AttractionDetail,
+import { browseCamera, initialFilters, pinMode, point, tourPoint, lodgingBounds, searchCount, searchDate, type Attraction, type AttractionDetail,
   type MapPin, type Point, type RouteSelection, type Viewport } from "./model";
 import { TransportPanel } from "./TransportPanel";
 import "./map.css";
@@ -75,6 +75,8 @@ export default function MapPage({ overview }: { overview: boolean }) {
   const linkedStay = params.get("lodgingId") ?? undefined;
   const linkedRoute = params.get("routeId") ?? undefined;
   const searchView = params.get("view");
+  const cameraParam = overview ? params.get("camera") : null;
+  const initialCamera = useMemo(() => browseCamera(cameraParam), [cameraParam]);
   const stayDatesOpen = searchView === "stay-dates";
   const nearbyStays = searchView === "nearby-stays";
   const transportSearch = searchView === "transport";
@@ -101,13 +103,15 @@ export default function MapPage({ overview }: { overview: boolean }) {
   const near = params.get("near");
   const cart = useMapCart(location.pathname + location.search);
 
+  const attractionKey = explicitId ? "id-" + explicitId : "query-" + query;
   const loadAttraction = useCallback(async (signal: AbortSignal) => {
     if (linkedRoute || linkedStay || stayDatesOpen || nearbyStays || transportSearch || !query && !explicitId) return undefined;
     const id = explicitId ?? (await searchAttractions(query, signal))[0]?.id;
-    return id ? attractionDetail(id, signal) : undefined;
-  }, [explicitId, query, linkedStay, linkedRoute, stayDatesOpen, nearbyStays, transportSearch]);
+    return { key: attractionKey, place: id ? await attractionDetail(id, signal) : undefined };
+  }, [attractionKey, explicitId, query, linkedStay, linkedRoute, stayDatesOpen, nearbyStays, transportSearch]);
   const detail = useBookingData(loadAttraction);
-  const place = detail.result.state === "ready" ? detail.result.data : undefined;
+  const loaded = detail.result.state === "ready" ? detail.result.data : undefined;
+  const place = loaded?.key === attractionKey ? loaded.place : undefined;
   const linkedProperty = useBookingData(useCallback((signal: AbortSignal, run: RunRequest) =>
     linkedStay ? stayDetail(linkedStay, { checkIn: "", checkOut: "", guests: 1 }, signal, run) : Promise.resolve(undefined), [linkedStay]));
   const linkedLine = useBookingData(useCallback((signal) =>
@@ -137,7 +141,7 @@ export default function MapPage({ overview }: { overview: boolean }) {
     return stayResults(place ? { attractionId: locationKey } : { bounds: locationKey }, filters, signal, run);
   }, [locationKey, place, filters, showStays, waitingForStayLocation]));
   const stays = stay.result.state === "ready" ? stay.result.data : { items: [], total: 0, page: 1, limit: 20 };
-  const scope = mode === "tour" || !place ? view?.bounds : undefined;
+  const scope = view?.bounds;
   const arrivals = useBookingData(useCallback((signal) => scope ? tourPins(scope, signal) : Promise.resolve([]), [scope]));
   const stationHints = mode !== "tour" ? place?.nearestStations : undefined;
   const stops = useBookingData(useCallback((signal) =>
@@ -145,12 +149,19 @@ export default function MapPage({ overview }: { overview: boolean }) {
 
   const pins = useMemo(() => {
     const rows: MapPin[] = [];
-    if (mode === "tour" && route && place) {
-      rows.push({ id: "tour-" + place.id, kind: "tour", point: tourPoint(place), label: place.name,
-        attractionId: place.id, routeTarget: true });
-    } else if (arrivals.result.state === "ready" && (mode === "tour" || !place)) {
-      for (const item of arrivals.result.data) rows.push({
-        id: "tour-" + item.id, kind: "tour", point: tourPoint(item), label: item.name, attractionId: item.id,
+    if (place) rows.push({
+      id: "tour-" + place.id, kind: "tour", point: tourPoint(place), label: place.name, attractionId: place.id,
+      routeTarget: Boolean(route), selected: true,
+    });
+    if (!route || !place) {
+      const tours = arrivals.result.state === "ready" ? arrivals.result.data : [];
+      const nearby = mode === "detail" ? place?.nearbyAttractions : undefined;
+      const withDetails = new Map(nearby?.map((item) => [item.id, item.description]));
+      const places = new Map([...tours, ...(nearby ?? [])].map((item) => [item.id, item]));
+      places.delete(place?.id ?? 0);
+      for (const item of places.values()) rows.push({
+        id: "tour-" + item.id, kind: "tour", point: tourPoint(item), label: item.name,
+        attractionId: item.id, detail: withDetails.get(item.id),
       });
     }
     if (mode !== "tour" && stay.result.state === "ready") for (const property of stay.result.data.items) {
@@ -159,10 +170,6 @@ export default function MapPage({ overview }: { overview: boolean }) {
       rows.push({ id: "stay-" + property.id, kind: "stay", propertyId: property.id, label: property.name,
         point: point(property.point), price: mode === "detail" ? price : undefined });
     }
-    if (mode === "detail" && place) for (const item of place.nearbyAttractions) rows.push({
-      id: "tour-" + item.id, kind: "tour", point: tourPoint(item), label: item.name,
-      attractionId: item.id, detail: item.description,
-    });
     if (mode !== "tour" && stops.result.state === "ready") for (const item of stops.result.data) {
       if (route?.from.id === item.id || route?.to.id === item.id) continue;
       rows.push({ id: "stop-" + item.id, kind: "stop", point: point(item.point), label: item.name });
@@ -183,7 +190,10 @@ export default function MapPage({ overview }: { overview: boolean }) {
     setLodging(false); setStayId(undefined); setHovered(undefined); setFilters(initialFilters());
     setTransport(false); setRoute(undefined); setHighlight(false); setShowLinkedRoute(false);
     setRevision((n) => n + 1);
-    setParams({ q: item.name, attractionId: String(item.id) });
+    const next = new URLSearchParams({ q: item.name, attractionId: String(item.id) });
+    if (overview) next.set("view", "nationwide");
+    if (cameraParam) next.set("camera", cameraParam);
+    setParams(next);
   }
   function openLodging(trigger: HTMLElement, id?: string) {
     if (!lodging) lodgingFocus.remember(trigger);
@@ -203,14 +213,14 @@ export default function MapPage({ overview }: { overview: boolean }) {
   const onViewport = useCallback((bounds: Viewport, zoom: number) => setView({ bounds, zoom }), []);
 
   return <section className="map-screen" aria-label="여행 지도" data-right-open={lodging} data-left-open={transport}>
-    <MapCanvas target={target} overview={overview} route={displayedRoute} routeSelection={route} routeHighlighted={highlight} transportOpen={transport}
+    <MapCanvas target={target} overview={overview} initialCamera={initialCamera} route={displayedRoute} routeSelection={route} routeHighlighted={highlight} transportOpen={transport}
       stayOpen={lodging} pins={pins} hovered={hovered ?? stayId} onPin={onPin} onPinHover={setHovered} onViewport={onViewport} />
-    <AttractionSearch name={place?.name ?? query} onChoose={choose} />
+    <AttractionSearch name={place?.name ?? query} navigationKey={location.key} onChoose={choose} />
     {!transport && place && <AttractionCard key={place.id} place={place} onStays={openLodging} />}
     {detail.result.state === "error" && <p className="map-attraction map-panel-message" role="status">
       {detail.result.message} <button type="button" onClick={detail.retry}>다시 시도</button></p>}
-    {!place && !linkedStay && !linkedRoute && !lodgingSearch && !transportSearch && query && detail.result.state === "ready" && <p className="map-attraction map-panel-message" role="status">관광지를 찾지 못했어요.</p>}
-    {arrivals.result.state === "error" && mode === "tour" && <p className="map-bounds-error" role="status">{arrivals.result.message}
+    {!place && loaded?.key === attractionKey && query && <p className="map-attraction map-panel-message" role="status">관광지를 찾지 못했어요.</p>}
+    {arrivals.result.state === "error" && scope && (!route || !place) && <p className="map-bounds-error" role="status">{arrivals.result.message}
       <button type="button" onClick={arrivals.retry}>다시 시도</button></p>}
     {!lodging && <button ref={lodgingFocus.fallback} className="map-lodging-trigger" type="button" onClick={(event) => openLodging(event.currentTarget)}>
       <BedDouble size={16} aria-hidden /> 숙소 목록

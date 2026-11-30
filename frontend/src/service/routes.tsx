@@ -1,6 +1,7 @@
 import { CircleAlert, Compass } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 import { BrowserRouter, Link, Route, Routes, useLocation, useParams, useSearchParams } from "react-router";
+import { opensMap } from "./map/model";
 import { developmentFeatures } from "../common/development-features";
 import { Button } from "../common/ui";
 import { App } from "./App";
@@ -44,9 +45,9 @@ function Home() {
   const [params] = useSearchParams();
   const { key } = useLocation();
   const nationwide = params.get("view") === "nationwide";
-  if (!nationwide && !params.get("q") && !params.get("attractionId") && !params.get("lodgingId") && !params.get("routeId")) return <HomePage />;
+  if (!opensMap(params)) return <HomePage />;
   return <Suspense fallback={<p className="service-map-loading" role="status">여행 지도를 준비하고 있어요.</p>}>
-    <MapPage key={params.has("view") ? key : "map"} overview={nationwide} />
+    <MapPage key={params.has("view") && !nationwide ? key : "map"} overview={nationwide} />
   </Suspense>;
 }
 

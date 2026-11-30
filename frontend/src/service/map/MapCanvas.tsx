@@ -1,17 +1,20 @@
 import { BedDouble, MapPin as PinIcon, TrainFront } from "lucide-react";
-import { LngLatBounds, Map as LibreMap, Marker, NavigationControl, type GeoJSONSource, type MapMouseEvent } from "maplibre-gl";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { LngLatBounds, Map as LibreMap, NavigationControl, type GeoJSONSource, type MapMouseEvent } from "maplibre-gl";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Supercluster from "supercluster";
 import "../../common/map/maplibre";
 import { useReducedMotionPreference } from "../../common/design/motion";
-import { coincidentPoints, isWideViewport, peninsulaBounds, point, type MapPin, type Point, type Route, type RouteSelection, type Viewport } from "./model";
+import { coincidentPoints, peninsulaBounds, point, type BrowseCamera, type MapPin, type Point, type Route, type RouteSelection, type Viewport } from "./model";
+import type { TourPin } from "./attraction-layout";
+import { MapMarker } from "./MapMarker";
 import { clayStyle, loadTileStyle } from "./theme";
+import { TourMarkers } from "./TourMarkers";
 
 export type CameraTarget = { id: string | number; center: Point; zoom: number; bearing?: number };
 type Props = {
   target?: CameraTarget;
   overview: boolean;
+  initialCamera?: BrowseCamera;
   route?: Route;
   routeSelection?: RouteSelection;
   routeHighlighted: boolean;
@@ -40,7 +43,7 @@ function mapViewport(map: LibreMap): Viewport {
   return [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()];
 }
 
-export function MapCanvas({ target, overview, route, routeSelection, routeHighlighted, transportOpen, stayOpen, pins, hovered, onPin, onPinHover, onViewport }: Props) {
+export function MapCanvas({ target, overview, initialCamera, route, routeSelection, routeHighlighted, transportOpen, stayOpen, pins, hovered, onPin, onPinHover, onViewport }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<LibreMap>();
   const [ready, setReady] = useState(false);
@@ -48,14 +51,17 @@ export function MapCanvas({ target, overview, route, routeSelection, routeHighli
   const [failed, setFailed] = useState(false);
   const [tileError, setTileError] = useState(false);
   const [retry, setRetry] = useState(0);
-  const [{ zoom, wide }, setViewport] = useState({ zoom: 14.9, wide: false });
+  const [zoom, setZoom] = useState(14.9);
   const reduced = useReducedMotionPreference();
   const followed = useRef<CameraTarget | undefined>(undefined);
+  const browseStart = useRef<ReturnType<typeof snapshot> | undefined>(undefined);
   const beforeRoute = useRef<ReturnType<typeof snapshot> | undefined>(undefined);
   const lastRoute = useRef<Route | RouteSelection | undefined>(undefined);
   const routeFocus = routeSelection ?? route;
-  const latest = useRef({ onViewport, target, overview });
-  latest.current = { onViewport, target, overview };
+  const latest = useRef({ onViewport, target, overview, initialCamera });
+  latest.current = { onViewport, target, overview, initialCamera };
+  const tourPins = useMemo(() => pins.filter((pin): pin is TourPin => pin.kind === "tour" && !pin.routeTarget), [pins]);
+  const otherPins = useMemo(() => pins.filter((pin) => pin.kind !== "tour" || pin.routeTarget), [pins]);
 
   useEffect(() => {
     const container = host.current;
@@ -71,7 +77,8 @@ export function MapCanvas({ target, overview, route, routeSelection, routeHighli
       if (controller.signal.aborted) return;
       const desktop = !matchMedia("(max-width: 720px)").matches;
       const arrival = latest.current.target;
-      const fitPeninsula = latest.current.overview && !arrival;
+      const camera = latest.current.initialCamera;
+      const fitPeninsula = latest.current.overview && !arrival && !camera;
       const [west, south, east, north] = peninsulaBounds;
       const height = container.clientHeight;
       const padding = {
@@ -80,22 +87,26 @@ export function MapCanvas({ target, overview, route, routeSelection, routeHighli
         left: 20,
         right: 20,
       };
-      const view = new LibreMap({ container, style: clayStyle(style, desktop), center: arrival?.center ?? [127.9, 36.1],
-        zoom: arrival?.zoom ?? 6.6, pitch: arrival && desktop ? 57 : 0, bearing: arrival?.bearing ?? 0,
+      const view = new LibreMap({ container, style: clayStyle(style, desktop), center: arrival?.center ?? camera?.center ?? [127.9, 36.1],
+        zoom: arrival?.zoom ?? camera?.zoom ?? 6.6, pitch: arrival && desktop ? 57 : 0, bearing: arrival?.bearing ?? 0,
         bounds: fitPeninsula ? [west, south, east, north] : undefined,
         fitBoundsOptions: { padding },
-        minZoom: fitPeninsula ? 2 : 4.5, maxZoom: 19, maxPitch: desktop ? 65 : 0, renderWorldCopies: false,
+        minZoom: latest.current.overview ? 2 : 4.5, maxZoom: 19, maxPitch: desktop ? 65 : 0, renderWorldCopies: false,
         locale: { "NavigationControl.ZoomIn": "지도 확대", "NavigationControl.ZoomOut": "지도 축소",
           "NavigationControl.ResetBearing": "지도 방향 초기화" } });
       instance = view;
       followed.current = arrival;
+      browseStart.current = !arrival ? snapshot(view) : undefined;
       beforeRoute.current = undefined;
       lastRoute.current = undefined;
       view.addControl(new NavigationControl({ visualizePitch: true }), "bottom-right");
       const report = () => {
         const bounds = mapViewport(view);
         const zoom = view.getZoom();
-        setViewport({ zoom, wide: isWideViewport(bounds) });
+        if (latest.current.overview && !latest.current.target && !followed.current && !beforeRoute.current) {
+          browseStart.current = snapshot(view);
+        }
+        setZoom(zoom);
         latest.current.onViewport(bounds, zoom);
       };
       view.on("error", () => { if (!controller.signal.aborted) setTileError(true); });
@@ -129,6 +140,10 @@ export function MapCanvas({ target, overview, route, routeSelection, routeHighli
 
   useEffect(() => {
     if (!map) return;
+    if (!target && overview && followed.current && browseStart.current && !routeFocus) {
+      followed.current = undefined;
+      map.jumpTo(browseStart.current);
+    }
     if (target && followed.current?.id !== target.id) {
       followed.current = target;
       beforeRoute.current = undefined;
@@ -162,7 +177,7 @@ export function MapCanvas({ target, overview, route, routeSelection, routeHighli
       beforeRoute.current = undefined;
       lastRoute.current = undefined;
     }
-  }, [map, target, route, routeSelection, routeFocus, transportOpen, stayOpen, reduced]);
+  }, [map, target, overview, route, routeSelection, routeFocus, transportOpen, stayOpen, reduced]);
 
   useEffect(() => {
     if (!map || routeFocus) return;
@@ -183,27 +198,15 @@ export function MapCanvas({ target, overview, route, routeSelection, routeHighli
     map.setPaintProperty(routeSource, "line-color", routeHighlighted ? "#a54334" : "#ad5847");
   }, [map, ready, route, routeHighlighted]);
 
-  return <div className="map-viewport" data-overview={wide} data-map-ready={ready} data-route={route && ready ? "active" : "none"}
+  return <div className="map-viewport" data-map-ready={ready} data-route={route && ready ? "active" : "none"}
     data-map-idle={idle} data-zoom={zoom.toFixed(2)}>
     <div className="map-canvas" ref={host} />
-    {map && <Pins map={map} pins={pins} zoom={zoom} hovered={hovered} onPin={onPin} onPinHover={onPinHover} />}
+    {map && <Pins map={map} pins={otherPins} zoom={zoom} hovered={hovered} onPin={onPin} onPinHover={onPinHover} />}
+    {map && <TourMarkers map={map} pins={tourPins} onPin={onPin} />}
     {tileError && !failed && <p className="map-tile-warning" role="status">일부 지도 타일 또는 지형을 불러오지 못했어요.</p>}
     {failed && <div className="map-canvas-error" role="status">바탕 지도를 불러오지 못했어요.
       <button type="button" onClick={() => setRetry((n) => n + 1)}>다시 시도</button></div>}
   </div>;
-}
-
-function MapMarker({ map, coordinates, children }: { map: LibreMap; coordinates: Point; children: ReactNode }) {
-  const [element] = useState(() => document.createElement("div"));
-  const marker = useRef<Marker>(null);
-  const [lng, lat] = coordinates;
-  useEffect(() => {
-    const instance = new Marker({ element, anchor: "center" });
-    marker.current = instance;
-    return () => { instance.remove(); marker.current = null; };
-  }, [map, element]);
-  useEffect(() => { marker.current?.setLngLat([lng, lat]).addTo(map); }, [map, lng, lat]);
-  return createPortal(children, element);
 }
 
 function Pins({ map, pins, zoom, hovered, onPin, onPinHover }: {

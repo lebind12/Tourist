@@ -6,6 +6,21 @@ type Schemas = components["schemas"];
 export type Point = [number, number];
 export type Viewport = [west: number, south: number, east: number, north: number];
 export const peninsulaBounds: Viewport = [124, 33, 132, 43.1];
+export type BrowseCamera = { center: Point; zoom: number };
+
+export function opensMap(params: URLSearchParams) {
+  return params.get("view") === "nationwide"
+    || ["q", "attractionId", "lodgingId", "routeId"].some((key) => Boolean(params.get(key)));
+}
+
+export function browseCamera(value: string | null): BrowseCamera | undefined {
+  const fields = value?.split(",");
+  if (fields?.length !== 3 || fields.some((field) => !field.trim())) return;
+  const [lng, lat, zoom] = fields.map(Number);
+  if (Math.abs(lng) <= 180 && Math.abs(lat) <= 85 && zoom >= 2 && zoom <= 19) {
+    return { center: [lng, lat], zoom };
+  }
+}
 
 export type Attraction = Schemas["TourAttraction"];
 export type AttractionDetail = Schemas["TourAttractionDetail"];
@@ -26,7 +41,7 @@ export type StayFilters = StayDates & {
 };
 
 export type MapPin = { id: string; point: Point; label: string } & (
-  | { kind: "tour"; attractionId: number; detail?: string; routeTarget?: boolean }
+  | { kind: "tour"; attractionId: number; detail?: string; routeTarget?: boolean; selected?: boolean }
   | { kind: "stay"; propertyId: string; price?: string }
   | { kind: "stop" }
 );
@@ -42,10 +57,6 @@ export function viewportQuery([west, south, east, north]: Viewport) {
   return { minLng, minLat, maxLng, maxLat, limit: 100 };
 }
 
-export function isWideViewport([west, south, east, north]: Viewport) {
-  return Math.max(east - west, north - south) >= 2;
-}
-
 export function lodgingBounds(bounds: Viewport) {
   const query = viewportQuery(bounds);
   if (!query || !bounds.every(Number.isFinite)) return;
@@ -59,7 +70,7 @@ export function lodgingBounds(bounds: Viewport) {
 }
 
 export const point = ([lng, lat]: number[]): Point => [lng, lat];
-export const tourPoint = ({ lng, lat }: Attraction): Point => [lng, lat];
+export const tourPoint = ({ lng, lat }: Pick<Attraction, "lng" | "lat">): Point => [lng, lat];
 
 export function coincidentPoints(pins: MapPin[]) {
   const groups = new Map<string, { point: Point; pins: MapPin[] }>();

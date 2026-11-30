@@ -8357,8 +8357,8 @@ export interface operations {
                 maxLat: components["schemas"]["TourLatitude"];
                 maxLng: components["schemas"]["TourLongitude"];
                 limit?: number;
-                /** @description Use distributed for wide map views. */
-                selection?: "nearest" | "distributed";
+                /** @description Use viewport to sample across the requested bounds at any map scale. */
+                selection?: "nearest" | "distributed" | "viewport";
             };
             header?: never;
             path?: never;
@@ -8366,7 +8366,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Nearest orders pins by great-circle distance to the viewport's geographic center, then by attraction ID. Distributed visits the occupied half-degree cells in rounds, returning one pin per cell before the next round. Within a cell, each distinct position is visited before colocated records. The first pin comes from the occupied eighth-degree tile with the most distinct positions, with ties settled by proximity to the tile center and then attraction ID. Pins retain their original coordinates. */
+            /** @description Nearest orders pins by great-circle distance to the viewport's geographic center, then by attraction ID. Distributed visits the occupied half-degree cells in rounds, returning one pin per cell before the next round. Within a cell, each distinct position is visited before colocated records. The first pin comes from the occupied eighth-degree tile with the most distinct positions, with ties settled by proximity to the tile center and then attraction ID. Pins retain their original coordinates. Viewport splits the requested bounds into a 16 by 16 grid and visits each occupied cell before its next round. Within each cell, distinct positions come first, ordered by distance to its center in grid units and then by attraction ID. The response is limited to the requested number of places. */
             200: {
                 headers: {
                     [name: string]: unknown;

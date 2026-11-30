@@ -80,8 +80,8 @@ paths:
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
         - name: selection
           in: query
-          description: Use distributed for wide map views.
-          schema: { type: string, enum: [nearest, distributed], default: nearest }
+          description: Use viewport to sample across the requested bounds at any map scale.
+          schema: { type: string, enum: [nearest, distributed, viewport], default: nearest }
       responses:
         '200':
           description: >
@@ -90,6 +90,9 @@ paths:
             Within a cell, each distinct position is visited before colocated records.
             The first pin comes from the occupied eighth-degree tile with the most distinct positions, with ties
             settled by proximity to the tile center and then attraction ID. Pins retain their original coordinates.
+            Viewport splits the requested bounds into a 16 by 16 grid and visits each occupied cell before
+            its next round. Within each cell, distinct positions come first, ordered by distance to its center
+            in grid units and then by attraction ID. The response is limited to the requested number of places.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/TourAttractionPins' }

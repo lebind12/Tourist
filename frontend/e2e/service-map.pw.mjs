@@ -153,7 +153,8 @@ test("searches the map, explores lodging, adds both kinds of items, and changes 
   await page.locator('[data-route="active"]').waitFor();
   await page.waitForFunction(() => Number(document.querySelector(".map-viewport")?.dataset.zoom) < 11);
   const bounds = new URL((await viewportPins).url()).searchParams;
-  assert.equal(bounds.get("limit"), "100");
+  assert.equal(bounds.get("limit"), "500");
+  assert.equal(bounds.get("selection"), "viewport");
   assert.ok(Number(bounds.get("minLat")) < Number(bounds.get("maxLat")));
   await transport.getByRole("article").first().hover();
   await captureMap(page, "a8-both-panels");

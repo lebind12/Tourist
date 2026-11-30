@@ -8,6 +8,7 @@ import { authSession } from "../common/auth/session";
 import { developmentFeatures } from "../common/development-features";
 import { loginSpring } from "../common/design/motion";
 import type { Reservation } from "./bookings/data";
+import { opensMap } from "./map/model";
 import { AuthForm } from "./pages/AuthForm";
 import { useMember, useSessionStatus } from "./session";
 import type { ServiceContext } from "./state";
@@ -71,7 +72,7 @@ export function App() {
   const [revision, setRevision] = useState(0);
   const [cancellations, setCancellations] = useState<{ memberId: string; reservations: Map<string, Reservation> }>();
   const home = location.pathname === "/";
-  const map = home && ["q", "attractionId", "lodgingId", "routeId"].some((key) => new URLSearchParams(location.search).get(key));
+  const map = home && opensMap(new URLSearchParams(location.search));
   const holidayVisible = home && !map && !hiddenHoliday;
   const gated = /^\/(cart|reservations|me)(\/|$)/.test(location.pathname);
   const staticFrame = !home && (!gated || !member);

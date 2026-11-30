@@ -159,6 +159,30 @@ class TourContractTest extends PostgresIntegrationTest {
         check(nationalBounds().param("selection", "random"), 400);
     }
 
+    @Test
+    @Transactional
+    void samplesDifferentPartsOfARegionalViewportBeforeRepeatingItsCenter() throws Exception {
+        jdbc.sql("""
+                INSERT INTO member.attraction (id, source, source_id, content_type, name, lat, lng)
+                VALUES (94009, 'tourapi', 'test-west', '12', '서쪽 끝', 35.21, 129.008),
+                       (94010, 'tourapi', 'test-east', '12', '동쪽 끝', 35.21, 129.209),
+                       (94011, 'tourapi', 'test-center-one', '12', '중앙', 35.21, 129.108),
+                       (94012, 'tourapi', 'test-center-two', '12', '중앙 같은 좌표', 35.21, 129.108),
+                       (94013, 'tourapi', 'test-outside', '12', '범위 밖', 35.21, 129.218)
+                """).update();
+
+        check(get(ATTRACTIONS + "/in-bounds").param("minLat", "35.20").param("maxLat", "35.22")
+                .param("minLng", "129.008").param("maxLng", "129.209")
+                .param("limit", "3").param("selection", "viewport"), 200)
+                .andExpect(jsonPath("$.items[*].id").value(containsInAnyOrder(94009, 94010, 94011)))
+                .andExpect(jsonPath("$.items[?(@.id == 94009)].lng").value(contains(129.008)))
+                .andExpect(jsonPath("$.items[?(@.id == 94010)].lng").value(contains(129.209)));
+
+        check(get(ATTRACTIONS + "/in-bounds").param("minLat", "34.1").param("maxLat", "34.2")
+                .param("minLng", "130.1").param("maxLng", "130.2").param("selection", "viewport"), 200)
+                .andExpect(jsonPath("$.items").isEmpty());
+    }
+
     private MockHttpServletRequestBuilder nationalBounds() {
         return nationalBounds(4);
     }
