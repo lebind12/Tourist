@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
 
 @Component
 @Endpoint(id = "reservationconsumer")
-@Profile("reservation-events & reservation-events-demo")
+@Profile("reservation-events & reservation-events-demo & !local-readonly")
 class ReservationConsumerEndpoint {
     private final SmartLifecycle consumer;
 

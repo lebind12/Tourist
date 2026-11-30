@@ -4,7 +4,6 @@ server:
 
 spring:
   datasource:
-    url: jdbc:postgresql://localhost:${TOURIST_PG_PORT:5432}/tourist
     username: booking_app
     password: ${BOOKING_APP_PASSWORD}
   threads:
@@ -20,8 +19,6 @@ tourist:
       private-key-path: ${TOURIST_JWT_PRIVATE_KEY_PATH:}
       key-id: ${TOURIST_JWT_KID:}
   migration:
-    url: ${spring.datasource.url}
-    username: tourist_migrator
     password: ${TOURIST_MIGRATOR_PASSWORD}
 
 management:

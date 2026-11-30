@@ -3,6 +3,7 @@ package dev.tourist.transport.internal.holiday;
 import java.time.Clock;
 import java.time.LocalDate;
 
+import org.springframework.context.annotation.Profile;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
@@ -10,6 +11,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 @Component
+@Profile("!local-readonly")
 class HolidayEventRoller {
 
     private final HolidayEventRepository events;

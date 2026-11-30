@@ -9,41 +9,18 @@ related: [docs/plans/2026-11-29-t04-data.md, docs/plans/2026-11-27-tourist-progr
 
 # 공공데이터 수집·적재 실행 안내
 
-## 키 없이 부산 표본 확인
+## 운영 데이터를 읽어서 확인
 
-JDK 21, Docker Compose, uv가 필요하다. [README 로컬 실행 절차](../../README.md#로컬-실행)에 따라 PostgreSQL을 띄우고 예약 앱 환경 변수와 서명 키를 준비한다. 이 표본을 운영 DB와 분리된 로컬 DB에서 사용한다.
-
-예약 앱을 한 번 시작하면 Flyway가 서비스별 스키마를 준비한다. HTTP 서버를 열기 전에 마이그레이션만 실행하려면 예약 앱 환경 변수를 불러온 셸에서 다음 명령을 실행한다.
+[예약 앱 실행 절차](database-runtime.md)에 따라 운영 DB에 연결한 뒤 해운대 관광지를 조회한다. 부산 표본이 필요한 쓰기 시험은 격리 시험에서 `sample load`를 사용한다.
 
 ```sh
-cd backend
-./gradlew :booking-app:bootJar
-java -jar booking-app/build/libs/booking-app.jar --spring.main.web-application-type=none
+curl -fsS http://127.0.0.1:8080/tour/attractions/2
+curl -fsS 'http://127.0.0.1:8080/lodging/properties?attractionId=2'
 ```
-
-저장소 루트에서 다음 명령을 실행한다. 관광지·축제·숙소·교통을 적재하고 서울 날짜 기준으로 60일의 가상 객실·좌석을 생성한다. 표본 집중률의 날짜는 실행일을 시작으로 옮기므로 시연 시점에 예측이 보인다. `--on 2026-11-29`로 날짜를 고정할 수 있다. 원본 수집이 필요한 일반 `load`는 공급자 날짜를 보존한다. [표본의 범위와 출처](../../collector/sample/README.md)
-
-```sh
-cd collector
-uv run tourist-collector sample load
-```
-
-예약 앱을 HTTP 모드로 시작한 뒤 조회한다. 기본 백엔드 주소는 `http://localhost:8080`이다. 브라우저 프록시는 앞에 `/api`를 붙이고 앱에는 제거해 전달한다. 검색에 나온 관광지 ID를 상세 요청의 `1` 자리에 넣는다.
-
-```sh
-base=http://localhost:8080
-curl -fsS -G "$base/tour/attractions" --data-urlencode 'q=해운대'
-curl -fsS "$base/tour/attractions/1"
-curl -fsS "$base/tour/attractions/in-bounds?minLat=35.14&minLng=129.14&maxLat=35.17&maxLng=129.18&limit=20"
-curl -fsS "$base/tour/recommendations?kind=rising&limit=5"
-curl -fsS "$base/tour/recommendations?kind=quiet&limit=5"
-```
-
-해운대 상세에서 예측·주변 경관·역을 확인한다. 검색어를 `감천문화마을`로 바꿔 얻은 상세에서는 `crowdForecast` 키 자체가 생략되어야 한다.
 
 ## 공공데이터 신청과 로컬 환경
 
-공공데이터포털에서 다음 서비스에 활용신청한 뒤 발급받은 **디코딩 키**를 `deploy/local/.env`의 `DATA_GO_KR_SERVICE_KEY`에 넣는다. 스키마별 적재·생성은 같은 파일의 `MEMBER_APP_PASSWORD`, `LODGING_APP_PASSWORD`, `TRANSPORT_APP_PASSWORD`와 `TOURIST_PG_PORT`를 사용한다. 포털에서 서비스별 승인 상태와 일 한도를 확인한다.
+공공데이터포털에서 활용 신청한 **디코딩 키**는 `deploy/local/.env`의 `DATA_GO_KR_SERVICE_KEY`에 넣는다. 수집·정제 명령은 파일을 만든다. 승인된 운영 적재는 저장소 밖 `collector-publish.env`의 Supabase 접속 정보와 회원·숙소·교통 역할별 암호를 읽는다. [운영 DB 연결과 권한](database-runtime.md)
 
 - 지역·관광지·축제·숙소 기본 정보와 숙소 소개·객실·사진·개요를 조회한다. [한국관광공사 국문 관광정보 서비스](https://www.data.go.kr/data/15101578/openapi.do)
 - 관광지별 집중률 예측을 조회한다. 방문자수 API는 별도 원본을 확인할 때 사용한다. [관광지 집중률 방문자 추이 예측](https://www.data.go.kr/data/15128555/openapi.do), [지역별 방문자수](https://www.data.go.kr/data/15101972/openapi.do)
@@ -72,16 +49,13 @@ uv run tourist-collector collect tago-bus 2026-11-30
 uv run tourist-collector normalize transport 2026-11-30 --coordinates /path/to/stations.csv
 uv run tourist-collector shapes download-osm
 uv run tourist-collector shapes build
-
-uv run tourist-collector load all
-uv run tourist-collector generate
 ```
 
 - TAGO 명령의 날짜를 실제로 조회할 주의 시작일로 바꾼다. 같은 값으로 정제한다. `--coordinates`는 내부 CSV 형식 `kind,source_id,lat,lng,city_code`다. 열차·터미널 ID와 이름을 해당 공공 좌표 자료에 연결한다. 좌표가 없는 역이나 터미널은 연결·시각표에서 제외되고 건수가 출력된다. [국가철도공단 철도역 정보](https://www.data.go.kr/data/15067652/fileData.do), [전국환승센터표준데이터](https://www.data.go.kr/data/15034541/standard.do)
 - 인허가 CSV는 CP949와 UTF-8을 받아 필요한 열만 보존한다. 실제 지역 파일의 `최종수정시점`과 API의 `최종수정일자`는 중복 정리에 사용한다. 전국 기관 코드와 시군구 연결은 아래 입력 파일 설명을 따른다.
 - 숙소 상세는 TourAPI 숙소별로 소개·객실 반복정보·이미지·공통 상세를 수집한다. 원천에 없는 값은 비어 있을 수 있다. 이후 기본 숙소만 다시 적재해도 이전 상세값을 보존한다.
 - OSM 추출본은 로컬에 보관한다. 버스는 OSRM 도로 경로를 사용하며 성공 응답은 재사용한다. 시연 서버를 쓰기 곤란한 환경에서는 `shapes build --offline`으로 버스의 직선 대체를 쓸 수 있다. 철도 그래프가 연결되지 않을 때도 직선이며 `approximate=true`로 보인다.
-- 적재는 출처 식별자로 삽입·갱신한다. 원천에서 사라진 숙소·관광지·시각표는 적재로 삭제되지 않는다. 적재나 생성이 작업 중간에 실패하면 같은 데이터로 다시 실행한다. 생성 로그의 `committed`는 해당 서비스의 7일 구간이 커밋되었다는 뜻이다.
+- `load`는 대상과 입력을 확인한 뒤 명시적으로 실행하는 쓰기 명령이다. 운영 정기 적재는 아래의 캐시 적재 경로를 사용한다. 적재는 출처 식별자로 삽입·갱신한다. 원천에서 사라진 숙소·관광지·시각표는 적재로 삭제되지 않는다. 적재나 생성이 작업 중간에 실패하면 같은 데이터로 다시 실행한다. 생성 로그의 `committed`는 해당 서비스의 7일 구간이 커밋되었다는 뜻이다.
 
 ## 전국 수집 하루 실행과 macOS 예약
 
@@ -89,10 +63,10 @@ uv run tourist-collector generate
 
 - 인허가 CSV는 `collector/data/inputs/lodgings.csv`에 두거나 `TOURIST_LICENSE_CSV`에 절대 경로를 지정한다. 전국 파일은 공개 다운로드 페이지의 전국 파일 옵션으로 받는다. 좌표 보강 CSV는 `collector/data/inputs/stations.csv`에 두거나 `TOURIST_STATION_COORDINATES`에 절대 경로를 지정한다. 예약 실행에도 적용할 경로는 `.env`에 넣는다. 각 파일에 도달했을 때 파일이 없거나 비어 있으면 해당 단계 이름과 함께 오류를 기록한다. [숙박업 공개 다운로드](https://file.localdata.go.kr/file/lodgings/info)
 - 완료한 단계는 `collector/data/state/national/`의 표시로 건너뛴다. CLI가 코드 75를 반환하면 그날 전체 실행을 성공 코드 0으로 마치고, 다음 서울 날짜에 수집기의 체크포인트에서 이어받는다. 같은 서울 날짜에 다시 실행하면 한도 중단 상태를 유지한다. 오류는 해당 단계와 종료 코드를 기록하고 스크립트가 1을 반환한다.
-- 최종 적재에는 실행 중인 Docker와 JDK 21이 필요하다. 스크립트가 일반 로컬 Compose의 PostgreSQL을 시작하고 Flyway를 실행한 뒤 전체 적재와 가상 재고 생성을 마친다. 최종 표시는 `collector/data/state/national-done`이다. 개별 단계의 로컬 결과를 수동으로 지우기 전에 해당 단계 표시와 후속 표시도 함께 확인한다.
+- 마지막 단계에서 검증한 공공데이터를 운영 Supabase에 적재한다. `--check-db`는 자료 수집과 적재를 건너뛰고 역할별 연결만 읽기 전용으로 검사한다.
 - 일별 출력은 서울 날짜의 `collector/data/logs/YYYY-MM-DD.log`, 소스별 호출 시도 수와 이어받기 상태는 `collector/data/state/quota.json`에서 본다.
 
-제공한 plist는 현재 작업 공간의 절대 경로를 사용하며 macOS 현지 시각 매일 00:20에 실행한다. 서울 날짜의 한도 초기화 직후에 실행하려면 Mac 시간대를 서울로 맞춘다. 설치를 결정한 뒤 작업 공간 루트에서 아래 명령을 실행한다.
+제공한 plist의 절대 경로를 설치할 작업 공간과 고정 리비전의 수집 코드에 맞게 편집한다. 예약 시간은 macOS 현지 시각 매일 00:20이다. 서울 날짜의 한도 초기화 직후에 실행하려면 Mac 시간대를 서울로 맞춘다.
 
 ```sh
 agent="$HOME/Library/LaunchAgents/dev.tourist.collect.plist"
@@ -107,7 +81,7 @@ launchctl bootstrap "gui/$(id -u)" "$agent"
 
 이 모드에서는 전국 수집 체크포인트를 유지하고 한도에 도달한 날에도 확보한 응답·정제본을 적재한다. 기존 Postgres 앱 역할의 스키마 범위로 쓰며, 같은 출처 키와 기존 상세를 보존한다. 실측 운행일의 TAGO 응답과 유효한 경로 형상이 있는 경우에만 운행을 추가한다. 서울 날짜 기준 당일과 다음 날에 대해 설정된 64방향을 조회한다. 같은 요청의 응답이 캐시에 있으면 재사용하며, 운행이 확인된 방향의 형상이 없으면 거절 기준을 적용해 선로망·도로망에서 생성한다. [운영 경로 확인표](transport-route-coverage.md)
 
-설정을 적용한 뒤 `launchctl kickstart "gui/$(id -u)/dev.tourist.collect"`로 한 번 실행한다. 기존 일지의 `Production cache publication` 건수와 공개 검색을 확인하고, 같은 입력으로 재실행했을 때 신규 행이 0인지 확인한다. Mac 에이전트가 운영 적재를 맡는 동안 AKS의 `collector-daily`와 `collector-roll`은 중지 상태로 둔다. `daily roll`은 요일 패턴으로 시연 운행과 재고를 만들기 때문에 운영 TAGO 시간표에 연결하지 않는다.
+설정 적용 전에 고정 리비전의 `daily-collect.sh --check-db`로 연결을 확인하고, 예약 실행 뒤 `Production cache publication` 건수와 공개 검색을 확인한다. Mac 에이전트가 운영 적재를 맡는 동안 AKS의 `collector-daily`와 `collector-roll`은 중지 상태로 둔다. `daily roll`은 요일 패턴으로 시연 운행과 재고를 만들기 때문에 운영 TAGO 시간표에 연결하지 않는다.
 
 예약을 해제하려면 아래 명령을 실행한다. 수집 장부와 완료 표시는 작업 공간의 데이터 디렉터리에 남는다.
 
@@ -163,7 +137,7 @@ uv run tourist-collector daily festival
 uv run tourist-collector daily crowd
 ```
 
-`roll`은 60일 구간을 채우고 지난 가용 재고를 정리한다. 홀드·판매 재고는 보존한다. `festival`은 진행 중인 행사 정보를, `crowd`는 완료된 30일 집중률 예측을 갱신한다. 두 갱신 명령에는 정제 표본으로 검증할 때 쓰는 `--from-normalized`가 있다. 매일 수집이 다음 날짜로 넘어가면 새 날짜의 스냅숏을 다시 받는다. T12에서 CronJob으로 옮긴다. 공휴일 파일은 2026~2027년을 포함하고 생성 범위가 그 밖을 포함하면 경고한다.
+`roll`은 격리 시험에서 60일 구간을 채우고 지난 가용 재고를 정리한다. `sample load`·`generate`·`generate-reviews`와 마찬가지로 `TOURIST_TEST_PG_PORT`와 역할별 `TOURIST_TEST_*_APP_PASSWORD`가 필요하다. 홀드·판매 재고는 보존한다. `festival`은 진행 중인 행사 정보를, `crowd`는 완료된 30일 집중률 예측을 갱신한다. 두 갱신 명령에는 정제 표본으로 검증할 때 쓰는 `--from-normalized`가 있다. 매일 수집이 다음 날짜로 넘어가면 새 날짜의 스냅숏을 다시 받는다. T12에서 CronJob으로 옮긴다. 공휴일 파일은 2026~2027년을 포함하고 생성 범위가 그 밖을 포함하면 경고한다.
 
 좌석 배치 JSON에는 호차, 등급, 행·열, 창가와 통로가 있다. 진행 방향은 배치 전체의 값 하나로 표현하고, 역방향 좌석·행 간격·일반 열차의 특수 좌석 정보는 표현하지 않는다. 버스 우등과 일반은 좌석의 `class`가 둘 다 `standard`이며 편의 `layout_code`로 구분한다. 프리미엄 버스 표본은 우등 28석 배치를 재사용한다. 표본의 객실·좌석 수와 요금은 가상이다.
 

@@ -7,10 +7,17 @@
     <key>ProgramArguments</key>
     <array>
         <string>/bin/bash</string>
-        <string>/Users/woolee/orca/workspaces/Tourist/t04-data/collector/scripts/daily-collect.sh</string>
+        <string>/absolute/path/to/pinned-publisher/collector/scripts/daily-collect.sh</string>
     </array>
     <key>WorkingDirectory</key>
-    <string>/Users/woolee/orca/workspaces/Tourist/t04-data</string>
+    <string>/absolute/path/to/collection-workspace</string>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>TOURIST_COLLECTION_ROOT</key>
+        <string>/absolute/path/to/collection-workspace</string>
+        <key>TOURIST_PUBLISH_ENV_FILE</key>
+        <string>/absolute/path/to/collector-publish.env</string>
+    </dict>
     <key>StartCalendarInterval</key>
     <dict>
         <key>Hour</key>
@@ -19,8 +26,8 @@
         <integer>20</integer>
     </dict>
     <key>StandardOutPath</key>
-    <string>/Users/woolee/orca/workspaces/Tourist/t04-data/collector/data/logs/launchd.stdout.log</string>
+    <string>/absolute/path/to/collection-workspace/collector/data/logs/launchd.stdout.log</string>
     <key>StandardErrorPath</key>
-    <string>/Users/woolee/orca/workspaces/Tourist/t04-data/collector/data/logs/launchd.stderr.log</string>
+    <string>/absolute/path/to/collection-workspace/collector/data/logs/launchd.stderr.log</string>
 </dict>
 </plist>

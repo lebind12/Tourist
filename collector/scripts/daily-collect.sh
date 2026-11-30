@@ -7,13 +7,26 @@ export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin"
 
 implementation="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 root="${TOURIST_COLLECTION_ROOT:-$implementation}"
-publish_env="${TOURIST_PUBLISH_ENV_FILE:-}"
+runtime_dir="${TOURIST_RUNTIME_DIR:-$HOME/.local/share/tourist/release-cloud-rollout}"
+publish_env="${TOURIST_PUBLISH_ENV_FILE:-$runtime_dir/collector-publish.env}"
 collector="$root/collector"
 data="$collector/data"
 state="$data/state"
 stages="$state/national"
 env_file="$root/deploy/local/.env"
 day="$(date +%F)"
+
+run_publisher() {
+    PYTHONPATH="$implementation/collector/src" "$collector/.venv/bin/python" \
+        "$implementation/collector/scripts/publish-collected.py" "$data" "$publish_env" "$@"
+}
+
+case "${1:-}" in
+    --check-db) run_publisher --check-db; exit ;;
+    "") ;;
+    *) printf 'Usage: %s [--check-db]\n' "$0" >&2; exit 2 ;;
+esac
+
 mkdir -p "$data/logs" "$stages"
 log="$data/logs/$day.log"
 
@@ -21,6 +34,7 @@ setup_error() {
     printf '%s ERROR %s\n' "$(date +%FT%T%z)" "$1" | tee -a "$log" >&2
     exit 1
 }
+[[ -r "$publish_env" ]] || setup_error "Cannot read the Supabase publisher credentials file"
 [[ -r "$env_file" ]] || setup_error 'deploy/local/.env is required'
 set -a
 # This is the same local shell-compatible environment file used to launch the booking app.
@@ -94,34 +108,6 @@ required_input() {
     fi
 }
 
-start_database() (
-    # The API key stays in the collector environment, outside the PostgreSQL container.
-    work_dir="$(mktemp -d "$state/local-db.XXXXXX")" || exit 1
-    trap 'rm -f -- "$work_dir/compose.yaml" "$work_dir/key.pem"; rmdir -- "$work_dir"' EXIT
-    cat >"$work_dir/compose.yaml" <<'COMPOSE' || exit 1
-services:
-  postgres:
-    env_file: !reset []
-    environment:
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
-      TOURIST_MIGRATOR_PASSWORD: ${TOURIST_MIGRATOR_PASSWORD:?required}
-      BOOKING_APP_PASSWORD: ${BOOKING_APP_PASSWORD:?required}
-      MEMBER_APP_PASSWORD: ${MEMBER_APP_PASSWORD:?required}
-      LODGING_APP_PASSWORD: ${LODGING_APP_PASSWORD:?required}
-      TRANSPORT_APP_PASSWORD: ${TRANSPORT_APP_PASSWORD:?required}
-      SUPPORT_APP_PASSWORD: ${SUPPORT_APP_PASSWORD:?required}
-COMPOSE
-    env -u DATA_GO_KR_SERVICE_KEY docker compose --env-file "$env_file" -f "$root/deploy/local/compose.yaml" -f "$work_dir/compose.yaml" up -d --wait --no-recreate postgres || exit 1
-    openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$work_dir/key.pem" || exit 1
-    if [[ -z "${JAVA_HOME:-}" ]]; then
-        JAVA_HOME="$(/usr/libexec/java_home -v 21)" || exit 1
-    fi
-    export JAVA_HOME TOURIST_JWT_KID=national-migration TOURIST_JWT_PRIVATE_KEY_PATH="$work_dir/key.pem"
-    cd "$root/backend" || exit 1
-    env -u DATA_GO_KR_SERVICE_KEY ./gradlew :booking-app:bootJar || exit 1
-    env -u DATA_GO_KR_SERVICE_KEY "$JAVA_HOME/bin/java" -jar booking-app/build/libs/booking-app.jar         --spring.main.web-application-type=none
-)
-
 main() {
     cd "$collector"
     if [[ -f "$state/national-done" ]]; then
@@ -160,26 +146,11 @@ main() {
     run_step 16-osm "${cli[@]}" shapes download-osm
     run_step 17-shapes "${cli[@]}" shapes build
 
-    if [[ -n "$publish_env" ]]; then
-        return
-    fi
-
-    run_step 18-database start_database
-    run_step 19-load "${cli[@]}" load all
-    run_step 20-generate "${cli[@]}" generate
-    printf '%s\n' "$(timestamp)" >"$state/national-done.tmp"
-    mv -- "$state/national-done.tmp" "$state/national-done"
-    printf '%s DONE national collection, load and inventory\n' "$(timestamp)"
 }
 
 run_collection() {
-    if [[ -z "$publish_env" ]]; then
-        main
-        return
-    fi
     (main)
-    PYTHONPATH="$implementation/collector/src" "$collector/.venv/bin/python" \
-        "$implementation/collector/scripts/publish-collected.py" "$data" "$publish_env"
+    run_publisher
 }
 
 # Keep the pipeline's status and wait for the redacted log to flush before exiting.

@@ -1,22 +1,6 @@
 name: tourist-local
 
 services:
-  postgres:
-    image: pgvector/pgvector:0.8.7-pg17
-    env_file: .env
-    environment:
-      POSTGRES_DB: tourist
-    ports:
-      - "127.0.0.1:${TOURIST_PG_PORT:-5432}:5432"
-    volumes:
-      - postgres-data:/var/lib/postgresql/data
-      - ./initdb:/docker-entrypoint-initdb.d:ro
-    healthcheck:
-      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "tourist"]
-      interval: 3s
-      timeout: 3s
-      retries: 15
-
   redis:
     image: redis:8.12.0
     command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec"]
@@ -68,6 +52,3 @@ services:
       - "127.0.0.1:${TOURIST_OTEL_METRICS_PORT:-8888}:8888"
     volumes:
       - ../observability/otel-collector.yaml:/etc/tourist/otel-collector.yaml:ro
-
-volumes:
-  postgres-data:

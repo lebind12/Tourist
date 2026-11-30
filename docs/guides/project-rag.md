@@ -11,12 +11,11 @@ related: [contracts/project-rag.yaml, support/sql/project_rag.sql]
 
 ## 로컬 실행
 
-저장소 루트에서 `deploy/local/.env.example`을 참고해 `deploy/local/.env`를 준비한다. PostgreSQL과 Redis를 띄우고 관리 계정으로 스키마를 적용한다.
+저장소 루트에서 `deploy/local/.env.example`을 참고해 `deploy/local/.env`를 준비한다. Redis를 띄우고 프로젝트 RAG 전용 DB의 관리 계정으로 스키마를 적용한다.
 
 ```sh
-docker compose --env-file deploy/local/.env -f deploy/local/compose.yaml up -d --wait postgres redis
-docker compose --env-file deploy/local/.env -f deploy/local/compose.yaml exec -T postgres \
-  psql -v ON_ERROR_STOP=1 -U postgres -d tourist < support/sql/project_rag.sql
+docker compose --env-file deploy/local/.env -f deploy/local/compose.yaml up -d --wait redis
+psql "$PROJECT_RAG_ADMIN_DATABASE_URL" -v ON_ERROR_STOP=1 < support/sql/project_rag.sql
 ```
 
 관리자는 두 로그인 계정을 만들어 같은 DB에 접속하도록 설정한다. 이미 있는 계정에는 해당 역할만 부여한다. 로컬에서 새 계정을 만들 때는 관리자의 대화형 `psql`에서 다음을 실행한다.
