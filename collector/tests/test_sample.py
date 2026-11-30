@@ -7,7 +7,9 @@ from tourist_collector import cli
 
 def test_sample_load_installs_real_rows_and_generates_inventory_without_api_calls(db_settings, monkeypatch):
     monkeypatch.setenv("DATA_GO_KR_SERVICE_KEY", "")
-    monkeypatch.setattr(cli.DbSettings, "load", lambda: db_settings)
+    monkeypatch.setenv("TOURIST_TEST_PG_PORT", str(db_settings.port))
+    for schema, password in db_settings.passwords.items():
+        monkeypatch.setenv(f"TOURIST_TEST_{schema.upper()}_APP_PASSWORD", password)
     args = ["sample", "load", "--on", "2026-11-29"]
     snapshots = []
     for _ in range(2):

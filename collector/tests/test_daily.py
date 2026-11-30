@@ -17,7 +17,7 @@ START = date(2026, 11, 27)
 
 
 def use_db(monkeypatch, db_settings):
-    monkeypatch.setattr(cli, "DbSettings", type("TestSettings", (), {"load": lambda: db_settings}))
+    monkeypatch.setattr(cli, "DbSettings", type("TestSettings", (), {"load": lambda: db_settings, "for_test": lambda: db_settings}))
 
 
 def run(*args):

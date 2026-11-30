@@ -9,6 +9,8 @@ related: [docs/plans/2026-11-29-t07-events-cart.md, docs/adr/0007-outbox-events.
 
 # 예약 이벤트 로컬 실행
 
+> 이 문서는 종전의 격리 쓰기 시연을 기록한다. 일반 개발과 공개 데이터 조회는 [운영 DB 연결](../../docs/guides/database-runtime.md)을 따른다.
+
 저장소 루트에서 [로컬 실행 안내](../../README.md#로컬-실행)에 따라 `deploy/local/.env`와 예약 앱 서명 키를 준비한다. Kafka와 PostgreSQL이 준비되면 토픽을 만든다.
 
 ```sh

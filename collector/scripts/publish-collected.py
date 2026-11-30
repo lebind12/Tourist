@@ -1,7 +1,5 @@
+import argparse
 import json
-import os
-import stat
-import sys
 from collections import Counter
 from datetime import date, timedelta
 from pathlib import Path
@@ -23,24 +21,23 @@ from tourist_collector.shapes.bus import build_shapes
 from tourist_collector.sources.osm import OSM_FILENAME
 from tourist_collector.sources.osrm import OsrmClient
 from tourist_collector.sources.tago_bus import BUS_TIMES, bus_stations
-from tourist_collector.sources.tago_rail import DEFAULT_ROUTES, RAIL_TIMES, load_routes, rail_stations, resolve_routes
+from tourist_collector.sources.tago_rail import (
+    DEFAULT_ROUTES,
+    RAIL_TIMES,
+    load_routes,
+    rail_stations,
+    resolve_routes,
+)
 from tourist_collector.sources.tourapi import collect_pages, page_job
 
 
-def database_environment(config: Path) -> None:
-    if not config.is_file() or stat.S_IMODE(config.stat().st_mode) != 0o600:
-        raise ValueError("The production environment file must have permissions 600")
-    values = dict(line.partition("=")[::2] for line in config.read_text().splitlines())
-    database_variables = ("TOURIST_PG_HOST", "TOURIST_PG_PORT", "TOURIST_PG_DATABASE",
-                          "TOURIST_DB_ROLE_SUFFIX", "MEMBER_APP_PASSWORD", "LODGING_APP_PASSWORD",
-                          "TRANSPORT_APP_PASSWORD", "PGSSLMODE", "PGSSLROOTCERT")
-    if not all(values.get(key) for key in database_variables):
-        raise ValueError("The production database configuration is incomplete")
-    if values["PGSSLMODE"] != "verify-full" or not Path(values["PGSSLROOTCERT"]).is_file():
-        raise ValueError("The production connection requires verify-full and a Supabase CA")
-    if not values["TOURIST_PG_HOST"].endswith(".pooler.supabase.com") or values["TOURIST_PG_PORT"] != "5432":
-        raise ValueError("The production connection must use the Supabase session pooler")
-    os.environ.update((key, values[key]) for key in database_variables)
+def check_database(database: DbSettings) -> None:
+    for schema in ("member", "lodging", "transport"):
+        with database.connect(schema) as connection:
+            connection.execute("SET TRANSACTION READ ONLY")
+            if connection.execute("SELECT current_user").fetchone() != (f"{schema}_app",):
+                raise ValueError(f"Unexpected database role for {schema}")
+        print(f"{schema}: connection verified", flush=True)
 
 
 def collect_observed_services(data: Path, day: date) -> None:
@@ -86,9 +83,7 @@ def stage_shapes(data: Path, snapshot: Path, day: date) -> None:
     print("Scheduled route shapes", json.dumps(stats, ensure_ascii=False), flush=True)
 
 
-def main(data: Path, config: Path) -> None:
-    database_environment(config)
-    database = DbSettings.load()
+def publish(data: Path, database: DbSettings) -> None:
     raw = data / "raw"
     day = seoul_today()
     with TemporaryDirectory(prefix="publish-", dir=data / "state") as directory:
@@ -111,4 +106,13 @@ def main(data: Path, config: Path) -> None:
 
 
 if __name__ == "__main__":
-    main(*(Path(argument) for argument in sys.argv[1:]))
+    parser = argparse.ArgumentParser()
+    parser.add_argument("data", type=Path)
+    parser.add_argument("config", type=Path)
+    parser.add_argument("--check-db", action="store_true")
+    args = parser.parse_args()
+    database = DbSettings.from_file(args.config)
+    if args.check_db:
+        check_database(database)
+    else:
+        publish(args.data, database)

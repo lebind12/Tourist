@@ -271,9 +271,11 @@ PGHOST="$SUPABASE_POOLER_HOST" PGPORT=5432 PGDATABASE=postgres \
 | 소비자 | 풀러 연결 설정 |
 |---|---|
 | booking-app 런타임 | `SPRING_DATASOURCE_USERNAME=booking_app.<project-ref>`, `BOOKING_APP_PASSWORD` |
-| booking-app Flyway | `TOURIST_MIGRATION_USERNAME=tourist_migrator.<project-ref>`, `TOURIST_MIGRATOR_PASSWORD` |
+| 승인된 booking-app Flyway 작업 | `TOURIST_MIGRATION_ENABLED=true`, `TOURIST_MIGRATION_USERNAME=tourist_migrator.<project-ref>`, `TOURIST_MIGRATOR_PASSWORD` |
 | 두 Java 연결 URL | `SPRING_DATASOURCE_URL`과 `TOURIST_MIGRATION_URL`에 `jdbc:postgresql://<pooler-host>:5432/postgres?sslmode=verify-full&sslrootcert=/run/ca/supabase/ca.crt` |
 | collector | `TOURIST_PG_HOST=<pooler-host>`, `TOURIST_PG_PORT=5432`, `TOURIST_PG_DATABASE=postgres`, `TOURIST_DB_ROLE_SUFFIX=<project-ref>`와 스키마별 암호를 쓴다. 접미사를 비우면 로컬 이름을 쓴다. CA와 `verify-full`은 Pod에 설정돼 있다. |
+
+일반 앱 기동은 Flyway를 실행하지 않는다. 신규 스키마 또는 버전은 배포 전에 승인된 별도 마이그레이션 작업에서 적용한다. 마이그레이션 작업은 명시적인 migrator 연결로 실행하고, 실행 전후 Flyway 이력을 읽어서 대조한다.
 
 4. T06·T07 예약 이벤트, T08 명절, T09 관리를 포함한 `main` 이미지로 빈 Supabase에 처음 배포한다. booking-app을 한 인스턴스로 시작하고 `member`, `lodging`, `transport` 마이그레이션의 성공과 준비 상태를 확인한다. 이미 V30이 적용된 DB를 첫 배포에 재사용하면 그보다 낮은 회원 버전이 누락될 수 있다. 이 순서에서 out-of-order 설정은 필요 없다.
 

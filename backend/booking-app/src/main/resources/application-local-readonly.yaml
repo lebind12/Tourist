@@ -1,0 +1,8 @@
+server:
+  address: 127.0.0.1
+
+spring:
+  datasource:
+    hikari:
+      maximum-pool-size: 4
+      connection-init-sql: SET default_transaction_read_only = on

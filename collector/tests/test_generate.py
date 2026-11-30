@@ -74,7 +74,7 @@ def test_generate_creates_sixty_days_and_preserves_identical_database_state(db_s
     write_jsonl(tmp_path / "timetables.jsonl", [TIMETABLE])
     with db_settings.connect("transport") as conn:
         load_transport(conn, tmp_path)
-    monkeypatch.setattr(cli, "DbSettings", type("TestSettings", (), {"load": lambda: db_settings}))
+    monkeypatch.setattr(cli, "DbSettings", type("TestSettings", (), {"load": lambda: db_settings, "for_test": lambda: db_settings}))
 
     def snapshot():
         with db_settings.connect("lodging") as conn:

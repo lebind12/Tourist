@@ -20,7 +20,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 @Component
-@Profile("reservation-events")
+@Profile("reservation-events & !local-readonly")
 final class ReservationEventListener implements SmartLifecycle {
     private static final System.Logger LOG = System.getLogger(ReservationEventListener.class.getName());
 

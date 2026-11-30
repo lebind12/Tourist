@@ -14,6 +14,9 @@ source "$local_dir/otel-app-env.sh"
 configure_otel_app "$app" "$local_dir"
 
 if [[ $app == booking-app ]]; then
+    source "$local_dir/runtime-db.sh"
+    configure_booking_database
+    set -- "$@" --spring.profiles.active=local-readonly --tourist.migration.enabled=false
     key=${TOURIST_JWT_PRIVATE_KEY_PATH:-deploy/local/keys/local-1.pem}
     [[ $key == /* ]] || key="$root/$key"
     export TOURIST_JWT_PRIVATE_KEY_PATH="$key"

@@ -273,14 +273,14 @@ def database_operation():
 def generate(on: str | None = None, holidays: Path = DEFAULT_HOLIDAYS):
     with database_operation():
         day = date.fromisoformat(on) if on is not None else seoul_today()
-        show_stats(generate_inventory(DbSettings.load(), day, load_holidays(holidays, start=day), progress=typer.echo))
+        show_stats(generate_inventory(DbSettings.for_test(), day, load_holidays(holidays, start=day), progress=typer.echo))
 
 
 @app.command("generate-reviews")
 def generated_reviews():
     """Generate demo reviews from public information already loaded for lodging."""
     with database_operation():
-        show_stats(generate_reviews(DbSettings.load()))
+        show_stats(generate_reviews(DbSettings.for_test()))
 
 
 @sample.command("load")
@@ -288,7 +288,7 @@ def sample_load(on: str | None = None):
     """Load the bundled demo dataset, inventory, and generated reviews."""
     with database_operation():
         day = date.fromisoformat(on) if on else seoul_today()
-        settings = DbSettings.load()
+        settings = DbSettings.for_test()
         load_dataset(settings, PROJECT / "sample", forecast_on=day)
         show_stats(generate_inventory(settings, day, load_holidays(start=day), progress=typer.echo))
         show_stats(generate_reviews(settings))
@@ -299,7 +299,7 @@ def daily_roll(on: str | None = None, holidays: Path = DEFAULT_HOLIDAYS):
     with database_operation():
         day = date.fromisoformat(on) if on is not None else seoul_today()
         show_stats(generate_inventory(
-            DbSettings.load(), day, load_holidays(holidays, start=day), prune=True, progress=typer.echo,
+            DbSettings.for_test(), day, load_holidays(holidays, start=day), prune=True, progress=typer.echo,
         ))
 
 

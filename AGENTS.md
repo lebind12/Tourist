@@ -11,6 +11,8 @@
 
 ## 반드시 지킬 것
 
+- 일반 Tourist 개발·시연은 운영 Supabase의 읽기 경로를 사용한다. 예약 앱은 `deploy/local/run-booking-app.sh`로 시작한다. 새 로컬 PostgreSQL을 일반 실행의 선행 조건으로 추가하지 않는다. 픽스처·리셋·마이그레이션·부하·쓰기 시험은 운영 실데이터와 분리한다. [DB 실행 정책과 검증 명령](docs/guides/database-runtime.md)
+
 - Orca에서 새 워커·에이전트를 띄울 때마다 [워커 첫 지시문](docs/guides/roles.md#워커-첫-지시문) 규칙으로 `poteto-mode`를 전달한다.
 
 - 서비스 기능은 로컬 페이지에서 사용자가 직접 테스트하고 승인해야 완료다(개발 도구 구축에는 해당 없음). 테스트·검토 통과만으로 완료라고 하지 않는다.

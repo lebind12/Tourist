@@ -1,5 +1,7 @@
 # 로컬 명절 좌석과 결제 확인
 
+> 기존 격리 쓰기 시연의 기록이다. 일반 개발과 공개 데이터 조회는 [운영 DB 연결](../../docs/guides/database-runtime.md)을 따른다.
+
 전용 PostgreSQL과 Redis를 사용한다. 시연 데이터의 행사 ID는 `t08-paid-local`이고 내일 서울에서 부산으로 가는 KTX에 좌석 4개를 만든다. 한 명이 새로고침한 뒤 이전 홀드와 새 홀드를 비교할 수 있도록 행사 입장 정원은 2명이다.
 
 1. [대기열 키와 환경 변수](../../backend/queue-app/README.md#연결-모드-직접-사용)를 준비한다. `docker compose --env-file deploy/local/.env -f deploy/local/compose.yaml up -d --wait postgres redis kafka`로 의존 서비스를 띄우고 `sh deploy/local/init-reservation-topic.sh`로 Kafka 토픽 세 개를 만든다.

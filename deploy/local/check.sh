@@ -17,26 +17,16 @@ expect() {
     printf '%s: %s\n' "$label" "$actual"
 }
 
-psql_query() {
-    "${compose[@]}" exec -T postgres psql -X -U postgres -d tourist -v ON_ERROR_STOP=1 -Atc "$1"
-}
-
 redis_appendonly() {
     "${compose[@]}" exec -T redis redis-cli --raw CONFIG GET appendonly | awk 'NR == 2'
 }
 
 services=$("${compose[@]}" ps --format '{{.Service}} {{.Health}}') || fail 'could not read Compose service status'
-for service in postgres redis kafka; do
+for service in redis kafka; do
     printf '%s\n' "$services" | grep -Fx -- "$service healthy" >/dev/null || fail "$service must be healthy"
 done
-printf '%s\n' 'postgres, redis, kafka: healthy'
+printf '%s\n' 'redis, kafka: healthy'
 
-expect 'PostgreSQL schemas' 4 psql_query \
-    "select count(*) from pg_namespace where nspname in ('member','lodging','transport','support')"
-expect 'PostgreSQL roles' 5 psql_query \
-    "select count(*) from pg_roles where rolname in ('tourist_migrator','member_app','lodging_app','transport_app','support_app')"
-expect 'PostgreSQL extension' vector psql_query \
-    "select extname from pg_extension where extname='vector'"
 expect 'Redis appendonly' yes redis_appendonly
 
 "${compose[@]}" exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list \
