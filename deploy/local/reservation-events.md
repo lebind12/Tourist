@@ -9,12 +9,12 @@ related: [docs/plans/2026-11-29-t07-events-cart.md, docs/adr/0007-outbox-events.
 
 # 예약 이벤트 로컬 실행
 
-> 이 문서는 종전의 격리 쓰기 시연을 기록한다. 일반 개발과 공개 데이터 조회는 [운영 DB 연결](../../docs/guides/database-runtime.md)을 따른다.
+> 이 절차는 격리 쓰기 시연용이다. 일반 개발과 공개 데이터 조회는 [운영 DB 연결](../../docs/guides/database-runtime.md)을 따른다.
 
 저장소 루트에서 [로컬 실행 안내](../../README.md#로컬-실행)에 따라 `deploy/local/.env`와 예약 앱 서명 키를 준비한다. Kafka와 PostgreSQL이 준비되면 토픽을 만든다.
 
 ```sh
-docker compose -f deploy/local/compose.yaml --env-file deploy/local/.env up -d --wait postgres kafka
+docker compose --env-file deploy/local/.env.test-db -f deploy/local/compose.yaml -f deploy/local/compose.test-db.yaml up -d --wait postgres kafka
 ./deploy/local/init-reservation-topic.sh
 ```
 
@@ -28,6 +28,8 @@ export TOURIST_KAFKA_BOOTSTRAP_SERVERS="localhost:${TOURIST_KAFKA_PORT:-9092}"
 ```
 
 Compose 네트워크 내부에서 실행하는 앱은 `kafka:9092`를 사용한다. 예약 앱 배포에도 `reservation-events` 프로필을 켜야 아웃박스 전달기와 회원 소비자 그룹 `tourist-member-reservation-view-v1`이 시작된다. 회원 소비자는 한 그룹에서 두 토픽을 읽고 표시 행·장바구니·알림을 커밋한 뒤 Kafka 위치를 기록한다. 이미 처리한 UUID를 다시 읽으면 표시 행과 알림은 그대로 유지된다.
+
+쓰기 시연 앱에는 [격리 시험용 예약 앱 환경](../../docs/guides/database-runtime.md#격리-시험용-예약-앱-환경)을 설정한다.
 
 ## v1 메시지
 

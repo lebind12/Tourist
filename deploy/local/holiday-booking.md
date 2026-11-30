@@ -1,15 +1,17 @@
 # 로컬 명절 좌석과 결제 확인
 
-> 기존 격리 쓰기 시연의 기록이다. 일반 개발과 공개 데이터 조회는 [운영 DB 연결](../../docs/guides/database-runtime.md)을 따른다.
+> 이 절차는 격리 쓰기 시연용이다. 일반 개발과 공개 데이터 조회는 [운영 DB 연결](../../docs/guides/database-runtime.md)을 따른다.
 
 전용 PostgreSQL과 Redis를 사용한다. 시연 데이터의 행사 ID는 `t08-paid-local`이고 내일 서울에서 부산으로 가는 KTX에 좌석 4개를 만든다. 한 명이 새로고침한 뒤 이전 홀드와 새 홀드를 비교할 수 있도록 행사 입장 정원은 2명이다.
 
-1. [대기열 키와 환경 변수](../../backend/queue-app/README.md#연결-모드-직접-사용)를 준비한다. `docker compose --env-file deploy/local/.env -f deploy/local/compose.yaml up -d --wait postgres redis kafka`로 의존 서비스를 띄우고 `sh deploy/local/init-reservation-topic.sh`로 Kafka 토픽 세 개를 만든다.
+쓰기 시연 앱에는 [격리 시험용 예약 앱 환경](../../docs/guides/database-runtime.md#격리-시험용-예약-앱-환경)을 설정한다.
+
+1. [대기열 키와 환경 변수](../../backend/queue-app/README.md#연결-모드-직접-사용)를 준비한다. `docker compose --env-file deploy/local/.env.test-db -f deploy/local/compose.yaml -f deploy/local/compose.test-db.yaml up -d --wait postgres redis kafka`로 의존 서비스를 띄우고 `sh deploy/local/init-reservation-topic.sh`로 Kafka 토픽 세 개를 만든다.
 2. 예약 서버에 `SPRING_PROFILES_ACTIVE=reservation-events`, `TOSS_SECRET_KEY=local-task6-provider`를 설정한다. 예약 서버의 `TOURIST_HOLIDAY_ADMISSION_JWKS_URL`은 대기열 서버의 `/holiday/.well-known/jwks.json` 주소다. 예약 서버는 `backend/gradlew -p backend :booking-app:bootRun --args='--tourist.lodging.toss.base-url=http://127.0.0.1:19086'`으로 시작한다.
    V20 이상이 적용됐고 V4가 없는 교통 DB는 첫 기동에만
    `TOURIST_MIGRATION_TRANSPORT_OUT_OF_ORDER=true`를 설정한다. Flyway가 V4와 이후 미적용 버전을
    모두 적용하면 플래그를 제거하고 다시 기동한다. 빈 DB에는 플래그가 필요하지 않다.
-3. 마이그레이션이 끝난 뒤 `docker compose --env-file deploy/local/.env -f deploy/local/compose.yaml exec -T postgres psql -U postgres -d tourist -v ON_ERROR_STOP=1 < deploy/local/holiday-booking-fixture.sql`을 실행한다. 대기열 서버에 `SPRING_PROFILES_ACTIVE=local,reservation-events`와 `TOURIST_QUEUE_MONITOR_EVENT_ID=t08-paid-local`을 설정해 시작한다. 두 서버의 `TOURIST_KAFKA_BOOTSTRAP_SERVERS`는 같아야 한다.
+3. 마이그레이션이 끝난 뒤 `docker compose --env-file deploy/local/.env.test-db -f deploy/local/compose.yaml -f deploy/local/compose.test-db.yaml exec -T postgres psql -U postgres -d tourist -v ON_ERROR_STOP=1 < deploy/local/holiday-booking-fixture.sql`을 실행한다. 대기열 서버에 `SPRING_PROFILES_ACTIVE=local,reservation-events`와 `TOURIST_QUEUE_MONITOR_EVENT_ID=t08-paid-local`을 설정해 시작한다. 두 서버의 `TOURIST_KAFKA_BOOTSTRAP_SERVERS`는 같아야 한다.
 4. Node 22에서 루트와 `frontend`의 의존성을 설치하고 `npx playwright install chromium`을 실행한다. 아래 시험은 자체 Vite 서버와 루프백 결제 대역을 띄운다. 서버 포트를 바꿨다면 `VITE_API_PROXY_TARGET`과 `VITE_QUEUE_PROXY_TARGET`에 각각의 주소를 지정한다.
 
 ```sh

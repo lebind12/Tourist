@@ -58,6 +58,25 @@ ID 2는 해운대해수욕장, 숙소 ID 18은 가든장이다. 이 시연은 �
 - `sample load`, `generate`, `generate-reviews`, `daily roll`은 `TOURIST_TEST_PG_PORT` 및 스키마별 `TOURIST_TEST_*_APP_PASSWORD`로 지정한 루프백 시험 DB를 사용한다. 역할 암호는 격리 DB에 부여한 값을 사용한다.
 - `daily-collect.sh --check-db`는 정기 적재와 같은 설정으로 세 역할을 연결한 뒤 읽기 전용으로 사용자 이름만 확인한다. 검증 과정에서 수집, 적재, 정리, 마이그레이션을 실행할 필요가 없다.
 
+### 격리 시험용 예약 앱 환경
+
+이미 할당된 루프백 시험 DB에서 연결 시험을 실행할 때 `.env.test-db.example`을 참고해 `deploy/local/.env.test-db`에 그 DB의 포트와 시험 역할 암호를 지정한다. 저장소 루트의 시험 전용 셸에서 다음을 실행한다.
+
+```sh
+set -a
+. deploy/local/.env.test-db
+set +a
+export SPRING_DATASOURCE_URL="jdbc:postgresql://127.0.0.1:${TOURIST_TEST_PG_PORT:?}/tourist"
+export SPRING_DATASOURCE_USERNAME=booking_app
+export TOURIST_MIGRATION_URL="$SPRING_DATASOURCE_URL"
+export TOURIST_MIGRATION_USERNAME=tourist_migrator
+export TOURIST_MIGRATION_ENABLED=true
+export TOURIST_JWT_PRIVATE_KEY_PATH="$PWD/deploy/local/keys/local-1.pem"
+export TOURIST_JWT_KID=local-1
+```
+
+이 환경에서 격리 시험의 `bootRun`이나 Testcontainers 실행 절차를 따른다. 이미 마이그레이션된 시험 DB에서 Flyway 실행이 필요 없으면 `TOURIST_MIGRATION_ENABLED=false`로 둔다.
+
 ## 별도 관리 범위
 
 상담 T10은 전용 검증 DB에서 상담 대화, 메시지, 규정, 상담 연결표와 평가 쓰기를 한다. 운영 Supabase에 T10의 상담 스키마·역할·클러스터 Secret이 준비되기 전까지 이 검증은 기존 격리 경로를 사용한다. 프로젝트 문서 RAG의 색인·웹 역할과 DB는 [RAG 실행 안내](project-rag.md)를 따른다.
